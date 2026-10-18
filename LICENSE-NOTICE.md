@@ -1,0 +1,1 @@
+This project is a new implementation inspired by Microsoft's Partner-Center-Storefront repository. No upstream source code has been imported. Before importing any source, review the upstream license and preserve required copyright notices and attribution.

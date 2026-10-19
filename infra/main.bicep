@@ -10,7 +10,10 @@ var prefix = 'cspch-${environment}'
 resource log 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'log-${prefix}-${uniqueSuffix}'
   location: location
-  properties: { sku: { name: 'PerGB2018' } retentionInDays: 30 }
+  properties: {
+    sku: { name: 'PerGB2018' }
+    retentionInDays: 30
+  }
 }
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: 'acrcspch${environment}${uniqueSuffix}'
@@ -32,7 +35,7 @@ resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: 'kv-${prefix}-${uniqueSuffix}'
+  name: 'kv-${prefix}-${take(uniqueSuffix, 8)}'
   location: location
   properties: {
     tenantId: subscription().tenantId

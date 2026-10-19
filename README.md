@@ -14,8 +14,9 @@ Modern open-source foundation for Microsoft CSP Direct Bill commerce, customer s
 Prerequisites: .NET 10 SDK and Node.js 22+.
 
 ```bash
+dotnet test CspCommerceHub.slnx
 dotnet run --project apps/api/CspCommerce.Api.csproj
-cd apps/web && npm install && npm run dev
+cd apps/web && npm ci && npm run dev
 ```
 
 API: http://localhost:5080 (configure with ASPNETCORE_URLS if necessary). Web: http://localhost:3000.

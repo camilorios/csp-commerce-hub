@@ -5,7 +5,8 @@ builder.Services.AddProblemDetails();
 var app = builder.Build();
 app.UseExceptionHandler();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "csp-commerce-api" }));
-app.MapGet("/api/v1/catalog", () => Results.Ok(new {
+app.MapGet("/api/v1/catalog", () => Results.Ok(new
+{
     mode = "sample",
     products = new[] {
         new { id = "sample-m365", name = "Microsoft 365 (sample)", purchasable = false },

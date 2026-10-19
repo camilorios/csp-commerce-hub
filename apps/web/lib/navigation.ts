@@ -1,0 +1,23 @@
+import type { Me } from "./types";
+import { isPartnerManager } from "./permissions";
+
+export interface NavItem {
+  href: string;
+  label: string;
+}
+
+/** Navigation reflects what the caller can use; the API still enforces authorization. */
+export function navigationFor(me: Me): NavItem[] {
+  const items: NavItem[] = [{ href: "/portal", label: "Inicio" }];
+  if (me.organizations.length > 0) {
+    items.push(
+      { href: "/portal/catalog", label: "Catálogo" },
+      { href: "/portal/orders", label: "Pedidos" },
+      { href: "/portal/subscriptions", label: "Suscripciones" },
+    );
+  }
+  if (isPartnerManager(me)) {
+    items.push({ href: "/portal/approvals", label: "Aprobaciones" });
+  }
+  return items;
+}

@@ -1,5 +1,15 @@
 import type { ReactNode } from "react";
-export const metadata = { title: "CSP Commerce Hub", description: "CSP Direct Bill commerce portal" };
+import { Providers } from "../components/Providers";
+import "./globals.css";
+
+export const metadata = { title: "CSP Commerce Hub", description: "Portal de autoservicio CSP Direct Bill" };
+
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="es"><body style={{fontFamily:"Arial,sans-serif",margin:"2rem"}}>{children}</body></html>;
+  return (
+    <html lang="es">
+      <body>
+        <Providers>{children}</Providers>
+      </body>
+    </html>
+  );
 }

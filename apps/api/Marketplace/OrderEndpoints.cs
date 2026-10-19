@@ -13,7 +13,7 @@ public sealed record OrderLineDto(
 public sealed record OrderDto(
     Guid Id, Guid OrganizationId, string Number, OrderStatus Status, IReadOnlyList<OrderLineDto> Lines,
     decimal TotalUsd, decimal? TotalCop, decimal? ExchangeRateUsed, DateOnly? ExchangeRateDate,
-    DateTimeOffset CreatedAt, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
+    DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
     string? RejectionReason, Guid ConcurrencyStamp);
 
 public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity);
@@ -34,14 +34,27 @@ public static class OrderEndpoints
         g.MapPost("/{orderId:guid}/partner-approval", PartnerApproveAsync).RequireAuthorization(Policies.ManageOrganizations);
         g.MapPost("/{orderId:guid}/reject", RejectAsync);
         g.MapPost("/{orderId:guid}/cancel", CancelAsync);
+
+        // Partner review queue across all organizations.
+        app.MapGet("/api/v1/orders", ListAllAsync).WithTags("Orders").RequireAuthorization(Policies.PartnerStaff);
         return app;
+    }
+
+    private static async Task<IResult> ListAllAsync(AppDbContext db, OrderStatus status = OrderStatus.PendingPartnerReview, CancellationToken ct = default)
+    {
+        var orders = await db.Orders.AsNoTracking().Include(o => o.Lines)
+            .Where(o => o.Status == status)
+            .OrderBy(o => o.Number) // numbers start with the creation date; avoids provider-specific DateTimeOffset ordering
+            .Take(200)
+            .ToListAsync(ct);
+        return Results.Ok(orders.Select(ToDto));
     }
 
     private static OrderDto ToDto(Order o) => new(
         o.Id, o.OrganizationId, o.Number, o.Status,
         o.Lines.Where(l => !l.IsDeleted).OrderBy(l => l.CreatedAt).Select(l => new OrderLineDto(
             l.Id, l.Kind, l.CatalogItemId, l.TargetSubscriptionId, l.Quantity, l.PreviousQuantity, l.UnitPriceUsd, l.LineTotalUsd)).ToList(),
-        o.TotalUsd, o.TotalCop, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.SubmittedAt, o.SubmittedBy,
+        o.TotalUsd, o.TotalCop, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
         o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp);
 
     private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);

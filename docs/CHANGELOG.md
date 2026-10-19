@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Sprint 3 (portal)
+
+### Added
+- Self-service portal (Next.js): Entra sign-in with MSAL (PKCE), runtime config endpoint, white-label brand,
+  role-based navigation, catalog with USD/COP prices, draft cart, order history and detail with workflow actions,
+  subscription quantity-change requests, partner approval queue.
+- API: `GET /api/v1/me`, cross-organization partner review queue, CORS restricted to configured origins, `createdBy` on orders.
+- Bicep/workflow: portal runtime settings, API CORS origin, `/api/config` smoke test.
+- `scripts/register-portal-app.sh` (SPA registration and API scope; not yet executed).
+- Web tests with Vitest (16) in CI; API tests now 65.
+
 ## [Unreleased] — Sprint 3
 
 ### Added

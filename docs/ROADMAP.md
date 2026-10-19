@@ -24,7 +24,7 @@
 - [x] Internal catalog, categories, Partner Center mapping (backend)
 - [x] Price rules: margins, customer prices, USD/COP with dated rates
 - [x] Cart/order drafts, customer and partner approvals, self-service quantity requests
-- [ ] Self-service UI (Next.js + MSAL)
+- [x] Self-service UI (Next.js + MSAL) — sign-in pending SPA registration approval
 - [ ] Notifications
 
 ## Sprint 4 — NCE orders

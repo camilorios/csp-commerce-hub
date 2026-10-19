@@ -1,0 +1,93 @@
+import type {
+  CatalogItem, Category, Me, Order, OrderStatus, PagedResult, ProblemDetails, Subscription,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly problem: ProblemDetails | null,
+    public readonly correlationId: string | null,
+  ) {
+    super(problem?.title ?? `Error ${status}`);
+  }
+
+  /** Human-readable message in Spanish, including validation details when present. */
+  get userMessage(): string {
+    const details = Object.values(this.problem?.errors ?? {}).flat();
+    if (details.length > 0) return details.join(" ");
+    switch (this.status) {
+      case 401: return "Tu sesión expiró. Vuelve a iniciar sesión.";
+      case 403: return "No tienes permiso para realizar esta acción.";
+      case 404: return "No se encontró el recurso o no tienes acceso a él.";
+      case 409: return this.problem?.title ?? "El recurso cambió. Recarga e inténtalo de nuevo.";
+      case 429: return "Demasiadas solicitudes. Espera un momento.";
+      default: return "Ocurrió un error inesperado. Inténtalo de nuevo.";
+    }
+  }
+}
+
+export type TokenProvider = () => Promise<string>;
+type Fetch = typeof fetch;
+
+export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: Fetch = fetch) {
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const token = await getToken();
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let problem: ProblemDetails | null = null;
+      try {
+        problem = (await response.json()) as ProblemDetails;
+      } catch {
+        // Non-JSON error body.
+      }
+      throw new ApiError(response.status, problem, response.headers.get("X-Correlation-ID"));
+    }
+    return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  }
+
+  const org = (id: string) => `/api/v1/organizations/${encodeURIComponent(id)}`;
+  const action = (o: Order, name: string, reason?: string) =>
+    request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/${name}`, { concurrencyStamp: o.concurrencyStamp, reason });
+
+  return {
+    me: () => request<Me>("GET", "/api/v1/me"),
+    categories: () => request<Category[]>("GET", "/api/v1/marketplace/categories"),
+    catalog: (organizationId: string, opts: { search?: string; categoryId?: string; page?: number } = {}) => {
+      const q = new URLSearchParams({ organizationId, page: String(opts.page ?? 1), pageSize: "50" });
+      if (opts.search) q.set("search", opts.search);
+      if (opts.categoryId) q.set("categoryId", opts.categoryId);
+      return request<PagedResult<CatalogItem>>("GET", `/api/v1/marketplace/items?${q}`);
+    },
+    orders: (organizationId: string, status?: OrderStatus) =>
+      request<Order[]>("GET", `${org(organizationId)}/orders${status ? `?status=${status}` : ""}`),
+    order: (organizationId: string, orderId: string) => request<Order>("GET", `${org(organizationId)}/orders/${orderId}`),
+    createOrder: (organizationId: string) => request<Order>("POST", `${org(organizationId)}/orders`),
+    addItem: (o: Pick<Order, "id" | "organizationId">, catalogItemId: string, quantity: number) =>
+      request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { catalogItemId, quantity }),
+    requestQuantityChange: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string, newQuantity: number) =>
+      request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, newQuantity }),
+    removeLine: (o: Order, lineId: string) => request<Order>("DELETE", `${org(o.organizationId)}/orders/${o.id}/lines/${lineId}`),
+    submit: (o: Order) => action(o, "submit"),
+    approveAsCustomer: (o: Order) => action(o, "customer-approval"),
+    approveAsPartner: (o: Order) => action(o, "partner-approval"),
+    reject: (o: Order, reason: string) => action(o, "reject", reason),
+    cancel: (o: Order) => action(o, "cancel"),
+    subscriptions: (organizationId: string) => request<Subscription[]>("GET", `${org(organizationId)}/subscriptions`),
+    partnerQueue: () => request<Order[]>("GET", "/api/v1/orders?status=PendingPartnerReview"),
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
+
+/** Returns the draft order for the organization, creating one if none exists. */
+export async function ensureDraft(api: Api, organizationId: string): Promise<Order> {
+  const drafts = await api.orders(organizationId, "Draft");
+  return drafts[0] ?? (await api.createOrder(organizationId));
+}

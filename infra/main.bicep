@@ -1,42 +1,85 @@
 targetScope = 'resourceGroup'
-@description('Azure region for CSP Commerce Hub')
+
+@description('Azure region for compute and shared resources')
 param location string = resourceGroup().location
+
+@description('Region for PostgreSQL. The subscription is restricted from PostgreSQL Flexible Server in eastus2 (verified 2026-10-19), so the closest allowed region is used.')
+param postgresLocation string = 'centralus'
+
 @description('Deployment environment')
-@allowed(['dev','test','prod'])
+@allowed(['dev', 'test', 'prod'])
 param environment string = 'dev'
+
 @description('Globally unique suffix for resource names')
 param uniqueSuffix string = uniqueString(subscription().id, resourceGroup().id)
+
+@description('Deploy the container apps. False on the first pass, before images exist in the registry.')
+param deployApps bool = false
+
+@description('API image reference, e.g. <acr>.azurecr.io/csp-commerce-api:<sha>')
+param apiImage string = ''
+
+@description('Web image reference')
+param webImage string = ''
+
+@description('Entra tenant that issues tokens for the API')
+param entraTenantId string = tenant().tenantId
+
+@description('Audience (application ID) of the API app registration')
+param apiAudience string
+
+@description('Monthly budget for this resource group in USD')
+param budgetAmount int = 100
+
+@description('First day of the current month; budgets must start on a month boundary')
+param budgetStartDate string = utcNow('yyyy-MM-01')
+
 var prefix = 'cspch-${environment}'
+var tags = {
+  project: 'csp-commerce-hub'
+  environment: environment
+  managedBy: 'bicep'
+}
+
+// Built-in role definition IDs
+var acrPullRoleId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
+var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
+
 resource log 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'log-${prefix}-${uniqueSuffix}'
   location: location
+  tags: tags
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
+    workspaceCapping: { dailyQuotaGb: 1 }
   }
 }
+
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: 'appi-${prefix}'
+  location: location
+  tags: tags
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: log.id
+    DisableLocalAuth: false
+  }
+}
+
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: 'acrcspch${environment}${uniqueSuffix}'
   location: location
+  tags: tags
   sku: { name: 'Basic' }
   properties: { adminUserEnabled: false }
 }
-resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
-  name: 'cae-${prefix}'
-  location: location
-  properties: {
-    appLogsConfiguration: {
-      destination: 'log-analytics'
-      logAnalyticsConfiguration: {
-        customerId: log.properties.customerId
-        sharedKey: log.listKeys().primarySharedKey
-      }
-    }
-  }
-}
+
 resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: 'kv-${prefix}-${take(uniqueSuffix, 8)}'
   location: location
+  tags: tags
   properties: {
     tenantId: subscription().tenantId
     sku: { family: 'A', name: 'standard' }
@@ -47,7 +90,286 @@ resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
     accessPolicies: []
   }
 }
+
+// Identities are created before the apps so role assignments exist when the first revision pulls its image.
+resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-${prefix}-api'
+  location: location
+  tags: tags
+}
+
+resource webIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-${prefix}-web'
+  location: location
+  tags: tags
+}
+
+resource apiAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acr.id, apiIdentity.id, acrPullRoleId)
+  scope: acr
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleId)
+    principalId: apiIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource webAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acr.id, webIdentity.id, acrPullRoleId)
+  scope: acr
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleId)
+    principalId: webIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource apiKvSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(kv.id, apiIdentity.id, kvSecretsUserRoleId)
+  scope: kv
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvSecretsUserRoleId)
+    principalId: apiIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// PostgreSQL with Entra-only authentication: no password exists. The API identity is the Entra administrator (dev only;
+// production should use a least-privilege database role).
+resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
+  name: 'psql-${prefix}-${take(uniqueSuffix, 8)}'
+  location: postgresLocation
+  tags: tags
+  sku: {
+    name: 'Standard_B1ms'
+    tier: 'Burstable'
+  }
+  properties: {
+    version: '16'
+    storage: {
+      storageSizeGB: 32
+      autoGrow: 'Disabled'
+    }
+    backup: {
+      backupRetentionDays: 7
+      geoRedundantBackup: 'Disabled'
+    }
+    highAvailability: { mode: 'Disabled' }
+    authConfig: {
+      activeDirectoryAuth: 'Enabled'
+      passwordAuth: 'Disabled'
+      tenantId: subscription().tenantId
+    }
+    network: { publicNetworkAccess: 'Enabled' }
+  }
+}
+
+// Allows Azure-hosted clients (Container Apps egress) only. Replace with private networking before production.
+resource postgresAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
+  parent: postgres
+  name: 'AllowAzureServices'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
+}
+
+resource postgresDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
+  parent: postgres
+  name: 'cspch'
+  properties: {
+    charset: 'UTF8'
+    collation: 'en_US.utf8'
+  }
+}
+
+module postgresAdmin 'modules/postgres-admin.bicep' = {
+  name: 'postgres-admin'
+  params: {
+    serverName: postgres.name
+    principalId: apiIdentity.properties.principalId
+    principalName: apiIdentity.name
+    tenantId: subscription().tenantId
+  }
+  dependsOn: [postgresAllowAzure, postgresDb]
+}
+
+resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: 'cae-${prefix}'
+  location: location
+  tags: tags
+  properties: {
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: log.properties.customerId
+        sharedKey: log.listKeys().primarySharedKey
+      }
+    }
+  }
+}
+
+resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: 'ca-${prefix}-api'
+  location: location
+  tags: tags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${apiIdentity.id}': {} }
+  }
+  properties: {
+    managedEnvironmentId: env.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        allowInsecure: false
+      }
+      registries: [
+        {
+          server: acr.properties.loginServer
+          identity: apiIdentity.id
+        }
+      ]
+      secrets: [
+        {
+          name: 'appinsights-connection-string'
+          value: appInsights.properties.ConnectionString
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'api'
+          image: apiImage
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: [
+            { name: 'ASPNETCORE_ENVIRONMENT', value: 'Dev' }
+            { name: 'AZURE_CLIENT_ID', value: apiIdentity.properties.clientId }
+            { name: 'ConnectionStrings__Postgres', value: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${postgresDb.name};Username=${apiIdentity.name};Ssl Mode=Require' }
+            { name: 'Database__UseEntraAuthentication', value: 'true' }
+            { name: 'Database__MigrateOnStartup', value: 'true' }
+            { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
+            { name: 'Authentication__EntraId__Audience', value: apiAudience }
+            { name: 'PartnerCenter__Enabled', value: 'false' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
+          ]
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: { path: '/health', port: 8080 }
+              periodSeconds: 30
+            }
+            {
+              type: 'Readiness'
+              httpGet: { path: '/health/ready', port: 8080 }
+              initialDelaySeconds: 5
+              periodSeconds: 15
+              failureThreshold: 6
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 2
+      }
+    }
+  }
+  dependsOn: [apiAcrPull, postgresAdmin]
+}
+
+resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: 'ca-${prefix}-web'
+  location: location
+  tags: tags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${webIdentity.id}': {} }
+  }
+  properties: {
+    managedEnvironmentId: env.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 3000
+        transport: 'auto'
+        allowInsecure: false
+      }
+      registries: [
+        {
+          server: acr.properties.loginServer
+          identity: webIdentity.id
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'web'
+          image: webImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 2
+      }
+    }
+  }
+  dependsOn: [webAcrPull]
+}
+
+resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
+  name: 'budget-${prefix}'
+  properties: {
+    category: 'Cost'
+    amount: budgetAmount
+    timeGrain: 'Monthly'
+    timePeriod: { startDate: budgetStartDate }
+    notifications: {
+      actual50: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 50
+        thresholdType: 'Actual'
+        contactEmails: []
+        contactRoles: ['Owner']
+      }
+      actual80: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 80
+        thresholdType: 'Actual'
+        contactEmails: []
+        contactRoles: ['Owner']
+      }
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Forecasted'
+        contactEmails: []
+        contactRoles: ['Owner']
+      }
+    }
+  }
+}
+
 output registryName string = acr.name
 output registryLoginServer string = acr.properties.loginServer
 output containerAppsEnvironmentId string = env.id
 output keyVaultName string = kv.name
+output postgresServer string = postgres.properties.fullyQualifiedDomainName
+output apiUrl string = deployApps ? 'https://${api!.properties.configuration.ingress.fqdn}' : ''
+output webUrl string = deployApps ? 'https://${web!.properties.configuration.ingress.fqdn}' : ''

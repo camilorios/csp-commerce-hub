@@ -1,10 +1,10 @@
 using System.Text.Json.Serialization;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using CspCommerce.Api.Organizations;
 using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,17 +20,20 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddPartnerCenter();
 
-builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+builder.Services.AddPlatformDatabase(builder.Configuration);
+
+// Telemetry to Application Insights only when a connection string is provided (Azure); no-op locally and in tests.
+if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
 {
-    var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString("Postgres")
-        ?? throw new InvalidOperationException("Connection string 'Postgres' is not configured.");
-    options.UseNpgsql(connectionString);
-});
+    builder.Services.AddOpenTelemetry().UseAzureMonitor();
+}
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("database", tags: ["ready"]);
 
 var app = builder.Build();
+
+await app.MigrateIfConfiguredAsync();
 
 app.UseExceptionHandler();
 app.UseMiddleware<CorrelationIdMiddleware>();
@@ -57,6 +60,6 @@ app.MapGet("/api/v1/catalog", () => Results.Ok(new
 app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
 
-app.Run();
+await app.RunAsync();
 
 public partial class Program { }

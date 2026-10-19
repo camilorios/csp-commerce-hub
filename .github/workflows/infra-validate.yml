@@ -16,9 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Bicep CLI
+      - name: Build and lint Bicep (Azure CLI bundled Bicep, no Azure login)
         run: |
-          curl -fsSL https://raw.githubusercontent.com/Azure/bicep/main/install/install.sh | bash
-          echo "$HOME/.bicep/bin" >> "$GITHUB_PATH"
-      - name: Compile Bicep
-        run: bicep build infra/main.bicep --stdout > /dev/null
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep lint --file infra/main.bicep

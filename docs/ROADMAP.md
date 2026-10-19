@@ -2,9 +2,9 @@
 
 ## Sprint 0 — Foundation
 - [x] Repository skeleton, sample read-only API, basic portal, CI workflow
-- [ ] Validate CI results and add automated tests
-- [ ] Audit upstream source and licenses
-- [ ] Threat model, tenant boundaries, authorization design
+- [x] Validate CI results and add automated tests
+- [x] Audit upstream source and licenses (see docs/audit/BASELINE-ASSESSMENT.md)
+- [x] Initial threat model (docs/architecture/THREAT-MODEL.md); detailed authorization design in Sprint 1
 
 ## Sprint 1 — Identity and data
 - Entra ID authentication, roles, tenant isolation

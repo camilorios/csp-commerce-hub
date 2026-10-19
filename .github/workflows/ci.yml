@@ -30,6 +30,30 @@ jobs:
         with:
           name: api-test-results
           path: TestResults
+  api-postgres:
+    # Runs the API suite against PostgreSQL, applying the committed EF Core migrations.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cspch
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: cspch_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U cspch" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CSPCH_TEST_POSTGRES: Host=localhost;Port=5432;Database=cspch_test;Username=cspch;Password=ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet tool restore
+      - name: Fail if model changes lack a migration
+        run: dotnet ef migrations has-pending-model-changes -p apps/api
+      - run: dotnet test CspCommerceHub.slnx -c Release
   web:
     runs-on: ubuntu-latest
     defaults:

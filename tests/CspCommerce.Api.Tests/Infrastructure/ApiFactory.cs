@@ -1,0 +1,179 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using CspCommerce.Api.Domain;
+using CspCommerce.Api.Persistence;
+using CspCommerce.Api.Security;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CspCommerce.Api.Tests.Infrastructure;
+
+/// <summary>
+/// Hosts the API with a fake authentication scheme. Uses SQLite in-memory by default;
+/// set CSPCH_TEST_POSTGRES to a connection string to run against PostgreSQL with real migrations (CI).
+/// </summary>
+public sealed class ApiFactory : WebApplicationFactory<Program>
+{
+    private static readonly string? PostgresConnectionString = Environment.GetEnvironmentVariable("CSPCH_TEST_POSTGRES");
+
+    private readonly SqliteConnection? _sqlite;
+
+    public ApiFactory()
+    {
+        if (PostgresConnectionString is null)
+        {
+            _sqlite = new SqliteConnection("DataSource=:memory:");
+            _sqlite.Open();
+        }
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("Authentication:EntraId:TenantId", "00000000-0000-0000-0000-000000000001");
+        builder.UseSetting("Authentication:EntraId:Audience", "api://cspch-tests");
+        builder.UseSetting("RateLimiting:PermitPerMinute", "10000");
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddAuthentication(TestAuthHandler.Scheme)
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.Scheme, _ => { });
+            services.PostConfigure<AuthenticationOptions>(o =>
+            {
+                o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
+                o.DefaultChallengeScheme = TestAuthHandler.Scheme;
+            });
+
+            foreach (var descriptor in services.Where(d =>
+                         d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||
+                         d.ServiceType == typeof(DbContextOptions) ||
+                         (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(AppDbContext)) &&
+                          d.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration", StringComparison.Ordinal))).ToList())
+            {
+                services.Remove(descriptor);
+            }
+
+            services.AddDbContext<AppDbContext>(o =>
+            {
+                if (_sqlite is not null)
+                {
+                    o.UseSqlite(_sqlite);
+                }
+                else
+                {
+                    o.UseNpgsql(PostgresConnectionString);
+                }
+            });
+        });
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (_sqlite is not null)
+        {
+            db.Database.EnsureCreated();
+        }
+        else
+        {
+            // Validates the committed migrations against a real PostgreSQL server.
+            db.Database.EnsureDeleted();
+            db.Database.Migrate();
+        }
+        return host;
+    }
+
+    public HttpClient CreateClientAs(TestUser user)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ObjectId.ToString());
+        if (user.Roles.Length > 0)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, string.Join(',', user.Roles));
+        }
+        return client;
+    }
+
+    /// <summary>Seeds data bypassing tenant filters, as a system actor.</summary>
+    public async Task<T> WithDbAsync<T>(Func<AppDbContext, Task<T>> action)
+    {
+        using var scope = Services.CreateScope();
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
+        await using var db = new AppDbContext(options, new SystemUser(), TimeProvider.System);
+        return await action(db);
+    }
+
+    public async Task<Organization> SeedOrganizationAsync(string name, params (Guid user, OrganizationRole role)[] members)
+    {
+        return await WithDbAsync(async db =>
+        {
+            var org = new Organization { Name = name, CountryCode = "CO" };
+            org.Memberships.AddRange(members.Select(m => new OrganizationMembership { UserObjectId = m.user, Role = m.role }));
+            db.Organizations.Add(org);
+            await db.SaveChangesAsync();
+            return org;
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        _sqlite?.Dispose();
+    }
+
+    private sealed class SystemUser : ICurrentUser
+    {
+        public Guid? ObjectId => null;
+        public bool IsPartnerStaff => true;
+        public string? CorrelationId => null;
+    }
+}
+
+public sealed record TestUser(Guid ObjectId, params string[] Roles)
+{
+    public static TestUser Customer() => new(Guid.NewGuid());
+    public static TestUser Admin() => new(Guid.NewGuid(), PartnerRoles.PlatformAdmin);
+    public static TestUser Operator() => new(Guid.NewGuid(), PartnerRoles.PartnerOperator);
+    public static TestUser Finance() => new(Guid.NewGuid(), PartnerRoles.FinanceAnalyst);
+}
+
+/// <summary>Authenticates from test headers, emitting the same claim names Entra ID issues (oid, roles).</summary>
+public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string Scheme = "Test";
+    public const string UserHeader = "X-Test-User";
+    public const string RolesHeader = "X-Test-Roles";
+
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!Request.Headers.TryGetValue(UserHeader, out var oid))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        var claims = new List<Claim> { new("oid", oid.ToString()) };
+        var roles = Request.Headers[RolesHeader].ToString();
+        claims.AddRange(roles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim("roles", r)));
+
+        var identity = new ClaimsIdentity(claims, Scheme, "name", "roles");
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme)));
+    }
+}
+
+public static class HttpClientJson
+{
+    public static readonly System.Text.Json.JsonSerializerOptions Options = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+}

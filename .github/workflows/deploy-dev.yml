@@ -54,7 +54,7 @@ jobs:
           echo "web=$web" >> "$GITHUB_OUTPUT"
 
       - name: Scan API image (fail on fixable critical)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.images.outputs.api }}
           severity: CRITICAL
@@ -62,7 +62,7 @@ jobs:
           ignore-unfixed: true
 
       - name: Scan web image (fail on fixable critical)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.images.outputs.web }}
           severity: CRITICAL

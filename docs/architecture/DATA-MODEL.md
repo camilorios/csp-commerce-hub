@@ -32,6 +32,14 @@ erDiagram
   }
 ```
 
+## Sprint 2 — Partner Center (solo lectura)
+
+| Tabla | Clave única | Notas |
+|-------|-------------|-------|
+| `customer_subscriptions` | `PartnerCenterSubscriptionId` | Pertenece a un tenant (`OrganizationId`, filtro por membresía); `MissingFromSourceSince` |
+| `partner_center_products` | `(ProductId, Country, TargetView)` | Global, solo para el personal del partner |
+| `sync_runs` | — | Estado, contadores, error saneado |
+
 ## Convenciones
 
 - Todas las entidades heredan de `Entity`: `Id`, `ConcurrencyStamp` (token de concurrencia), `CreatedAt/By`, `UpdatedAt/By`, `IsDeleted`, `DeletedAt/By`.

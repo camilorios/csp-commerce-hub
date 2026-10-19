@@ -1,6 +1,20 @@
 # Changelog
 
-## [Unreleased] — Sprint 1
+## [Unreleased] — Sprint 2
+
+### Added
+- Read-only Partner Center REST client (customers, subscriptions, products) with continuation paging,
+  retry/backoff honoring Retry-After, MS-RequestId/MS-CorrelationId, and a GET-only guard.
+- App-only auth via Azure.Identity (managed identity / federation; client secret only for local dev).
+- Idempotent sync of customers → organizations, subscriptions and product catalog; background worker; sync run tracking.
+- Endpoints: start/list/get sync runs, organization subscriptions (tenant-isolated), Partner Center product search.
+- Migration `PartnerCenterReadOnlySync`.
+- Partner Center simulator for tests (synthetic data only); 37 tests total.
+
+### Changed
+- Tests use a temporary SQLite file per host instead of a shared in-memory connection.
+
+## Sprint 1
 
 ### Added
 - Entra ID JWT authentication (config validated at startup) and authenticated-by-default fallback policy.

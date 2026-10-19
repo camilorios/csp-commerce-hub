@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using CspCommerce.Api.Domain;
+using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
 using Microsoft.AspNetCore.Authentication;
@@ -17,21 +18,26 @@ using Microsoft.Extensions.Options;
 namespace CspCommerce.Api.Tests.Infrastructure;
 
 /// <summary>
-/// Hosts the API with a fake authentication scheme. Uses SQLite in-memory by default;
+/// Hosts the API with a fake authentication scheme. Uses a temporary SQLite file by default (one per host, so the
+/// background worker and requests get independent connections);
 /// set CSPCH_TEST_POSTGRES to a connection string to run against PostgreSQL with real migrations (CI).
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     private static readonly string? PostgresConnectionString = Environment.GetEnvironmentVariable("CSPCH_TEST_POSTGRES");
 
-    private readonly SqliteConnection? _sqlite;
+    private readonly string? _sqliteConnectionString;
+    private readonly string? _sqlitePath;
+
+    public FakePartnerCenter PartnerCenter { get; } = new();
+    public RecordingRetryDelay RetryDelay { get; } = new();
 
     public ApiFactory()
     {
         if (PostgresConnectionString is null)
         {
-            _sqlite = new SqliteConnection("DataSource=:memory:");
-            _sqlite.Open();
+            _sqlitePath = Path.Combine(Path.GetTempPath(), $"cspch-test-{Guid.NewGuid():N}.db");
+            _sqliteConnectionString = new SqliteConnectionStringBuilder { DataSource = _sqlitePath, Pooling = false, DefaultTimeout = 30 }.ToString();
         }
     }
 
@@ -41,6 +47,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Authentication:EntraId:TenantId", "00000000-0000-0000-0000-000000000001");
         builder.UseSetting("Authentication:EntraId:Audience", "api://cspch-tests");
         builder.UseSetting("RateLimiting:PermitPerMinute", "10000");
+        builder.UseSetting("PartnerCenter:Enabled", "true");
+        builder.UseSetting("PartnerCenter:TenantId", "00000000-0000-0000-0000-000000000001");
+        builder.UseSetting("PartnerCenter:ClientId", "00000000-0000-0000-0000-000000000002");
+        builder.UseSetting("PartnerCenter:CustomerPageSize", "2");
         builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication(TestAuthHandler.Scheme)
@@ -50,6 +60,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
                 o.DefaultChallengeScheme = TestAuthHandler.Scheme;
             });
+
+            // Partner Center is always simulated in tests: no network, no real credentials.
+            services.AddSingleton<IPartnerCenterTokenProvider, FakeTokenProvider>();
+            services.AddSingleton<IRetryDelay>(RetryDelay);
+            services.AddHttpClient(PartnerCenterClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => PartnerCenter);
 
             foreach (var descriptor in services.Where(d =>
                          d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||
@@ -62,9 +77,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
             services.AddDbContext<AppDbContext>(o =>
             {
-                if (_sqlite is not null)
+                if (_sqliteConnectionString is not null)
                 {
-                    o.UseSqlite(_sqlite);
+                    o.UseSqlite(_sqliteConnectionString);
                 }
                 else
                 {
@@ -79,9 +94,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         var host = base.CreateHost(builder);
         using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (_sqlite is not null)
+        if (_sqliteConnectionString is not null)
         {
             db.Database.EnsureCreated();
+            db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
         }
         else
         {
@@ -108,7 +124,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
-        await using var db = new AppDbContext(options, new SystemUser(), TimeProvider.System);
+        await using var db = new AppDbContext(options, new SystemActor(), TimeProvider.System);
         return await action(db);
     }
 
@@ -127,15 +143,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        _sqlite?.Dispose();
+        if (_sqlitePath is not null)
+        {
+            foreach (var file in new[] { _sqlitePath, _sqlitePath + "-wal", _sqlitePath + "-shm" })
+            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (IOException)
+                {
+                    // Best effort: temp files are harmless if a handle lingers.
+                }
+            }
+        }
     }
 
-    private sealed class SystemUser : ICurrentUser
-    {
-        public Guid? ObjectId => null;
-        public bool IsPartnerStaff => true;
-        public string? CorrelationId => null;
-    }
 }
 
 public sealed record TestUser(Guid ObjectId, params string[] Roles)

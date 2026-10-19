@@ -1,0 +1,48 @@
+namespace CspCommerce.Api.PartnerCenter;
+
+// Wire contracts for the Partner Center REST API (v1). Only the fields this application uses are mapped;
+// unknown fields are ignored so additive API changes do not break deserialization.
+
+public sealed record PcLink(string Uri, string? Method, IReadOnlyList<PcHeader>? Headers);
+
+public sealed record PcHeader(string Key, string Value);
+
+public sealed record PcLinks(PcLink? Self, PcLink? Next);
+
+public sealed record PcCollection<T>(int TotalCount, IReadOnlyList<T> Items, PcLinks? Links);
+
+public sealed record PcCompanyProfile(string? TenantId, string? Domain, string? CompanyName);
+
+public sealed record PcCustomer(string Id, PcCompanyProfile? CompanyProfile, string? RelationshipToPartner);
+
+public sealed record PcProductType(string? Id, string? DisplayName);
+
+public sealed record PcSubscription(
+    string Id,
+    string? OfferId,
+    string? OfferName,
+    string? FriendlyName,
+    PcProductType? ProductType,
+    int Quantity,
+    string? UnitType,
+    string? Status,
+    string? BillingCycle,
+    string? TermDuration,
+    bool AutoRenewEnabled,
+    bool IsTrial,
+    DateTimeOffset? EffectiveStartDate,
+    DateTimeOffset? CommitmentEndDate,
+    DateTimeOffset? CancellationAllowedUntilDate);
+
+public sealed record PcProduct(string Id, string? Title, string? Description, PcProductType? ProductType, string? PublisherName);
+
+/// <summary>Partner Center error body (<c>code</c>, <c>description</c>).</summary>
+public sealed record PcError(int? Code, string? Description);
+
+public sealed class PartnerCenterException(string message, int statusCode, int? errorCode, string requestId)
+    : Exception(message)
+{
+    public int StatusCode { get; } = statusCode;
+    public int? ErrorCode { get; } = errorCode;
+    public string RequestId { get; } = requestId;
+}

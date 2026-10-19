@@ -11,6 +11,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<OrganizationMembership> OrganizationMemberships => Set<OrganizationMembership>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<CustomerSubscription> CustomerSubscriptions => Set<CustomerSubscription>();
+    public DbSet<PartnerCenterProduct> PartnerCenterProducts => Set<PartnerCenterProduct>();
+    public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
 
     // Read by the global query filters on every query, so isolation follows the current request's caller.
     private Guid CurrentUserId => currentUser.ObjectId ?? Guid.Empty;
@@ -43,6 +46,55 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasOne(m => m.Organization).WithMany(o => o.Memberships)
                 .HasForeignKey(m => m.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(m => !m.IsDeleted);
+        });
+
+        modelBuilder.Entity<CustomerSubscription>(b =>
+        {
+            b.ToTable("customer_subscriptions");
+            b.Property(x => x.PartnerCenterSubscriptionId).HasMaxLength(64);
+            b.Property(x => x.OfferId).HasMaxLength(128);
+            b.Property(x => x.OfferName).HasMaxLength(256);
+            b.Property(x => x.FriendlyName).HasMaxLength(256);
+            b.Property(x => x.ProductType).HasMaxLength(64);
+            b.Property(x => x.UnitType).HasMaxLength(64);
+            b.Property(x => x.Status).HasMaxLength(32);
+            b.Property(x => x.BillingCycle).HasMaxLength(32);
+            b.Property(x => x.TermDuration).HasMaxLength(16);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.PartnerCenterSubscriptionId).IsUnique();
+            b.HasIndex(x => x.OrganizationId);
+            b.HasOne(x => x.Organization).WithMany()
+                .HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            // Tenant-owned: same isolation rule as organizations, keyed by OrganizationId.
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+        });
+
+        modelBuilder.Entity<PartnerCenterProduct>(b =>
+        {
+            b.ToTable("partner_center_products");
+            b.Property(x => x.ProductId).HasMaxLength(64);
+            b.Property(x => x.Country).HasMaxLength(2).IsFixedLength();
+            b.Property(x => x.TargetView).HasMaxLength(64);
+            b.Property(x => x.Title).HasMaxLength(512);
+            b.Property(x => x.Description).HasMaxLength(4000);
+            b.Property(x => x.ProductType).HasMaxLength(64);
+            b.Property(x => x.PublisherName).HasMaxLength(256);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.ProductId, x.Country, x.TargetView }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<SyncRun>(b =>
+        {
+            b.ToTable("sync_runs");
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.Kind, x.Status });
+            b.HasQueryFilter(x => !x.IsDeleted);
         });
 
         modelBuilder.Entity<AuditEntry>(b =>

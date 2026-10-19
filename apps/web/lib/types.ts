@@ -112,6 +112,23 @@ export interface Subscription {
   missingFromSourceSince: string | null;
 }
 
+export type SyncKind = "Customers" | "Subscriptions" | "Products";
+export type SyncStatus = "Pending" | "Running" | "Succeeded" | "CompletedWithErrors" | "Failed";
+
+export interface SyncRun {
+  id: string;
+  kind: SyncKind;
+  status: SyncStatus;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  itemsRead: number;
+  itemsCreated: number;
+  itemsUpdated: number;
+  itemsFailed: number;
+  error: string | null;
+}
+
 export interface ProblemDetails {
   title?: string;
   status?: number;

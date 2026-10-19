@@ -19,10 +19,19 @@ public sealed class PartnerCenterOptions
     public string? ClientId { get; set; }
 
     /// <summary>
-    /// Only for local development, supplied from Key Vault or user secrets. When empty, DefaultAzureCredential
-    /// is used (managed identity / workload identity federation in Azure).
+    /// Client ID of a user-assigned managed identity trusted by the app registration through a federated credential.
+    /// When set, tokens are obtained without any secret: the managed identity's token is the client assertion.
     /// </summary>
+    public string? ManagedIdentityClientId { get; set; }
+
+    /// <summary>Only for local development, supplied from user secrets. Never configure in Azure.</summary>
     public string? ClientSecret { get; set; }
+
+    /// <summary>
+    /// Optional allowlist of customer tenant IDs for subscription sync. When set, only these customers' subscriptions
+    /// are read (used to validate the integration against a test customer before syncing everyone).
+    /// </summary>
+    public string[]? SubscriptionSyncTenantIds { get; set; }
 
     [Range(1, 500)]
     public int CustomerPageSize { get; set; } = 100;

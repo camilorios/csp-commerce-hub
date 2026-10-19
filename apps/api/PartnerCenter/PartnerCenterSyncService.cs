@@ -79,6 +79,11 @@ public sealed class PartnerCenterSyncService(
             .Where(o => o.PartnerCenterTenantId != null)
             .Select(o => new { o.Id, TenantId = o.PartnerCenterTenantId!.Value })
             .ToListAsync(ct);
+        if (options.Value.SubscriptionSyncTenantIds is { Length: > 0 } allowlist)
+        {
+            var allowed = allowlist.Select(Guid.Parse).ToHashSet();
+            orgs = orgs.Where(o => allowed.Contains(o.TenantId)).ToList();
+        }
 
         foreach (var org in orgs)
         {

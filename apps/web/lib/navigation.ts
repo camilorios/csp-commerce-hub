@@ -17,7 +17,7 @@ export function navigationFor(me: Me): NavItem[] {
     );
   }
   if (isPartnerManager(me)) {
-    items.push({ href: "/portal/approvals", label: "Aprobaciones" });
+    items.push({ href: "/portal/approvals", label: "Aprobaciones" }, { href: "/portal/admin/sync", label: "Partner Center" });
   }
   return items;
 }

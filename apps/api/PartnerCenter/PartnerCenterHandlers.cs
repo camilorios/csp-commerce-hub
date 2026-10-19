@@ -13,12 +13,29 @@ public interface IPartnerCenterTokenProvider
 /// <summary>App-only token via Azure.Identity (MSAL under the hood). Tokens are cached by the credential and never logged.</summary>
 public sealed class AzureIdentityTokenProvider(IOptions<PartnerCenterOptions> options) : IPartnerCenterTokenProvider
 {
+    public const string FederationAudience = "api://AzureADTokenExchange/.default";
+
     private readonly TokenCredential _credential = CreateCredential(options.Value);
 
-    private static TokenCredential CreateCredential(PartnerCenterOptions o) =>
-        string.IsNullOrEmpty(o.ClientSecret)
-            ? new DefaultAzureCredential(new DefaultAzureCredentialOptions { TenantId = o.TenantId, ManagedIdentityClientId = o.ClientId })
-            : new ClientSecretCredential(o.TenantId, o.ClientId, o.ClientSecret);
+    /// <summary>
+    /// Secretless in Azure: a managed identity token is exchanged as the client assertion for the Partner Center app
+    /// registration (federated identity credential). A client secret is accepted only for local development.
+    /// </summary>
+    internal static TokenCredential CreateCredential(PartnerCenterOptions o)
+    {
+        if (!string.IsNullOrEmpty(o.ManagedIdentityClientId))
+        {
+            var managedIdentity = new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(o.ManagedIdentityClientId));
+            return new ClientAssertionCredential(o.TenantId, o.ClientId,
+                async ct => (await managedIdentity.GetTokenAsync(new TokenRequestContext([FederationAudience]), ct)).Token);
+        }
+        if (!string.IsNullOrEmpty(o.ClientSecret))
+        {
+            return new ClientSecretCredential(o.TenantId, o.ClientId, o.ClientSecret);
+        }
+        throw new InvalidOperationException(
+            "Partner Center needs PartnerCenter:ManagedIdentityClientId (Azure) or PartnerCenter:ClientSecret (local development).");
+    }
 
     public async ValueTask<string> GetTokenAsync(CancellationToken ct) =>
         (await _credential.GetTokenAsync(new TokenRequestContext([PartnerCenterOptions.Scope]), ct)).Token;

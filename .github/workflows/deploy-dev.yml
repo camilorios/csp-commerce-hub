@@ -69,6 +69,13 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
+      - name: Refresh Azure login (OIDC assertions expire after ~10 minutes)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
       - name: Push images
         run: |
           az acr login -n "${{ steps.infra.outputs.acr }}"

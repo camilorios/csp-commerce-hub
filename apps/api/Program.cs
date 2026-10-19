@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
+using CspCommerce.Api.Marketplace;
 using CspCommerce.Api.Organizations;
 using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
@@ -19,6 +20,7 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddPartnerCenter();
+builder.Services.AddMarketplace();
 
 builder.Services.AddPlatformDatabase(builder.Configuration);
 
@@ -59,6 +61,8 @@ app.MapGet("/api/v1/catalog", () => Results.Ok(new
 
 app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
+app.MapCatalogEndpoints();
+app.MapOrderEndpoints();
 
 await app.RunAsync();
 

@@ -50,7 +50,9 @@ public static class SecurityServiceCollectionExtensions
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(Policies.PartnerStaff, p => p.RequireRole(PartnerRoles.All))
             .AddPolicy(Policies.ManageOrganizations, p => p.RequireRole(PartnerRoles.PlatformAdmin, PartnerRoles.PartnerOperator))
-            .AddPolicy(Policies.PlatformAdmin, p => p.RequireRole(PartnerRoles.PlatformAdmin));
+            .AddPolicy(Policies.PlatformAdmin, p => p.RequireRole(PartnerRoles.PlatformAdmin))
+            .AddPolicy(Policies.ManageCatalog, p => p.RequireRole(PartnerRoles.PlatformAdmin, PartnerRoles.PartnerOperator))
+            .AddPolicy(Policies.ManageFinance, p => p.RequireRole(PartnerRoles.PlatformAdmin, PartnerRoles.FinanceAnalyst));
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();

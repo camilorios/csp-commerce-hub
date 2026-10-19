@@ -40,6 +40,17 @@ erDiagram
 | `partner_center_products` | `(ProductId, Country, TargetView)` | Global, solo para el personal del partner |
 | `sync_runs` | — | Estado, contadores, error saneado |
 
+## Sprint 3 — Marketplace
+
+| Tabla | Clave única | Notas |
+|-------|-------------|-------|
+| `product_categories` | `Slug` | |
+| `catalog_items` | `Sku` | Costo y margen (decimal 18,4 / 9,4); mapeo a Partner Center interno |
+| `customer_prices` | `(OrganizationId, CatalogItemId)` | Tenant-owned; margen o precio fijo |
+| `exchange_rates` | `(From, To, EffectiveDate)` | Inmutable por fecha |
+| `orders` | `Number` | Tenant-owned; estados del flujo; totales y TRM congelados al enviar |
+| `order_lines` | — | `NewSubscription` / `QuantityChange` (FK a `customer_subscriptions`) |
+
 ## Convenciones
 
 - Todas las entidades heredan de `Entity`: `Id`, `ConcurrencyStamp` (token de concurrencia), `CreatedAt/By`, `UpdatedAt/By`, `IsDeleted`, `DeletedAt/By`.

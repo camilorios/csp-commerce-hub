@@ -17,6 +17,8 @@ public static class Policies
     public const string PartnerStaff = nameof(PartnerStaff);
     public const string ManageOrganizations = nameof(ManageOrganizations);
     public const string PlatformAdmin = nameof(PlatformAdmin);
+    public const string ManageCatalog = nameof(ManageCatalog);
+    public const string ManageFinance = nameof(ManageFinance);
 }
 
 public interface ICurrentUser

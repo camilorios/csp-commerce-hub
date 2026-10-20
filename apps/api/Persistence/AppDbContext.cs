@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+    public DbSet<ProvisioningOperation> ProvisioningOperations => Set<ProvisioningOperation>();
 
     // Read by the global query filters on every query, so isolation follows the current request's caller.
     private Guid CurrentUserId => currentUser.ObjectId ?? Guid.Empty;
@@ -191,6 +192,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasOne<CustomerSubscription>().WithMany().HasForeignKey(x => x.TargetSubscriptionId).OnDelete(DeleteBehavior.Restrict);
             // Lines are only reachable through their (tenant-filtered) order.
             b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<ProvisioningOperation>(b =>
+        {
+            b.ToTable("provisioning_operations");
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.Mode).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.CartId).HasMaxLength(64);
+            b.Property(x => x.PartnerCenterOrderId).HasMaxLength(64);
+            b.Property(x => x.PartnerCenterSubscriptionId).HasMaxLength(64);
+            b.Property(x => x.RequestPayload).HasMaxLength(20000);
+            b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.OrderId);
+            b.HasIndex(x => x.RequestId).IsUnique();
+            b.HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrderLine>().WithMany().HasForeignKey(x => x.OrderLineId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
         });
 
         modelBuilder.Entity<AuditEntry>(b =>

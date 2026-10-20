@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { OrderActions } from "../../../../components/OrderActions";
+import { ProvisioningPanel } from "../../../../components/ProvisioningPanel";
 import { StatusBadge } from "../../../../components/StatusBadge";
-import { formatDate, formatLocal, formatUsd } from "../../../../lib/format";
+import { formatDate, formatLocal, formatUsd, lineKindLabel } from "../../../../lib/format";
 import { availableActions } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import type { Order } from "../../../../lib/types";
@@ -73,7 +74,7 @@ export default function OrderDetailPage() {
               {order.lines.map((l) => (
                 <tr key={l.id}>
                   <td>{names.get(l.catalogItemId) ?? l.catalogItemId}</td>
-                  <td>{l.kind === "NewSubscription" ? "Nueva suscripción" : "Cambio de cantidad"}</td>
+                  <td>{lineKindLabel[l.kind]}</td>
                   <td className="num">{l.previousQuantity != null ? `${l.previousQuantity} → ${l.quantity}` : l.quantity}</td>
                   <td className="num">{formatUsd(l.unitPriceUsd)}</td>
                   <td className="num">{formatUsd(l.lineTotalUsd)}</td>
@@ -87,9 +88,7 @@ export default function OrderDetailPage() {
       {error && <p className="alert" role="alert">{error}</p>}
       <h2>Acciones</h2>
       <OrderActions api={api} me={me} order={order} onChange={setOrder} />
-      {order.status === "Approved" && (
-        <p className="notice">Pedido aprobado. El aprovisionamiento en Microsoft se habilitará en una fase posterior.</p>
-      )}
+      <ProvisioningPanel api={api} me={me} order={order} onOrderChange={setOrder} />
     </>
   );
 }

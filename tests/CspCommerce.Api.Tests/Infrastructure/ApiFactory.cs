@@ -38,6 +38,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     /// <summary>Optional Marketplace:LocalCurrency; default is USD only (Guatemala).</summary>
     public string? LocalCurrency { get; init; }
+
+    /// <summary>Extra configuration for a specific test host (e.g. Partner Center write mode).</summary>
+    public Dictionary<string, string> Settings { get; init; } = [];
     public RecordingRetryDelay RetryDelay { get; } = new();
 
     public ApiFactory()
@@ -60,6 +63,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("PartnerCenter:ClientId", "00000000-0000-0000-0000-000000000002");
         builder.UseSetting("PartnerCenter:CustomerPageSize", "2");
         builder.UseSetting("Marketplace:LocalCurrency", LocalCurrency ?? "");
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
         builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication(TestAuthHandler.Scheme)

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Web;
 using CspCommerce.Api.PartnerCenter;
 
@@ -27,7 +28,42 @@ public sealed class FakePartnerCenter : HttpMessageHandler
 
     public ConcurrentQueue<RecordedRequest> Requests { get; } = new();
 
-    public sealed record RecordedRequest(HttpMethod Method, string PathAndQuery, string? RequestId, string? CorrelationId, string? ContinuationToken, string? Authorization);
+    /// <summary>Full subscription resources served by GET .../subscriptions/{id} and updated by PATCH.</summary>
+    public ConcurrentDictionary<string, JsonObject> SubscriptionResources { get; } = new();
+
+    public ConcurrentDictionary<string, int> CheckoutCounts { get; } = new();
+
+    /// <summary>When set, checkout returns this order error instead of an order.</summary>
+    public string? CheckoutOrderError { get; set; }
+
+    /// <summary>When true, PATCH responds 202 (asynchronous completion).</summary>
+    public bool PatchReturnsAccepted { get; set; }
+
+    public IEnumerable<RecordedRequest> Writes => Requests.Where(r => r.Method != HttpMethod.Get);
+
+    public sealed record RecordedRequest(HttpMethod Method, string PathAndQuery, string? RequestId, string? CorrelationId, string? ContinuationToken, string? Authorization, string? Body = null);
+
+    public static JsonObject SubscriptionResource(string id, int quantity, DateTimeOffset? cancellationAllowedUntil, params (int Quantity, DateTimeOffset AllowedUntil)[] refundable) =>
+        new()
+        {
+            ["id"] = id,
+            ["offerId"] = "CFQ7TTC0LH18:0001:CFQ7TTC0J1FV",
+            ["quantity"] = quantity,
+            ["status"] = "active",
+            ["isTrial"] = false,
+            ["autoRenewEnabled"] = true,
+            ["cancellationAllowedUntilDate"] = cancellationAllowedUntil?.ToString("O"),
+            ["refundableQuantity"] = new JsonObject
+            {
+                ["totalQuantity"] = refundable.Sum(r => r.Quantity),
+                ["details"] = new JsonArray(refundable.Select(r => (JsonNode)new JsonObject
+                {
+                    ["quantity"] = r.Quantity,
+                    ["allowedUntilDateTime"] = r.AllowedUntil.ToString("O"),
+                }).ToArray()),
+            },
+            ["attributes"] = new JsonObject { ["objectType"] = "Subscription" },
+        };
 
     public static PcCustomer Customer(Guid id, string name) => new(id.ToString(), new PcCompanyProfile(id.ToString(), "example.test", name), "reseller");
 
@@ -36,17 +72,68 @@ public sealed class FakePartnerCenter : HttpMessageHandler
             quantity, "Licenses", status, "monthly", "P1M", true, false,
             new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero), null);
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         string? Header(string name) => request.Headers.TryGetValues(name, out var v) ? v.FirstOrDefault() : null;
+        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
         Requests.Enqueue(new RecordedRequest(request.Method, request.RequestUri!.PathAndQuery,
-            Header("MS-RequestId"), Header("MS-CorrelationId"), Header("MS-ContinuationToken"), request.Headers.Authorization?.ToString()));
+            Header("MS-RequestId"), Header("MS-CorrelationId"), Header("MS-ContinuationToken"), request.Headers.Authorization?.ToString(), body));
 
         if (ScriptedResponses.TryDequeue(out var scripted))
         {
-            return Task.FromResult(scripted());
+            return scripted();
         }
 
+        return HandleWrite(request.Method, request.RequestUri.AbsolutePath, body) ?? Route(request, Header);
+    }
+
+    private HttpResponseMessage? HandleWrite(HttpMethod method, string path, string? body)
+    {
+        var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (method == HttpMethod.Get && seg is ["v1", "customers", _, "subscriptions", var sid] && SubscriptionResources.TryGetValue(sid, out var resource))
+        {
+            return JsonResponse(HttpStatusCode.OK, resource.DeepClone());
+        }
+        if (method == HttpMethod.Post && seg is ["v1", "customers", _, "carts"])
+        {
+            return JsonResponse(HttpStatusCode.Created, new JsonObject { ["id"] = Guid.NewGuid().ToString(), ["status"] = "Active" });
+        }
+        if (method == HttpMethod.Post && seg is ["v1", "customers", var customer, "carts", var cartId, "checkout"])
+        {
+            CheckoutCounts.AddOrUpdate(cartId, 1, (_, n) => n + 1);
+            if (CheckoutOrderError is { } error)
+            {
+                return JsonResponse(HttpStatusCode.Created, new JsonObject
+                {
+                    ["orders"] = new JsonArray(),
+                    ["orderErrors"] = new JsonArray(new JsonObject { ["code"] = "800002", ["description"] = error }),
+                });
+            }
+            return JsonResponse(HttpStatusCode.Created, new JsonObject
+            {
+                ["orders"] = new JsonArray(new JsonObject
+                {
+                    ["id"] = "pc-order-" + cartId[..8],
+                    ["referenceCustomerId"] = customer,
+                    ["lineItems"] = new JsonArray(new JsonObject { ["lineItemNumber"] = 0, ["subscriptionId"] = "pc-sub-" + cartId[..8] }),
+                    ["status"] = "pending",
+                }),
+            });
+        }
+        if (method == HttpMethod.Patch && seg is ["v1", "customers", _, "subscriptions", var patched])
+        {
+            var updated = JsonNode.Parse(body!)!.AsObject();
+            SubscriptionResources[patched] = updated;
+            return JsonResponse(PatchReturnsAccepted ? HttpStatusCode.Accepted : HttpStatusCode.OK, updated.DeepClone());
+        }
+        return null;
+    }
+
+    private static HttpResponseMessage JsonResponse(HttpStatusCode status, JsonNode body) =>
+        new(status) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+
+    private HttpResponseMessage Route(HttpRequestMessage request, Func<string, string?> Header)
+    {
         var path = request.RequestUri.AbsolutePath.TrimEnd('/');
         var query = HttpUtility.ParseQueryString(request.RequestUri.Query);
 
@@ -54,7 +141,7 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         {
             var size = int.Parse(query["size"] ?? "100");
             var offset = int.TryParse(Header("MS-ContinuationToken"), out var o) ? o : 0;
-            return Task.FromResult(Page(Customers, offset, size, "/v1/customers?size=" + size + "&seekOperation=Next"));
+            return Page(Customers, offset, size, "/v1/customers?size=" + size + "&seekOperation=Next");
         }
 
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -62,19 +149,19 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         {
             if (FailingCustomers.TryGetValue(tenantId, out var status))
             {
-                return Task.FromResult(Error(status, 900123, "Forbidden"));
+                return Error(status, 900123, "Forbidden");
             }
             var subs = Subscriptions.TryGetValue(tenantId, out var list) ? list : [];
-            return Task.FromResult(Page(subs, 0, int.MaxValue, null));
+            return Page(subs, 0, int.MaxValue, null);
         }
 
         if (path.EndsWith("/v1/products", StringComparison.Ordinal))
         {
             var items = Products.Where(p => p.Country == query["country"] && p.View == query["targetView"]).Select(p => p.Product).ToList();
-            return Task.FromResult(Page(items, 0, int.MaxValue, null));
+            return Page(items, 0, int.MaxValue, null);
         }
 
-        return Task.FromResult(Error(HttpStatusCode.NotFound, 600001, "Not found"));
+        return Error(HttpStatusCode.NotFound, 600001, "Not found");
     }
 
     private static HttpResponseMessage Page<T>(IReadOnlyList<T> source, int offset, int size, string? nextUri)

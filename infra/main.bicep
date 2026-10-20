@@ -40,6 +40,16 @@ param partnerCenterClientId string = ''
 @description('Comma-separated customer tenant IDs whose subscriptions may be synced; empty = all customers')
 param partnerCenterSubscriptionTenantIds string = ''
 
+@description('Partner Center write mode: Disabled (default), DryRun (validate and record, never send) or Live')
+@allowed(['Disabled', 'DryRun', 'Live'])
+param partnerCenterWriteMode string = 'Disabled'
+
+@description('Comma-separated customer tenant IDs allowed to receive LIVE writes (required for Live)')
+param partnerCenterWriteTenantIds string = ''
+
+@description('Partner-on-record attestation required by the cart API; set to true only by explicit partner decision')
+param partnerCenterAttestationAccepted bool = false
+
 @description('Optional local display currency (ISO 4217). Empty = USD only (Guatemala).')
 param localCurrency string = ''
 
@@ -58,6 +68,12 @@ param budgetStartDate string = utcNow('yyyy-MM-01')
 
 var prefix = 'cspch-${environment}'
 var pcAllowlist = empty(partnerCenterSubscriptionTenantIds) ? [] : split(partnerCenterSubscriptionTenantIds, ',')
+var pcWriteAllowlist = empty(partnerCenterWriteTenantIds) ? [] : split(partnerCenterWriteTenantIds, ',')
+var pcWriteAllowlistEnv = [for (tenantId, i) in pcWriteAllowlist: { name: 'PartnerCenter__Writes__TenantAllowlist__${i}', value: trim(tenantId) }]
+var pcWriteEnv = concat([
+  { name: 'PartnerCenter__Writes__Mode', value: partnerCenterWriteMode }
+  { name: 'PartnerCenter__Writes__PartnerOnRecordAttestationAccepted', value: string(partnerCenterAttestationAccepted) }
+], pcWriteAllowlistEnv)
 var pcAllowlistEnv = [for (tenantId, i) in pcAllowlist: { name: 'PartnerCenter__SubscriptionSyncTenantIds__${i}', value: trim(tenantId) }]
 var webUrl = 'https://ca-${prefix}-web.${env.properties.defaultDomain}'
 var apiUrl = 'https://ca-${prefix}-api.${env.properties.defaultDomain}'
@@ -290,7 +306,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'PartnerCenter__ManagedIdentityClientId', value: apiIdentity.properties.clientId }
             { name: 'Cors__AllowedOrigins__0', value: webUrl }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
-          ], pcAllowlistEnv)
+          ], pcAllowlistEnv, pcWriteEnv)
           probes: [
             {
               type: 'Liveness'

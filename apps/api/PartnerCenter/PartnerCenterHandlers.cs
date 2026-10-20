@@ -42,19 +42,48 @@ public sealed class AzureIdentityTokenProvider(IOptions<PartnerCenterOptions> op
 }
 
 /// <summary>
-/// Sprint 2 safety control: the Partner Center client may only issue GET requests.
-/// Write operations require NCE rule validation and explicit approval (Sprint 4).
+/// Last line of defence for Partner Center mutations, enforced on every outgoing request:
+/// anything other than GET is blocked unless writes are in <see cref="PartnerCenterWriteMode.Live"/> mode
+/// and the target customer is on the write allowlist.
 /// </summary>
-public sealed class ReadOnlyGuardHandler : DelegatingHandler
+public sealed class WriteGuardHandler(IOptions<PartnerCenterOptions> options) : DelegatingHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         if (request.Method != HttpMethod.Get)
         {
-            throw new InvalidOperationException($"Partner Center client is read-only; {request.Method} is not permitted.");
+            var writes = options.Value.Writes;
+            if (writes.Mode != PartnerCenterWriteMode.Live)
+            {
+                throw new PartnerCenterWriteBlockedException($"Partner Center writes are {writes.Mode}; {request.Method} was blocked.");
+            }
+            var customer = CustomerIdFromPath(request.RequestUri);
+            if (customer is null || !writes.IsTenantAllowed(customer.Value))
+            {
+                throw new PartnerCenterWriteBlockedException("Target customer is not on the Partner Center write allowlist.");
+            }
         }
         return base.SendAsync(request, ct);
     }
+
+    /// <summary>Extracts {customer-id} from ".../customers/{customer-id}/...".</summary>
+    internal static Guid? CustomerIdFromPath(Uri? uri)
+    {
+        var segments = uri?.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        var i = Array.FindIndex(segments, x => x.Equals("customers", StringComparison.OrdinalIgnoreCase));
+        return i >= 0 && i + 1 < segments.Length && Guid.TryParse(segments[i + 1], out var id) ? id : null;
+    }
+}
+
+public sealed class PartnerCenterWriteBlockedException(string message) : InvalidOperationException(message);
+
+public static class PartnerCenterRequest
+{
+    /// <summary>
+    /// A request ID reused across retries of the same write, so Partner Center can recognise duplicates.
+    /// Reads get a fresh ID per attempt.
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<string> StableRequestId = new("cspch.stableRequestId");
 }
 
 /// <summary>Adds the bearer token and Partner Center tracing headers to every attempt.</summary>
@@ -66,9 +95,11 @@ public sealed class PartnerCenterAuthHandler(IPartnerCenterTokenProvider tokens)
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         request.Headers.Authorization = new("Bearer", await tokens.GetTokenAsync(ct));
-        // A fresh request ID per attempt; the correlation ID is set by the caller and spans the whole operation.
+        // Writes carry a stable request ID (idempotency across retries); reads get a fresh one per attempt.
+        // The correlation ID is set by the caller and spans the whole operation.
         request.Headers.Remove(RequestIdHeader);
-        request.Headers.Add(RequestIdHeader, Guid.NewGuid().ToString());
+        request.Headers.Add(RequestIdHeader,
+            request.Options.TryGetValue(PartnerCenterRequest.StableRequestId, out var stable) ? stable : Guid.NewGuid().ToString());
         if (!request.Headers.Contains(CorrelationIdHeader))
         {
             request.Headers.Add(CorrelationIdHeader, Guid.NewGuid().ToString());
@@ -96,14 +127,19 @@ public sealed class RetryHandler(IOptions<PartnerCenterOptions> options, ILogger
             {
                 response = await base.SendAsync(request, ct);
             }
-            catch (HttpRequestException ex) when (attempt < o.MaxRetries)
+            // A write whose outcome is unknown (network failure) must not be resent blindly.
+            catch (HttpRequestException ex) when (attempt < o.MaxRetries && request.Method == HttpMethod.Get)
             {
                 logger.LogWarning(ex, "Partner Center request failed (attempt {Attempt}); retrying", attempt + 1);
                 await delay.WaitAsync(Backoff(o, attempt), ct);
                 continue;
             }
 
-            if (!IsTransient(response.StatusCode) || attempt >= o.MaxRetries)
+            // Writes are only retried on 429, where Partner Center did not process the request.
+            var retryable = request.Method == HttpMethod.Get
+                ? IsTransient(response.StatusCode)
+                : response.StatusCode == HttpStatusCode.TooManyRequests;
+            if (!retryable || attempt >= o.MaxRetries)
             {
                 return response;
             }

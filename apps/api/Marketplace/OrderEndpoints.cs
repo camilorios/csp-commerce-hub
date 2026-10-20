@@ -16,7 +16,8 @@ public sealed record OrderDto(
     DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
     string? RejectionReason, Guid ConcurrencyStamp);
 
-public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity);
+/// <summary>New item (catalogItemId + quantity), quantity change (subscriptionId + newQuantity) or cancellation (subscriptionId + cancel).</summary>
+public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity, bool Cancel = false);
 public sealed record OrderActionRequest(Guid ConcurrencyStamp, string? Reason);
 
 public static class OrderEndpoints
@@ -152,35 +153,57 @@ public static class OrderEndpoints
             {
                 return Invalid("subscriptionId", "No catalog item is mapped to this subscription's offer.");
             }
-            var newQuantity = request.NewQuantity ?? 0;
-            if (newQuantity == sub.Quantity || newQuantity < item.MinQuantity || newQuantity > item.MaxQuantity)
-            {
-                return Invalid("newQuantity", $"New quantity must differ from {sub.Quantity} and be between {item.MinQuantity} and {item.MaxQuantity}.");
-            }
-            // NCE pre-check: license reductions are only allowed inside the cancellation window. Re-validated at provisioning.
-            if (newQuantity < sub.Quantity && !(sub.CancellationAllowedUntilDate > clock.GetUtcNow()))
-            {
-                return Invalid("newQuantity", "Quantity reductions are only allowed within the subscription's cancellation window.");
-            }
             if (order.Lines.Any(l => !l.IsDeleted && l.TargetSubscriptionId == sub.Id))
             {
                 return Conflict("This order already changes that subscription.");
             }
-            var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
-            line = new OrderLine
+            if (request.Cancel)
             {
-                Kind = OrderLineKind.QuantityChange,
-                CatalogItemId = item.Id,
-                TargetSubscriptionId = sub.Id,
-                Quantity = newQuantity,
-                PreviousQuantity = sub.Quantity,
-                UnitPriceUsd = unit,
-                LineTotalUsd = unit * (newQuantity - sub.Quantity),
-            };
+                // NCE pre-check; re-validated against the live subscription at provisioning.
+                if (!(sub.CancellationAllowedUntilDate > clock.GetUtcNow()))
+                {
+                    return Invalid("cancel", "The NCE cancellation window has closed for this subscription.");
+                }
+                var cancelUnit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
+                line = new OrderLine
+                {
+                    Kind = OrderLineKind.Cancellation,
+                    CatalogItemId = item.Id,
+                    TargetSubscriptionId = sub.Id,
+                    Quantity = 0,
+                    PreviousQuantity = sub.Quantity,
+                    UnitPriceUsd = cancelUnit,
+                    LineTotalUsd = -cancelUnit * sub.Quantity,
+                };
+            }
+            else
+            {
+                var newQuantity = request.NewQuantity ?? 0;
+                if (newQuantity == sub.Quantity || newQuantity < item.MinQuantity || newQuantity > item.MaxQuantity)
+                {
+                    return Invalid("newQuantity", $"New quantity must differ from {sub.Quantity} and be between {item.MinQuantity} and {item.MaxQuantity}.");
+                }
+                // NCE pre-check: license reductions are only allowed inside the cancellation window. Re-validated at provisioning.
+                if (newQuantity < sub.Quantity && !(sub.CancellationAllowedUntilDate > clock.GetUtcNow()))
+                {
+                    return Invalid("newQuantity", "Quantity reductions are only allowed within the subscription's cancellation window.");
+                }
+                var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
+                line = new OrderLine
+                {
+                    Kind = OrderLineKind.QuantityChange,
+                    CatalogItemId = item.Id,
+                    TargetSubscriptionId = sub.Id,
+                    Quantity = newQuantity,
+                    PreviousQuantity = sub.Quantity,
+                    UnitPriceUsd = unit,
+                    LineTotalUsd = unit * (newQuantity - sub.Quantity),
+                };
+            }
         }
         else
         {
-            return Invalid("line", "Provide catalogItemId + quantity, or subscriptionId + newQuantity.");
+            return Invalid("line", "Provide catalogItemId + quantity, subscriptionId + newQuantity, or subscriptionId + cancel.");
         }
 
         line.OrderId = order.Id;

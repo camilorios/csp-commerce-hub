@@ -4,6 +4,7 @@ using CspCommerce.Api.Marketplace;
 using CspCommerce.Api.Organizations;
 using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
+using CspCommerce.Api.Provisioning;
 using CspCommerce.Api.Security;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
@@ -21,6 +22,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddPartnerCenter();
 builder.Services.AddMarketplace();
+builder.Services.AddProvisioning();
 
 // Browser clients (the portal) call the API cross-origin with bearer tokens; no cookies are accepted.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -72,6 +74,7 @@ app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
 app.MapCatalogEndpoints();
 app.MapOrderEndpoints();
+app.MapProvisioningEndpoints();
 app.MapMeEndpoints();
 
 await app.RunAsync();

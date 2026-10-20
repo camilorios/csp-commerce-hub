@@ -35,6 +35,20 @@ export default function SubscriptionsPage() {
     }
   }
 
+  async function requestCancellation(s: Subscription) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const draft = await ensureDraft(api, organizationId!);
+      await api.requestCancellation(draft, s.id);
+      setMessage({ ok: true, text: `Solicitud de cancelación de ${s.offerName} añadida al pedido ${draft.number}. Envíalo para aprobación.` });
+    } catch (e) {
+      setMessage({ ok: false, text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <h1>Suscripciones</h1>
@@ -81,6 +95,7 @@ export default function SubscriptionsPage() {
                           />
                           <button disabled={busy || value === s.quantity || blockedReduction} onClick={() => request(s)}>Solicitar</button>
                           {blockedReduction && <span className="muted">Fuera de la ventana de reducción</span>}
+                          {canReduce(s) && <button className="danger" disabled={busy} onClick={() => requestCancellation(s)}>Solicitar cancelación</button>}
                         </div>
                       ) : "—"}
                     </td>

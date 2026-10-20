@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — Sprint 4 (NCE lifecycle)
+
+### Added
+- NCE provisioning of approved orders: purchases (cart + idempotent checkout), quantity changes and cancellations (full-resource PATCH).
+- `NceRules`: term/billing validation, reductions limited to live `refundableQuantity`, cancellation window from `cancellationAllowedUntilDate`.
+- Layered write safety: `PartnerCenter:Writes:Mode` (Disabled/DryRun/Live), tenant allowlist, partner attestation,
+  `WriteGuardHandler` replacing the read-only guard, PlatformAdmin-only endpoint with typed order-number confirmation.
+- Idempotency: persisted operations with stable `MS-RequestId`, cart reuse on retry, writes retried only on 429,
+  interrupted PATCHes flagged `NeedsReconciliation`.
+- Order statuses Provisioning/Provisioned/ProvisioningFailed; cancellation order lines; migration `NceProvisioning`.
+- Portal: provisioning panel (dry run / live) with operation log; cancellation requests from subscriptions.
+- Simulator: carts, checkout, subscription GET/PATCH. Tests: 98 API, 17 web.
+
 ## [Unreleased] — Guatemala
 
 ### Changed

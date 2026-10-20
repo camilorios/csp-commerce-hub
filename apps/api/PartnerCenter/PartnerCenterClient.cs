@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 
@@ -9,7 +11,24 @@ public interface IPartnerCenterClient
     IAsyncEnumerable<PcCustomer> GetCustomersAsync(string correlationId, CancellationToken ct);
     IAsyncEnumerable<PcSubscription> GetSubscriptionsAsync(Guid customerTenantId, string correlationId, CancellationToken ct);
     IAsyncEnumerable<PcProduct> GetProductsAsync(string country, string targetView, string correlationId, CancellationToken ct);
+
+    /// <summary>The full subscription resource, as required by PATCH (Partner Center replaces the whole resource).</summary>
+    Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct);
+
+    Task<string> CreateCartAsync(Guid customerTenantId, CartLine line, bool partnerOnRecordAttestationAccepted, string requestId, string correlationId, CancellationToken ct);
+
+    /// <summary>Checkout is idempotent per cart: repeating it returns the original result.</summary>
+    Task<CheckoutResult> CheckoutCartAsync(Guid customerTenantId, string cartId, string requestId, string correlationId, CancellationToken ct);
+
+    Task<PatchResult> PatchSubscriptionAsync(Guid customerTenantId, string subscriptionId, JsonObject resource, string requestId, string correlationId, CancellationToken ct);
 }
+
+public sealed record CartLine(string CatalogItemId, int Quantity, string TermDuration, string BillingCycle);
+
+public sealed record CheckoutResult(string? OrderId, string? SubscriptionId, string? Error);
+
+/// <summary>202 means Partner Center accepted the change and completes it asynchronously.</summary>
+public sealed record PatchResult(bool Accepted202, JsonObject? Resource);
 
 /// <summary>Read-only Partner Center REST client. Follows <c>links.next</c> (with its continuation headers) until exhausted.</summary>
 public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Options.IOptions<PartnerCenterOptions> options) : IPartnerCenterClient
@@ -26,6 +45,83 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
 
     public IAsyncEnumerable<PcProduct> GetProductsAsync(string country, string targetView, string correlationId, CancellationToken ct) =>
         PageAsync<PcProduct>($"products?country={Uri.EscapeDataString(country)}&targetView={Uri.EscapeDataString(targetView)}", correlationId, ct);
+
+    public async Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct)
+    {
+        using var request = Build(HttpMethod.Get, $"customers/{customerTenantId}/subscriptions/{Uri.EscapeDataString(subscriptionId)}", correlationId, null);
+        using var response = await SendOrThrowAsync(request, ct);
+        return (await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct))!;
+    }
+
+    public async Task<string> CreateCartAsync(Guid customerTenantId, CartLine line, bool partnerOnRecordAttestationAccepted, string requestId, string correlationId, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["partnerOnRecordAttestationAccepted"] = partnerOnRecordAttestationAccepted,
+            ["lineItems"] = new JsonArray(new JsonObject
+            {
+                ["id"] = 0,
+                ["catalogItemId"] = line.CatalogItemId,
+                ["quantity"] = line.Quantity,
+                ["termDuration"] = line.TermDuration,
+                ["billingCycle"] = line.BillingCycle,
+            }),
+        };
+        using var request = Build(HttpMethod.Post, $"customers/{customerTenantId}/carts", correlationId, requestId, body);
+        using var response = await SendOrThrowAsync(request, ct);
+        var cart = (await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct))!;
+        return cart["id"]!.GetValue<string>();
+    }
+
+    public async Task<CheckoutResult> CheckoutCartAsync(Guid customerTenantId, string cartId, string requestId, string correlationId, CancellationToken ct)
+    {
+        using var request = Build(HttpMethod.Post, $"customers/{customerTenantId}/carts/{Uri.EscapeDataString(cartId)}/checkout", correlationId, requestId, new JsonObject());
+        using var response = await SendOrThrowAsync(request, ct);
+        var result = (await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct))!;
+        var order = result["orders"]?.AsArray().FirstOrDefault()?.AsObject();
+        var error = result["orderErrors"]?.AsArray().FirstOrDefault();
+        return new CheckoutResult(
+            order?["id"]?.GetValue<string>(),
+            // Subscription IDs may be missing while provisioning is asynchronous.
+            order?["lineItems"]?.AsArray().FirstOrDefault()?["subscriptionId"]?.GetValue<string>(),
+            error is null ? null : $"{error["code"]}: {error["description"]}");
+    }
+
+    public async Task<PatchResult> PatchSubscriptionAsync(Guid customerTenantId, string subscriptionId, JsonObject resource, string requestId, string correlationId, CancellationToken ct)
+    {
+        using var request = Build(HttpMethod.Patch, $"customers/{customerTenantId}/subscriptions/{Uri.EscapeDataString(subscriptionId)}", correlationId, requestId, resource);
+        using var response = await SendOrThrowAsync(request, ct);
+        var body = response.Content.Headers.ContentLength is 0 ? null : await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct);
+        return new PatchResult(response.StatusCode == HttpStatusCode.Accepted, body);
+    }
+
+    private static HttpRequestMessage Build(HttpMethod method, string uri, string correlationId, string? stableRequestId, JsonNode? body = null)
+    {
+        var request = new HttpRequestMessage(method, uri);
+        request.Headers.Add(PartnerCenterAuthHandler.CorrelationIdHeader, correlationId);
+        if (stableRequestId is not null)
+        {
+            request.Options.Set(PartnerCenterRequest.StableRequestId, stableRequestId);
+        }
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body, options: Json);
+        }
+        return request;
+    }
+
+    private async Task<HttpResponseMessage> SendOrThrowAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var response = await http.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            using (response)
+            {
+                throw await ToExceptionAsync(request, response, ct);
+            }
+        }
+        return response;
+    }
 
     private async IAsyncEnumerable<T> PageAsync<T>(string firstUri, string correlationId, [EnumeratorCancellation] CancellationToken ct)
     {

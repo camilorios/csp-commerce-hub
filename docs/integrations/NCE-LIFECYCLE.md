@@ -1,0 +1,81 @@
+# Ciclo de vida NCE (Sprint 4)
+
+Estado: implementado y probado **solo contra el simulador**. En dev `PartnerCenter:Writes:Mode = Disabled`. **Ninguna escritura real en Partner Center sin autorización explícita del propietario.**
+
+## Operaciones
+
+| Línea del pedido | Llamadas a Partner Center (verificadas en Microsoft Learn, 2026-10-20) |
+|------------------|------------------------------------------------------------------------|
+| Nueva suscripción | `POST /v1/customers/{c}/carts` (con `partnerOnRecordAttestationAccepted`) → `POST /v1/customers/{c}/carts/{cartId}/checkout` |
+| Cambio de cantidad | `GET /v1/customers/{c}/subscriptions/{id}` → `PATCH` con el **recurso completo** y `quantity` actualizado |
+| Cancelación | `GET` → `PATCH` con el recurso completo y `status: "deleted"` |
+
+Fuentes: [Create a cart](https://learn.microsoft.com/en-us/partner-center/developer/create-a-cart), [Checkout a cart](https://learn.microsoft.com/en-us/partner-center/developer/checkout-a-cart), [Change the quantity of a subscription](https://learn.microsoft.com/en-us/partner-center/developer/change-the-quantity-of-a-subscription), [Cancel a new commerce subscription](https://learn.microsoft.com/en-us/partner-center/developer/cancel-an-azure-marketplace-subscription), [Subscription lifecycle](https://learn.microsoft.com/en-us/partner-center/customers/subscription-lifecycle).
+
+## Reglas NCE (`NceRules`, funciones puras)
+
+Se evalúan justo antes de escribir, sobre el **recurso vivo** de Partner Center, nunca sobre datos sincronizados:
+
+- **Compra**: el mapeo debe estar completo (producto, SKU y disponibilidad); combinaciones de término y ciclo válidas: P1M→mensual; P1Y→mensual/anual; P3Y→mensual/anual/trienal. La cantidad debe estar en el rango del ítem.
+- **Aumento**: suscripción activa y que no sea de prueba.
+- **Reducción**: solo hasta la `refundableQuantity` cuyo `allowedUntilDateTime` siga vigente. Así se cubre la regla de 7 días desde la compra, la renovación o las altas a mitad de término.
+- **Cancelación**: suscripción activa y `cancellationAllowedUntilDate` posterior a ahora.
+- Partner Center tiene la última palabra (p. ej. el error 800090 al reducir); estas comprobaciones evitan enviar peticiones que se sabe que fallarán.
+
+## Compuertas de seguridad (en capas)
+
+1. **Modo** `PartnerCenter:Writes:Mode`:
+   - `Disabled` (por defecto): el endpoint responde 503.
+   - `DryRun`: valida y registra el payload exacto, **sin enviarlo**.
+   - `Live`: envía.
+2. **Allowlist** `Writes:TenantAllowlist`: obligatoria en Live; el arranque falla si falta.
+3. **Atestación** `Writes:PartnerOnRecordAttestationAccepted`: debe activarla el partner de forma deliberada.
+4. **`WriteGuardHandler`** en el pipeline HTTP: bloquea cualquier método que no sea GET si el modo no es Live o si el cliente de la URL no está en la allowlist. Es defensa en profundidad, independiente de los endpoints.
+5. **Endpoint** `POST /api/v1/organizations/{org}/orders/{id}/provision`:
+   - Solo PlatformAdmin.
+   - Pedido `Approved` (o `ProvisioningFailed` para reintentar).
+   - `confirmOrderNumber` tiene que coincidir con el número del pedido.
+   - `dryRun: true` por defecto.
+
+## Idempotencia y recuperación
+
+- Cada `ProvisioningOperation` se persiste **antes** de enviar nada, con un `RequestId` estable que se usa como `MS-RequestId` en todos los reintentos de esa escritura. Las lecturas usan un ID nuevo por intento.
+- **Compras**: el `CartId` se guarda nada más crear el carrito. Un reintento, aunque sea desde una operación nueva tras un fallo, hace checkout del **mismo carrito**, y Microsoft documenta el checkout como idempotente. Así un reintento no puede comprar dos veces (lo cubre una prueba y una mutación de control).
+- **Reintentos HTTP**: las escrituras solo se reintentan ante un 429. Un 5xx o un error de red no se reenvían, porque el resultado es desconocido.
+- **PATCH interrumpido** (reinicio del proceso o error de red): queda en `NeedsReconciliation` y no se reenvía hasta que alguien lo verifique en Partner Center.
+- Un `PATCH` que responde 202 queda en `Accepted` (Partner Center lo completa de forma asíncrona). La siguiente sync de suscripciones refleja el resultado.
+- Estados del pedido: `Approved → Provisioning → Provisioned | ProvisioningFailed`. El dry run no cambia el estado.
+
+## Portal
+
+- **Detalle del pedido**: panel *Aprovisionamiento en Microsoft* con "Simular (sin cambios)" y "Aprovisionar en Microsoft". El botón real exige escribir el número del pedido. Incluye el registro de operaciones con su payload.
+- **Suscripciones**: botón "Solicitar cancelación", visible mientras la ventana de cancelación esté abierta.
+
+## Pruebas (98 API / 17 web)
+
+- `NceRulesTests`: combinaciones de término y ciclo, reducción limitada por `refundableQuantity`, ventana de cancelación y parseo del recurso.
+- `PartnerCenterClientTests`: compuerta en Disabled/DryRun/Live con allowlist; escrituras sin reintento ante 5xx y con reintento ante 429 manteniendo el mismo `MS-RequestId`; atestación en el body.
+- `ProvisioningTests`:
+  - el dry run no envía nada;
+  - la compra crea un solo carrito y hace un solo checkout, y no se puede repetir;
+  - un reintento tras un checkout fallido reutiliza el carrito;
+  - una reducción que excede lo reembolsable se rechaza **antes** de enviar;
+  - la cancelación envía un `PATCH` completo con `deleted`;
+  - un 202 queda como `Accepted`;
+  - roles, confirmación tecleada, allowlist, atestación y modo.
+- Mutaciones de control: sin reutilizar el carrito → falla una prueba; sin allowlist en la compuerta → falla una prueba.
+
+## Para una prueba real (requiere tu autorización explícita)
+
+1. Elegir **un pedido pequeño** del cliente de prueba `cdffd03c-…` (por ejemplo, +1 licencia mensual o una suscripción P1M).
+2. Configurar las variables del environment `dev`:
+   - `PARTNER_CENTER_WRITE_MODE=DryRun` y desplegar; revisar el payload en el portal.
+   - Después, `PARTNER_CENTER_WRITE_MODE=Live`, `PARTNER_CENTER_WRITE_TENANT_IDS=<cliente de prueba>` y `PARTNER_CENTER_ATTESTATION_ACCEPTED=true`, y volver a desplegar.
+3. Aprovisionar desde el portal escribiendo el número del pedido. Verificar en Partner Center y cancelar dentro de la ventana si se quiere revertir.
+
+## Pendiente
+
+- Upgrades y cambios de SKU, conversión de pruebas a pago, y activar o desactivar la renovación automática.
+- Consultar `provisioningstatus` del pedido para obtener el ID de suscripción cuando el checkout es asíncrono.
+- Recuperar operaciones `InProgress` al arrancar el proceso (hoy se reanudan al volver a pedir el aprovisionamiento).
+- Cola en Service Bus (PC-03).

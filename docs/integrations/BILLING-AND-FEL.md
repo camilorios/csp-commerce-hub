@@ -45,6 +45,8 @@ ingreso_línea = costo_línea_Microsoft × (precio_unitario_cliente / precio_uni
 
 ## Estados de cuenta
 
+> **Allowlist de estados de cuenta** (`Billing:StatementTenantIds`, variable `BILLING_STATEMENT_TENANT_IDS`): si tiene valor, solo se generan estados para esos clientes (p. ej. el cliente de prueba). La ingesta, la conciliación y la rentabilidad global siguen cubriendo **a todos los clientes**, en modo de solo lectura. El costo de los demás aparece como "costo aún sin estado de cuenta".
+
 - **Borrador** (se puede recalcular): al regenerar se rehacen los cargos y **se conservan los ajustes manuales**.
 - **Aprobado** (Finanzas): queda congelado; ya no admite ajustes, regeneración ni reingesta de la factura.
 - **Emitido (FEL)**: solo a través de `IElectronicInvoicingProvider`. Hoy está configurado `NotConfigured…`, así que emitir responde **409**.

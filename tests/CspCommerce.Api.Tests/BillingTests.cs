@@ -265,3 +265,62 @@ public sealed class BillingFlowTests : IDisposable
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync($"/api/v1/billing/invoices/{invoice.Id}/ingest", null)).StatusCode);
     }
 }
+
+public sealed class BillingStatementAllowlistTests : IDisposable
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = HttpClientJson.Options;
+    private readonly Guid _testTenant = Guid.NewGuid();
+    private readonly Guid _otherTenant = Guid.NewGuid();
+    private readonly ApiFactory _factory;
+
+    public BillingStatementAllowlistTests() =>
+        _factory = new ApiFactory { Settings = new() { ["Billing:StatementTenantIds:0"] = _testTenant.ToString() } };
+
+    public void Dispose() => _factory.Dispose();
+
+    [Fact]
+    public async Task Statements_AreGeneratedOnlyForAllowlistedCustomers_WhileReconciliationCoversAll()
+    {
+        var test = await _factory.SeedOrganizationAsync("Cliente de prueba");
+        var other = await _factory.SeedOrganizationAsync("Otro cliente");
+        await _factory.WithDbAsync(async db =>
+        {
+            (await db.Organizations.FindAsync(test.Id))!.PartnerCenterTenantId = _testTenant;
+            (await db.Organizations.FindAsync(other.Id))!.PartnerCenterTenantId = _otherTenant;
+            return await db.SaveChangesAsync();
+        });
+        object Rec(Guid t, decimal subtotal) => new
+        {
+            CustomerId = t.ToString(),
+            CustomerName = "x",
+            InvoiceNumber = "G000ALLOW1",
+            ProductId = "P",
+            SkuId = "0001",
+            ChargeType = "new",
+            UnitPrice = 1m,
+            EffectiveUnitPrice = 1m,
+            BillableQuantity = 1m,
+            Subtotal = subtotal,
+            TaxTotal = 0m,
+            Total = subtotal,
+            Currency = "USD",
+        };
+        _factory.PartnerCenter.ReconciliationRecords.AddRange([Rec(_testTenant, 10m), Rec(_otherTenant, 90m)]);
+        var finance = _factory.CreateClientAs(TestUser.Finance());
+        var invoice = (await (await finance.PostAsJsonAsync("/api/v1/billing/invoices", new RegisterInvoiceRequest("G000ALLOW1"), Json)).Content.ReadFromJsonAsync<PartnerInvoiceDto>(Json))!;
+        await finance.PostAsync($"/api/v1/billing/invoices/{invoice.Id}/ingest", null);
+        for (var i = 0; i < 300 && (await finance.GetFromJsonAsync<List<PartnerInvoiceDto>>("/api/v1/billing/invoices", Json))!.Single().IngestStatus != InvoiceIngestStatus.Ingested; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        var result = await (await finance.PostAsync($"/api/v1/billing/invoices/{invoice.Id}/statements", null)).Content.ReadFromJsonAsync<StatementGenerationResult>(Json);
+        var rows = await finance.GetFromJsonAsync<List<ProfitabilityRow>>($"/api/v1/billing/invoices/{invoice.Id}/profitability", Json);
+        var summary = await finance.GetFromJsonAsync<ReconciliationSummaryDto>($"/api/v1/billing/invoices/{invoice.Id}/reconciliation", Json);
+
+        Assert.Equal(1, result!.Created);
+        Assert.Equal(["Cliente de prueba"], rows!.Select(r => r.OrganizationName));
+        Assert.Equal(100m, summary!.Total);       // ingestion covers every customer (read-only)
+        Assert.Equal(90m, summary.Variance);      // the other customer's cost is reported, not billed
+    }
+}

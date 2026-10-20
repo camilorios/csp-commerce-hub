@@ -53,6 +53,9 @@ param partnerCenterAttestationAccepted bool = false
 @description('Enable billing ingestion from Microsoft Graph (requires the PartnerBilling.Read.All application permission)')
 param billingEnabled bool = false
 
+@description('Comma-separated customer tenant IDs for which billing statements may be generated; empty = all customers')
+param billingStatementTenantIds string = ''
+
 @description('Optional local display currency (ISO 4217). Empty = USD only (Guatemala).')
 param localCurrency string = ''
 
@@ -80,6 +83,8 @@ var pcWriteEnv = concat([
   { name: 'PartnerCenter__Writes__Mode', value: partnerCenterWriteMode }
   { name: 'PartnerCenter__Writes__PartnerOnRecordAttestationAccepted', value: string(partnerCenterAttestationAccepted) }
 ], pcWriteAllowlistEnv)
+var billingStatementAllowlist = empty(billingStatementTenantIds) ? [] : split(billingStatementTenantIds, ',')
+var billingStatementEnv = [for (tenantId, i) in billingStatementAllowlist: { name: 'Billing__StatementTenantIds__${i}', value: trim(tenantId) }]
 var pcAllowlistEnv = [for (tenantId, i) in pcAllowlist: { name: 'PartnerCenter__SubscriptionSyncTenantIds__${i}', value: trim(tenantId) }]
 var webUrl = 'https://ca-${prefix}-web.${env.properties.defaultDomain}'
 var apiUrl = 'https://ca-${prefix}-api.${env.properties.defaultDomain}'
@@ -314,7 +319,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'PartnerCenter__ManagedIdentityClientId', value: apiIdentity.properties.clientId }
             { name: 'Cors__AllowedOrigins__0', value: webUrl }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
-          ], pcAllowlistEnv, pcWriteEnv)
+          ], pcAllowlistEnv, pcWriteEnv, billingStatementEnv)
           probes: [
             {
               type: 'Liveness'

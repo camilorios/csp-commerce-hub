@@ -58,6 +58,13 @@ public sealed class FakePartnerCenter : HttpMessageHandler
 
     public IEnumerable<RecordedRequest> Writes => Requests.Where(r => r.Method != HttpMethod.Get);
 
+    /// <summary>Artificial latency for subscription list calls, to observe concurrency.</summary>
+    public TimeSpan SubscriptionDelay { get; set; }
+
+    private int _inFlightSubscriptionCalls;
+
+    public int MaxConcurrentSubscriptionCalls { get; private set; }
+
     public sealed record RecordedRequest(HttpMethod Method, string PathAndQuery, string? RequestId, string? CorrelationId, string? ContinuationToken, string? Authorization, string? Body = null);
 
     public static JsonObject SubscriptionResource(string id, int quantity, DateTimeOffset? cancellationAllowedUntil, params (int Quantity, DateTimeOffset AllowedUntil)[] refundable) =>
@@ -99,6 +106,17 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         if (ScriptedResponses.TryDequeue(out var scripted))
         {
             return scripted();
+        }
+
+        if (SubscriptionDelay > TimeSpan.Zero && request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath.EndsWith("/subscriptions", StringComparison.Ordinal))
+        {
+            var now = Interlocked.Increment(ref _inFlightSubscriptionCalls);
+            lock (Requests)
+            {
+                MaxConcurrentSubscriptionCalls = Math.Max(MaxConcurrentSubscriptionCalls, now);
+            }
+            await Task.Delay(SubscriptionDelay, ct);
+            Interlocked.Decrement(ref _inFlightSubscriptionCalls);
         }
 
         return HandleGraphBilling(request) ?? HandleWrite(request.Method, request.RequestUri.AbsolutePath, body) ?? Route(request, Header);

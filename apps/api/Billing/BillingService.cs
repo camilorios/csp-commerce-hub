@@ -169,7 +169,12 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
         var fallback = options.Value.FallbackMarginPercent;
         int created = 0, rebuilt = 0, skipped = 0;
 
-        foreach (var group in lines.Where(l => l.OrganizationId is not null).GroupBy(l => l.OrganizationId!.Value))
+        var allowedTenants = options.Value.StatementTenantIds is { Length: > 0 } ids
+            ? ids.Select(Guid.Parse).ToHashSet()
+            : null;
+        foreach (var group in lines
+                     .Where(l => l.OrganizationId is not null && (allowedTenants is null || allowedTenants.Contains(l.CustomerTenantId)))
+                     .GroupBy(l => l.OrganizationId!.Value))
         {
             var statement = existing.FirstOrDefault(s => s.OrganizationId == group.Key);
             if (statement is { Status: not StatementStatus.Draft })

@@ -57,6 +57,10 @@ No se usa el SDK .NET de Partner Center (ver ADR 0002).
 - Repetir una sync sin cambios no produce escrituras ni entradas de auditoría (verificado por prueba).
 - El worker se ejecuta como `SystemActor` (ve todos los tenants, actor nulo en la auditoría).
 
+## Paralelismo de la sync de suscripciones
+
+`PartnerCenter:SubscriptionSyncParallelism` (por defecto 4, máximo 16): las suscripciones de varios clientes se consultan a la vez y las escrituras en la BD siguen siendo secuenciales. Con la latencia observada (unos 4 s por cliente), 878 clientes pasan de unos 42 minutos a unos 11 minutos con paralelismo 4 (estimación lineal, pendiente de medir en vivo). Los 429 se siguen manejando con reintentos y `Retry-After`.
+
 ## Endpoints
 
 | Endpoint | Política |

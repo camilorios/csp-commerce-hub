@@ -36,6 +36,10 @@ public sealed class PartnerCenterOptions
     [Range(1, 500)]
     public int CustomerPageSize { get; set; } = 100;
 
+    /// <summary>Customers whose subscriptions are fetched concurrently. Kept modest to stay well within Partner Center throttling.</summary>
+    [Range(1, 16)]
+    public int SubscriptionSyncParallelism { get; set; } = 4;
+
     [Range(0, 10)]
     public int MaxRetries { get; set; } = 5;
 

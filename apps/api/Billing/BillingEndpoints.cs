@@ -71,7 +71,10 @@ public static class BillingEndpoints
 {
     public static IServiceCollection AddBilling(this IServiceCollection services)
     {
-        services.AddOptions<BillingOptions>().BindConfiguration(BillingOptions.Section);
+        services.AddOptions<BillingOptions>().BindConfiguration(BillingOptions.Section)
+            .Validate(o => o.StatementTenantIds is null || o.StatementTenantIds.All(id => Guid.TryParse(id, out _)),
+                "Billing:StatementTenantIds must contain tenant GUIDs.")
+            .ValidateOnStart();
         services.AddSingleton<IGraphTokenProvider, AzureIdentityGraphTokenProvider>();
         services.AddTransient<GraphAuthHandler>();
         services.AddHttpClient(GraphBillingClient.GraphClient, (sp, http) =>

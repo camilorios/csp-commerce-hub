@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] — Customer self-service (multi-tenant)
+
+### Added
+- ADR 0005: customers sign in with their own Entra tenant (multi-tenant apps).
+- API: issuer allowlist (partner + synced customer tenants), partner roles trusted only from the partner tenant,
+  tenant-matched membership in every tenant filter, self-service access requests approved by the partner.
+- Portal: pending/rejected access messages; access request approval panel in Organizations.
+- Bicep/workflow `CUSTOMER_SELF_SERVICE`; `scripts/enable-customer-self-service.sh`. Migration `CustomerAccessRequests`.
+- Tests: 117 API (incl. mutation-checked role stripping and tenant matching), 22 web.
+
 ## [Unreleased] — Sprint 5 (billing)
 
 ### Added

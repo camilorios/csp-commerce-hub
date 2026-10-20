@@ -42,6 +42,28 @@ public class OrganizationMembership : Entity
     public OrganizationRole Role { get; set; }
 }
 
+public enum AccessRequestStatus
+{
+    Pending,
+    Approved,
+    Rejected,
+}
+
+/// <summary>
+/// Raised when a user from a customer's own Entra tenant signs in without a membership. Holds the minimum needed for
+/// the partner to recognise the person (display name and UPN from the token).
+/// </summary>
+public class AccessRequest : Entity
+{
+    public Guid OrganizationId { get; set; }
+    public Guid UserObjectId { get; set; }
+    public Guid TenantId { get; set; }
+    public string? DisplayName { get; set; }
+    public string? UserPrincipalName { get; set; }
+    public AccessRequestStatus Status { get; set; } = AccessRequestStatus.Pending;
+    public Guid? DecidedBy { get; set; }
+}
+
 /// <summary>Append-only record of a change to a sensitive entity. Stores property names only, never values, to avoid persisting PII.</summary>
 public class AuditEntry
 {

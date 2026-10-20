@@ -9,9 +9,26 @@ export interface MyOrganization {
   role: OrganizationRole;
 }
 
+export type AccessRequestStatus = "Pending" | "Approved" | "Rejected";
+
+export interface AccessRequest {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  userObjectId: string;
+  tenantId: string;
+  displayName: string | null;
+  userPrincipalName: string | null;
+  status: AccessRequestStatus;
+  createdAt: string;
+}
+
 export interface Me {
   objectId: string | null;
   name: string | null;
+  tenantId: string | null;
+  isHomeTenant: boolean;
+  accessRequest: { id: string; organizationName: string; status: AccessRequestStatus } | null;
   isPartnerStaff: boolean;
   partnerRoles: PartnerRole[];
   organizations: MyOrganization[];

@@ -29,20 +29,34 @@ public interface ICurrentUser
     /// <summary>Partner staff see all organizations; customers only those they are members of.</summary>
     bool IsPartnerStaff { get; }
 
+    /// <summary>Entra tenant of the caller (tid). Null for system work.</summary>
+    Guid? TenantId { get; }
+
+    /// <summary>True for the partner's own tenant (and system work); false for customer tenants.</summary>
+    bool IsHomeTenant { get; }
+
     string? CorrelationId { get; }
 }
 
-public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
+public sealed class HttpCurrentUser(IHttpContextAccessor accessor, Microsoft.Extensions.Options.IOptions<EntraIdOptions> entra) : ICurrentUser
 {
     public const string ObjectIdClaim = "oid";
+    public const string TenantIdClaim = "tid";
 
     private ClaimsPrincipal? Principal => accessor.HttpContext?.User;
 
     public Guid? ObjectId =>
         Guid.TryParse(Principal?.FindFirstValue(ObjectIdClaim), out var oid) ? oid : null;
 
+    public Guid? TenantId =>
+        Guid.TryParse(Principal?.FindFirstValue(TenantIdClaim), out var tid) ? tid : null;
+
+    // Entra access tokens always carry tid; a missing claim only happens with test authentication.
+    public bool IsHomeTenant =>
+        TenantId is not { } tid || string.Equals(tid.ToString(), entra.Value.TenantId, StringComparison.OrdinalIgnoreCase);
+
     public bool IsPartnerStaff =>
-        Principal is { } p && PartnerRoles.All.Any(p.IsInRole);
+        IsHomeTenant && Principal is { } p && PartnerRoles.All.Any(p.IsInRole);
 
     public string? CorrelationId =>
         accessor.HttpContext?.Items[CorrelationIdMiddleware.ItemKey] as string;
@@ -53,5 +67,7 @@ public sealed class SystemActor(string? correlationId = null) : ICurrentUser
 {
     public Guid? ObjectId => null;
     public bool IsPartnerStaff => true;
+    public Guid? TenantId => null;
+    public bool IsHomeTenant => true;
     public string? CorrelationId { get; } = correlationId;
 }

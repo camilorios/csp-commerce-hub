@@ -7,21 +7,21 @@ export const USER = "aaaaaaaa-0000-0000-0000-000000000002";
 export const OPERATOR = "bbbbbbbb-0000-0000-0000-000000000001";
 
 export const customerAdmin: Me = {
-  objectId: ADMIN, name: "Ana Admin", isPartnerStaff: false, partnerRoles: [],
+  objectId: ADMIN, name: "Ana Admin", tenantId: null, isHomeTenant: false, accessRequest: null, isPartnerStaff: false, partnerRoles: [],
   organizations: [{ id: ORG, name: "Contoso", role: "CustomerAdmin" }],
 };
 
 export const customerUser: Me = {
-  objectId: USER, name: "Uriel Usuario", isPartnerStaff: false, partnerRoles: [],
+  objectId: USER, name: "Uriel Usuario", tenantId: null, isHomeTenant: false, accessRequest: null, isPartnerStaff: false, partnerRoles: [],
   organizations: [{ id: ORG, name: "Contoso", role: "CustomerUser" }],
 };
 
 export const operator: Me = {
-  objectId: OPERATOR, name: "Olga Operadora", isPartnerStaff: true, partnerRoles: ["PartnerOperator"], organizations: [],
+  objectId: OPERATOR, name: "Olga Operadora", tenantId: null, isHomeTenant: true, accessRequest: null, isPartnerStaff: true, partnerRoles: ["PartnerOperator"], organizations: [],
 };
 
 export const finance: Me = {
-  objectId: "cccccccc-0000-0000-0000-000000000001", name: "Fede Finanzas", isPartnerStaff: true, partnerRoles: ["FinanceAnalyst"], organizations: [],
+  objectId: "cccccccc-0000-0000-0000-000000000001", name: "Fede Finanzas", tenantId: null, isHomeTenant: true, accessRequest: null, isPartnerStaff: true, partnerRoles: ["FinanceAnalyst"], organizations: [],
 };
 
 export function order(overrides: Partial<Order> = {}): Order {

@@ -1,5 +1,5 @@
 import type {
-  CatalogItem, CatalogItemAdmin, Category, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, CatalogItem, CatalogItemAdmin, Category, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -113,6 +113,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     approveStatement: (s: Statement) => request<Statement>("POST", `/api/v1/billing/statements/${s.id}/approve`, { concurrencyStamp: s.concurrencyStamp }),
     issueStatement: (s: Statement) => request<Statement>("POST", `/api/v1/billing/statements/${s.id}/issue`, { concurrencyStamp: s.concurrencyStamp }),
     customerStatements: (organizationId: string) => request<Statement[]>("GET", `${org(organizationId)}/statements`),
+    accessRequests: () => request<AccessRequest[]>("GET", "/api/v1/access-requests"),
+    approveAccess: (id: string, role: OrganizationRole) => request<void>("POST", `/api/v1/access-requests/${id}/approve`, { role }),
+    rejectAccess: (id: string) => request<void>("POST", `/api/v1/access-requests/${id}/reject`),
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
   };

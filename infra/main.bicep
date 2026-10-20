@@ -60,6 +60,9 @@ param localCurrency string = ''
 @minValue(0)
 param apiMinReplicas int = 1
 
+@description('Customer self-service: users of synced customer tenants can sign in (multi-tenant apps required)')
+param customerSelfService bool = false
+
 @description('Brand name shown in the portal (white-label)')
 param portalBrandName string = 'CSP Commerce Hub'
 
@@ -302,6 +305,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Database__MigrateOnStartup', value: 'true' }
             { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
             { name: 'Authentication__EntraId__Audience', value: apiAudience }
+            { name: 'Authentication__EntraId__AllowCustomerTenants', value: string(customerSelfService) }
             { name: 'PartnerCenter__Enabled', value: string(partnerCenterEnabled) }
             { name: 'Marketplace__LocalCurrency', value: localCurrency }
             { name: 'Billing__Enabled', value: string(billingEnabled) }
@@ -372,7 +376,8 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           }
           env: [
             { name: 'PORTAL_API_BASE_URL', value: apiUrl }
-            { name: 'PORTAL_ENTRA_TENANT_ID', value: entraTenantId }
+            // 'organizations' lets users of any customer tenant sign in; the API decides who is allowed.
+            { name: 'PORTAL_ENTRA_TENANT_ID', value: customerSelfService ? 'organizations' : entraTenantId }
             { name: 'PORTAL_ENTRA_CLIENT_ID', value: portalClientId }
             { name: 'PORTAL_ENTRA_API_SCOPE', value: 'api://${apiAudience}/access_as_user' }
             { name: 'PORTAL_BRAND_NAME', value: portalBrandName }

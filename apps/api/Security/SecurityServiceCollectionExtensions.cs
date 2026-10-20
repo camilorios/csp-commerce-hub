@@ -19,6 +19,12 @@ public sealed class EntraIdOptions
     /// <summary>Application ID URI of the API registration, e.g. <c>api://csp-commerce-hub-dev</c>.</summary>
     [Required]
     public string Audience { get; set; } = "";
+
+    /// <summary>
+    /// Multi-tenant sign-in for customers' own Entra users. Tokens are still accepted only from the partner tenant or a
+    /// customer tenant synced from Partner Center, and partner roles are only trusted from the partner tenant.
+    /// </summary>
+    public bool AllowCustomerTenants { get; set; }
 }
 
 public static class SecurityServiceCollectionExtensions
@@ -32,17 +38,24 @@ public static class SecurityServiceCollectionExtensions
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer();
+        services.AddSingleton<ICustomerTenantDirectory, CustomerTenantDirectory>();
+        services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, PartnerRoleClaimsTransformation>();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<Microsoft.Extensions.Options.IOptions<EntraIdOptions>>((jwt, entra) =>
+            .Configure<Microsoft.Extensions.Options.IOptions<EntraIdOptions>, ICustomerTenantDirectory>((jwt, entra, customers) =>
             {
                 var o = entra.Value;
-                jwt.Authority = $"{o.Instance.TrimEnd('/')}/{o.TenantId}/v2.0";
+                // Multi-tenant: signing keys and metadata from the "organizations" endpoint; issuer checked explicitly below.
+                jwt.Authority = $"{o.Instance.TrimEnd('/')}/{(o.AllowCustomerTenants ? "organizations" : o.TenantId)}/v2.0";
                 jwt.Audience = o.Audience;
-                // Keep Entra claim names (oid, roles) instead of legacy SOAP claim URIs.
+                // Keep Entra claim names (oid, tid, roles) instead of legacy SOAP claim URIs.
                 jwt.MapInboundClaims = false;
                 jwt.TokenValidationParameters.RoleClaimType = "roles";
                 jwt.TokenValidationParameters.NameClaimType = "name";
                 jwt.TokenValidationParameters.ValidateIssuer = true;
+                jwt.TokenValidationParameters.IssuerValidator = (issuer, _, _) =>
+                    EntraIssuer.IsAllowed(issuer, o, customers)
+                        ? issuer
+                        : throw new Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException($"Issuer is not an allowed tenant.");
             });
 
         services.AddAuthorizationBuilder()

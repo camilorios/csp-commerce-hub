@@ -22,6 +22,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
     public DbSet<ProvisioningOperation> ProvisioningOperations => Set<ProvisioningOperation>();
     public DbSet<PartnerInvoice> PartnerInvoices => Set<PartnerInvoice>();
+    public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
     public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
     public DbSet<StatementLine> StatementLines => Set<StatementLine>();
@@ -29,6 +30,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     // Read by the global query filters on every query, so isolation follows the current request's caller.
     private Guid CurrentUserId => currentUser.ObjectId ?? Guid.Empty;
     private bool CurrentUserIsPartnerStaff => currentUser.IsPartnerStaff;
+    private bool CurrentUserIsHomeTenant => currentUser.IsHomeTenant;
+    private Guid CurrentUserTenantId => currentUser.TenantId ?? Guid.Empty;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -44,7 +47,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             // Tenant isolation: customers only see organizations they belong to.
             b.HasQueryFilter(o => !o.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
-                 o.Memberships.Any(m => !m.IsDeleted && m.UserObjectId == CurrentUserId)));
+                 (o.Memberships.Any(m => !m.IsDeleted && m.UserObjectId == CurrentUserId) &&
+                  // A customer-tenant user only ever sees their own tenant's organization.
+                  (CurrentUserIsHomeTenant || o.PartnerCenterTenantId == CurrentUserTenantId))));
         });
 
         modelBuilder.Entity<OrganizationMembership>(b =>
@@ -79,7 +84,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             // Tenant-owned: same isolation rule as organizations, keyed by OrganizationId.
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
-                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
         });
 
         modelBuilder.Entity<PartnerCenterProduct>(b =>
@@ -150,7 +156,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
-                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
         });
 
         modelBuilder.Entity<ExchangeRate>(b =>
@@ -182,7 +189,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
-                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
         });
 
         modelBuilder.Entity<OrderLine>(b =>
@@ -216,7 +224,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasOne<OrderLine>().WithMany().HasForeignKey(x => x.OrderLineId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
-                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<AccessRequest>(b =>
+        {
+            b.ToTable("access_requests");
+            b.Property(x => x.DisplayName).HasMaxLength(200);
+            b.Property(x => x.UserPrincipalName).HasMaxLength(256);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.UserObjectId, x.OrganizationId }).IsUnique();
+            b.HasIndex(x => x.Status);
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            // Users see their own requests; partner staff see all.
+            b.HasQueryFilter(x => !x.IsDeleted && (CurrentUserIsPartnerStaff || x.UserObjectId == CurrentUserId));
         });
 
         modelBuilder.Entity<PartnerInvoice>(b =>
@@ -281,7 +304,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.StatementId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
-                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
         });
 
         modelBuilder.Entity<StatementLine>(b =>

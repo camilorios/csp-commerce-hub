@@ -23,6 +23,15 @@ Estado: Sprint 1 (implementado en código y pruebas; **no desplegado**, sin regi
 | `POST /api/v1/organizations`, `PUT /{id}`, `POST /{id}/members` | `ManageOrganizations` | PlatformAdmin, PartnerOperator |
 | `DELETE /{id}` (soft) | `PlatformAdmin` | PlatformAdmin |
 
+## Acceso multi-tenant de clientes (ADR 0005)
+
+- **Emisores**: solo el tenant del partner y los tenants de clientes sincronizados (`EntraIssuer`, `CustomerTenantDirectory`).
+- **Roles del partner**: se ignoran si el token no viene del tenant del partner (`PartnerRoleClaimsTransformation`).
+- **Aislamiento**: una membresía solo cuenta si el tenant del token coincide con el `PartnerCenterTenantId` de la organización.
+- **Onboarding**: con solicitudes de acceso que aprueba el partner; nada se concede automáticamente.
+- **Activación**: `Authentication:EntraId:AllowCustomerTenants=true` (`CUSTOMER_SELF_SERVICE`) y apps de Entra en `AzureADMultipleOrgs`.
+- **Riesgo aceptado**: el API de dev está federado a la app compartida `45a107f5`, que tiene permisos de aplicación de Graph `Directory.Read.All`, `GroupMember.ReadWrite.All` y `PartnerBilling.Read.All`. El contenedor de dev puede usarlos; se recomienda una app dedicada con mínimo privilegio antes de producción.
+
 ## Aislamiento por tenant
 
 Filtro global de EF Core en `Organization`: el personal del partner ve todo; un cliente solo ve organizaciones donde tiene una membresía activa. Los recursos de otro tenant responden **404** (no 403) para no revelar su existencia. Las pruebas `OrganizationSecurityTests` cubren el aislamiento; una prueba de mutación (eliminar el filtro) hace fallar 2 pruebas.

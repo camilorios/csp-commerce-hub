@@ -17,7 +17,18 @@ export default function Dashboard() {
     <>
       <h1>Hola{me.name ? `, ${me.name}` : ""}</h1>
       {me.organizations.length === 0 && !me.isPartnerStaff && (
-        <p className="alert" role="alert">Tu cuenta aún no está asociada a ninguna organización. Contacta a tu administrador.</p>
+        me.accessRequest?.status === "Pending" ? (
+          <p className="notice" role="status">
+            Solicitaste acceso a <strong>{me.accessRequest.organizationName}</strong>. Tu proveedor debe aprobarla; vuelve a iniciar sesión cuando te avisen.
+          </p>
+        ) : me.accessRequest?.status === "Rejected" ? (
+          <p className="alert" role="alert">Tu solicitud de acceso a {me.accessRequest.organizationName} fue rechazada. Contacta a tu proveedor.</p>
+        ) : (
+          <p className="alert" role="alert">
+            Tu cuenta no está asociada a ningún cliente de este portal. Si tu empresa es cliente, pide a tu proveedor que te dé acceso
+            (tu ID de usuario: <code>{me.objectId}</code>).
+          </p>
+        )
       )}
       <div className="grid">
         {organizationId && (

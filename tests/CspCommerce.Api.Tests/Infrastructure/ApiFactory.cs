@@ -145,6 +145,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, string.Join(',', user.Roles));
         }
+        if (user.TenantId is { } tenant)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, tenant.ToString());
+        }
         return client;
     }
 
@@ -204,6 +208,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
 public sealed record TestUser(Guid ObjectId, params string[] Roles)
 {
+    /// <summary>Entra tenant (tid claim). Null means the partner's home tenant.</summary>
+    public Guid? TenantId { get; init; }
+
+    public const string HomeTenantId = "00000000-0000-0000-0000-000000000001";
+
+    public static TestUser FromCustomerTenant(Guid tenantId, params string[] roles) => new(Guid.NewGuid(), roles) { TenantId = tenantId };
+
     public static TestUser Customer() => new(Guid.NewGuid());
     public static TestUser Admin() => new(Guid.NewGuid(), PartnerRoles.PlatformAdmin);
     public static TestUser Operator() => new(Guid.NewGuid(), PartnerRoles.PartnerOperator);
@@ -217,6 +228,7 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
     public const string Scheme = "Test";
     public const string UserHeader = "X-Test-User";
     public const string RolesHeader = "X-Test-Roles";
+    public const string TenantHeader = "X-Test-Tenant";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -225,7 +237,11 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var claims = new List<Claim> { new("oid", oid.ToString()) };
+        var claims = new List<Claim> { new("oid", oid.ToString()), new("name", "Test User"), new("preferred_username", "test.user@example.test") };
+        if (Request.Headers.TryGetValue(TenantHeader, out var tid))
+        {
+            claims.Add(new Claim("tid", tid.ToString()));
+        }
         var roles = Request.Headers[RolesHeader].ToString();
         claims.AddRange(roles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim("roles", r)));
 

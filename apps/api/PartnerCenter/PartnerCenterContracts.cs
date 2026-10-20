@@ -34,6 +34,12 @@ public sealed record PcSubscription(
     DateTimeOffset? CommitmentEndDate,
     DateTimeOffset? CancellationAllowedUntilDate);
 
+public sealed record PcSku(string Id, string? Title, int MinimumQuantity, int MaximumQuantity, bool IsTrial, IReadOnlyList<string>? SupportedBillingCycles);
+
+public sealed record PcTerm(string? Duration, string? BillingCycle, string? Description);
+
+public sealed record PcAvailability(string Id, string? CatalogItemId, bool IsPurchasable, IReadOnlyList<PcTerm>? Terms);
+
 public sealed record PcProduct(string Id, string? Title, string? Description, PcProductType? ProductType, string? PublisherName);
 
 /// <summary>Partner Center error body (<c>code</c>, <c>description</c>).</summary>

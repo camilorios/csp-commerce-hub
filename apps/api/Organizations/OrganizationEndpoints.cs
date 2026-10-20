@@ -38,6 +38,7 @@ public static class OrganizationEndpoints
         group.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Policies.ManageOrganizations);
         group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(Policies.PlatformAdmin);
         group.MapPost("/{id:guid}/members", AddMemberAsync).RequireAuthorization(Policies.ManageOrganizations);
+        group.MapGet("/{id:guid}/members", ListMembersAsync).RequireAuthorization(Policies.ManageOrganizations);
 
         return app;
     }
@@ -45,12 +46,20 @@ public static class OrganizationEndpoints
     private static OrganizationDto ToDto(Organization o) =>
         new(o.Id, o.Name, o.CountryCode, o.PartnerCenterTenantId, o.Status, o.ConcurrencyStamp, o.CreatedAt);
 
-    private static async Task<IResult> ListAsync(AppDbContext db, int page = 1, int pageSize = 50, CancellationToken ct = default)
+    private static async Task<IResult> ListAsync(AppDbContext db, string? search = null, int page = 1, int pageSize = 50, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
         var query = db.Organizations.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            // Also matches a pasted Partner Center tenant ID.
+            query = Guid.TryParse(term, out var tenantId)
+                ? query.Where(o => o.PartnerCenterTenantId == tenantId || o.Id == tenantId)
+                : query.Where(o => o.Name.ToLower().Contains(term));
+        }
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderBy(o => o.Name).ThenBy(o => o.Id)
@@ -145,6 +154,20 @@ public static class OrganizationEndpoints
         db.Organizations.Remove(org); // converted to a soft delete by AppDbContext
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> ListMembersAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        if (!await db.Organizations.AnyAsync(o => o.Id == id, ct))
+        {
+            return Results.NotFound();
+        }
+        var members = await db.OrganizationMemberships.AsNoTracking()
+            .Where(m => m.OrganizationId == id)
+            .OrderBy(m => m.Role).ThenBy(m => m.UserObjectId)
+            .Select(m => new MemberDto(m.Id, m.UserObjectId, m.Role))
+            .ToListAsync(ct);
+        return Results.Ok(members);
     }
 
     private static async Task<IResult> AddMemberAsync(Guid id, AddMemberRequest request, AppDbContext db, CancellationToken ct)

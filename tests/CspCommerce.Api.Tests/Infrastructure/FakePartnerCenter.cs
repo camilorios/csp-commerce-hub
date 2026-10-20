@@ -20,6 +20,10 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     public ConcurrentDictionary<Guid, List<PcSubscription>> Subscriptions { get; } = new();
     public List<(string Country, string View, PcProduct Product)> Products { get; } = [];
 
+    /// <summary>SKUs per product and availabilities per "productId/skuId".</summary>
+    public ConcurrentDictionary<string, List<PcSku>> Skus { get; } = new();
+    public ConcurrentDictionary<string, List<PcAvailability>> Availabilities { get; } = new();
+
     /// <summary>Customers whose subscription calls fail with this status (simulates removed reseller relationship).</summary>
     public ConcurrentDictionary<Guid, HttpStatusCode> FailingCustomers { get; } = new();
 
@@ -134,7 +138,7 @@ public sealed class FakePartnerCenter : HttpMessageHandler
 
     private HttpResponseMessage Route(HttpRequestMessage request, Func<string, string?> Header)
     {
-        var path = request.RequestUri.AbsolutePath.TrimEnd('/');
+        var path = request.RequestUri!.AbsolutePath.TrimEnd('/');
         var query = HttpUtility.ParseQueryString(request.RequestUri.Query);
 
         if (path.EndsWith("/v1/customers", StringComparison.Ordinal))
@@ -153,6 +157,16 @@ public sealed class FakePartnerCenter : HttpMessageHandler
             }
             var subs = Subscriptions.TryGetValue(tenantId, out var list) ? list : [];
             return Page(subs, 0, int.MaxValue, null);
+        }
+
+        var productSegments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (productSegments is ["v1", "products", var productId, "skus"])
+        {
+            return Skus.TryGetValue(productId, out var skus) ? Page(skus, 0, int.MaxValue, null) : Error(HttpStatusCode.NotFound, 400013, "Product not found");
+        }
+        if (productSegments is ["v1", "products", var pid, "skus", var skuId, "availabilities"])
+        {
+            return Page(Availabilities.TryGetValue($"{pid}/{skuId}", out var list) ? list : [], 0, int.MaxValue, null);
         }
 
         if (path.EndsWith("/v1/products", StringComparison.Ordinal))

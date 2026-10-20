@@ -30,7 +30,9 @@ describe("runtime config", () => {
 describe("navigation and formatting", () => {
   it("shows customer sections to members and approvals to partner managers", () => {
     expect(navigationFor(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/orders", "/portal/subscriptions"]);
-    expect(navigationFor(operator).map((i) => i.href)).toEqual(["/portal", "/portal/approvals", "/portal/admin/sync"]);
+    expect(navigationFor(operator).map((i) => i.href)).toEqual([
+      "/portal", "/portal/approvals", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/sync",
+    ]);
   });
 
   it("formats USD and an optional local currency", () => {

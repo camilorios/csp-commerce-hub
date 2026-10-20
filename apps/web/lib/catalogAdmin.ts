@@ -1,0 +1,86 @@
+import type { CatalogItemAdmin, CatalogItemKind, ProductOffer, UpsertCatalogItem } from "./types";
+
+/** Lowercase kebab-case slug accepted by the API (accents removed). */
+export function slugify(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+const termText: Record<string, string> = { P1M: "mensual", P1Y: "anual", P3Y: "trienal" };
+const cycleText: Record<string, string> = { monthly: "pago mensual", annual: "pago anual", triennial: "pago trienal" };
+
+export function offerLabel(o: ProductOffer): string {
+  const term = o.termDuration ? termText[o.termDuration] ?? o.termDuration : "sin término";
+  const cycle = o.billingCycle ? cycleText[o.billingCycle] ?? o.billingCycle : "";
+  return `${o.skuTitle ?? o.skuId} · ${term}${cycle ? ` · ${cycle}` : ""}${o.isTrial ? " · prueba" : ""}`;
+}
+
+/** Internal SKU suggestion; unique per product/SKU/term/billing combination. */
+export function suggestSku(productId: string, o: ProductOffer): string {
+  return [productId, o.skuId, o.termDuration ?? "NT", o.billingCycle ?? "NA"].join("-").toUpperCase().slice(0, 64);
+}
+
+export function kindFor(productType: string | null | undefined): CatalogItemKind {
+  if (productType === "Azure") return "AzurePlan";
+  if (productType?.startsWith("Software")) return "Software";
+  return "Microsoft365License";
+}
+
+export interface ItemDraft {
+  categoryId: string;
+  name: string;
+  sku: string;
+  costUsd: string;
+  marginPercent: string;
+  publish: boolean;
+}
+
+/** Builds the API payload for a new catalog item from a chosen Partner Center offer. */
+export function buildItemFromOffer(productId: string, productType: string | null, offer: ProductOffer, draft: ItemDraft): UpsertCatalogItem {
+  return {
+    sku: draft.sku.trim(),
+    name: draft.name.trim(),
+    description: null,
+    categoryId: draft.categoryId,
+    kind: kindFor(productType),
+    termDuration: offer.termDuration,
+    billingCycle: offer.billingCycle,
+    costUsd: Number(draft.costUsd),
+    defaultMarginPercent: Number(draft.marginPercent),
+    minQuantity: Math.max(1, offer.minimumQuantity),
+    maxQuantity: Math.max(offer.minimumQuantity, offer.maximumQuantity),
+    isPublished: draft.publish,
+    partnerCenterProductId: productId,
+    partnerCenterSkuId: offer.skuId,
+    partnerCenterAvailabilityId: offer.availabilityId,
+  };
+}
+
+/** Same item with publication toggled; keeps the concurrency stamp so stale edits are rejected. */
+export function withPublication(item: CatalogItemAdmin, isPublished: boolean): UpsertCatalogItem {
+  return {
+    sku: item.sku,
+    name: item.name,
+    description: item.description,
+    categoryId: item.categoryId,
+    kind: item.kind,
+    termDuration: item.termDuration,
+    billingCycle: item.billingCycle,
+    costUsd: item.costUsd,
+    defaultMarginPercent: item.defaultMarginPercent,
+    minQuantity: item.minQuantity,
+    maxQuantity: item.maxQuantity,
+    isPublished,
+    partnerCenterProductId: item.partnerCenterProductId,
+    partnerCenterSkuId: item.partnerCenterSkuId,
+    partnerCenterAvailabilityId: item.partnerCenterAvailabilityId,
+    concurrencyStamp: item.concurrencyStamp,
+  };
+}
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isGuid = (value: string) => GUID.test(value.trim());

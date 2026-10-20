@@ -1,5 +1,5 @@
 import type {
-  CatalogItem, CatalogItemAdmin, Category, Me, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  CatalogItem, CatalogItemAdmin, Category, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -100,6 +100,19 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     partnerCenterProducts: (search: string) =>
       request<PagedResult<PartnerCenterProduct>>("GET", `/api/v1/partner-center/products?${new URLSearchParams({ search, pageSize: "25" })}`),
     productOffers: (productId: string) => request<ProductOffer[]>("GET", `/api/v1/partner-center/products/${encodeURIComponent(productId)}/offers`),
+    billingInvoices: () => request<PartnerInvoice[]>("GET", "/api/v1/billing/invoices"),
+    registerInvoice: (invoiceNumber: string) => request<PartnerInvoice>("POST", "/api/v1/billing/invoices", { invoiceNumber }),
+    ingestInvoice: (id: string) => request<PartnerInvoice>("POST", `/api/v1/billing/invoices/${id}/ingest`),
+    reconciliation: (id: string) => request<ReconciliationSummary>("GET", `/api/v1/billing/invoices/${id}/reconciliation`),
+    generateStatements: (id: string) => request<GenerationResult>("POST", `/api/v1/billing/invoices/${id}/statements`),
+    profitability: (id: string) => request<ProfitabilityRow[]>("GET", `/api/v1/billing/invoices/${id}/profitability`),
+    erpExport: (id: string) => request<unknown[]>("GET", `/api/v1/billing/invoices/${id}/erp-export`),
+    statement: (id: string) => request<Statement>("GET", `/api/v1/billing/statements/${id}`),
+    addAdjustment: (id: string, description: string, amountUsd: number) =>
+      request<Statement>("POST", `/api/v1/billing/statements/${id}/adjustments`, { description, amountUsd }),
+    approveStatement: (s: Statement) => request<Statement>("POST", `/api/v1/billing/statements/${s.id}/approve`, { concurrencyStamp: s.concurrencyStamp }),
+    issueStatement: (s: Statement) => request<Statement>("POST", `/api/v1/billing/statements/${s.id}/issue`, { concurrencyStamp: s.concurrencyStamp }),
+    customerStatements: (organizationId: string) => request<Statement[]>("GET", `${org(organizationId)}/statements`),
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
   };

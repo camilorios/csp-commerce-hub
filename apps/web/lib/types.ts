@@ -231,6 +231,80 @@ export interface ProductOffer {
   termDescription: string | null;
 }
 
+export type InvoiceIngestStatus = "NotIngested" | "Ingesting" | "Ingested" | "Failed";
+export type StatementStatus = "Draft" | "Approved" | "Issued" | "Voided";
+
+export interface PartnerInvoice {
+  id: string;
+  invoiceNumber: string;
+  ingestStatus: InvoiceIngestStatus;
+  lineCount: number;
+  totalCharges: number;
+  currency: string | null;
+  ingestedAt: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface ReconciliationSummary {
+  lines: number;
+  subtotal: number;
+  tax: number;
+  total: number;
+  statementsCost: number;
+  variance: number;
+  byChargeType: { chargeType: string; lines: number; subtotal: number }[];
+  unassignedCustomers: { customerTenantId: string; customerName: string | null; lines: number; subtotal: number }[];
+}
+
+export interface ProfitabilityRow {
+  organizationId: string;
+  organizationName: string;
+  statementId: string | null;
+  status: StatementStatus | null;
+  cost: number;
+  revenue: number;
+  margin: number;
+  marginPercent: number | null;
+  unmappedLines: number;
+}
+
+export interface StatementLine {
+  id: string;
+  kind: "Charge" | "Adjustment";
+  description: string;
+  subscriptionId: string | null;
+  quantity: number;
+  revenue: number;
+  cost: number | null;
+  pricingBasis: string | null;
+  chargeStartDate: string | null;
+  chargeEndDate: string | null;
+}
+
+export interface Statement {
+  id: string;
+  number: string;
+  organizationId: string;
+  microsoftInvoiceNumber: string;
+  status: StatementStatus;
+  currency: string;
+  revenue: number;
+  cost: number | null;
+  margin: number | null;
+  unmappedLines: number | null;
+  fiscalAuthorizationNumber: string | null;
+  concurrencyStamp: string;
+  lines: StatementLine[];
+}
+
+export interface GenerationResult {
+  created: number;
+  rebuilt: number;
+  skippedNotDraft: number;
+  unassignedLines: number;
+}
+
 export interface ProblemDetails {
   title?: string;
   status?: number;

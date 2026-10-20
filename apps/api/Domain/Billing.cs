@@ -1,0 +1,142 @@
+namespace CspCommerce.Api.Domain;
+
+public enum InvoiceIngestStatus
+{
+    NotIngested,
+    Ingesting,
+    Ingested,
+    Failed,
+}
+
+/// <summary>A Microsoft invoice to the partner (the partner's cost), discovered from Partner Center.</summary>
+public class PartnerInvoice : Entity
+{
+    public required string InvoiceNumber { get; set; }
+    public DateTimeOffset? InvoiceDate { get; set; }
+    public DateTimeOffset? BillingPeriodStart { get; set; }
+    public DateTimeOffset? BillingPeriodEnd { get; set; }
+    public decimal TotalCharges { get; set; }
+    public string? Currency { get; set; }
+    public string? InvoiceType { get; set; }
+
+    public InvoiceIngestStatus IngestStatus { get; set; } = InvoiceIngestStatus.NotIngested;
+
+    /// <summary>Manifest eTag of the last ingestion; Microsoft changes it when the billing data changes.</summary>
+    public string? ManifestETag { get; set; }
+
+    public int LineCount { get; set; }
+    public DateTimeOffset? IngestedAt { get; set; }
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// One line of Microsoft's billed reconciliation file (new commerce), stored as delivered. High-volume and
+/// replaced on re-ingestion, so it is not an audited <see cref="Entity"/>.
+/// </summary>
+public class ReconciliationLine
+{
+    public long Id { get; set; }
+    public Guid PartnerInvoiceId { get; set; }
+    public Guid CustomerTenantId { get; set; }
+
+    /// <summary>Resolved from <see cref="CustomerTenantId"/>; null when the customer is not synced.</summary>
+    public Guid? OrganizationId { get; set; }
+
+    public string? CustomerName { get; set; }
+    public string? OrderId { get; set; }
+    public string? ProductId { get; set; }
+    public string? SkuId { get; set; }
+    public string? AvailabilityId { get; set; }
+    public string? ProductName { get; set; }
+    public string? SubscriptionId { get; set; }
+    public string? ChargeType { get; set; }
+    public string? TermAndBillingCycle { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal EffectiveUnitPrice { get; set; }
+    public decimal BillableQuantity { get; set; }
+    public decimal Subtotal { get; set; }
+    public decimal TaxTotal { get; set; }
+    public decimal Total { get; set; }
+    public string? Currency { get; set; }
+    public DateTimeOffset? ChargeStartDate { get; set; }
+    public DateTimeOffset? ChargeEndDate { get; set; }
+    public string? CreditReasonCode { get; set; }
+    public string? ReferenceId { get; set; }
+}
+
+public enum StatementStatus
+{
+    Draft,
+    Approved,
+
+    /// <summary>Certified by an authorized FEL provider (SAT Guatemala). Only then is it a fiscal document.</summary>
+    Issued,
+    Voided,
+}
+
+public enum StatementLineKind
+{
+    Charge,
+    Adjustment,
+}
+
+/// <summary>
+/// What the partner bills one customer for one Microsoft invoice period. It is NOT a fiscal invoice until an
+/// authorized FEL certifier returns an authorization (see ADR 0003).
+/// </summary>
+public class CustomerStatement : Entity
+{
+    public Guid OrganizationId { get; set; }
+    public Guid PartnerInvoiceId { get; set; }
+    public required string Number { get; set; }
+    public StatementStatus Status { get; set; } = StatementStatus.Draft;
+    public required string Currency { get; set; }
+    public decimal CostUsd { get; set; }
+    public decimal RevenueUsd { get; set; }
+    public decimal MarginUsd => RevenueUsd - CostUsd;
+    public int UnmappedLineCount { get; set; }
+    public List<StatementLine> Lines { get; set; } = [];
+
+    public Guid? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+
+    public string? FiscalProvider { get; set; }
+    public string? FiscalAuthorizationNumber { get; set; }
+    public string? FiscalSeries { get; set; }
+    public string? FiscalNumber { get; set; }
+    public DateTimeOffset? FiscalCertifiedAt { get; set; }
+
+    public void RecalculateTotals()
+    {
+        CostUsd = Lines.Where(l => !l.IsDeleted).Sum(l => l.CostUsd);
+        RevenueUsd = Lines.Where(l => !l.IsDeleted).Sum(l => l.RevenueUsd);
+    }
+
+    public void Approve(Guid actor, DateTimeOffset now)
+    {
+        if (Status != StatementStatus.Draft)
+        {
+            throw new InvalidOperationException($"Statement is {Status}; only drafts can be approved.");
+        }
+        Status = StatementStatus.Approved;
+        ApprovedBy = actor;
+        ApprovedAt = now;
+    }
+}
+
+public class StatementLine : Entity
+{
+    public Guid StatementId { get; set; }
+    public StatementLineKind Kind { get; set; }
+    public long? ReconciliationLineId { get; set; }
+    public required string Description { get; set; }
+    public string? SubscriptionId { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal CostUsd { get; set; }
+    public decimal RevenueUsd { get; set; }
+    public DateTimeOffset? ChargeStartDate { get; set; }
+    public DateTimeOffset? ChargeEndDate { get; set; }
+
+    /// <summary>How the customer price was obtained: catalog item, customer price, fallback margin, or manual adjustment.</summary>
+    public required string PricingBasis { get; set; }
+}

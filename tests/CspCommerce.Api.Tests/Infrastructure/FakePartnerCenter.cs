@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -19,6 +20,18 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     public List<PcCustomer> Customers { get; } = [];
     public ConcurrentDictionary<Guid, List<PcSubscription>> Subscriptions { get; } = new();
     public List<(string Country, string View, PcProduct Product)> Products { get; } = [];
+
+    /// <summary>Billed reconciliation records served through the Graph export flow (gzip JSON lines blob).</summary>
+    public List<object> ReconciliationRecords { get; } = [];
+
+    /// <summary>How many times the export operation reports "running" before "succeeded".</summary>
+    public int ExportRunningPolls { get; set; } = 1;
+
+    public string ExportStatusAfterRunning { get; set; } = "succeeded";
+
+    public const string SasToken = "sv=2024-01-01&sig=SUPER-SECRET-SIGNATURE";
+
+    private int _exportPolls;
 
     /// <summary>SKUs per product and availabilities per "productId/skuId".</summary>
     public ConcurrentDictionary<string, List<PcSku>> Skus { get; } = new();
@@ -88,7 +101,65 @@ public sealed class FakePartnerCenter : HttpMessageHandler
             return scripted();
         }
 
-        return HandleWrite(request.Method, request.RequestUri.AbsolutePath, body) ?? Route(request, Header);
+        return HandleGraphBilling(request) ?? HandleWrite(request.Method, request.RequestUri.AbsolutePath, body) ?? Route(request, Header);
+    }
+
+    private HttpResponseMessage? HandleGraphBilling(HttpRequestMessage request)
+    {
+        var uri = request.RequestUri!;
+        var seg = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (request.Method == HttpMethod.Post && seg is ["v1.0", "reports", "partners", "billing", "reconciliation", "billed", "export"])
+        {
+            _exportPolls = 0;
+            var accepted = new HttpResponseMessage(HttpStatusCode.Accepted);
+            accepted.Headers.Location = new Uri("https://graph.test/v1.0/reports/partners/billing/operations/op-1");
+            return accepted;
+        }
+        if (request.Method == HttpMethod.Get && seg is ["v1.0", "reports", "partners", "billing", "operations", var op])
+        {
+            if (_exportPolls++ < ExportRunningPolls)
+            {
+                var running = JsonResponse(HttpStatusCode.OK, new JsonObject { ["id"] = op, ["status"] = "running" });
+                running.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                return running;
+            }
+            var result = new JsonObject { ["id"] = op, ["status"] = ExportStatusAfterRunning };
+            if (ExportStatusAfterRunning == "succeeded")
+            {
+                result["resourceLocation"] = new JsonObject
+                {
+                    ["eTag"] = "etag-1",
+                    ["dataFormat"] = "compressedJSON",
+                    ["rootDirectory"] = "https://blob.test/recon/path",
+                    ["sasToken"] = SasToken,
+                    ["blobCount"] = 1,
+                    ["blobs"] = new JsonArray(new JsonObject { ["name"] = "part-0001.json.gz", ["partitionValue"] = "default" }),
+                };
+            }
+            else
+            {
+                result["error"] = new JsonObject { ["message"] = "export failed", ["code"] = "failed" };
+            }
+            return JsonResponse(HttpStatusCode.OK, result);
+        }
+        if (request.Method == HttpMethod.Get && uri.Host == "blob.test")
+        {
+            if (!uri.Query.Contains("sig=SUPER-SECRET-SIGNATURE"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+            using var buffer = new MemoryStream();
+            using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
+            using (var writer = new StreamWriter(gzip, new UTF8Encoding(false)))
+            {
+                foreach (var record in ReconciliationRecords)
+                {
+                    writer.WriteLine(JsonSerializer.Serialize(record));
+                }
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(buffer.ToArray()) };
+        }
+        return null;
     }
 
     private HttpResponseMessage? HandleWrite(HttpMethod method, string path, string? body)
@@ -197,6 +268,11 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         {
             Content = new StringContent(JsonSerializer.Serialize(new { code, description }, Json), Encoding.UTF8, "application/json"),
         };
+}
+
+public sealed class FakeGraphTokenProvider : CspCommerce.Api.Billing.IGraphTokenProvider
+{
+    public ValueTask<string> GetTokenAsync(CancellationToken ct) => ValueTask.FromResult("fake-graph-token");
 }
 
 public sealed class FakeTokenProvider : IPartnerCenterTokenProvider

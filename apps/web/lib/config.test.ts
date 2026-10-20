@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerUser, operator } from "../test/fixtures";
+import { customerUser, finance, operator } from "../test/fixtures";
 import { isAuthConfigured, readConfigFromEnv } from "./config";
 import { formatLocal, formatUsd } from "./format";
 import { navigationFor } from "./navigation";
@@ -29,7 +29,8 @@ describe("runtime config", () => {
 
 describe("navigation and formatting", () => {
   it("shows customer sections to members and approvals to partner managers", () => {
-    expect(navigationFor(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/orders", "/portal/subscriptions"]);
+    expect(navigationFor(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/orders", "/portal/subscriptions", "/portal/statements"]);
+    expect(navigationFor(finance).map((i) => i.href)).toEqual(["/portal", "/portal/admin/billing"]);
     expect(navigationFor(operator).map((i) => i.href)).toEqual([
       "/portal", "/portal/approvals", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/sync",
     ]);

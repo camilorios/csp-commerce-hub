@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
+using CspCommerce.Api.Billing;
 using CspCommerce.Api.Marketplace;
 using CspCommerce.Api.Organizations;
 using CspCommerce.Api.PartnerCenter;
@@ -23,6 +24,7 @@ builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddPartnerCenter();
 builder.Services.AddMarketplace();
 builder.Services.AddProvisioning();
+builder.Services.AddBilling();
 
 // Browser clients (the portal) call the API cross-origin with bearer tokens; no cookies are accepted.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -75,6 +77,7 @@ app.MapPartnerCenterEndpoints();
 app.MapCatalogEndpoints();
 app.MapOrderEndpoints();
 app.MapProvisioningEndpoints();
+app.MapBillingEndpoints();
 app.MapMeEndpoints();
 
 await app.RunAsync();

@@ -34,7 +34,11 @@
 - [ ] Upgrades, auto-renew toggle, trial conversion, async provisioning status
 
 ## Sprint 5 — Reconciliation and invoicing
-- Azure usage ingestion, invoice matching, ERP/DIAN connector
+- [x] ADR 0003 billing engine (native; ERP/FEL by contract; DIAN → FEL Guatemala)
+- [x] Billed reconciliation ingestion (Graph v2, simulator), re-billing, statements, profitability, ERP export contract
+- [ ] Live ingestion (needs Graph PartnerBilling.Read.All approval)
+- [ ] FEL certifier selection and integration; customer tax IDs (NIT)
+- [ ] Unbilled / daily usage, notifications
 
 ## Sprint 6 — Production readiness
 - Load testing for 1,000+ customers, disaster recovery, security review

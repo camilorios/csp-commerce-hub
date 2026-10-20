@@ -50,6 +50,9 @@ param partnerCenterWriteTenantIds string = ''
 @description('Partner-on-record attestation required by the cart API; set to true only by explicit partner decision')
 param partnerCenterAttestationAccepted bool = false
 
+@description('Enable billing ingestion from Microsoft Graph (requires the PartnerBilling.Read.All application permission)')
+param billingEnabled bool = false
+
 @description('Optional local display currency (ISO 4217). Empty = USD only (Guatemala).')
 param localCurrency string = ''
 
@@ -301,6 +304,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Authentication__EntraId__Audience', value: apiAudience }
             { name: 'PartnerCenter__Enabled', value: string(partnerCenterEnabled) }
             { name: 'Marketplace__LocalCurrency', value: localCurrency }
+            { name: 'Billing__Enabled', value: string(billingEnabled) }
             { name: 'PartnerCenter__TenantId', value: entraTenantId }
             { name: 'PartnerCenter__ClientId', value: partnerCenterClientId }
             { name: 'PartnerCenter__ManagedIdentityClientId', value: apiIdentity.properties.clientId }

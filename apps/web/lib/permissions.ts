@@ -8,6 +8,11 @@ export function isPartnerManager(me: Me): boolean {
   return me.partnerRoles.some((r) => MANAGERS.includes(r));
 }
 
+/** Finance operations (billing, reconciliation, statements) are for platform admins and finance analysts. */
+export function isFinance(me: Me): boolean {
+  return me.partnerRoles.some((r) => r === "PlatformAdmin" || r === "FinanceAnalyst");
+}
+
 export function isPlatformAdmin(me: Me): boolean {
   return me.partnerRoles.includes("PlatformAdmin");
 }

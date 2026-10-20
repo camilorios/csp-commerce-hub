@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased] — Sprint 5 (billing)
+
+### Added
+- ADR 0003: native re-billing engine; ERP and FEL (Guatemala SAT) by contract; DIAN out of scope.
+- Billed reconciliation v2 ingestion from Microsoft Graph (export → poll → SAS gzip JSONL blobs), replace-per-invoice,
+  customer → organization resolution; SAS-safe blob client without logging.
+- Re-billing: revenue proportional to Microsoft's prorated cost via catalog/customer prices; fallback margin for unmapped.
+- Customer statements: draft (rebuildable, keeps adjustments) → approved (frozen) → issued (FEL only via a configured
+  certifier; refused otherwise); profitability per customer; reconciliation summary; ERP export contract.
+- Portal: Finance "Facturación" (register, ingest, profitability, statements, adjustments, approve, ERP export) and
+  customer "Estados de cuenta" (no cost or margin). Migration `BillingReconciliation`. Tests: 111 API, 22 web.
+
 ## [Unreleased] — Admin screens
 
 ### Added

@@ -63,6 +63,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("PartnerCenter:ClientId", "00000000-0000-0000-0000-000000000002");
         builder.UseSetting("PartnerCenter:CustomerPageSize", "2");
         builder.UseSetting("Marketplace:LocalCurrency", LocalCurrency ?? "");
+        builder.UseSetting("Billing:Enabled", "true");
+        builder.UseSetting("Billing:GraphBaseUrl", "https://graph.test/v1.0/");
+        builder.UseSetting("Billing:PollInterval", "00:00:00");
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);
@@ -81,6 +84,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IPartnerCenterTokenProvider, FakeTokenProvider>();
             services.AddSingleton<IRetryDelay>(RetryDelay);
             services.AddHttpClient(PartnerCenterClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => PartnerCenter);
+            // Microsoft Graph billing and its SAS blobs are simulated by the same fake.
+            services.AddSingleton<CspCommerce.Api.Billing.IGraphTokenProvider, FakeGraphTokenProvider>();
+            services.AddHttpClient(CspCommerce.Api.Billing.GraphBillingClient.GraphClient).ConfigurePrimaryHttpMessageHandler(() => PartnerCenter);
+            services.AddHttpClient(CspCommerce.Api.Billing.GraphBillingClient.BlobClient).ConfigurePrimaryHttpMessageHandler(() => PartnerCenter);
 
             foreach (var descriptor in services.Where(d =>
                          d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||

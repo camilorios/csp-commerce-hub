@@ -1,0 +1,365 @@
+using System.Threading.Channels;
+using CspCommerce.Api.Domain;
+using CspCommerce.Api.Persistence;
+using CspCommerce.Api.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace CspCommerce.Api.Billing;
+
+public sealed record RegisterInvoiceRequest(string? InvoiceNumber);
+
+public sealed record PartnerInvoiceDto(
+    Guid Id, string InvoiceNumber, InvoiceIngestStatus IngestStatus, int LineCount, decimal TotalCharges, string? Currency,
+    DateTimeOffset? IngestedAt, string? Error, DateTimeOffset CreatedAt);
+
+public sealed record ReconciliationSummaryDto(
+    int Lines, decimal Subtotal, decimal Tax, decimal Total, decimal StatementsCost, decimal Variance,
+    IReadOnlyList<ChargeTypeTotal> ByChargeType, IReadOnlyList<UnassignedCustomer> UnassignedCustomers);
+
+public sealed record ChargeTypeTotal(string ChargeType, int Lines, decimal Subtotal);
+
+public sealed record UnassignedCustomer(Guid CustomerTenantId, string? CustomerName, int Lines, decimal Subtotal);
+
+public sealed record ProfitabilityRow(
+    Guid OrganizationId, string OrganizationName, Guid? StatementId, StatementStatus? Status, decimal Cost, decimal Revenue,
+    decimal Margin, decimal? MarginPercent, int UnmappedLines);
+
+public sealed record StatementLineDto(Guid Id, StatementLineKind Kind, string Description, string? SubscriptionId, decimal Quantity,
+    decimal Revenue, decimal? Cost, string? PricingBasis, DateTimeOffset? ChargeStartDate, DateTimeOffset? ChargeEndDate);
+
+public sealed record StatementDto(
+    Guid Id, string Number, Guid OrganizationId, string MicrosoftInvoiceNumber, StatementStatus Status, string Currency,
+    decimal Revenue, decimal? Cost, decimal? Margin, int? UnmappedLines, string? FiscalAuthorizationNumber,
+    Guid ConcurrencyStamp, IReadOnlyList<StatementLineDto> Lines);
+
+public sealed record AdjustmentRequest(string? Description, decimal AmountUsd);
+
+public sealed record StatementActionRequest(Guid ConcurrencyStamp);
+
+public sealed class BillingQueue
+{
+    private readonly Channel<Guid> _channel = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
+
+    public ValueTask EnqueueAsync(Guid invoiceId, CancellationToken ct) => _channel.Writer.WriteAsync(invoiceId, ct);
+
+    public IAsyncEnumerable<Guid> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
+}
+
+public sealed class BillingWorker(BillingQueue queue, IServiceScopeFactory scopes, TimeProvider clock, ILogger<BillingWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var invoiceId in queue.ReadAllAsync(stoppingToken))
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
+                await using var db = new AppDbContext(options, new SystemActor(invoiceId.ToString()), clock);
+                await scope.ServiceProvider.GetRequiredService<BillingService>().IngestAsync(db, invoiceId, stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Billing ingestion for invoice {InvoiceId} crashed", invoiceId);
+            }
+        }
+    }
+}
+
+public static class BillingEndpoints
+{
+    public static IServiceCollection AddBilling(this IServiceCollection services)
+    {
+        services.AddOptions<BillingOptions>().BindConfiguration(BillingOptions.Section);
+        services.AddSingleton<IGraphTokenProvider, AzureIdentityGraphTokenProvider>();
+        services.AddTransient<GraphAuthHandler>();
+        services.AddHttpClient(GraphBillingClient.GraphClient, (sp, http) =>
+            {
+                var o = sp.GetRequiredService<IOptions<BillingOptions>>().Value;
+                http.BaseAddress = new Uri(o.GraphBaseUrl.EndsWith('/') ? o.GraphBaseUrl : o.GraphBaseUrl + "/");
+            })
+            .AddHttpMessageHandler<GraphAuthHandler>();
+        // Blob URLs embed a SAS token: no request logging for this client.
+        services.AddHttpClient(GraphBillingClient.BlobClient).RemoveAllLoggers();
+        services.AddSingleton<IGraphBillingClient, GraphBillingClient>();
+        services.AddSingleton<IElectronicInvoicingProvider, NotConfiguredElectronicInvoicingProvider>();
+        services.AddScoped<BillingService>();
+        services.AddSingleton<BillingQueue>();
+        services.AddHostedService<BillingWorker>();
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder app)
+    {
+        var finance = app.MapGroup("/api/v1/billing").WithTags("Billing");
+        finance.MapGet("/invoices", ListInvoicesAsync).RequireAuthorization(Policies.PartnerStaff);
+        finance.MapPost("/invoices", RegisterInvoiceAsync).RequireAuthorization(Policies.ManageFinance);
+        finance.MapPost("/invoices/{id:guid}/ingest", IngestAsync).RequireAuthorization(Policies.ManageFinance);
+        finance.MapGet("/invoices/{id:guid}/reconciliation", ReconciliationAsync).RequireAuthorization(Policies.PartnerStaff);
+        finance.MapPost("/invoices/{id:guid}/statements", GenerateAsync).RequireAuthorization(Policies.ManageFinance);
+        finance.MapGet("/invoices/{id:guid}/profitability", ProfitabilityAsync).RequireAuthorization(Policies.PartnerStaff);
+        finance.MapGet("/invoices/{id:guid}/erp-export", ErpExportAsync).RequireAuthorization(Policies.ManageFinance);
+        finance.MapGet("/statements/{id:guid}", GetStatementAsync);
+        finance.MapPost("/statements/{id:guid}/adjustments", AdjustAsync).RequireAuthorization(Policies.ManageFinance);
+        finance.MapPost("/statements/{id:guid}/approve", ApproveAsync).RequireAuthorization(Policies.ManageFinance);
+        finance.MapPost("/statements/{id:guid}/issue", IssueAsync).RequireAuthorization(Policies.ManageFinance);
+        app.MapGet("/api/v1/organizations/{organizationId:guid}/statements", CustomerStatementsAsync).WithTags("Billing");
+        return app;
+    }
+
+    private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+
+    private static PartnerInvoiceDto ToDto(PartnerInvoice i) =>
+        new(i.Id, i.InvoiceNumber, i.IngestStatus, i.LineCount, i.TotalCharges, i.Currency, i.IngestedAt, i.Error, i.CreatedAt);
+
+    private static async Task<IResult> ListInvoicesAsync(AppDbContext db, CancellationToken ct)
+    {
+        var invoices = await db.PartnerInvoices.AsNoTracking().OrderByDescending(i => i.InvoiceNumber).Take(100).ToListAsync(ct);
+        return Results.Ok(invoices.Select(ToDto));
+    }
+
+    private static async Task<IResult> RegisterInvoiceAsync(RegisterInvoiceRequest request, AppDbContext db, CancellationToken ct)
+    {
+        var number = request.InvoiceNumber?.Trim().ToUpperInvariant() ?? "";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(number, "^[A-Z0-9-]{4,32}$"))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["invoiceNumber"] = ["Use the Microsoft invoice number shown in Partner Center (e.g. G016907411)."] });
+        }
+        if (await db.PartnerInvoices.AnyAsync(i => i.InvoiceNumber == number, ct))
+        {
+            return Conflict("That invoice is already registered.");
+        }
+        var invoice = new PartnerInvoice { InvoiceNumber = number };
+        db.PartnerInvoices.Add(invoice);
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"/api/v1/billing/invoices/{invoice.Id}", ToDto(invoice));
+    }
+
+    private static async Task<IResult> IngestAsync(Guid id, AppDbContext db, BillingQueue queue, IOptions<BillingOptions> options, CancellationToken ct)
+    {
+        if (!options.Value.Enabled)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Billing ingestion is not enabled (requires the Graph permission PartnerBilling.Read.All).");
+        }
+        var invoice = await db.PartnerInvoices.FirstOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return Results.NotFound();
+        }
+        if (invoice.IngestStatus == InvoiceIngestStatus.Ingesting)
+        {
+            return Conflict("Ingestion is already running for this invoice.");
+        }
+        if (await db.CustomerStatements.AnyAsync(s => s.PartnerInvoiceId == id && s.Status != StatementStatus.Draft, ct))
+        {
+            return Conflict("Statements for this invoice were already approved; re-ingestion would change their basis.");
+        }
+        invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
+        await db.SaveChangesAsync(ct);
+        await queue.EnqueueAsync(id, ct);
+        return Results.Accepted($"/api/v1/billing/invoices", ToDto(invoice));
+    }
+
+    private static async Task<IResult> ReconciliationAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        if (!await db.PartnerInvoices.AnyAsync(i => i.Id == id, ct))
+        {
+            return Results.NotFound();
+        }
+        // Aggregated in memory for provider portability (decimal sums are not supported by SQLite).
+        var lines = await db.ReconciliationLines.AsNoTracking().Where(l => l.PartnerInvoiceId == id)
+            .Select(l => new { l.ChargeType, l.Subtotal, l.TaxTotal, l.Total, l.OrganizationId, l.CustomerTenantId, l.CustomerName })
+            .ToListAsync(ct);
+        var statementsCost = (await db.CustomerStatements.AsNoTracking().Where(s => s.PartnerInvoiceId == id).Select(s => s.CostUsd).ToListAsync(ct)).Sum();
+        var assignedCost = lines.Where(l => l.OrganizationId is not null).Sum(l => l.Subtotal);
+        return Results.Ok(new ReconciliationSummaryDto(
+            lines.Count, lines.Sum(l => l.Subtotal), lines.Sum(l => l.TaxTotal), lines.Sum(l => l.Total), statementsCost,
+            // Cost on Microsoft's invoice for synced customers that is not yet on a statement (excluding manual adjustments).
+            assignedCost - statementsCost,
+            lines.GroupBy(l => l.ChargeType ?? "(none)").Select(g => new ChargeTypeTotal(g.Key, g.Count(), g.Sum(l => l.Subtotal))).OrderByDescending(g => g.Subtotal).ToList(),
+            lines.Where(l => l.OrganizationId is null).GroupBy(l => (l.CustomerTenantId, l.CustomerName))
+                .Select(g => new UnassignedCustomer(g.Key.CustomerTenantId, g.Key.CustomerName, g.Count(), g.Sum(l => l.Subtotal)))
+                .OrderByDescending(u => u.Subtotal).Take(50).ToList()));
+    }
+
+    private static async Task<IResult> GenerateAsync(Guid id, AppDbContext db, BillingService billing, CancellationToken ct)
+    {
+        var invoice = await db.PartnerInvoices.FirstOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return Results.NotFound();
+        }
+        if (invoice.IngestStatus != InvoiceIngestStatus.Ingested)
+        {
+            return Conflict("Ingest the invoice before generating statements.");
+        }
+        return Results.Ok(await billing.GenerateDraftStatementsAsync(db, id, ct));
+    }
+
+    private static async Task<IResult> ProfitabilityAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        if (!await db.PartnerInvoices.AnyAsync(i => i.Id == id, ct))
+        {
+            return Results.NotFound();
+        }
+        var statements = await db.CustomerStatements.AsNoTracking().Where(s => s.PartnerInvoiceId == id).ToListAsync(ct);
+        var orgIds = statements.Select(s => s.OrganizationId).ToList();
+        var names = await db.Organizations.AsNoTracking().Where(o => orgIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Name, ct);
+        var rows = statements.Select(s => new ProfitabilityRow(
+                s.OrganizationId, names.GetValueOrDefault(s.OrganizationId, "?"), s.Id, s.Status, s.CostUsd, s.RevenueUsd, s.MarginUsd,
+                s.RevenueUsd == 0 ? null : decimal.Round(s.MarginUsd / s.RevenueUsd * 100, 2), s.UnmappedLineCount))
+            .OrderByDescending(r => r.Revenue).ToList();
+        return Results.Ok(rows);
+    }
+
+    private static async Task<IResult> ErpExportAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        var invoice = await db.PartnerInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return Results.NotFound();
+        }
+        var statements = await db.CustomerStatements.AsNoTracking().Include(s => s.Lines)
+            .Where(s => s.PartnerInvoiceId == id && (s.Status == StatementStatus.Approved || s.Status == StatementStatus.Issued))
+            .ToListAsync(ct);
+        var orgIds = statements.Select(s => s.OrganizationId).ToList();
+        var orgs = await db.Organizations.AsNoTracking().Where(o => orgIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, ct);
+        var export = statements.OrderBy(s => s.Number).Select(s =>
+        {
+            var org = orgs[s.OrganizationId];
+            return new ErpStatementExport(s.Number, s.Status.ToString(), org.Id, org.Name, org.CountryCode, org.PartnerCenterTenantId,
+                invoice.InvoiceNumber, invoice.BillingPeriodStart, invoice.BillingPeriodEnd, s.Currency, s.RevenueUsd, s.CostUsd,
+                s.FiscalAuthorizationNumber,
+                s.Lines.Where(l => !l.IsDeleted).Select(l => new ErpStatementLine(l.Description, l.SubscriptionId, l.Quantity, l.RevenueUsd, l.CostUsd, l.Kind.ToString())).ToList());
+        }).ToList();
+        return Results.Ok(export);
+    }
+
+    private static StatementDto ToDto(CustomerStatement s, string invoiceNumber, bool includeCost) => new(
+        s.Id, s.Number, s.OrganizationId, invoiceNumber, s.Status, s.Currency, s.RevenueUsd,
+        includeCost ? s.CostUsd : null, includeCost ? s.MarginUsd : null, includeCost ? s.UnmappedLineCount : null,
+        s.FiscalAuthorizationNumber, s.ConcurrencyStamp,
+        s.Lines.Where(l => !l.IsDeleted).OrderBy(l => l.Kind).ThenBy(l => l.Description)
+            .Select(l => new StatementLineDto(l.Id, l.Kind, l.Description, l.SubscriptionId, l.Quantity, l.RevenueUsd,
+                includeCost ? l.CostUsd : null, includeCost ? l.PricingBasis : null, l.ChargeStartDate, l.ChargeEndDate)).ToList());
+
+    /// <summary>Partner staff see cost and margin; customers see only approved/issued statements, without cost.</summary>
+    private static async Task<IResult> GetStatementAsync(Guid id, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        var statement = await db.CustomerStatements.AsNoTracking().Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (statement is null || (!user.IsPartnerStaff && statement.Status is StatementStatus.Draft or StatementStatus.Voided))
+        {
+            return Results.NotFound();
+        }
+        var invoice = await db.PartnerInvoices.AsNoTracking().SingleAsync(i => i.Id == statement.PartnerInvoiceId, ct);
+        return Results.Ok(ToDto(statement, invoice.InvoiceNumber, user.IsPartnerStaff));
+    }
+
+    private static async Task<IResult> CustomerStatementsAsync(Guid organizationId, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        if (!await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
+        {
+            return Results.NotFound();
+        }
+        var statements = await db.CustomerStatements.AsNoTracking().Include(s => s.Lines)
+            .Where(s => s.OrganizationId == organizationId && (s.Status == StatementStatus.Approved || s.Status == StatementStatus.Issued))
+            .ToListAsync(ct);
+        var invoiceIds = statements.Select(s => s.PartnerInvoiceId).ToList();
+        var numbers = await db.PartnerInvoices.AsNoTracking().Where(i => invoiceIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.InvoiceNumber, ct);
+        return Results.Ok(statements.OrderByDescending(s => s.Number).Select(s => ToDto(s, numbers[s.PartnerInvoiceId], user.IsPartnerStaff)));
+    }
+
+    private static async Task<IResult> AdjustAsync(Guid id, AdjustmentRequest request, AppDbContext db, CancellationToken ct)
+    {
+        var description = request.Description?.Trim() ?? "";
+        if (description.Length is < 3 or > 500 || request.AmountUsd == 0)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["adjustment"] = ["A description (3-500 chars) and a non-zero amount are required."] });
+        }
+        var statement = await db.CustomerStatements.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (statement is null)
+        {
+            return Results.NotFound();
+        }
+        if (statement.Status != StatementStatus.Draft)
+        {
+            return Conflict("Only draft statements can be adjusted.");
+        }
+        var line = new StatementLine
+        {
+            StatementId = statement.Id,
+            Kind = StatementLineKind.Adjustment,
+            Description = description,
+            Quantity = 1,
+            RevenueUsd = decimal.Round(request.AmountUsd, 2, MidpointRounding.AwayFromZero),
+            PricingBasis = Rebilling.BasisManual,
+        };
+        db.StatementLines.Add(line);
+        // EF relationship fixup may already have added it through the foreign key.
+        if (!statement.Lines.Contains(line))
+        {
+            statement.Lines.Add(line);
+        }
+        statement.RecalculateTotals();
+        await db.SaveChangesAsync(ct);
+        var invoice = await db.PartnerInvoices.AsNoTracking().SingleAsync(i => i.Id == statement.PartnerInvoiceId, ct);
+        return Results.Ok(ToDto(statement, invoice.InvoiceNumber, includeCost: true));
+    }
+
+    private static async Task<IResult> ApproveAsync(Guid id, StatementActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+    {
+        var statement = await db.CustomerStatements.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (statement is null)
+        {
+            return Results.NotFound();
+        }
+        db.Entry(statement).Property(s => s.ConcurrencyStamp).OriginalValue = request.ConcurrencyStamp;
+        try
+        {
+            statement.Approve(user.ObjectId!.Value, clock.GetUtcNow());
+            await db.SaveChangesAsync(ct);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict("The statement was modified by someone else. Reload and retry.");
+        }
+        var invoice = await db.PartnerInvoices.AsNoTracking().SingleAsync(i => i.Id == statement.PartnerInvoiceId, ct);
+        return Results.Ok(ToDto(statement, invoice.InvoiceNumber, includeCost: true));
+    }
+
+    /// <summary>Fiscal issuance through the FEL provider. Refused while no SAT-authorized certifier is configured.</summary>
+    private static async Task<IResult> IssueAsync(Guid id, StatementActionRequest request, AppDbContext db, IElectronicInvoicingProvider fel,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (!fel.IsConfigured)
+        {
+            return Conflict("Electronic invoicing (FEL) is not configured; statements cannot be issued as fiscal documents yet.");
+        }
+        var statement = await db.CustomerStatements.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (statement is null)
+        {
+            return Results.NotFound();
+        }
+        if (statement.Status != StatementStatus.Approved)
+        {
+            return Conflict("Only approved statements can be issued.");
+        }
+        var org = await db.Organizations.SingleAsync(o => o.Id == statement.OrganizationId, ct);
+        db.Entry(statement).Property(s => s.ConcurrencyStamp).OriginalValue = request.ConcurrencyStamp;
+        var certification = await fel.CertifyAsync(statement, org, ct);
+        statement.Status = StatementStatus.Issued;
+        statement.FiscalProvider = fel.Name;
+        statement.FiscalAuthorizationNumber = certification.AuthorizationNumber;
+        statement.FiscalSeries = certification.Series;
+        statement.FiscalNumber = certification.Number;
+        statement.FiscalCertifiedAt = certification.CertifiedAt;
+        await db.SaveChangesAsync(ct);
+        var invoice = await db.PartnerInvoices.AsNoTracking().SingleAsync(i => i.Id == statement.PartnerInvoiceId, ct);
+        return Results.Ok(ToDto(statement, invoice.InvoiceNumber, includeCost: true));
+    }
+}

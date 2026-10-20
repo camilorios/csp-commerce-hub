@@ -1,0 +1,245 @@
+using CspCommerce.Api.Domain;
+using CspCommerce.Api.Marketplace;
+using CspCommerce.Api.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace CspCommerce.Api.Billing;
+
+/// <summary>Pure re-billing rules (ADR 0003): revenue follows Microsoft's prorated cost, scaled by the customer price.</summary>
+public static class Rebilling
+{
+    public const string BasisCatalog = "catalog";
+    public const string BasisCustomerPrice = "customer-price";
+    public const string BasisFallbackMargin = "fallback-margin";
+    public const string BasisManual = "manual-adjustment";
+
+    /// <summary>
+    /// revenue = cost × (customer unit price / Microsoft effective unit price). Proration, credits and refunds are
+    /// inherited from Microsoft's subtotal; negative cost (a credit) produces a proportional negative revenue.
+    /// Without a catalog mapping, or when Microsoft's unit price is zero, the fallback margin is applied to the cost.
+    /// </summary>
+    public static (decimal Revenue, string Basis) Revenue(decimal cost, decimal effectiveUnitPrice, CatalogItem? item, CustomerPrice? customerPrice, decimal fallbackMarginPercent)
+    {
+        if (item is not null && effectiveUnitPrice != 0)
+        {
+            var customerUnit = Pricing.UnitPriceUsd(item, customerPrice);
+            var basis = customerPrice is null ? BasisCatalog : BasisCustomerPrice;
+            return (decimal.Round(cost * customerUnit / effectiveUnitPrice, 2, MidpointRounding.AwayFromZero), basis);
+        }
+        return (decimal.Round(cost * (1 + fallbackMarginPercent / 100m), 2, MidpointRounding.AwayFromZero), BasisFallbackMargin);
+    }
+}
+
+/// <summary>Ingests Microsoft's billed reconciliation for one invoice and builds draft customer statements from it.</summary>
+public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOptions> options, TimeProvider clock, ILogger<BillingService> logger)
+{
+    private const int BatchSize = 2000;
+
+    public async Task IngestAsync(AppDbContext db, Guid partnerInvoiceId, CancellationToken ct)
+    {
+        var invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
+        invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
+        invoice.Error = null;
+        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            var manifest = await WaitForManifestAsync(await graph.StartBilledExportAsync(invoice.InvoiceNumber, ct), ct);
+            var organizations = await db.Organizations.AsNoTracking()
+                .Where(o => o.PartnerCenterTenantId != null)
+                .ToDictionaryAsync(o => o.PartnerCenterTenantId!.Value, o => o.Id, ct);
+
+            // Replace: a re-ingestion (new eTag) supersedes the previous lines entirely.
+            await db.ReconciliationLines.Where(l => l.PartnerInvoiceId == invoice.Id).ExecuteDeleteAsync(ct);
+
+            var count = 0;
+            decimal total = 0;
+            var batch = new List<ReconciliationLine>(BatchSize);
+            await foreach (var r in graph.ReadRecordsAsync(manifest, ct))
+            {
+                if (r.InvoiceNumber is { } number && !number.Equals(invoice.InvoiceNumber, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                var tenant = Guid.TryParse(r.CustomerId, out var t) ? t : Guid.Empty;
+                batch.Add(new ReconciliationLine
+                {
+                    PartnerInvoiceId = invoice.Id,
+                    CustomerTenantId = tenant,
+                    OrganizationId = organizations.TryGetValue(tenant, out var orgId) ? orgId : null,
+                    CustomerName = Clip(r.CustomerName, 256),
+                    OrderId = Clip(r.OrderId, 64),
+                    ProductId = Clip(r.ProductId, 64),
+                    SkuId = Clip(r.SkuId, 64),
+                    AvailabilityId = Clip(r.AvailabilityId, 64),
+                    ProductName = Clip(r.ProductName, 256),
+                    SubscriptionId = Clip(r.SubscriptionId, 64),
+                    ChargeType = Clip(r.ChargeType, 64),
+                    TermAndBillingCycle = Clip(r.TermAndBillingCycle, 128),
+                    UnitPrice = r.UnitPrice ?? 0,
+                    EffectiveUnitPrice = r.EffectiveUnitPrice ?? r.UnitPrice ?? 0,
+                    BillableQuantity = r.BillableQuantity ?? r.Quantity ?? 0,
+                    Subtotal = r.Subtotal ?? 0,
+                    TaxTotal = r.TaxTotal ?? 0,
+                    Total = r.Total ?? 0,
+                    Currency = Clip(r.Currency, 3),
+                    ChargeStartDate = r.ChargeStartDate,
+                    ChargeEndDate = r.ChargeEndDate,
+                    CreditReasonCode = Clip(r.CreditReasonCode, 64),
+                    ReferenceId = Clip(r.ReferenceId, 64),
+                });
+                count++;
+                total += r.Total ?? 0;
+                if (batch.Count == BatchSize)
+                {
+                    db.ReconciliationLines.AddRange(batch);
+                    await db.SaveChangesAsync(ct);
+                    db.ChangeTracker.Clear();
+                    batch.Clear();
+                }
+            }
+            db.ReconciliationLines.AddRange(batch);
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+
+            invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
+            invoice.IngestStatus = InvoiceIngestStatus.Ingested;
+            invoice.ManifestETag = manifest.ETag;
+            invoice.LineCount = count;
+            invoice.TotalCharges = total;
+            invoice.Currency = await db.ReconciliationLines.Where(l => l.PartnerInvoiceId == invoice.Id).Select(l => l.Currency).FirstOrDefaultAsync(ct);
+            invoice.IngestedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Ingested {Count} reconciliation lines for invoice {Invoice}", count, invoice.InvoiceNumber);
+        }
+        catch (Exception ex) when (ex is BillingExportException or HttpRequestException or TimeoutException)
+        {
+            db.ChangeTracker.Clear();
+            invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
+            invoice.IngestStatus = InvoiceIngestStatus.Failed;
+            invoice.Error = Clip(ex.Message, 2000);
+            await db.SaveChangesAsync(ct);
+            logger.LogWarning("Reconciliation ingestion failed for invoice {Invoice}: {Error}", invoice.InvoiceNumber, ex.Message);
+        }
+    }
+
+    private async Task<ReconciliationManifest> WaitForManifestAsync(Uri operation, CancellationToken ct)
+    {
+        var o = options.Value;
+        var deadline = clock.GetUtcNow() + o.MaxWait;
+        while (clock.GetUtcNow() < deadline)
+        {
+            var op = await graph.GetOperationAsync(operation, ct);
+            switch (op.Status)
+            {
+                case "succeeded" when op.Manifest is not null:
+                    return op.Manifest;
+                case "failed":
+                case "expired":
+                    throw new BillingExportException($"Reconciliation export {op.Status}: {op.Error}");
+            }
+            var wait = op.RetryAfter ?? o.PollInterval;
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait, ct);
+            }
+        }
+        throw new TimeoutException("Timed out waiting for the reconciliation export.");
+    }
+
+    /// <summary>
+    /// Builds (or rebuilds) draft statements for every organization on the invoice. Approved or issued statements are
+    /// never touched. Lines of customers not synced to an organization are reported, not billed.
+    /// </summary>
+    public async Task<StatementGenerationResult> GenerateDraftStatementsAsync(AppDbContext db, Guid partnerInvoiceId, CancellationToken ct)
+    {
+        var invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
+        if (invoice.IngestStatus != InvoiceIngestStatus.Ingested)
+        {
+            throw new InvalidOperationException("Ingest the invoice before generating statements.");
+        }
+
+        var lines = await db.ReconciliationLines.AsNoTracking().Where(l => l.PartnerInvoiceId == invoice.Id).ToListAsync(ct);
+        var unassigned = lines.Count(l => l.OrganizationId is null);
+        var items = await db.CatalogItems.AsNoTracking().Where(i => i.PartnerCenterProductId != null).ToListAsync(ct);
+        var itemByOffer = items.GroupBy(i => (i.PartnerCenterProductId!, i.PartnerCenterSkuId ?? ""))
+            .ToDictionary(g => g.Key, g => g.First());
+        var existing = await db.CustomerStatements.Include(s => s.Lines).Where(s => s.PartnerInvoiceId == invoice.Id).ToListAsync(ct);
+        var fallback = options.Value.FallbackMarginPercent;
+        int created = 0, rebuilt = 0, skipped = 0;
+
+        foreach (var group in lines.Where(l => l.OrganizationId is not null).GroupBy(l => l.OrganizationId!.Value))
+        {
+            var statement = existing.FirstOrDefault(s => s.OrganizationId == group.Key);
+            if (statement is { Status: not StatementStatus.Draft })
+            {
+                skipped++;
+                continue;
+            }
+            var prices = await db.CustomerPrices.AsNoTracking().Where(p => p.OrganizationId == group.Key).ToDictionaryAsync(p => p.CatalogItemId, ct);
+            if (statement is null)
+            {
+                statement = new CustomerStatement
+                {
+                    OrganizationId = group.Key,
+                    PartnerInvoiceId = invoice.Id,
+                    Number = $"EC-{invoice.InvoiceNumber}-{group.Key.ToString("N")[..8].ToUpperInvariant()}",
+                    Currency = invoice.Currency ?? "USD",
+                };
+                db.CustomerStatements.Add(statement);
+                created++;
+            }
+            else
+            {
+                // Drop generated charges; manual adjustments survive a rebuild.
+                foreach (var old in statement.Lines.Where(l => l.Kind == StatementLineKind.Charge && !l.IsDeleted).ToList())
+                {
+                    db.StatementLines.Remove(old);
+                    statement.Lines.Remove(old);
+                }
+                rebuilt++;
+            }
+
+            var unmapped = 0;
+            foreach (var l in group)
+            {
+                var item = itemByOffer.GetValueOrDefault((l.ProductId ?? "", l.SkuId ?? ""));
+                var (revenue, basis) = Rebilling.Revenue(l.Subtotal, l.EffectiveUnitPrice, item, item is null ? null : prices.GetValueOrDefault(item.Id), fallback);
+                if (basis == Rebilling.BasisFallbackMargin)
+                {
+                    unmapped++;
+                }
+                var line = new StatementLine
+                {
+                    StatementId = statement.Id,
+                    Kind = StatementLineKind.Charge,
+                    ReconciliationLineId = l.Id,
+                    Description = Clip($"{l.ProductName ?? l.ProductId} · {l.ChargeType}", 500)!,
+                    SubscriptionId = l.SubscriptionId,
+                    Quantity = l.BillableQuantity,
+                    CostUsd = l.Subtotal,
+                    RevenueUsd = revenue,
+                    ChargeStartDate = l.ChargeStartDate,
+                    ChargeEndDate = l.ChargeEndDate,
+                    PricingBasis = basis,
+                };
+                db.StatementLines.Add(line);
+                // EF relationship fixup may already have added it through the foreign key.
+                if (!statement.Lines.Contains(line))
+                {
+                    statement.Lines.Add(line);
+                }
+            }
+            statement.UnmappedLineCount = unmapped;
+            statement.RecalculateTotals();
+        }
+
+        await db.SaveChangesAsync(ct);
+        return new StatementGenerationResult(created, rebuilt, skipped, unassigned);
+    }
+
+    private static string? Clip(string? value, int max) => value is { Length: var l } && l > max ? value[..max] : value;
+}
+
+public sealed record StatementGenerationResult(int Created, int Rebuilt, int SkippedNotDraft, int UnassignedLines);

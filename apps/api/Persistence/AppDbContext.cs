@@ -21,6 +21,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
     public DbSet<ProvisioningOperation> ProvisioningOperations => Set<ProvisioningOperation>();
+    public DbSet<PartnerInvoice> PartnerInvoices => Set<PartnerInvoice>();
+    public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
+    public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
+    public DbSet<StatementLine> StatementLines => Set<StatementLine>();
 
     // Read by the global query filters on every query, so isolation follows the current request's caller.
     private Guid CurrentUserId => currentUser.ObjectId ?? Guid.Empty;
@@ -213,6 +217,86 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
                  OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+        });
+
+        modelBuilder.Entity<PartnerInvoice>(b =>
+        {
+            b.ToTable("partner_invoices");
+            b.Property(x => x.InvoiceNumber).HasMaxLength(32);
+            b.Property(x => x.TotalCharges).HasPrecision(18, 4);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.InvoiceType).HasMaxLength(32);
+            b.Property(x => x.IngestStatus).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ManifestETag).HasMaxLength(128);
+            b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.InvoiceNumber).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<ReconciliationLine>(b =>
+        {
+            b.ToTable("reconciliation_lines");
+            b.Property(x => x.CustomerName).HasMaxLength(256);
+            b.Property(x => x.OrderId).HasMaxLength(64);
+            b.Property(x => x.ProductId).HasMaxLength(64);
+            b.Property(x => x.SkuId).HasMaxLength(64);
+            b.Property(x => x.AvailabilityId).HasMaxLength(64);
+            b.Property(x => x.ProductName).HasMaxLength(256);
+            b.Property(x => x.SubscriptionId).HasMaxLength(64);
+            b.Property(x => x.ChargeType).HasMaxLength(64);
+            b.Property(x => x.TermAndBillingCycle).HasMaxLength(128);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.CreditReasonCode).HasMaxLength(64);
+            b.Property(x => x.ReferenceId).HasMaxLength(64);
+            foreach (var amount in new[] { nameof(ReconciliationLine.UnitPrice), nameof(ReconciliationLine.EffectiveUnitPrice),
+                         nameof(ReconciliationLine.Subtotal), nameof(ReconciliationLine.TaxTotal), nameof(ReconciliationLine.Total) })
+            {
+                b.Property(amount).HasPrecision(18, 6);
+            }
+            b.Property(x => x.BillableQuantity).HasPrecision(18, 6);
+            b.HasIndex(x => x.PartnerInvoiceId);
+            b.HasIndex(x => new { x.PartnerInvoiceId, x.OrganizationId });
+            b.HasOne<PartnerInvoice>().WithMany().HasForeignKey(x => x.PartnerInvoiceId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CustomerStatement>(b =>
+        {
+            b.ToTable("customer_statements");
+            b.Property(x => x.Number).HasMaxLength(64);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.CostUsd).HasPrecision(18, 4);
+            b.Property(x => x.RevenueUsd).HasPrecision(18, 4);
+            b.Ignore(x => x.MarginUsd);
+            b.Property(x => x.FiscalProvider).HasMaxLength(64);
+            b.Property(x => x.FiscalAuthorizationNumber).HasMaxLength(64);
+            b.Property(x => x.FiscalSeries).HasMaxLength(32);
+            b.Property(x => x.FiscalNumber).HasMaxLength(32);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.Number).IsUnique();
+            b.HasIndex(x => new { x.PartnerInvoiceId, x.OrganizationId }).IsUnique();
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PartnerInvoice>().WithMany().HasForeignKey(x => x.PartnerInvoiceId).OnDelete(DeleteBehavior.Restrict);
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.StatementId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+        });
+
+        modelBuilder.Entity<StatementLine>(b =>
+        {
+            b.ToTable("statement_lines");
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Description).HasMaxLength(500);
+            b.Property(x => x.SubscriptionId).HasMaxLength(64);
+            b.Property(x => x.Quantity).HasPrecision(18, 6);
+            b.Property(x => x.CostUsd).HasPrecision(18, 4);
+            b.Property(x => x.RevenueUsd).HasPrecision(18, 4);
+            b.Property(x => x.PricingBasis).HasMaxLength(32);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            // Reachable only through the (tenant-filtered) statement.
+            b.HasQueryFilter(x => !x.IsDeleted);
         });
 
         modelBuilder.Entity<AuditEntry>(b =>

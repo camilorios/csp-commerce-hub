@@ -1,5 +1,5 @@
 import type { Me } from "./types";
-import { isPartnerManager } from "./permissions";
+import { isFinance, isPartnerManager } from "./permissions";
 
 export interface NavItem {
   href: string;
@@ -14,7 +14,11 @@ export function navigationFor(me: Me): NavItem[] {
       { href: "/portal/catalog", label: "Catálogo" },
       { href: "/portal/orders", label: "Pedidos" },
       { href: "/portal/subscriptions", label: "Suscripciones" },
+      { href: "/portal/statements", label: "Estados de cuenta" },
     );
+  }
+  if (isFinance(me)) {
+    items.push({ href: "/portal/admin/billing", label: "Facturación" });
   }
   if (isPartnerManager(me)) {
     items.push(

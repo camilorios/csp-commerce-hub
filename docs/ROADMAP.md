@@ -7,9 +7,11 @@
 - [x] Initial threat model (docs/architecture/THREAT-MODEL.md); detailed authorization design in Sprint 1
 
 ## Sprint 1 — Identity and data
-- Entra ID authentication, roles, tenant isolation
-- PostgreSQL schema and migrations
-- Observability and integration test harness
+- [x] Entra ID authentication, roles, tenant isolation (code + tests; app registration pending approval)
+- [x] PostgreSQL schema and migrations
+- [x] Health checks, correlation IDs, structured logging, rate limiting, integration test harness
+- [ ] OpenTelemetry/Application Insights export (needs deployed resource)
+- [ ] Web sign-in (MSAL) — moved to Sprint 3 with the self-service UI
 
 ## Sprint 2 — Partner Center read-only
 - Secure delegated authentication, throttling, pagination

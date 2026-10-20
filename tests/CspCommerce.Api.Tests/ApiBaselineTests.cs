@@ -1,12 +1,12 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
+using CspCommerce.Api.Tests.Infrastructure;
 
 namespace CspCommerce.Api.Tests;
 
-public class ApiBaselineTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class ApiBaselineTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.CreateClientAs(TestUser.Customer());
 
     [Fact]
     public async Task Health_ReturnsHealthy()
@@ -30,6 +30,35 @@ public class ApiBaselineTests(WebApplicationFactory<Program> factory) : IClassFi
         Assert.NotEmpty(products);
         // Safety invariant: no purchase action may be exposed until provisioning safeguards exist.
         Assert.All(products, p => Assert.False(p.GetProperty("purchasable").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Catalog_RequiresAuthentication()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/v1/catalog");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Health_IsAnonymousAndReadinessChecksDatabase()
+    {
+        var anonymous = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/health/ready")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CorrelationId_IsEchoedOrGenerated()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/health");
+        request.Headers.Add("X-Correlation-ID", "abc12345-test");
+        var echoed = await _client.SendAsync(request);
+        var generated = await _client.GetAsync("/health");
+
+        Assert.Equal("abc12345-test", echoed.Headers.GetValues("X-Correlation-ID").Single());
+        Assert.Matches("^[0-9a-f]{32}$", generated.Headers.GetValues("X-Correlation-ID").Single());
     }
 
     [Fact]

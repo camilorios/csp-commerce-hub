@@ -10,3 +10,6 @@ trim_trailing_whitespace = true
 
 [*.cs]
 indent_size = 4
+
+[**/Migrations/*.cs]
+generated_code = true

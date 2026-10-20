@@ -1,0 +1,204 @@
+using CspCommerce.Api.Domain;
+using CspCommerce.Api.Persistence;
+using CspCommerce.Api.Security;
+using Microsoft.EntityFrameworkCore;
+
+namespace CspCommerce.Api.Organizations;
+
+public sealed record OrganizationDto(
+    Guid Id,
+    string Name,
+    string CountryCode,
+    Guid? PartnerCenterTenantId,
+    OrganizationStatus Status,
+    Guid ConcurrencyStamp,
+    DateTimeOffset CreatedAt);
+
+public sealed record CreateOrganizationRequest(string? Name, string? CountryCode, Guid? PartnerCenterTenantId);
+
+public sealed record UpdateOrganizationRequest(string? Name, string? CountryCode, OrganizationStatus? Status, Guid ConcurrencyStamp);
+
+public sealed record AddMemberRequest(Guid UserObjectId, OrganizationRole Role);
+
+public sealed record MemberDto(Guid Id, Guid UserObjectId, OrganizationRole Role);
+
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
+
+public static class OrganizationEndpoints
+{
+    public const int MaxPageSize = 100;
+
+    public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/v1/organizations").WithTags("Organizations");
+
+        group.MapGet("/", ListAsync);
+        group.MapGet("/{id:guid}", GetAsync).WithName("GetOrganization");
+        group.MapPost("/", CreateAsync).RequireAuthorization(Policies.ManageOrganizations);
+        group.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Policies.ManageOrganizations);
+        group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(Policies.PlatformAdmin);
+        group.MapPost("/{id:guid}/members", AddMemberAsync).RequireAuthorization(Policies.ManageOrganizations);
+
+        return app;
+    }
+
+    private static OrganizationDto ToDto(Organization o) =>
+        new(o.Id, o.Name, o.CountryCode, o.PartnerCenterTenantId, o.Status, o.ConcurrencyStamp, o.CreatedAt);
+
+    private static async Task<IResult> ListAsync(AppDbContext db, int page = 1, int pageSize = 50, CancellationToken ct = default)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+        var query = db.Organizations.AsNoTracking();
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(o => o.Name).ThenBy(o => o.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync(ct);
+
+        return Results.Ok(new PagedResult<OrganizationDto>(items.Select(ToDto).ToList(), page, pageSize, total));
+    }
+
+    private static async Task<IResult> GetAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        // The tenant query filter makes other customers' organizations indistinguishable from missing ones.
+        var org = await db.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+        return org is null ? Results.NotFound() : Results.Ok(ToDto(org));
+    }
+
+    private static async Task<IResult> CreateAsync(CreateOrganizationRequest request, AppDbContext db, CancellationToken ct)
+    {
+        var errors = OrganizationValidation.Validate(request.Name, request.CountryCode, requireAll: true);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        if (request.PartnerCenterTenantId is { } tenantId &&
+            await db.Organizations.IgnoreQueryFilters().AnyAsync(o => o.PartnerCenterTenantId == tenantId, ct))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Partner Center tenant already linked to an organization.");
+        }
+
+        var org = new Organization
+        {
+            Name = request.Name!.Trim(),
+            CountryCode = request.CountryCode!.Trim().ToUpperInvariant(),
+            PartnerCenterTenantId = request.PartnerCenterTenantId,
+        };
+        db.Organizations.Add(org);
+        await db.SaveChangesAsync(ct);
+
+        return Results.CreatedAtRoute("GetOrganization", new { id = org.Id }, ToDto(org));
+    }
+
+    private static async Task<IResult> UpdateAsync(Guid id, UpdateOrganizationRequest request, AppDbContext db, CancellationToken ct)
+    {
+        var errors = OrganizationValidation.Validate(request.Name, request.CountryCode, requireAll: false);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var org = await db.Organizations.FirstOrDefaultAsync(o => o.Id == id, ct);
+        if (org is null)
+        {
+            return Results.NotFound();
+        }
+
+        // Compare against the stamp the client last read, not the one just loaded.
+        db.Entry(org).Property(o => o.ConcurrencyStamp).OriginalValue = request.ConcurrencyStamp;
+        if (request.Name is not null)
+        {
+            org.Name = request.Name.Trim();
+        }
+        if (request.CountryCode is not null)
+        {
+            org.CountryCode = request.CountryCode.Trim().ToUpperInvariant();
+        }
+        if (request.Status is { } status)
+        {
+            org.Status = status;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The organization was modified by someone else. Reload and retry.");
+        }
+
+        return Results.Ok(ToDto(org));
+    }
+
+    private static async Task<IResult> DeleteAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        var org = await db.Organizations.FirstOrDefaultAsync(o => o.Id == id, ct);
+        if (org is null)
+        {
+            return Results.NotFound();
+        }
+
+        db.Organizations.Remove(org); // converted to a soft delete by AppDbContext
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> AddMemberAsync(Guid id, AddMemberRequest request, AppDbContext db, CancellationToken ct)
+    {
+        if (request.UserObjectId == Guid.Empty || !Enum.IsDefined(request.Role))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["member"] = ["A valid userObjectId and role are required."],
+            });
+        }
+
+        if (!await db.Organizations.AnyAsync(o => o.Id == id, ct))
+        {
+            return Results.NotFound();
+        }
+
+        if (await db.OrganizationMemberships.AnyAsync(m => m.OrganizationId == id && m.UserObjectId == request.UserObjectId, ct))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "User is already a member of this organization.");
+        }
+
+        var member = new OrganizationMembership { OrganizationId = id, UserObjectId = request.UserObjectId, Role = request.Role };
+        db.OrganizationMemberships.Add(member);
+        await db.SaveChangesAsync(ct);
+
+        return Results.Created($"/api/v1/organizations/{id}/members/{member.Id}", new MemberDto(member.Id, member.UserObjectId, member.Role));
+    }
+}
+
+public static class OrganizationValidation
+{
+    public static Dictionary<string, string[]> Validate(string? name, string? countryCode, bool requireAll)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (name is not null || requireAll)
+        {
+            var trimmed = name?.Trim() ?? "";
+            if (trimmed.Length is < 2 or > Organization.NameMaxLength)
+            {
+                errors["name"] = [$"Name must be between 2 and {Organization.NameMaxLength} characters."];
+            }
+        }
+
+        if (countryCode is not null || requireAll)
+        {
+            var cc = countryCode?.Trim() ?? "";
+            if (cc.Length != 2 || !cc.All(char.IsAsciiLetter))
+            {
+                errors["countryCode"] = ["Country code must be an ISO 3166-1 alpha-2 code."];
+            }
+        }
+
+        return errors;
+    }
+}

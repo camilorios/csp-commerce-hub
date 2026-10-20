@@ -1,0 +1,42 @@
+# Arquitectura de seguridad
+
+Estado: Sprint 1 (implementado en código y pruebas; **no desplegado**, sin registro de aplicación Entra creado).
+
+## Autenticación
+
+- API: JWT Bearer emitido por Microsoft Entra ID (v2.0). Configuración `Authentication:EntraId` (`Instance`, `TenantId`, `Audience`), validada al arrancar (`ValidateOnStart`): la API no arranca sin ella.
+- Se conservan los nombres de claim de Entra (`MapInboundClaims = false`): `oid` identifica al usuario, `roles` contiene los app roles.
+- Política de respaldo (*fallback*): **todo endpoint requiere usuario autenticado** salvo `/health` y `/health/ready`.
+
+## Autorización (RBAC)
+
+| Rol | Origen | Alcance |
+|-----|--------|---------|
+| `PlatformAdmin` | App role Entra | Todo, incluida eliminación |
+| `PartnerOperator` | App role Entra | Gestión de organizaciones y miembros |
+| `FinanceAnalyst` | App role Entra | Lectura de todas las organizaciones |
+| `CustomerAdmin` / `CustomerUser` | Tabla `organization_memberships` | Solo sus organizaciones, lectura |
+
+| Operación | Política | Roles |
+|-----------|----------|-------|
+| `GET /api/v1/organizations[/{id}]` | autenticado + filtro de tenant | todos |
+| `POST /api/v1/organizations`, `PUT /{id}`, `POST /{id}/members` | `ManageOrganizations` | PlatformAdmin, PartnerOperator |
+| `DELETE /{id}` (soft) | `PlatformAdmin` | PlatformAdmin |
+
+## Aislamiento por tenant
+
+Filtro global de EF Core en `Organization`: el personal del partner ve todo; un cliente solo ve organizaciones donde tiene una membresía activa. Los recursos de otro tenant responden **404** (no 403) para no revelar su existencia. Las pruebas `OrganizationSecurityTests` cubren el aislamiento; una prueba de mutación (eliminar el filtro) hace fallar 2 pruebas.
+
+Las entidades futuras con `OrganizationId` deben aplicar el mismo patrón de filtro (ver `DATA-MODEL.md`).
+
+## Otros controles
+
+- **Auditoría**: cada alta/modificación/borrado de entidades genera `audit_entries` con actor (`oid`), acción, entidad, nombres de propiedades cambiadas (nunca valores) y correlation ID.
+- **Correlation ID**: `X-Correlation-ID` aceptado si cumple `^[A-Za-z0-9-]{8,64}$`, si no se genera; se devuelve en la respuesta y se añade al scope de logs.
+- **Logging**: JSON estructurado fuera de Development; no se registran tokens ni cuerpos de solicitudes.
+- **Rate limiting**: ventana fija por usuario (`oid`) o IP; `RateLimiting:PermitPerMinute` (120 por defecto), responde 429.
+- **Concurrencia optimista**: `ConcurrencyStamp` regenerado en cada actualización; versión obsoleta → 409.
+
+## Pendiente
+
+Registro de aplicaciones Entra (requiere aprobación), modelo de acceso para usuarios de clientes (B2B guest vs. app multi-tenant, ADR 0005), cifrado de datos sensibles a nivel de columna, CodeQL y escaneo de imágenes (SEC-06), rol mínimo de despliegue (SEC-04).

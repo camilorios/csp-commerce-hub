@@ -21,7 +21,11 @@
 - [ ] Service Bus queue and scheduled sync
 
 ## Sprint 3 — Marketplace
-- Catalog, price rules, cart, customer approvals
+- [x] Internal catalog, categories, Partner Center mapping (backend)
+- [x] Price rules: margins, customer prices, USD/COP with dated rates
+- [x] Cart/order drafts, customer and partner approvals, self-service quantity requests
+- [ ] Self-service UI (Next.js + MSAL)
+- [ ] Notifications
 
 ## Sprint 4 — NCE orders
 - Idempotent provisioning, renewal restrictions, cancellation windows

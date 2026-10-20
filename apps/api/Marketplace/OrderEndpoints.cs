@@ -1,0 +1,336 @@
+using System.Security.Cryptography;
+using CspCommerce.Api.Domain;
+using CspCommerce.Api.Persistence;
+using CspCommerce.Api.Security;
+using Microsoft.EntityFrameworkCore;
+
+namespace CspCommerce.Api.Marketplace;
+
+public sealed record OrderLineDto(
+    Guid Id, OrderLineKind Kind, Guid CatalogItemId, Guid? TargetSubscriptionId, int Quantity, int? PreviousQuantity,
+    decimal UnitPriceUsd, decimal LineTotalUsd);
+
+public sealed record OrderDto(
+    Guid Id, Guid OrganizationId, string Number, OrderStatus Status, IReadOnlyList<OrderLineDto> Lines,
+    decimal TotalUsd, decimal? TotalCop, decimal? ExchangeRateUsed, DateOnly? ExchangeRateDate,
+    DateTimeOffset CreatedAt, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
+    string? RejectionReason, Guid ConcurrencyStamp);
+
+public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity);
+public sealed record OrderActionRequest(Guid ConcurrencyStamp, string? Reason);
+
+public static class OrderEndpoints
+{
+    public static IEndpointRouteBuilder MapOrderEndpoints(this IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders").WithTags("Orders");
+        g.MapGet("/", ListAsync);
+        g.MapPost("/", CreateDraftAsync);
+        g.MapGet("/{orderId:guid}", GetAsync).WithName("GetOrder");
+        g.MapPost("/{orderId:guid}/lines", AddLineAsync);
+        g.MapDelete("/{orderId:guid}/lines/{lineId:guid}", RemoveLineAsync);
+        g.MapPost("/{orderId:guid}/submit", SubmitAsync);
+        g.MapPost("/{orderId:guid}/customer-approval", CustomerApproveAsync);
+        g.MapPost("/{orderId:guid}/partner-approval", PartnerApproveAsync).RequireAuthorization(Policies.ManageOrganizations);
+        g.MapPost("/{orderId:guid}/reject", RejectAsync);
+        g.MapPost("/{orderId:guid}/cancel", CancelAsync);
+        return app;
+    }
+
+    private static OrderDto ToDto(Order o) => new(
+        o.Id, o.OrganizationId, o.Number, o.Status,
+        o.Lines.Where(l => !l.IsDeleted).OrderBy(l => l.CreatedAt).Select(l => new OrderLineDto(
+            l.Id, l.Kind, l.CatalogItemId, l.TargetSubscriptionId, l.Quantity, l.PreviousQuantity, l.UnitPriceUsd, l.LineTotalUsd)).ToList(),
+        o.TotalUsd, o.TotalCop, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.SubmittedAt, o.SubmittedBy,
+        o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp);
+
+    private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+
+    private static IResult Invalid(string field, string message) =>
+        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
+
+    /// <summary>The caller's role in the organization, or null for non-members (including partner staff).</summary>
+    private static Task<OrganizationRole?> MemberRoleAsync(AppDbContext db, Guid organizationId, ICurrentUser user, CancellationToken ct) =>
+        db.OrganizationMemberships.Where(m => m.OrganizationId == organizationId && m.UserObjectId == user.ObjectId)
+            .Select(m => (OrganizationRole?)m.Role).FirstOrDefaultAsync(ct);
+
+    private static Task<Order?> LoadAsync(AppDbContext db, Guid organizationId, Guid orderId, CancellationToken ct) =>
+        db.Orders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct);
+
+    private static async Task<IResult> ListAsync(Guid organizationId, AppDbContext db, OrderStatus? status = null, CancellationToken ct = default)
+    {
+        if (!await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
+        {
+            return Results.NotFound();
+        }
+        var query = db.Orders.AsNoTracking().Include(o => o.Lines).Where(o => o.OrganizationId == organizationId);
+        if (status is { } s)
+        {
+            query = query.Where(o => o.Status == s);
+        }
+        var orders = await query.OrderByDescending(o => o.Number).Take(100).ToListAsync(ct);
+        return Results.Ok(orders.Select(ToDto));
+    }
+
+    private static async Task<IResult> GetAsync(Guid organizationId, Guid orderId, AppDbContext db, CancellationToken ct) =>
+        await LoadAsync(db, organizationId, orderId, ct) is { } order ? Results.Ok(ToDto(order)) : Results.NotFound();
+
+    private static async Task<IResult> CreateDraftAsync(Guid organizationId, AppDbContext db, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+    {
+        // Only members of the organization can open purchase requests; partner staff review them.
+        if (await MemberRoleAsync(db, organizationId, user, ct) is null)
+        {
+            return await db.Organizations.AnyAsync(o => o.Id == organizationId, ct) ? Results.Forbid() : Results.NotFound();
+        }
+        var order = new Order
+        {
+            OrganizationId = organizationId,
+            Number = $"ORD-{clock.GetUtcNow():yyyyMMdd}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4))}",
+        };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync(ct);
+        return Results.CreatedAtRoute("GetOrder", new { organizationId, orderId = order.Id }, ToDto(order));
+    }
+
+    private static async Task<IResult> AddLineAsync(
+        Guid organizationId, Guid orderId, AddOrderLineRequest request, AppDbContext db, ICurrentUser user, PricingService pricing,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (await MemberRoleAsync(db, organizationId, user, ct) is null)
+        {
+            return Results.NotFound();
+        }
+        var order = await LoadAsync(db, organizationId, orderId, ct);
+        if (order is null)
+        {
+            return Results.NotFound();
+        }
+        if (order.Status != OrderStatus.Draft)
+        {
+            return Conflict("Only draft orders can be edited.");
+        }
+
+        var prices = await pricing.CustomerPricesAsync(organizationId, ct);
+        OrderLine line;
+        if (request.CatalogItemId is { } itemId)
+        {
+            var item = await db.CatalogItems.FirstOrDefaultAsync(i => i.Id == itemId && i.IsPublished, ct);
+            if (item is null)
+            {
+                return Invalid("catalogItemId", "Item not found or not available.");
+            }
+            var quantity = request.Quantity ?? 0;
+            if (quantity < item.MinQuantity || quantity > item.MaxQuantity)
+            {
+                return Invalid("quantity", $"Quantity must be between {item.MinQuantity} and {item.MaxQuantity}.");
+            }
+            var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
+            line = new OrderLine { Kind = OrderLineKind.NewSubscription, CatalogItemId = item.Id, Quantity = quantity, UnitPriceUsd = unit, LineTotalUsd = unit * quantity };
+        }
+        else if (request.SubscriptionId is { } subscriptionId)
+        {
+            var sub = await db.CustomerSubscriptions.FirstOrDefaultAsync(s => s.Id == subscriptionId && s.OrganizationId == organizationId, ct);
+            if (sub is null || sub.MissingFromSourceSince is not null || !string.Equals(sub.Status, "active", StringComparison.OrdinalIgnoreCase))
+            {
+                return Invalid("subscriptionId", "Subscription not found or not active.");
+            }
+            var item = await FindCatalogItemForOfferAsync(db, sub.OfferId, ct);
+            if (item is null)
+            {
+                return Invalid("subscriptionId", "No catalog item is mapped to this subscription's offer.");
+            }
+            var newQuantity = request.NewQuantity ?? 0;
+            if (newQuantity == sub.Quantity || newQuantity < item.MinQuantity || newQuantity > item.MaxQuantity)
+            {
+                return Invalid("newQuantity", $"New quantity must differ from {sub.Quantity} and be between {item.MinQuantity} and {item.MaxQuantity}.");
+            }
+            // NCE pre-check: license reductions are only allowed inside the cancellation window. Re-validated at provisioning.
+            if (newQuantity < sub.Quantity && !(sub.CancellationAllowedUntilDate > clock.GetUtcNow()))
+            {
+                return Invalid("newQuantity", "Quantity reductions are only allowed within the subscription's cancellation window.");
+            }
+            if (order.Lines.Any(l => !l.IsDeleted && l.TargetSubscriptionId == sub.Id))
+            {
+                return Conflict("This order already changes that subscription.");
+            }
+            var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
+            line = new OrderLine
+            {
+                Kind = OrderLineKind.QuantityChange,
+                CatalogItemId = item.Id,
+                TargetSubscriptionId = sub.Id,
+                Quantity = newQuantity,
+                PreviousQuantity = sub.Quantity,
+                UnitPriceUsd = unit,
+                LineTotalUsd = unit * (newQuantity - sub.Quantity),
+            };
+        }
+        else
+        {
+            return Invalid("line", "Provide catalogItemId + quantity, or subscriptionId + newQuantity.");
+        }
+
+        line.OrderId = order.Id;
+        db.OrderLines.Add(line); // explicit Add: a preset Guid key would otherwise be treated as an existing row
+        order.TotalUsd = order.Lines.Where(l => !l.IsDeleted).Sum(l => l.LineTotalUsd);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ToDto(order));
+    }
+
+    /// <summary>Partner Center offer IDs are "{productId}:{skuId}:{availabilityId}".</summary>
+    private static async Task<CatalogItem?> FindCatalogItemForOfferAsync(AppDbContext db, string? offerId, CancellationToken ct)
+    {
+        var parts = offerId?.Split(':') ?? [];
+        if (parts.Length < 2)
+        {
+            return null;
+        }
+        return await db.CatalogItems.FirstOrDefaultAsync(i => i.PartnerCenterProductId == parts[0] && i.PartnerCenterSkuId == parts[1], ct);
+    }
+
+    private static async Task<IResult> RemoveLineAsync(Guid organizationId, Guid orderId, Guid lineId, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        if (await MemberRoleAsync(db, organizationId, user, ct) is null)
+        {
+            return Results.NotFound();
+        }
+        var order = await LoadAsync(db, organizationId, orderId, ct);
+        var line = order?.Lines.FirstOrDefault(l => l.Id == lineId && !l.IsDeleted);
+        if (order is null || line is null)
+        {
+            return Results.NotFound();
+        }
+        if (order.Status != OrderStatus.Draft)
+        {
+            return Conflict("Only draft orders can be edited.");
+        }
+        db.OrderLines.Remove(line);
+        order.TotalUsd = order.Lines.Where(l => l != line && !l.IsDeleted).Sum(l => l.LineTotalUsd);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ToDto(await LoadAsync(db, organizationId, orderId, ct) ?? order));
+    }
+
+    /// <summary>Runs a workflow transition with optimistic concurrency, mapping rule violations to 409.</summary>
+    private static async Task<IResult> TransitionAsync(
+        AppDbContext db, Order order, Guid concurrencyStamp, Action transition, CancellationToken ct)
+    {
+        db.Entry(order).Property(o => o.ConcurrencyStamp).OriginalValue = concurrencyStamp;
+        try
+        {
+            transition();
+            await db.SaveChangesAsync(ct);
+        }
+        catch (OrderWorkflowException ex)
+        {
+            return Conflict(ex.Message);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict("The order was modified by someone else. Reload and retry.");
+        }
+        return Results.Ok(ToDto(order));
+    }
+
+    private static async Task<IResult> SubmitAsync(
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, PricingService pricing,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var role = await MemberRoleAsync(db, organizationId, user, ct);
+        var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
+        if (order is null)
+        {
+            return Results.NotFound();
+        }
+
+        // Freeze prices at submission: recompute every line with current customer pricing and snapshot the FX rate.
+        var lines = order.Lines.Where(l => !l.IsDeleted).ToList();
+        if (order.Status == OrderStatus.Draft && lines.Count > 0)
+        {
+            var prices = await pricing.CustomerPricesAsync(organizationId, ct);
+            var itemIds = lines.Select(l => l.CatalogItemId).ToList();
+            var items = await db.CatalogItems.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+            foreach (var line in lines)
+            {
+                if (!items.TryGetValue(line.CatalogItemId, out var item) || (line.Kind == OrderLineKind.NewSubscription && !item.IsPublished))
+                {
+                    return Conflict("An item in this order is no longer available.");
+                }
+                line.UnitPriceUsd = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
+                line.LineTotalUsd = line.UnitPriceUsd * (line.Quantity - (line.PreviousQuantity ?? 0));
+            }
+            order.TotalUsd = lines.Sum(l => l.LineTotalUsd);
+            var rate = await pricing.CurrentUsdCopRateAsync(ct);
+            order.ExchangeRateUsed = rate?.Rate;
+            order.ExchangeRateDate = rate?.EffectiveDate;
+            order.TotalCop = rate is null ? null : Pricing.ToCop(order.TotalUsd, rate.Rate);
+        }
+
+        return await TransitionAsync(db, order, request.ConcurrencyStamp,
+            () => order.Submit(user.ObjectId!.Value, role == OrganizationRole.CustomerAdmin, clock.GetUtcNow()), ct);
+    }
+
+    private static async Task<IResult> CustomerApproveAsync(
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+    {
+        var role = await MemberRoleAsync(db, organizationId, user, ct);
+        var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
+        if (order is null)
+        {
+            return Results.NotFound();
+        }
+        if (role != OrganizationRole.CustomerAdmin)
+        {
+            return Results.Forbid();
+        }
+        return await TransitionAsync(db, order, request.ConcurrencyStamp, () => order.ApproveAsCustomer(user.ObjectId!.Value, clock.GetUtcNow()), ct);
+    }
+
+    private static async Task<IResult> PartnerApproveAsync(
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+    {
+        var order = await LoadAsync(db, organizationId, orderId, ct);
+        if (order is null)
+        {
+            return Results.NotFound();
+        }
+        return await TransitionAsync(db, order, request.ConcurrencyStamp, () => order.ApproveAsPartner(user.ObjectId!.Value, clock.GetUtcNow()), ct);
+    }
+
+    private static async Task<IResult> RejectAsync(
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
+        HttpContext http, CancellationToken ct)
+    {
+        var order = await LoadAsync(db, organizationId, orderId, ct);
+        if (order is null)
+        {
+            return Results.NotFound();
+        }
+        var isManager = http.User.IsInRole(PartnerRoles.PlatformAdmin) || http.User.IsInRole(PartnerRoles.PartnerOperator);
+        var role = await MemberRoleAsync(db, organizationId, user, ct);
+        // Partner managers reject at partner review; customer admins reject at customer approval.
+        var byPartner = order.Status == OrderStatus.PendingPartnerReview;
+        if (byPartner ? !isManager : role != OrganizationRole.CustomerAdmin)
+        {
+            return Results.Forbid();
+        }
+        return await TransitionAsync(db, order, request.ConcurrencyStamp,
+            () => order.Reject(user.ObjectId!.Value, byPartner, request.Reason ?? "", clock.GetUtcNow()), ct);
+    }
+
+    private static async Task<IResult> CancelAsync(
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        var role = await MemberRoleAsync(db, organizationId, user, ct);
+        var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
+        if (order is null)
+        {
+            return Results.NotFound();
+        }
+        // Only the creator or a customer admin may withdraw a request.
+        if (role != OrganizationRole.CustomerAdmin && order.CreatedBy != user.ObjectId)
+        {
+            return Results.Forbid();
+        }
+        return await TransitionAsync(db, order, request.ConcurrencyStamp, order.Cancel, ct);
+    }
+}

@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased] — Sprint 2
+## [Unreleased] — Sprint 3
+
+### Added
+- Internal marketplace catalog (categories, items) separated from Partner Center identifiers; publishing requires a synced Partner Center mapping.
+- Pricing: default and customer-specific margins or fixed prices; USD/COP with immutable, dated exchange rates.
+- Orders as purchase requests: draft cart, submit, customer approval (segregation of duties), partner review, reject with reason, cancel.
+- Prices and FX frozen at submission; optimistic concurrency on every transition.
+- Self-service quantity-change requests with NCE reduction-window pre-check.
+- Policies ManageCatalog and ManageFinance; migration `MarketplaceCatalogAndOrders`.
+- 61 tests (pricing and workflow unit tests, marketplace API tests).
+
+## Sprint 2
 
 ### Added
 - Read-only Partner Center REST client (customers, subscriptions, products) with continuation paging,

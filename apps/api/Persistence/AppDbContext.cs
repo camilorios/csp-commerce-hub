@@ -14,6 +14,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<CustomerSubscription> CustomerSubscriptions => Set<CustomerSubscription>();
     public DbSet<PartnerCenterProduct> PartnerCenterProducts => Set<PartnerCenterProduct>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
+    public DbSet<CustomerPrice> CustomerPrices => Set<CustomerPrice>();
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderLine> OrderLines => Set<OrderLine>();
 
     // Read by the global query filters on every query, so isolation follows the current request's caller.
     private Guid CurrentUserId => currentUser.ObjectId ?? Guid.Empty;
@@ -94,6 +100,95 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Error).HasMaxLength(2000);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => new { x.Kind, x.Status });
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<ProductCategory>(b =>
+        {
+            b.ToTable("product_categories");
+            b.Property(x => x.Name).HasMaxLength(100);
+            b.Property(x => x.Slug).HasMaxLength(100);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.Slug).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<CatalogItem>(b =>
+        {
+            b.ToTable("catalog_items");
+            b.Property(x => x.Sku).HasMaxLength(64);
+            b.Property(x => x.Name).HasMaxLength(200);
+            b.Property(x => x.Description).HasMaxLength(4000);
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.TermDuration).HasMaxLength(16);
+            b.Property(x => x.BillingCycle).HasMaxLength(16);
+            b.Property(x => x.CostUsd).HasPrecision(18, 4);
+            b.Property(x => x.DefaultMarginPercent).HasPrecision(9, 4);
+            b.Property(x => x.PartnerCenterProductId).HasMaxLength(64);
+            b.Property(x => x.PartnerCenterSkuId).HasMaxLength(64);
+            b.Property(x => x.PartnerCenterAvailabilityId).HasMaxLength(64);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.Sku).IsUnique();
+            b.HasIndex(x => new { x.PartnerCenterProductId, x.PartnerCenterSkuId });
+            b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<CustomerPrice>(b =>
+        {
+            b.ToTable("customer_prices");
+            b.Property(x => x.MarginPercent).HasPrecision(9, 4);
+            b.Property(x => x.FixedUnitPriceUsd).HasPrecision(18, 4);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.OrganizationId, x.CatalogItemId }).IsUnique();
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+        });
+
+        modelBuilder.Entity<ExchangeRate>(b =>
+        {
+            b.ToTable("exchange_rates");
+            b.Property(x => x.FromCurrency).HasMaxLength(3).IsFixedLength();
+            b.Property(x => x.ToCurrency).HasMaxLength(3).IsFixedLength();
+            b.Property(x => x.Rate).HasPrecision(18, 6);
+            b.Property(x => x.Source).HasMaxLength(200);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.FromCurrency, x.ToCurrency, x.EffectiveDate }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<Order>(b =>
+        {
+            b.ToTable("orders");
+            b.Property(x => x.Number).HasMaxLength(32);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.RejectionReason).HasMaxLength(1000);
+            b.Property(x => x.TotalUsd).HasPrecision(18, 4);
+            b.Property(x => x.TotalCop).HasPrecision(18, 2);
+            b.Property(x => x.ExchangeRateUsed).HasPrecision(18, 6);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.Number).IsUnique();
+            b.HasIndex(x => new { x.OrganizationId, x.Status });
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId)));
+        });
+
+        modelBuilder.Entity<OrderLine>(b =>
+        {
+            b.ToTable("order_lines");
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.UnitPriceUsd).HasPrecision(18, 4);
+            b.Property(x => x.LineTotalUsd).HasPrecision(18, 4);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<CustomerSubscription>().WithMany().HasForeignKey(x => x.TargetSubscriptionId).OnDelete(DeleteBehavior.Restrict);
+            // Lines are only reachable through their (tenant-filtered) order.
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 

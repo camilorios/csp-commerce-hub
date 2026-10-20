@@ -1,0 +1,207 @@
+namespace CspCommerce.Api.Domain;
+
+public class ProductCategory : Entity
+{
+    public required string Name { get; set; }
+
+    /// <summary>URL-safe unique key, e.g. <c>microsoft-365</c>.</summary>
+    public required string Slug { get; set; }
+
+    public int SortOrder { get; set; }
+}
+
+public enum CatalogItemKind
+{
+    Microsoft365License,
+    AzurePlan,
+    AzureReservation,
+    Software,
+}
+
+/// <summary>
+/// Internal marketplace item. Owns name, pricing and visibility; the Partner Center identifiers are an internal
+/// mapping used at provisioning time and are never exposed to customers.
+/// </summary>
+public class CatalogItem : Entity
+{
+    public required string Sku { get; set; }
+    public required string Name { get; set; }
+    public string? Description { get; set; }
+    public Guid CategoryId { get; set; }
+    public ProductCategory? Category { get; set; }
+    public CatalogItemKind Kind { get; set; }
+
+    /// <summary>ISO 8601 term, e.g. P1M or P1Y.</summary>
+    public string? TermDuration { get; set; }
+
+    /// <summary>monthly | annual | none</summary>
+    public string? BillingCycle { get; set; }
+
+    /// <summary>Partner cost per unit in USD. Never shown to customers.</summary>
+    public decimal CostUsd { get; set; }
+
+    /// <summary>Default margin over cost, in percent.</summary>
+    public decimal DefaultMarginPercent { get; set; }
+
+    public int MinQuantity { get; set; } = 1;
+    public int MaxQuantity { get; set; } = 10000;
+    public bool IsPublished { get; set; }
+
+    public string? PartnerCenterProductId { get; set; }
+    public string? PartnerCenterSkuId { get; set; }
+    public string? PartnerCenterAvailabilityId { get; set; }
+}
+
+/// <summary>Customer-specific price: either a margin override or a fixed unit price (fixed wins).</summary>
+public class CustomerPrice : Entity
+{
+    public Guid OrganizationId { get; set; }
+    public Guid CatalogItemId { get; set; }
+    public decimal? MarginPercent { get; set; }
+    public decimal? FixedUnitPriceUsd { get; set; }
+}
+
+/// <summary>Exchange rate with an effective date, e.g. Colombian TRM. Rates are recorded, never fetched implicitly.</summary>
+public class ExchangeRate : Entity
+{
+    public required string FromCurrency { get; set; }
+    public required string ToCurrency { get; set; }
+    public decimal Rate { get; set; }
+    public DateOnly EffectiveDate { get; set; }
+    public required string Source { get; set; }
+}
+
+public enum OrderStatus
+{
+    Draft,
+    PendingCustomerApproval,
+    PendingPartnerReview,
+    Approved,
+    Rejected,
+    Cancelled,
+}
+
+public enum OrderLineKind
+{
+    NewSubscription,
+    QuantityChange,
+}
+
+public sealed class OrderWorkflowException(string message) : Exception(message);
+
+/// <summary>
+/// Purchase request. Approval only records intent: nothing is provisioned in Partner Center until the
+/// provisioning stage (Sprint 4) exists and is explicitly enabled.
+/// </summary>
+public class Order : Entity
+{
+    public Guid OrganizationId { get; set; }
+    public required string Number { get; set; }
+    public OrderStatus Status { get; set; } = OrderStatus.Draft;
+    public List<OrderLine> Lines { get; set; } = [];
+
+    public DateTimeOffset? SubmittedAt { get; set; }
+    public Guid? SubmittedBy { get; set; }
+    public DateTimeOffset? CustomerApprovedAt { get; set; }
+    public Guid? CustomerApprovedBy { get; set; }
+    public DateTimeOffset? PartnerReviewedAt { get; set; }
+    public Guid? PartnerReviewedBy { get; set; }
+    public string? RejectionReason { get; set; }
+
+    public decimal TotalUsd { get; set; }
+    public decimal? TotalCop { get; set; }
+    public decimal? ExchangeRateUsed { get; set; }
+    public DateOnly? ExchangeRateDate { get; set; }
+
+    private void Require(params OrderStatus[] allowed)
+    {
+        if (!allowed.Contains(Status))
+        {
+            throw new OrderWorkflowException($"Order is {Status}; expected {string.Join(" or ", allowed)}.");
+        }
+    }
+
+    public void EnsureEditable() => Require(OrderStatus.Draft);
+
+    /// <summary>A customer admin's own submission skips customer approval; a user's needs an admin.</summary>
+    public void Submit(Guid actor, bool actorIsCustomerAdmin, DateTimeOffset now)
+    {
+        Require(OrderStatus.Draft);
+        if (Lines.Count == 0)
+        {
+            throw new OrderWorkflowException("Cannot submit an empty order.");
+        }
+        SubmittedAt = now;
+        SubmittedBy = actor;
+        Status = actorIsCustomerAdmin ? OrderStatus.PendingPartnerReview : OrderStatus.PendingCustomerApproval;
+        if (actorIsCustomerAdmin)
+        {
+            CustomerApprovedAt = now;
+            CustomerApprovedBy = actor;
+        }
+    }
+
+    public void ApproveAsCustomer(Guid actor, DateTimeOffset now)
+    {
+        Require(OrderStatus.PendingCustomerApproval);
+        // Segregation of duties: the submitter cannot approve their own request.
+        if (actor == SubmittedBy)
+        {
+            throw new OrderWorkflowException("The submitter cannot approve their own order.");
+        }
+        CustomerApprovedAt = now;
+        CustomerApprovedBy = actor;
+        Status = OrderStatus.PendingPartnerReview;
+    }
+
+    public void ApproveAsPartner(Guid actor, DateTimeOffset now)
+    {
+        Require(OrderStatus.PendingPartnerReview);
+        PartnerReviewedAt = now;
+        PartnerReviewedBy = actor;
+        Status = OrderStatus.Approved;
+    }
+
+    public void Reject(Guid actor, bool byPartner, string reason, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new OrderWorkflowException("A rejection reason is required.");
+        }
+        Require(byPartner ? OrderStatus.PendingPartnerReview : OrderStatus.PendingCustomerApproval);
+        if (byPartner)
+        {
+            PartnerReviewedAt = now;
+            PartnerReviewedBy = actor;
+        }
+        RejectionReason = reason.Trim();
+        Status = OrderStatus.Rejected;
+    }
+
+    public void Cancel()
+    {
+        Require(OrderStatus.Draft, OrderStatus.PendingCustomerApproval, OrderStatus.PendingPartnerReview);
+        Status = OrderStatus.Cancelled;
+    }
+}
+
+public class OrderLine : Entity
+{
+    public Guid OrderId { get; set; }
+    public OrderLineKind Kind { get; set; }
+    public Guid CatalogItemId { get; set; }
+
+    /// <summary>For quantity changes: the subscription being changed.</summary>
+    public Guid? TargetSubscriptionId { get; set; }
+
+    /// <summary>New subscriptions: quantity to buy. Quantity changes: the requested new total quantity.</summary>
+    public int Quantity { get; set; }
+
+    /// <summary>Quantity changes: quantity at request time, for the price delta.</summary>
+    public int? PreviousQuantity { get; set; }
+
+    public decimal UnitPriceUsd { get; set; }
+
+    /// <summary>Monthly-equivalent charge delta for this line; negative for reductions.</summary>
+    public decimal LineTotalUsd { get; set; }
+}

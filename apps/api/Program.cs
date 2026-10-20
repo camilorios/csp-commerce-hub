@@ -22,6 +22,14 @@ builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddPartnerCenter();
 builder.Services.AddMarketplace();
 
+// Browser clients (the portal) call the API cross-origin with bearer tokens; no cookies are accepted.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(allowedOrigins)
+    .WithHeaders("Authorization", "Content-Type", "X-Correlation-ID")
+    .WithMethods("GET", "POST", "PUT", "DELETE")
+    .WithExposedHeaders("X-Correlation-ID")));
+
 builder.Services.AddPlatformDatabase(builder.Configuration);
 
 // Telemetry to Application Insights only when a connection string is provided (Azure); no-op locally and in tests.
@@ -39,6 +47,7 @@ await app.MigrateIfConfiguredAsync();
 
 app.UseExceptionHandler();
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseCors();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
@@ -63,6 +72,7 @@ app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
 app.MapCatalogEndpoints();
 app.MapOrderEndpoints();
+app.MapMeEndpoints();
 
 await app.RunAsync();
 

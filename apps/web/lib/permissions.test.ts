@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { ADMIN, OTHER_ORG, USER, customerAdmin, customerUser, finance, operator, order } from "../test/fixtures";
+import { availableActions } from "./permissions";
+
+describe("availableActions mirrors the API workflow", () => {
+  it("lets members edit and submit drafts; only creator or admin may cancel", () => {
+    expect(availableActions(order(), customerUser)).toEqual(["edit", "submit", "cancel"]);
+    expect(availableActions(order({ createdBy: ADMIN }), customerUser)).toEqual(["edit", "submit"]);
+    expect(availableActions(order({ createdBy: ADMIN }), customerAdmin)).toEqual(["edit", "submit", "cancel"]);
+  });
+
+  it("does not offer submit for an empty draft", () => {
+    expect(availableActions(order({ lines: [] }), customerAdmin)).toEqual(["edit", "cancel"]);
+  });
+
+  it("enforces segregation of duties at customer approval", () => {
+    const pending = order({ status: "PendingCustomerApproval", submittedBy: USER });
+    expect(availableActions(pending, customerAdmin)).toEqual(["approveAsCustomer", "reject", "cancel"]);
+    expect(availableActions({ ...pending, submittedBy: ADMIN, createdBy: ADMIN }, customerAdmin)).toEqual(["reject", "cancel"]);
+    expect(availableActions(pending, customerUser)).toEqual(["cancel"]);
+  });
+
+  it("reserves partner review for partner managers", () => {
+    const review = order({ status: "PendingPartnerReview", submittedBy: ADMIN, createdBy: ADMIN });
+    expect(availableActions(review, operator)).toEqual(["approveAsPartner", "reject"]);
+    expect(availableActions(review, finance)).toEqual([]);
+    expect(availableActions(review, customerAdmin)).toEqual(["cancel"]);
+  });
+
+  it("offers nothing on closed orders or to non-members", () => {
+    for (const status of ["Approved", "Rejected", "Cancelled"] as const) {
+      expect(availableActions(order({ status }), customerAdmin)).toEqual([]);
+    }
+    expect(availableActions(order({ organizationId: OTHER_ORG }), customerAdmin)).toEqual([]);
+  });
+});

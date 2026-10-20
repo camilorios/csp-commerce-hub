@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { customerUser, operator } from "../test/fixtures";
+import { isAuthConfigured, readConfigFromEnv } from "./config";
+import { formatCop, formatUsd } from "./format";
+import { navigationFor } from "./navigation";
+
+describe("runtime config", () => {
+  it("applies defaults and rejects unsafe brand colors", () => {
+    const config = readConfigFromEnv({ PORTAL_BRAND_PRIMARY_COLOR: "red;}body{display:none" });
+    expect(config.brand.name).toBe("CSP Commerce Hub");
+    expect(config.brand.primaryColor).toBe("#0f62fe");
+    expect(isAuthConfigured(config)).toBe(false);
+  });
+
+  it("reads white-label and Entra settings", () => {
+    const config = readConfigFromEnv({
+      PORTAL_API_BASE_URL: "https://api.example.test/",
+      PORTAL_ENTRA_CLIENT_ID: "client",
+      PORTAL_ENTRA_TENANT_ID: "tenant",
+      PORTAL_ENTRA_API_SCOPE: "api://app/access_as_user",
+      PORTAL_BRAND_NAME: "Acme Cloud",
+      PORTAL_BRAND_PRIMARY_COLOR: "#123ABC",
+    });
+    expect(config.apiBaseUrl).toBe("https://api.example.test");
+    expect(config.brand).toMatchObject({ name: "Acme Cloud", primaryColor: "#123ABC" });
+    expect(isAuthConfigured(config)).toBe(true);
+  });
+});
+
+describe("navigation and formatting", () => {
+  it("shows customer sections to members and approvals to partner managers", () => {
+    expect(navigationFor(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/orders", "/portal/subscriptions"]);
+    expect(navigationFor(operator).map((i) => i.href)).toEqual(["/portal", "/portal/approvals"]);
+  });
+
+  it("formats USD with cents and COP as whole pesos", () => {
+    expect(formatUsd(7.2).replace(/\s/g, " ")).toMatch(/7,20/);
+    expect(formatCop(28800).replace(/\s/g, " ")).toMatch(/28\.800/);
+    expect(formatCop(null)).toBe("—");
+  });
+});

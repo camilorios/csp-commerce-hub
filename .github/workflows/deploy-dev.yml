@@ -86,7 +86,7 @@ jobs:
         id: apps
         run: |
           az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep \
-            -p deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" \
+            -p deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" portalClientId="${{ vars.ENTRA_PORTAL_CLIENT_ID }}" \
                apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
           echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
           echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
@@ -99,6 +99,7 @@ jobs:
           retry "$api/health/ready" 200
           retry "$api/api/v1/organizations" 401
           retry "$web/" 200
+          retry "$web/api/config" 200
           {
             echo "### Deployed (dev)"
             echo "- API: $api"

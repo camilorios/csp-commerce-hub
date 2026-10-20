@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from "vitest";
+import { ORG, order } from "../test/fixtures";
+import { ApiError, createApi, ensureDraft } from "./api";
+
+function fakeFetch(responses: Array<{ status: number; body?: unknown; headers?: Record<string, string> }>) {
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  const impl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} });
+    const next = responses.shift() ?? { status: 500 };
+    return new Response(next.body === undefined ? null : JSON.stringify(next.body), {
+      status: next.status,
+      headers: { "Content-Type": "application/json", ...next.headers },
+    });
+  });
+  return { impl: impl as unknown as typeof fetch, calls };
+}
+
+describe("api client", () => {
+  it("sends the bearer token and builds encoded URLs", async () => {
+    const { impl, calls } = fakeFetch([{ status: 200, body: { items: [], page: 1, pageSize: 50, totalCount: 0 } }]);
+    const api = createApi("https://api.example.test", async () => "token-123", impl);
+
+    await api.catalog(ORG, { search: "e5 & teams" });
+
+    expect(calls[0].url).toBe(`https://api.example.test/api/v1/marketplace/items?organizationId=${ORG}&page=1&pageSize=50&search=e5+%26+teams`);
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer token-123");
+  });
+
+  it("posts workflow actions with the concurrency stamp", async () => {
+    const { impl, calls } = fakeFetch([{ status: 200, body: order({ status: "Rejected" }) }]);
+    const api = createApi("https://api.example.test", async () => "t", impl);
+
+    await api.reject(order({ status: "PendingCustomerApproval" }), "Sin presupuesto");
+
+    expect(calls[0].url).toBe(`https://api.example.test/api/v1/organizations/${ORG}/orders/order-1/reject`);
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ concurrencyStamp: "stamp-1", reason: "Sin presupuesto" });
+  });
+
+  it("maps problem details to Spanish user messages", async () => {
+    const { impl } = fakeFetch([
+      { status: 400, body: { title: "One or more validation errors occurred.", errors: { quantity: ["Quantity must be between 1 and 300."] } } },
+      { status: 403, body: { title: "Forbidden" }, headers: { "X-Correlation-ID": "corr-1" } },
+    ]);
+    const api = createApi("https://api.example.test", async () => "t", impl);
+
+    const validation = (await api.me().catch((e: unknown) => e)) as ApiError;
+    const forbidden = (await api.me().catch((e: unknown) => e)) as ApiError;
+
+    expect(validation).toBeInstanceOf(ApiError);
+    expect(validation.userMessage).toBe("Quantity must be between 1 and 300.");
+    expect(forbidden.userMessage).toBe("No tienes permiso para realizar esta acción.");
+    expect(forbidden.correlationId).toBe("corr-1");
+  });
+
+  it("ensureDraft reuses an existing draft and creates one otherwise", async () => {
+    const existing = fakeFetch([{ status: 200, body: [order()] }]);
+    const created = fakeFetch([{ status: 200, body: [] }, { status: 201, body: order({ id: "new" }) }]);
+
+    const reused = await ensureDraft(createApi("https://x.test", async () => "t", existing.impl), ORG);
+    const fresh = await ensureDraft(createApi("https://x.test", async () => "t", created.impl), ORG);
+
+    expect(reused.id).toBe("order-1");
+    expect(existing.calls).toHaveLength(1);
+    expect(fresh.id).toBe("new");
+    expect(created.calls[1].init.method).toBe("POST");
+  });
+});

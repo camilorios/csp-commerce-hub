@@ -28,6 +28,12 @@ param entraTenantId string = tenant().tenantId
 @description('Audience (application ID) of the API app registration')
 param apiAudience string
 
+@description('Client ID of the portal SPA app registration (empty until registered; the portal then shows a configuration notice)')
+param portalClientId string = ''
+
+@description('Brand name shown in the portal (white-label)')
+param portalBrandName string = 'CSP Commerce Hub'
+
 @description('Monthly budget for this resource group in USD')
 param budgetAmount int = 100
 
@@ -35,6 +41,8 @@ param budgetAmount int = 100
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
 var prefix = 'cspch-${environment}'
+var webUrl = 'https://ca-${prefix}-web.${env.properties.defaultDomain}'
+var apiUrl = 'https://ca-${prefix}-api.${env.properties.defaultDomain}'
 var tags = {
   project: 'csp-commerce-hub'
   environment: environment
@@ -258,6 +266,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
             { name: 'Authentication__EntraId__Audience', value: apiAudience }
             { name: 'PartnerCenter__Enabled', value: 'false' }
+            { name: 'Cors__AllowedOrigins__0', value: webUrl }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
           ]
           probes: [
@@ -319,6 +328,13 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
+          env: [
+            { name: 'PORTAL_API_BASE_URL', value: apiUrl }
+            { name: 'PORTAL_ENTRA_TENANT_ID', value: entraTenantId }
+            { name: 'PORTAL_ENTRA_CLIENT_ID', value: portalClientId }
+            { name: 'PORTAL_ENTRA_API_SCOPE', value: 'api://${apiAudience}/access_as_user' }
+            { name: 'PORTAL_BRAND_NAME', value: portalBrandName }
+          ]
         }
       ]
       scale: {

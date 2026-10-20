@@ -1,0 +1,119 @@
+// Mirrors the API contracts (apps/api). Enums are serialized as strings.
+
+export type OrganizationRole = "CustomerUser" | "CustomerAdmin";
+export type PartnerRole = "PlatformAdmin" | "PartnerOperator" | "FinanceAnalyst";
+
+export interface MyOrganization {
+  id: string;
+  name: string;
+  role: OrganizationRole;
+}
+
+export interface Me {
+  objectId: string | null;
+  name: string | null;
+  isPartnerStaff: boolean;
+  partnerRoles: PartnerRole[];
+  organizations: MyOrganization[];
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface PriceQuote {
+  unitPriceUsd: number;
+  unitPriceCop: number | null;
+  exchangeRate: number | null;
+  exchangeRateDate: string | null;
+}
+
+export type CatalogItemKind = "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software";
+
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  sortOrder: number;
+}
+
+export interface CatalogItem {
+  id: string;
+  sku: string;
+  name: string;
+  description: string | null;
+  categoryId: string;
+  kind: CatalogItemKind;
+  termDuration: string | null;
+  billingCycle: string | null;
+  minQuantity: number;
+  maxQuantity: number;
+  price: PriceQuote | null;
+}
+
+export type OrderStatus =
+  | "Draft"
+  | "PendingCustomerApproval"
+  | "PendingPartnerReview"
+  | "Approved"
+  | "Rejected"
+  | "Cancelled";
+
+export interface OrderLine {
+  id: string;
+  kind: "NewSubscription" | "QuantityChange";
+  catalogItemId: string;
+  targetSubscriptionId: string | null;
+  quantity: number;
+  previousQuantity: number | null;
+  unitPriceUsd: number;
+  lineTotalUsd: number;
+}
+
+export interface Order {
+  id: string;
+  organizationId: string;
+  number: string;
+  status: OrderStatus;
+  lines: OrderLine[];
+  totalUsd: number;
+  totalCop: number | null;
+  exchangeRateUsed: number | null;
+  exchangeRateDate: string | null;
+  createdAt: string;
+  createdBy: string | null;
+  submittedAt: string | null;
+  submittedBy: string | null;
+  customerApprovedBy: string | null;
+  partnerReviewedBy: string | null;
+  rejectionReason: string | null;
+  concurrencyStamp: string;
+}
+
+export interface Subscription {
+  id: string;
+  partnerCenterSubscriptionId: string;
+  offerId: string | null;
+  offerName: string | null;
+  friendlyName: string | null;
+  productType: string | null;
+  quantity: number;
+  status: string | null;
+  billingCycle: string | null;
+  termDuration: string | null;
+  autoRenewEnabled: boolean;
+  isTrial: boolean;
+  commitmentEndDate: string | null;
+  cancellationAllowedUntilDate: string | null;
+  lastSyncedAt: string;
+  missingFromSourceSince: string | null;
+}
+
+export interface ProblemDetails {
+  title?: string;
+  status?: number;
+  errors?: Record<string, string[]>;
+}

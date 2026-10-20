@@ -1,30 +1,107 @@
-name: Deploy API to Azure (dev)
+name: Deploy to Azure (dev)
 on:
   workflow_dispatch:
 permissions:
   contents: read
   id-token: write
 concurrency:
-  group: cspch-api-dev
+  group: cspch-deploy-dev
   cancel-in-progress: false
+env:
+  EXPECTED_SUBSCRIPTION: az-ccoetrans-jun01-2026-dev-1000USD-01-gt
+  RESOURCE_GROUP: rg-csp-commerce-hub-dev
 jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: dev
     steps:
       - uses: actions/checkout@v4
-      - name: Azure OIDC login
+
+      - name: Azure login (OIDC, no secrets)
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Build image in Azure Container Registry
+
+      - name: Guard - correct subscription and resource group
         run: |
-          az acr build --registry "${{ vars.AZURE_ACR_NAME }}" --image "csp-commerce-api:${{ github.sha }}" --file apps/api/Dockerfile apps/api
-      - name: Deploy immutable image
+          actual="$(az account show --query name -o tsv)"
+          [[ "$actual" == "$EXPECTED_SUBSCRIPTION" ]] || { echo "::error::Logged into '$actual'"; exit 1; }
+          az group show -n "$RESOURCE_GROUP" --query "{name:name,location:location}" -o table
+
+      - name: Infrastructure what-if
         run: |
-          az extension add --name containerapp --upgrade --yes
-          az containerapp update --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" --name "${{ vars.AZURE_CONTAINER_APP }}" --image "${{ vars.AZURE_ACR_NAME }}.azurecr.io/csp-commerce-api:${{ github.sha }}"
-      - name: Print deployment URL
-        run: az containerapp show --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" --name "${{ vars.AZURE_CONTAINER_APP }}" --query properties.configuration.ingress.fqdn -o tsv
+          az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep \
+            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" --result-format ResourceIdOnly
+
+      - name: Deploy infrastructure (without apps)
+        id: infra
+        run: |
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep \
+            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" -o none
+          echo "acr=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-infra --query properties.outputs.registryName.value -o tsv)" >> "$GITHUB_OUTPUT"
+
+      - name: Build images
+        id: images
+        run: |
+          acr="${{ steps.infra.outputs.acr }}"
+          api="$acr.azurecr.io/csp-commerce-api:${GITHUB_SHA}"
+          web="$acr.azurecr.io/csp-commerce-web:${GITHUB_SHA}"
+          docker build -t "$api" apps/api
+          docker build -t "$web" apps/web
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+
+      - name: Scan API image (fail on fixable critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.api }}
+          severity: CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+
+      - name: Scan web image (fail on fixable critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.web }}
+          severity: CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+
+      - name: Refresh Azure login (OIDC assertions expire after ~10 minutes)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push images
+        run: |
+          az acr login -n "${{ steps.infra.outputs.acr }}"
+          docker push "${{ steps.images.outputs.api }}"
+          docker push "${{ steps.images.outputs.web }}"
+
+      - name: Deploy container apps
+        id: apps
+        run: |
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep \
+            -p deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" \
+               apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
+          echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
+          echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke tests
+        run: |
+          api="${{ steps.apps.outputs.api }}"; web="${{ steps.apps.outputs.web }}"
+          retry() { for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w '%{http_code}' "$1"); [[ "$code" == "$2" ]] && { echo "$1 -> $code"; return 0; }; echo "$1 -> $code (attempt $i)"; sleep 10; done; return 1; }
+          retry "$api/health" 200
+          retry "$api/health/ready" 200
+          retry "$api/api/v1/organizations" 401
+          retry "$web/" 200
+          {
+            echo "### Deployed (dev)"
+            echo "- API: $api"
+            echo "- Web: $web"
+            echo "- Commit: ${GITHUB_SHA}"
+          } >> "$GITHUB_STEP_SUMMARY"

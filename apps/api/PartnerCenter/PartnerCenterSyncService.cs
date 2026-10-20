@@ -22,6 +22,7 @@ public sealed class PartnerCenterSyncService(
     public async Task<SyncCounts> SyncCustomersAsync(AppDbContext db, string correlationId, CancellationToken ct)
     {
         int read = 0, created = 0, updated = 0, failed = 0;
+        var country = options.Value.DefaultCountryCode.ToUpperInvariant();
         var existing = await db.Organizations
             .Where(o => o.PartnerCenterTenantId != null)
             .ToDictionaryAsync(o => o.PartnerCenterTenantId!.Value, ct);
@@ -40,9 +41,11 @@ public sealed class PartnerCenterSyncService(
 
             if (existing.TryGetValue(tenantId, out var org))
             {
-                if (org.Name != name)
+                // Country follows the partner's CSP market (the customer list does not include an address).
+                if (org.Name != name || org.CountryCode != country)
                 {
                     org.Name = name;
+                    org.CountryCode = country;
                     updated++;
                 }
             }
@@ -51,7 +54,7 @@ public sealed class PartnerCenterSyncService(
                 org = new Organization
                 {
                     Name = name,
-                    CountryCode = options.Value.DefaultCountryCode.ToUpperInvariant(),
+                    CountryCode = country,
                     PartnerCenterTenantId = tenantId,
                 };
                 db.Organizations.Add(org);

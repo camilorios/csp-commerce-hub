@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { OrderActions } from "../../../../components/OrderActions";
 import { StatusBadge } from "../../../../components/StatusBadge";
-import { formatCop, formatDate, formatUsd } from "../../../../lib/format";
+import { formatDate, formatLocal, formatUsd } from "../../../../lib/format";
 import { availableActions } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import type { Order } from "../../../../lib/types";
@@ -44,10 +44,12 @@ export default function OrderDetailPage() {
         <div className="card"><dt className="muted">Creado</dt><dd>{formatDate(order.createdAt)}</dd></div>
         <div className="card"><dt className="muted">Enviado</dt><dd>{formatDate(order.submittedAt)}</dd></div>
         <div className="card"><dt className="muted">Total USD</dt><dd>{formatUsd(order.totalUsd)}</dd></div>
-        <div className="card">
-          <dt className="muted">Total COP</dt>
-          <dd>{formatCop(order.totalCop)}{order.exchangeRateUsed && <div className="muted">TRM {order.exchangeRateUsed} ({order.exchangeRateDate})</div>}</dd>
-        </div>
+        {order.localCurrency && (
+          <div className="card">
+            <dt className="muted">Total {order.localCurrency}</dt>
+            <dd>{formatLocal(order.totalLocal, order.localCurrency)}<div className="muted">Tipo de cambio {order.exchangeRateUsed} ({order.exchangeRateDate})</div></dd>
+          </div>
+        )}
       </dl>
       {order.rejectionReason && <p className="alert">Motivo del rechazo: {order.rejectionReason}</p>}
 

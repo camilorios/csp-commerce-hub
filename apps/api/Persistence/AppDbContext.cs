@@ -167,7 +167,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             b.Property(x => x.RejectionReason).HasMaxLength(1000);
             b.Property(x => x.TotalUsd).HasPrecision(18, 4);
-            b.Property(x => x.TotalCop).HasPrecision(18, 2);
+            b.Property(x => x.TotalLocal).HasPrecision(18, 2);
+            b.Property(x => x.LocalCurrency).HasMaxLength(3).IsFixedLength();
             b.Property(x => x.ExchangeRateUsed).HasPrecision(18, 6);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.Number).IsUnique();

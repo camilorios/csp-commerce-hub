@@ -30,6 +30,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly string? _sqlitePath;
 
     public FakePartnerCenter PartnerCenter { get; } = new();
+
+    /// <summary>Optional Marketplace:LocalCurrency; default is USD only (Guatemala).</summary>
+    public string? LocalCurrency { get; init; }
     public RecordingRetryDelay RetryDelay { get; } = new();
 
     public ApiFactory()
@@ -51,6 +54,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("PartnerCenter:TenantId", "00000000-0000-0000-0000-000000000001");
         builder.UseSetting("PartnerCenter:ClientId", "00000000-0000-0000-0000-000000000002");
         builder.UseSetting("PartnerCenter:CustomerPageSize", "2");
+        builder.UseSetting("Marketplace:LocalCurrency", LocalCurrency ?? "");
         builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication(TestAuthHandler.Scheme)

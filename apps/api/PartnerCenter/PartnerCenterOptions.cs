@@ -45,12 +45,15 @@ public sealed class PartnerCenterOptions
 
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(100);
 
-    /// <summary>Country assigned to organizations created by customer sync (the customer list does not include it).</summary>
+    /// <summary>
+    /// The partner's CSP market (ISO 3166-1 alpha-2). Customer sync assigns it to every Partner Center-linked organization,
+    /// because the customer list does not include an address. Guatemala deployments use GT.
+    /// </summary>
     [Required, RegularExpression("^[A-Za-z]{2}$")]
-    public string DefaultCountryCode { get; set; } = "CO";
+    public string DefaultCountryCode { get; set; } = "GT";
 
     /// <summary>Catalog views to sync, e.g. OnlineServices (includes NCE) and MicrosoftAzure.</summary>
     public string[] CatalogTargetViews { get; set; } = ["OnlineServices", "MicrosoftAzure"];
 
-    public string[] CatalogCountries { get; set; } = ["CO"];
+    public string[] CatalogCountries { get; set; } = ["GT"];
 }

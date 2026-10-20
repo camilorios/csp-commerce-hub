@@ -57,10 +57,27 @@ public sealed class PartnerCenterSyncTests : IDisposable
 
         var orgs = await _factory.WithDbAsync(db => db.Organizations.Where(o => o.PartnerCenterTenantId != null).ToListAsync());
         Assert.Equal(ids.OrderBy(x => x), orgs.Select(o => o.PartnerCenterTenantId!.Value).OrderBy(x => x));
-        Assert.All(orgs, o => Assert.Equal("CO", o.CountryCode));
+        Assert.All(orgs, o => Assert.Equal("GT", o.CountryCode));
         // All requests carried the run ID as correlation ID; nothing but GETs was sent.
         Assert.All(_factory.PartnerCenter.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
         Assert.Contains(_factory.PartnerCenter.Requests, r => r.CorrelationId == first.Id.ToString());
+    }
+
+    [Fact]
+    public async Task CustomerSync_AlignsCountryWithPartnerMarket()
+    {
+        var id = Guid.NewGuid();
+        await _factory.WithDbAsync(async db =>
+        {
+            db.Organizations.Add(new Organization { Name = "Legacy", CountryCode = "CO", PartnerCenterTenantId = id });
+            return await db.SaveChangesAsync();
+        });
+        _factory.PartnerCenter.Customers.Add(FakePartnerCenter.Customer(id, "Legacy"));
+
+        var run = await RunSyncAsync("customers");
+
+        Assert.Equal(1, run.ItemsUpdated);
+        Assert.Equal("GT", (await _factory.WithDbAsync(db => db.Organizations.SingleAsync(o => o.PartnerCenterTenantId == id))).CountryCode);
     }
 
     [Fact]
@@ -171,9 +188,9 @@ public sealed class PartnerCenterSyncTests : IDisposable
     [Fact]
     public async Task ProductSync_StoresCatalog_VisibleToPartnerStaffOnly()
     {
-        _factory.PartnerCenter.Products.Add(("CO", "OnlineServices", new PcProduct("CFQ7TTC0LH18", "Microsoft 365 Business Basic", "Synthetic", new PcProductType("OnlineServicesNCE", null), "Microsoft Corporation")));
-        _factory.PartnerCenter.Products.Add(("CO", "OnlineServices", new PcProduct("CFQ7TTC0LFLZ", "Microsoft 365 E5", "Synthetic", new PcProductType("OnlineServicesNCE", null), "Microsoft Corporation")));
-        _factory.PartnerCenter.Products.Add(("CO", "MicrosoftAzure", new PcProduct("DZH318Z0BPS6", "Azure plan", "Synthetic", new PcProductType("Azure", null), "Microsoft")));
+        _factory.PartnerCenter.Products.Add(("GT", "OnlineServices", new PcProduct("CFQ7TTC0LH18", "Microsoft 365 Business Basic", "Synthetic", new PcProductType("OnlineServicesNCE", null), "Microsoft Corporation")));
+        _factory.PartnerCenter.Products.Add(("GT", "OnlineServices", new PcProduct("CFQ7TTC0LFLZ", "Microsoft 365 E5", "Synthetic", new PcProductType("OnlineServicesNCE", null), "Microsoft Corporation")));
+        _factory.PartnerCenter.Products.Add(("GT", "MicrosoftAzure", new PcProduct("DZH318Z0BPS6", "Azure plan", "Synthetic", new PcProductType("Azure", null), "Microsoft")));
 
         var run = await RunSyncAsync("products");
         var staff = await _factory.CreateClientAs(TestUser.Finance())

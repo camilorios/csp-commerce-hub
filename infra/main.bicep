@@ -40,6 +40,13 @@ param partnerCenterClientId string = ''
 @description('Comma-separated customer tenant IDs whose subscriptions may be synced; empty = all customers')
 param partnerCenterSubscriptionTenantIds string = ''
 
+@description('Optional local display currency (ISO 4217). Empty = USD only (Guatemala).')
+param localCurrency string = ''
+
+@description('Minimum API replicas. 1 keeps in-process background syncs alive (scale-to-zero would stop them); 0 is cheaper.')
+@minValue(0)
+param apiMinReplicas int = 1
+
 @description('Brand name shown in the portal (white-label)')
 param portalBrandName string = 'CSP Commerce Hub'
 
@@ -277,6 +284,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
             { name: 'Authentication__EntraId__Audience', value: apiAudience }
             { name: 'PartnerCenter__Enabled', value: string(partnerCenterEnabled) }
+            { name: 'Marketplace__LocalCurrency', value: localCurrency }
             { name: 'PartnerCenter__TenantId', value: entraTenantId }
             { name: 'PartnerCenter__ClientId', value: partnerCenterClientId }
             { name: 'PartnerCenter__ManagedIdentityClientId', value: apiIdentity.properties.clientId }
@@ -300,7 +308,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         }
       ]
       scale: {
-        minReplicas: 0
+        minReplicas: apiMinReplicas
         maxReplicas: 2
       }
     }

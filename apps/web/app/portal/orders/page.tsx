@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { StatusBadge } from "../../../components/StatusBadge";
-import { formatCop, formatDate, formatUsd } from "../../../lib/format";
+import { formatDate, formatLocal, formatUsd } from "../../../lib/format";
 import { useSession } from "../../../lib/session";
 import { useLoader } from "../../../lib/useLoader";
 
@@ -11,6 +11,7 @@ export default function OrdersPage() {
   const orders = useLoader(organizationId ? () => api.orders(organizationId) : null, [api, organizationId]);
 
   if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
+  const showLocal = orders.data?.some((o) => o.localCurrency) ?? false;
 
   return (
     <>
@@ -28,7 +29,7 @@ export default function OrdersPage() {
                 <th scope="col">Creado</th>
                 <th scope="col" className="num">Líneas</th>
                 <th scope="col" className="num">Total USD</th>
-                <th scope="col" className="num">Total COP</th>
+                {showLocal && <th scope="col" className="num">Total local</th>}
               </tr>
             </thead>
             <tbody>
@@ -39,7 +40,7 @@ export default function OrdersPage() {
                   <td>{formatDate(o.createdAt)}</td>
                   <td className="num">{o.lines.length}</td>
                   <td className="num">{formatUsd(o.totalUsd)}</td>
-                  <td className="num">{formatCop(o.totalCop)}</td>
+                  {showLocal && <td className="num">{formatLocal(o.totalLocal, o.localCurrency)}</td>}
                 </tr>
               ))}
             </tbody>

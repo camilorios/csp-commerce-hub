@@ -429,6 +429,11 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("LocalCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
                     b.Property<string>("Number")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -458,7 +463,7 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<Guid?>("SubmittedBy")
                         .HasColumnType("uuid");
 
-                    b.Property<decimal?>("TotalCop")
+                    b.Property<decimal?>("TotalLocal")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 

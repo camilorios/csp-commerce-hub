@@ -109,7 +109,10 @@ public class Order : Entity
     public string? RejectionReason { get; set; }
 
     public decimal TotalUsd { get; set; }
-    public decimal? TotalCop { get; set; }
+    /// <summary>ISO 4217 code of <see cref="TotalLocal"/>; null when the platform operates in USD only.</summary>
+    public string? LocalCurrency { get; set; }
+
+    public decimal? TotalLocal { get; set; }
     public decimal? ExchangeRateUsed { get; set; }
     public DateOnly? ExchangeRateDate { get; set; }
 

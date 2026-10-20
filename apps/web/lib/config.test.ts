@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { customerUser, operator } from "../test/fixtures";
 import { isAuthConfigured, readConfigFromEnv } from "./config";
-import { formatCop, formatUsd } from "./format";
+import { formatLocal, formatUsd } from "./format";
 import { navigationFor } from "./navigation";
 
 describe("runtime config", () => {
@@ -33,9 +33,10 @@ describe("navigation and formatting", () => {
     expect(navigationFor(operator).map((i) => i.href)).toEqual(["/portal", "/portal/approvals", "/portal/admin/sync"]);
   });
 
-  it("formats USD with cents and COP as whole pesos", () => {
-    expect(formatUsd(7.2).replace(/\s/g, " ")).toMatch(/7,20/);
-    expect(formatCop(28800).replace(/\s/g, " ")).toMatch(/28\.800/);
-    expect(formatCop(null)).toBe("—");
+  it("formats USD and an optional local currency", () => {
+    expect(formatUsd(7.2)).toMatch(/7\.20/);
+    expect(formatLocal(55.5, "GTQ")).toMatch(/55\.50/);
+    expect(formatLocal(null, "GTQ")).toBe("—");
+    expect(formatLocal(10, null)).toBe("—");
   });
 });

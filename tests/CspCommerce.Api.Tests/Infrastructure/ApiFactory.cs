@@ -131,12 +131,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void Dispose(bool disposing)
     {
+        base.Dispose(disposing);
         if (disposing && _postgresConnectionString is not null)
         {
-            using var scope = Services.CreateScope();
-            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureDeleted();
+            // The host may already be disposed here, so drop the per-host database with a plain connection.
+            var target = new Npgsql.NpgsqlConnectionStringBuilder(_postgresConnectionString);
+            var admin = new Npgsql.NpgsqlConnectionStringBuilder(_postgresConnectionString) { Database = "postgres", Pooling = false };
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            using var connection = new Npgsql.NpgsqlConnection(admin.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"DROP DATABASE IF EXISTS \"{target.Database}\" WITH (FORCE)";
+            command.ExecuteNonQuery();
         }
-        base.Dispose(disposing);
         _sqlite?.Dispose();
     }
 

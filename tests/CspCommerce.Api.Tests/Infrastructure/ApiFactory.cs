@@ -22,13 +22,18 @@ namespace CspCommerce.Api.Tests.Infrastructure;
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    private static readonly string? PostgresConnectionString = Environment.GetEnvironmentVariable("CSPCH_TEST_POSTGRES");
+    private static readonly string? PostgresServer = Environment.GetEnvironmentVariable("CSPCH_TEST_POSTGRES");
+
+    // One database per host: test classes run in parallel and each one migrates from scratch.
+    private readonly string? _postgresConnectionString = PostgresServer is null
+        ? null
+        : new Npgsql.NpgsqlConnectionStringBuilder(PostgresServer) { Database = $"cspch_test_{Guid.NewGuid():N}" }.ToString();
 
     private readonly SqliteConnection? _sqlite;
 
     public ApiFactory()
     {
-        if (PostgresConnectionString is null)
+        if (_postgresConnectionString is null)
         {
             _sqlite = new SqliteConnection("DataSource=:memory:");
             _sqlite.Open();
@@ -68,7 +73,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 }
                 else
                 {
-                    o.UseNpgsql(PostgresConnectionString);
+                    o.UseNpgsql(_postgresConnectionString);
                 }
             });
         });
@@ -126,6 +131,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void Dispose(bool disposing)
     {
+        if (disposing && _postgresConnectionString is not null)
+        {
+            using var scope = Services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureDeleted();
+        }
         base.Dispose(disposing);
         _sqlite?.Dispose();
     }

@@ -78,3 +78,37 @@ No se usa el SDK .NET de Partner Center (ver ADR 0002).
 - La sync de suscripciones recorre los clientes de forma secuencial; con 1000+ clientes conviene añadir paralelismo acotado (PC-04).
 - La sincronización programada (cron) está pendiente.
 - Escrituras NCE: Sprint 4, con reglas validadas y aprobación explícita.
+
+## Conexión con el tenant de producción (aprobada por el propietario el 2026-10-19)
+
+El propietario aprobó la opción B: conectar con el tenant CSP de producción en modo **solo lectura**, copiar datos de clientes a dev y validar primero con un **cliente de prueba**.
+
+| # | Paso | Responsable |
+|---|------|-------------|
+| 1 | `TEST_TENANT_IDS=<tenant-cliente-prueba> bash scripts/setup-partner-center-app.sh`: crea la app `csp-commerce-hub-partnercenter-dev` con el permiso `user_impersonation` de Partner Center y consentimiento, añade la credencial federada que confía en `id-cspch-dev-api` (sin secretos) y define las variables `PARTNER_CENTER_*` (con `ENABLED=false`). | Admin de Entra |
+| 2 | Partner Center → Configuración de la cuenta → Administración de aplicaciones → *Agregar aplicación nativa existente* → la app del paso 1. | Admin global o agente administrador de Partner Center |
+| 3 | `gh variable set PARTNER_CENTER_ENABLED -e dev -b true` y ejecutar `deploy-dev.yml`. | Operador |
+| 4 | En el portal → **Partner Center**: ejecutar las syncs `Clientes`, después `Suscripciones` (solo del cliente de prueba, por la allowlist) y por último `Catálogo`. | PlatformAdmin / PartnerOperator |
+| 5 | Revisar contadores y errores (en la página o en App Insights). Vaciar `PARTNER_CENTER_TEST_TENANT_IDS` para sincronizar las suscripciones de todos los clientes. | Operador |
+
+**Autenticación**: `ClientAssertionCredential`. El token de la identidad administrada (audiencia `api://AzureADTokenExchange`) actúa como aserción del cliente de la app registrada. No se usa el secreto de cliente en Azure: solo se acepta `ClientSecret` en desarrollo local, mediante user secrets.
+
+**Riesgos**:
+- La sync de clientes copia **todos** los clientes (nombre y tenant ID) a dev.
+- La allowlist solo limita las suscripciones.
+- Que la credencial federada funcione con los tokens solo-app de Partner Center está **pendiente de verificar en vivo**. Si falla, la alternativa es un certificado en Key Vault.
+
+## Validación en vivo (2026-10-19)
+
+- Tenant del partner `8df36837-…` (CSP Guatemala, partner ID 2502158), app `45a107f5-…` con credencial federada `csp-commerce-hub-api-dev` para la identidad `id-cspch-dev-api`. Sin secretos.
+- Allowlist de suscripciones: cliente de prueba `cdffd03c-b908-4c9a-adeb-d236db4e6614`.
+- Ejecuciones lanzadas desde el portal por un PlatformAdmin:
+
+| Sync | Estado | Leídos | Creados | Fallidos |
+|------|--------|--------|---------|----------|
+| Clientes | Succeeded | 878 | 878 | 0 |
+| Suscripciones (solo el cliente de prueba) | Succeeded | 8 | 8 | 0 |
+| Productos (CO: OnlineServices y MicrosoftAzure) | Succeeded | 223 | 223 | 0 |
+
+- Logs del API: sin reintentos, sin throttling (429) y sin excepciones.
+- Pendiente: el catálogo se sincronizó para **CO** (valor por defecto). Para Guatemala hay que añadir `PartnerCenter:CatalogCountries = GT` y la moneda local (GTQ) en precios. Lo mismo aplica a `DefaultCountryCode` de las organizaciones creadas (hoy `CO`).

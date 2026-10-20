@@ -4,6 +4,7 @@ using CspCommerce.Api.Domain;
 using CspCommerce.Api.Organizations;
 using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Tests.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace CspCommerce.Api.Tests;
@@ -106,6 +107,36 @@ public sealed class PartnerCenterSyncTests : IDisposable
         Assert.Equal(12, subs[0].Quantity);
         Assert.Null(subs[0].MissingFromSourceSince);
         Assert.NotNull(subs[1].MissingFromSourceSince);
+    }
+
+    [Fact]
+    public async Task SubscriptionSync_HonoursTenantAllowlist()
+    {
+        var testCustomer = Guid.NewGuid();
+        var otherCustomer = Guid.NewGuid();
+        _factory.PartnerCenter.Customers.Add(FakePartnerCenter.Customer(testCustomer, "Test customer"));
+        _factory.PartnerCenter.Customers.Add(FakePartnerCenter.Customer(otherCustomer, "Real customer"));
+        _factory.PartnerCenter.Subscriptions[testCustomer] = [FakePartnerCenter.Subscription("t-1", "Microsoft 365 E3")];
+        _factory.PartnerCenter.Subscriptions[otherCustomer] = [FakePartnerCenter.Subscription("o-1", "Microsoft 365 E5")];
+        await RunSyncAsync("customers");
+
+        using var limited = _factory.WithWebHostBuilder(b => b.UseSetting("PartnerCenter:SubscriptionSyncTenantIds:0", testCustomer.ToString()));
+        var client = limited.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Guid.NewGuid().ToString());
+        client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, "PartnerOperator");
+        var start = await client.PostAsync("/api/v1/partner-center/sync/subscriptions", null);
+        var run = (await start.Content.ReadFromJsonAsync<SyncRunDto>(Json))!;
+        for (var i = 0; i < 300 && run.Status is SyncStatus.Pending or SyncStatus.Running; i++)
+        {
+            await Task.Delay(50);
+            run = (await client.GetFromJsonAsync<SyncRunDto>($"/api/v1/partner-center/sync/runs/{run.Id}", Json))!;
+        }
+
+        Assert.Equal(SyncStatus.Succeeded, run.Status);
+        Assert.Equal(1, run.ItemsRead);
+        Assert.DoesNotContain(_factory.PartnerCenter.Requests, r => r.PathAndQuery.Contains(otherCustomer.ToString()));
+        var subs = await _factory.WithDbAsync(db => db.CustomerSubscriptions.Select(s => s.PartnerCenterSubscriptionId).ToListAsync());
+        Assert.Equal(["t-1"], subs);
     }
 
     [Fact]

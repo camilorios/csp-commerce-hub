@@ -28,6 +28,8 @@ public static class PartnerCenterEndpoints
             .ValidateDataAnnotations()
             .Validate(o => !o.Enabled || (!string.IsNullOrEmpty(o.TenantId) && !string.IsNullOrEmpty(o.ClientId)),
                 "PartnerCenter:TenantId and PartnerCenter:ClientId are required when PartnerCenter:Enabled is true.")
+            .Validate(o => o.SubscriptionSyncTenantIds is null || o.SubscriptionSyncTenantIds.All(id => Guid.TryParse(id, out _)),
+                "PartnerCenter:SubscriptionSyncTenantIds must contain tenant GUIDs.")
             .ValidateOnStart();
 
         services.AddSingleton<IPartnerCenterTokenProvider, AzureIdentityTokenProvider>();

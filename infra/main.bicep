@@ -31,6 +31,15 @@ param apiAudience string
 @description('Client ID of the portal SPA app registration (empty until registered; the portal then shows a configuration notice)')
 param portalClientId string = ''
 
+@description('Enable the read-only Partner Center integration (requires the app to be registered in Partner Center)')
+param partnerCenterEnabled bool = false
+
+@description('Client ID of the Partner Center app registration (trusts the API managed identity via federated credential)')
+param partnerCenterClientId string = ''
+
+@description('Comma-separated customer tenant IDs whose subscriptions may be synced; empty = all customers')
+param partnerCenterSubscriptionTenantIds string = ''
+
 @description('Brand name shown in the portal (white-label)')
 param portalBrandName string = 'CSP Commerce Hub'
 
@@ -41,6 +50,8 @@ param budgetAmount int = 100
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
 var prefix = 'cspch-${environment}'
+var pcAllowlist = empty(partnerCenterSubscriptionTenantIds) ? [] : split(partnerCenterSubscriptionTenantIds, ',')
+var pcAllowlistEnv = [for (tenantId, i) in pcAllowlist: { name: 'PartnerCenter__SubscriptionSyncTenantIds__${i}', value: trim(tenantId) }]
 var webUrl = 'https://ca-${prefix}-web.${env.properties.defaultDomain}'
 var apiUrl = 'https://ca-${prefix}-api.${env.properties.defaultDomain}'
 var tags = {
@@ -257,7 +268,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             cpu: json('0.5')
             memory: '1Gi'
           }
-          env: [
+          env: concat([
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Dev' }
             { name: 'AZURE_CLIENT_ID', value: apiIdentity.properties.clientId }
             { name: 'ConnectionStrings__Postgres', value: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${postgresDb.name};Username=${apiIdentity.name};Ssl Mode=Require' }
@@ -265,10 +276,13 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Database__MigrateOnStartup', value: 'true' }
             { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
             { name: 'Authentication__EntraId__Audience', value: apiAudience }
-            { name: 'PartnerCenter__Enabled', value: 'false' }
+            { name: 'PartnerCenter__Enabled', value: string(partnerCenterEnabled) }
+            { name: 'PartnerCenter__TenantId', value: entraTenantId }
+            { name: 'PartnerCenter__ClientId', value: partnerCenterClientId }
+            { name: 'PartnerCenter__ManagedIdentityClientId', value: apiIdentity.properties.clientId }
             { name: 'Cors__AllowedOrigins__0', value: webUrl }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
-          ]
+          ], pcAllowlistEnv)
           probes: [
             {
               type: 'Liveness'

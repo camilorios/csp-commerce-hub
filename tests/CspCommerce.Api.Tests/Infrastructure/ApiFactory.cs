@@ -113,7 +113,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         else
         {
             // Validates the committed migrations against a real PostgreSQL server.
-            db.Database.EnsureDeleted();
+            // Each factory has its own fresh database; derived hosts (WithWebHostBuilder) share it, so never drop here.
             db.Database.Migrate();
         }
         return host;

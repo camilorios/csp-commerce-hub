@@ -1,5 +1,5 @@
 import type {
-  CatalogItem, Category, Me, Order, OrderStatus, PagedResult, ProblemDetails, Subscription,
+  CatalogItem, Category, Me, Order, OrderStatus, PagedResult, ProblemDetails, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -81,6 +81,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     cancel: (o: Order) => action(o, "cancel"),
     subscriptions: (organizationId: string) => request<Subscription[]>("GET", `${org(organizationId)}/subscriptions`),
     partnerQueue: () => request<Order[]>("GET", "/api/v1/orders?status=PendingPartnerReview"),
+    startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
+    syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
   };
 }
 

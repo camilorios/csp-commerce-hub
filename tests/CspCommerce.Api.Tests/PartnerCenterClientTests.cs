@@ -108,6 +108,24 @@ public class PartnerCenterClientTests
     }
 
     [Fact]
+    public void Credential_UsesManagedIdentityFederation_InAzure()
+    {
+        var options = new PartnerCenterOptions { TenantId = Guid.NewGuid().ToString(), ClientId = Guid.NewGuid().ToString(), ManagedIdentityClientId = Guid.NewGuid().ToString(), ClientSecret = "ignored" };
+
+        Assert.IsType<Azure.Identity.ClientAssertionCredential>(AzureIdentityTokenProvider.CreateCredential(options));
+    }
+
+    [Fact]
+    public void Credential_FallsBackToSecretOnlyWithoutManagedIdentity_AndRequiresOne()
+    {
+        var withSecret = new PartnerCenterOptions { TenantId = Guid.NewGuid().ToString(), ClientId = Guid.NewGuid().ToString(), ClientSecret = "local-dev" };
+        var neither = new PartnerCenterOptions { TenantId = Guid.NewGuid().ToString(), ClientId = Guid.NewGuid().ToString() };
+
+        Assert.IsType<Azure.Identity.ClientSecretCredential>(AzureIdentityTokenProvider.CreateCredential(withSecret));
+        Assert.Throws<InvalidOperationException>(() => AzureIdentityTokenProvider.CreateCredential(neither));
+    }
+
+    [Fact]
     public async Task ReadOnlyGuard_BlocksWrites()
     {
         var guard = new ReadOnlyGuardHandler { InnerHandler = _fake };

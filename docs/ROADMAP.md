@@ -14,9 +14,11 @@
 - [ ] Web sign-in (MSAL) — moved to Sprint 3 with the self-service UI
 
 ## Sprint 2 — Partner Center read-only
-- Secure delegated authentication, throttling, pagination
-- Customer and subscription synchronization
-- No production mutations without approval and safeguards
+- [x] App-only authentication, throttling/retry, pagination, correlation IDs (simulator-tested)
+- [x] Customer, subscription and product catalog synchronization (idempotent)
+- [x] Read-only guard: no Partner Center mutations possible
+- [ ] Live validation against Partner Center (needs approved app registration)
+- [ ] Service Bus queue and scheduled sync
 
 ## Sprint 3 — Marketplace
 - Catalog, price rules, cart, customer approvals

@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using CspCommerce.Api.Organizations;
+using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -17,6 +18,7 @@ builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddPlatformSecurity(builder.Configuration);
+builder.Services.AddPartnerCenter();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
@@ -53,6 +55,7 @@ app.MapGet("/api/v1/catalog", () => Results.Ok(new
 }));
 
 app.MapOrganizationEndpoints();
+app.MapPartnerCenterEndpoints();
 
 app.Run();
 

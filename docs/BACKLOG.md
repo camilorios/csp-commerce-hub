@@ -22,6 +22,9 @@ Prioridad: P0 bloqueante · P1 sprint siguiente · P2 posterior.
 | CI-02 | P1 | 1 | Workflow de despliegue del frontend | — |
 | PC-01 | P0 | 2 | Cliente REST Partner Center (MSAL, reintentos con backoff, 429, paginación, correlation ID) | Pruebas con mocks |
 | PC-02 | P1 | 2 | Sincronización de clientes, catálogo y suscripciones (solo lectura) | Idempotente; pruebas |
+| PC-03 | P1 | 3 | Mover cola de sync a Service Bus; recuperar runs huérfanos al arrancar | Prueba de reinicio |
+| PC-04 | P2 | 3 | Paralelismo acotado en sync de suscripciones (1000+ clientes) | Prueba de carga con simulador |
+| PC-05 | P1 | 3 | Validación en vivo (sandbox/integración) con app registrada | Requiere aprobación |
 | MKT-01 | P1 | 3 | Catálogo interno, precios por cliente, márgenes, carrito, borradores y aprobaciones | Compras deshabilitadas por feature flag |
 | NCE-01 | P1 | 4 | Ciclo de vida NCE con reglas validadas (ventana de cancelación, upgrades, renovación) | Requiere autorización explícita para escrituras reales |
 | BIL-01 | P1 | 5 | ADR de motor de facturación (Kill Bill vs ERPNext vs nativo) | ADR aprobado |

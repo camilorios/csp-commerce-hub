@@ -45,3 +45,11 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     public string? CorrelationId =>
         accessor.HttpContext?.Items[CorrelationIdMiddleware.ItemKey] as string;
 }
+
+/// <summary>Identity for background jobs (sync, reconciliation). Sees all tenants; audit entries record a null actor.</summary>
+public sealed class SystemActor(string? correlationId = null) : ICurrentUser
+{
+    public Guid? ObjectId => null;
+    public bool IsPartnerStaff => true;
+    public string? CorrelationId { get; } = correlationId;
+}

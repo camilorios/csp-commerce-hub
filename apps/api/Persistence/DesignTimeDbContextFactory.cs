@@ -12,13 +12,6 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=cspch_design")
             .Options;
-        return new AppDbContext(options, new SystemUser(), TimeProvider.System);
-    }
-
-    private sealed class SystemUser : ICurrentUser
-    {
-        public Guid? ObjectId => null;
-        public bool IsPartnerStaff => true;
-        public string? CorrelationId => null;
+        return new AppDbContext(options, new SystemActor(), TimeProvider.System);
     }
 }

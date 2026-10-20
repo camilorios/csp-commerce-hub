@@ -1,0 +1,159 @@
+using CspCommerce.Api.Domain;
+using CspCommerce.Api.Organizations;
+using CspCommerce.Api.Persistence;
+using CspCommerce.Api.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace CspCommerce.Api.PartnerCenter;
+
+public sealed record SyncRunDto(
+    Guid Id, SyncKind Kind, SyncStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt,
+    int ItemsRead, int ItemsCreated, int ItemsUpdated, int ItemsFailed, string? Error);
+
+public sealed record SubscriptionDto(
+    Guid Id, string PartnerCenterSubscriptionId, string? OfferId, string? OfferName, string? FriendlyName, string? ProductType,
+    int Quantity, string? Status, string? BillingCycle, string? TermDuration, bool AutoRenewEnabled, bool IsTrial,
+    DateTimeOffset? CommitmentEndDate, DateTimeOffset? CancellationAllowedUntilDate, DateTimeOffset LastSyncedAt,
+    DateTimeOffset? MissingFromSourceSince);
+
+public sealed record ProductDto(string ProductId, string Country, string TargetView, string? Title, string? ProductType, string? PublisherName);
+
+public static class PartnerCenterEndpoints
+{
+    public static IServiceCollection AddPartnerCenter(this IServiceCollection services)
+    {
+        services.AddOptions<PartnerCenterOptions>()
+            .BindConfiguration(PartnerCenterOptions.Section)
+            .ValidateDataAnnotations()
+            .Validate(o => !o.Enabled || (!string.IsNullOrEmpty(o.TenantId) && !string.IsNullOrEmpty(o.ClientId)),
+                "PartnerCenter:TenantId and PartnerCenter:ClientId are required when PartnerCenter:Enabled is true.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IPartnerCenterTokenProvider, AzureIdentityTokenProvider>();
+        services.AddSingleton<IRetryDelay, TaskRetryDelay>();
+        services.AddTransient<ReadOnlyGuardHandler>();
+        services.AddTransient<RetryHandler>();
+        services.AddTransient<PartnerCenterAuthHandler>();
+
+        services.AddHttpClient<IPartnerCenterClient, PartnerCenterClient>(PartnerCenterClient.HttpClientName, (sp, http) =>
+            {
+                var o = sp.GetRequiredService<IOptions<PartnerCenterOptions>>().Value;
+                http.BaseAddress = new Uri(o.BaseUrl.EndsWith('/') ? o.BaseUrl : o.BaseUrl + "/");
+                http.Timeout = o.RequestTimeout;
+            })
+            // Outermost first: block writes, then retry, then authenticate each attempt.
+            .AddHttpMessageHandler<ReadOnlyGuardHandler>()
+            .AddHttpMessageHandler<RetryHandler>()
+            .AddHttpMessageHandler<PartnerCenterAuthHandler>();
+
+        services.AddScoped<PartnerCenterSyncService>();
+        services.AddSingleton<SyncQueue>();
+        services.AddHostedService<SyncWorker>();
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapPartnerCenterEndpoints(this IEndpointRouteBuilder app)
+    {
+        var sync = app.MapGroup("/api/v1/partner-center/sync").WithTags("Partner Center")
+            .RequireAuthorization(Policies.ManageOrganizations);
+        sync.MapPost("/{kind}", StartSyncAsync);
+        sync.MapGet("/runs/{id:guid}", GetRunAsync).WithName("GetSyncRun");
+        sync.MapGet("/runs", ListRunsAsync);
+
+        app.MapGet("/api/v1/organizations/{id:guid}/subscriptions", ListSubscriptionsAsync).WithTags("Subscriptions");
+        app.MapGet("/api/v1/partner-center/products", ListProductsAsync).WithTags("Partner Center")
+            .RequireAuthorization(Policies.PartnerStaff);
+        return app;
+    }
+
+    private static SyncRunDto ToDto(SyncRun r) =>
+        new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error);
+
+    private static async Task<IResult> StartSyncAsync(
+        string kind, AppDbContext db, SyncQueue queue, ICurrentUser user, IOptions<PartnerCenterOptions> options, CancellationToken ct)
+    {
+        if (!options.Value.Enabled)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Partner Center integration is not enabled.");
+        }
+        if (!Enum.TryParse<SyncKind>(kind, ignoreCase: true, out var syncKind) || !Enum.IsDefined(syncKind))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use customers, subscriptions or products."] });
+        }
+
+        // One active run per kind keeps syncs from racing each other on the same rows.
+        if (await db.SyncRuns.AnyAsync(r => r.Kind == syncKind && (r.Status == SyncStatus.Pending || r.Status == SyncStatus.Running), ct))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: $"A {syncKind} sync is already in progress.");
+        }
+
+        var run = new SyncRun { Kind = syncKind, Status = SyncStatus.Pending, RequestedBy = user.ObjectId };
+        db.SyncRuns.Add(run);
+        await db.SaveChangesAsync(ct);
+        await queue.EnqueueAsync(run.Id, ct);
+
+        return Results.AcceptedAtRoute("GetSyncRun", new { id = run.Id }, ToDto(run));
+    }
+
+    private static async Task<IResult> GetRunAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        var run = await db.SyncRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        return run is null ? Results.NotFound() : Results.Ok(ToDto(run));
+    }
+
+    private static async Task<IResult> ListRunsAsync(AppDbContext db, CancellationToken ct)
+    {
+        var runs = await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.CreatedAt).Take(50).ToListAsync(ct);
+        return Results.Ok(runs.Select(ToDto));
+    }
+
+    private static async Task<IResult> ListSubscriptionsAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        // Organization visibility check first so another tenant's ID yields 404, not an empty list.
+        if (!await db.Organizations.AnyAsync(o => o.Id == id, ct))
+        {
+            return Results.NotFound();
+        }
+
+        var items = await db.CustomerSubscriptions.AsNoTracking()
+            .Where(s => s.OrganizationId == id)
+            .OrderBy(s => s.OfferName).ThenBy(s => s.PartnerCenterSubscriptionId)
+            .Select(s => new SubscriptionDto(s.Id, s.PartnerCenterSubscriptionId, s.OfferId, s.OfferName, s.FriendlyName, s.ProductType,
+                s.Quantity, s.Status, s.BillingCycle, s.TermDuration, s.AutoRenewEnabled, s.IsTrial, s.CommitmentEndDate,
+                s.CancellationAllowedUntilDate, s.LastSyncedAt, s.MissingFromSourceSince))
+            .ToListAsync(ct);
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> ListProductsAsync(
+        AppDbContext db, string? country = null, string? targetView = null, string? search = null, int page = 1, int pageSize = 50,
+        CancellationToken ct = default)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, OrganizationEndpoints.MaxPageSize);
+
+        var query = db.PartnerCenterProducts.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(country))
+        {
+            var cc = country.Trim().ToUpperInvariant();
+            query = query.Where(p => p.Country == cc);
+        }
+        if (!string.IsNullOrWhiteSpace(targetView))
+        {
+            query = query.Where(p => p.TargetView == targetView);
+        }
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(p => p.Title != null && p.Title.ToLower().Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderBy(p => p.Title).ThenBy(p => p.ProductId)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(p => new ProductDto(p.ProductId, p.Country, p.TargetView, p.Title, p.ProductType, p.PublisherName))
+            .ToListAsync(ct);
+        return Results.Ok(new PagedResult<ProductDto>(items, page, pageSize, total));
+    }
+}

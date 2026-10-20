@@ -28,13 +28,17 @@ public static class PartnerCenterEndpoints
             .ValidateDataAnnotations()
             .Validate(o => !o.Enabled || (!string.IsNullOrEmpty(o.TenantId) && !string.IsNullOrEmpty(o.ClientId)),
                 "PartnerCenter:TenantId and PartnerCenter:ClientId are required when PartnerCenter:Enabled is true.")
+            .Validate(o => o.Writes.Mode != PartnerCenterWriteMode.Live || o.Writes.TenantAllowlist is { Length: > 0 },
+                "PartnerCenter:Writes:TenantAllowlist is required when writes are Live.")
+            .Validate(o => o.Writes.TenantAllowlist is null || o.Writes.TenantAllowlist.All(id => Guid.TryParse(id, out _)),
+                "PartnerCenter:Writes:TenantAllowlist must contain tenant GUIDs.")
             .Validate(o => o.SubscriptionSyncTenantIds is null || o.SubscriptionSyncTenantIds.All(id => Guid.TryParse(id, out _)),
                 "PartnerCenter:SubscriptionSyncTenantIds must contain tenant GUIDs.")
             .ValidateOnStart();
 
         services.AddSingleton<IPartnerCenterTokenProvider, AzureIdentityTokenProvider>();
         services.AddSingleton<IRetryDelay, TaskRetryDelay>();
-        services.AddTransient<ReadOnlyGuardHandler>();
+        services.AddTransient<WriteGuardHandler>();
         services.AddTransient<RetryHandler>();
         services.AddTransient<PartnerCenterAuthHandler>();
 
@@ -44,8 +48,8 @@ public static class PartnerCenterEndpoints
                 http.BaseAddress = new Uri(o.BaseUrl.EndsWith('/') ? o.BaseUrl : o.BaseUrl + "/");
                 http.Timeout = o.RequestTimeout;
             })
-            // Outermost first: block writes, then retry, then authenticate each attempt.
-            .AddHttpMessageHandler<ReadOnlyGuardHandler>()
+            // Outermost first: guard writes, then retry, then authenticate each attempt.
+            .AddHttpMessageHandler<WriteGuardHandler>()
             .AddHttpMessageHandler<RetryHandler>()
             .AddHttpMessageHandler<PartnerCenterAuthHandler>();
 

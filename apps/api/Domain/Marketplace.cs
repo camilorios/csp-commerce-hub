@@ -79,12 +79,16 @@ public enum OrderStatus
     Approved,
     Rejected,
     Cancelled,
+    Provisioning,
+    Provisioned,
+    ProvisioningFailed,
 }
 
 public enum OrderLineKind
 {
     NewSubscription,
     QuantityChange,
+    Cancellation,
 }
 
 public sealed class OrderWorkflowException(string message) : Exception(message);
@@ -181,6 +185,18 @@ public class Order : Entity
         Status = OrderStatus.Rejected;
     }
 
+    public void StartProvisioning()
+    {
+        Require(OrderStatus.Approved, OrderStatus.ProvisioningFailed);
+        Status = OrderStatus.Provisioning;
+    }
+
+    public void CompleteProvisioning(bool allSucceeded)
+    {
+        Require(OrderStatus.Provisioning);
+        Status = allSucceeded ? OrderStatus.Provisioned : OrderStatus.ProvisioningFailed;
+    }
+
     public void Cancel()
     {
         Require(OrderStatus.Draft, OrderStatus.PendingCustomerApproval, OrderStatus.PendingPartnerReview);
@@ -207,4 +223,51 @@ public class OrderLine : Entity
 
     /// <summary>Monthly-equivalent charge delta for this line; negative for reductions.</summary>
     public decimal LineTotalUsd { get; set; }
+}
+
+public enum ProvisioningMode
+{
+    DryRun,
+    Live,
+}
+
+public enum ProvisioningStatus
+{
+    Pending,
+    InProgress,
+    Succeeded,
+    Accepted,
+    DryRunCompleted,
+    Failed,
+    NeedsReconciliation,
+}
+
+/// <summary>
+/// One Partner Center write for one order line. The record is persisted before anything is sent, carries a stable
+/// request ID (idempotency) and, for purchases, the cart ID as soon as the cart exists, so a retry never buys twice.
+/// </summary>
+public class ProvisioningOperation : Entity
+{
+    public Guid OrderId { get; set; }
+    public Guid OrderLineId { get; set; }
+    public Guid OrganizationId { get; set; }
+    public OrderLineKind Kind { get; set; }
+    public ProvisioningMode Mode { get; set; }
+    public ProvisioningStatus Status { get; set; } = ProvisioningStatus.Pending;
+    public Guid RequestedBy { get; set; }
+
+    /// <summary>Sent as MS-RequestId on every attempt of the write.</summary>
+    public Guid RequestId { get; set; } = Guid.NewGuid();
+
+    public string? CartId { get; set; }
+    public string? PartnerCenterOrderId { get; set; }
+    public string? PartnerCenterSubscriptionId { get; set; }
+
+    /// <summary>Exact body that was (or, in dry run, would have been) sent. Contains catalog IDs and quantities only.</summary>
+    public string? RequestPayload { get; set; }
+
+    public int Attempts { get; set; }
+    public string? Error { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN, OTHER_ORG, USER, customerAdmin, customerUser, finance, operator, order } from "../test/fixtures";
-import { availableActions } from "./permissions";
+import { availableActions, canProvision } from "./permissions";
 
 describe("availableActions mirrors the API workflow", () => {
   it("lets members edit and submit drafts; only creator or admin may cancel", () => {
@@ -25,6 +25,15 @@ describe("availableActions mirrors the API workflow", () => {
     expect(availableActions(review, operator)).toEqual(["approveAsPartner", "reject"]);
     expect(availableActions(review, finance)).toEqual([]);
     expect(availableActions(review, customerAdmin)).toEqual(["cancel"]);
+  });
+
+  it("reserves provisioning to platform admins on approved or failed orders", () => {
+    const admin = { ...operator, partnerRoles: ["PlatformAdmin" as const] };
+    expect(canProvision(order({ status: "Approved" }), admin)).toBe(true);
+    expect(canProvision(order({ status: "ProvisioningFailed" }), admin)).toBe(true);
+    expect(canProvision(order({ status: "Provisioned" }), admin)).toBe(false);
+    expect(canProvision(order({ status: "Approved" }), operator)).toBe(false);
+    expect(canProvision(order({ status: "Approved" }), customerAdmin)).toBe(false);
   });
 
   it("offers nothing on closed orders or to non-members", () => {

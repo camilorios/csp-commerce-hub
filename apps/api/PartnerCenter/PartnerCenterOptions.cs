@@ -56,4 +56,35 @@ public sealed class PartnerCenterOptions
     public string[] CatalogTargetViews { get; set; } = ["OnlineServices", "MicrosoftAzure"];
 
     public string[] CatalogCountries { get; set; } = ["GT"];
+
+    public PartnerCenterWriteOptions Writes { get; set; } = new();
+}
+
+public enum PartnerCenterWriteMode
+{
+    /// <summary>No provisioning at all (default).</summary>
+    Disabled,
+
+    /// <summary>Validate and record the exact payloads, but never send them.</summary>
+    DryRun,
+
+    /// <summary>Real purchases and changes in Partner Center, only for allowlisted customers.</summary>
+    Live,
+}
+
+public sealed class PartnerCenterWriteOptions
+{
+    public PartnerCenterWriteMode Mode { get; set; } = PartnerCenterWriteMode.Disabled;
+
+    /// <summary>Customer tenant IDs that may receive live writes. Required (non-empty) in Live mode.</summary>
+    public string[]? TenantAllowlist { get; set; }
+
+    /// <summary>
+    /// The partner's attestation required by the cart API (PartnerOnRecordAttestationAccepted). Must be set
+    /// deliberately by the partner; live purchases are refused while false.
+    /// </summary>
+    public bool PartnerOnRecordAttestationAccepted { get; set; }
+
+    public bool IsTenantAllowed(Guid tenantId) =>
+        TenantAllowlist?.Any(t => Guid.TryParse(t, out var g) && g == tenantId) == true;
 }

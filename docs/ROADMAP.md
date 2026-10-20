@@ -28,7 +28,10 @@
 - [ ] Notifications
 
 ## Sprint 4 — NCE orders
-- Idempotent provisioning, renewal restrictions, cancellation windows
+- [x] Purchases, quantity changes and cancellations with validated NCE rules (simulator)
+- [x] Idempotency, approvals, dry run, write guard and allowlist
+- [ ] First live write on the test customer (needs explicit owner authorization)
+- [ ] Upgrades, auto-renew toggle, trial conversion, async provisioning status
 
 ## Sprint 5 — Reconciliation and invoicing
 - Azure usage ingestion, invoice matching, ERP/DIAN connector

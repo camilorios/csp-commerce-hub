@@ -20,7 +20,16 @@ export const orderStatusLabel: Record<OrderStatus, string> = {
   Approved: "Aprobado",
   Rejected: "Rechazado",
   Cancelled: "Cancelado",
+  Provisioning: "Aprovisionando en Microsoft",
+  Provisioned: "Aprovisionado",
+  ProvisioningFailed: "Aprovisionamiento con errores",
 };
+
+export const lineKindLabel = {
+  NewSubscription: "Nueva suscripción",
+  QuantityChange: "Cambio de cantidad",
+  Cancellation: "Cancelación",
+} as const;
 
 export const roleLabel: Record<OrganizationRole, string> = {
   CustomerAdmin: "Administrador",

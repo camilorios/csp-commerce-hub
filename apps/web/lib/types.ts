@@ -61,11 +61,33 @@ export type OrderStatus =
   | "PendingPartnerReview"
   | "Approved"
   | "Rejected"
-  | "Cancelled";
+  | "Cancelled"
+  | "Provisioning"
+  | "Provisioned"
+  | "ProvisioningFailed";
+
+export type OrderLineKind = "NewSubscription" | "QuantityChange" | "Cancellation";
+
+export type ProvisioningStatus = "Pending" | "InProgress" | "Succeeded" | "Accepted" | "DryRunCompleted" | "Failed" | "NeedsReconciliation";
+
+export interface ProvisioningOperation {
+  id: string;
+  orderLineId: string;
+  kind: OrderLineKind;
+  mode: "DryRun" | "Live";
+  status: ProvisioningStatus;
+  attempts: number;
+  partnerCenterOrderId: string | null;
+  partnerCenterSubscriptionId: string | null;
+  requestPayload: string | null;
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
 
 export interface OrderLine {
   id: string;
-  kind: "NewSubscription" | "QuantityChange";
+  kind: OrderLineKind;
   catalogItemId: string;
   targetSubscriptionId: string | null;
   quantity: number;

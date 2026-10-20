@@ -1,5 +1,5 @@
 import type {
-  CatalogItem, Category, Me, Order, OrderStatus, PagedResult, ProblemDetails, Subscription, SyncKind, SyncRun,
+  CatalogItem, Category, Me, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -73,6 +73,12 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { catalogItemId, quantity }),
     requestQuantityChange: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string, newQuantity: number) =>
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, newQuantity }),
+    requestCancellation: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string) =>
+      request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, cancel: true }),
+    provision: (o: Order, dryRun: boolean, confirmOrderNumber: string) =>
+      request<void>("POST", `${org(o.organizationId)}/orders/${o.id}/provision`, { dryRun, confirmOrderNumber }),
+    provisioning: (o: Pick<Order, "id" | "organizationId">) =>
+      request<ProvisioningOperation[]>("GET", `${org(o.organizationId)}/orders/${o.id}/provisioning`),
     removeLine: (o: Order, lineId: string) => request<Order>("DELETE", `${org(o.organizationId)}/orders/${o.id}/lines/${lineId}`),
     submit: (o: Order) => action(o, "submit"),
     approveAsCustomer: (o: Order) => action(o, "customer-approval"),

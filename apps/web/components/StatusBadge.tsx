@@ -8,6 +8,9 @@ const tone: Record<OrderStatus, string> = {
   Approved: "ok",
   Rejected: "bad",
   Cancelled: "",
+  Provisioning: "warn",
+  Provisioned: "ok",
+  ProvisioningFailed: "bad",
 };
 
 export function StatusBadge({ status }: { status: OrderStatus }) {

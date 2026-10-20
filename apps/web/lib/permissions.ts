@@ -8,6 +8,15 @@ export function isPartnerManager(me: Me): boolean {
   return me.partnerRoles.some((r) => MANAGERS.includes(r));
 }
 
+export function isPlatformAdmin(me: Me): boolean {
+  return me.partnerRoles.includes("PlatformAdmin");
+}
+
+/** Provisioning (dry run or live) is reserved to platform admins on approved orders or failed provisioning. */
+export function canProvision(order: Order, me: Me): boolean {
+  return isPlatformAdmin(me) && (order.status === "Approved" || order.status === "ProvisioningFailed");
+}
+
 export function roleIn(me: Me, organizationId: string): OrganizationRole | null {
   return me.organizations.find((o) => o.id === organizationId)?.role ?? null;
 }

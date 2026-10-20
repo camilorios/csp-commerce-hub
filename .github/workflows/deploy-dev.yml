@@ -90,6 +90,9 @@ jobs:
                partnerCenterEnabled="${{ vars.PARTNER_CENTER_ENABLED || 'false' }}" \
                partnerCenterClientId="${{ vars.PARTNER_CENTER_CLIENT_ID }}" \
                partnerCenterSubscriptionTenantIds="${{ vars.PARTNER_CENTER_TEST_TENANT_IDS }}" \
+               partnerCenterWriteMode="${{ vars.PARTNER_CENTER_WRITE_MODE || 'Disabled' }}" \
+               partnerCenterWriteTenantIds="${{ vars.PARTNER_CENTER_WRITE_TENANT_IDS }}" \
+               partnerCenterAttestationAccepted="${{ vars.PARTNER_CENTER_ATTESTATION_ACCEPTED || 'false' }}" \
                apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
           echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
           echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"

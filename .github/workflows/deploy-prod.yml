@@ -1,0 +1,120 @@
+name: Release to Azure (prod)
+# Manual, tag-only release with a protected "prod" environment (required reviewers). Never triggered automatically.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to deploy (vX.Y.Z), must already exist and have passed CI
+        required: true
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: cspch-deploy-prod
+  cancel-in-progress: false
+env:
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag format
+        run: '[[ "${{ inputs.tag }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag must be vX.Y.Z"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Tagged commit is on main
+        run: |
+          git fetch origin main --depth=200
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::Tag is not on main"; exit 1; }
+      - name: CI passed for the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          conclusion=$(gh run list -w CI -c "$sha" -L 1 --json conclusion -q '.[0].conclusion')
+          [[ "$conclusion" == "success" ]] || { echo "::error::CI for $sha is '$conclusion'"; exit 1; }
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    # Protected environment: required reviewers approve before this job starts.
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Guard - production subscription and resource group
+        run: |
+          [[ "$(az account show --query id -o tsv)" == "${{ vars.AZURE_SUBSCRIPTION_ID }}" ]]
+          [[ "$RESOURCE_GROUP" == *-prod ]] || { echo "::error::Resource group must be a -prod group"; exit 1; }
+      - name: What-if (review in the log before images are pushed)
+        run: |
+          az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep \
+            -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" --result-format ResourceIdOnly
+      - name: Deploy infrastructure
+        id: infra
+        run: |
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep \
+            -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" -o none
+          echo "acr=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-infra --query properties.outputs.registryName.value -o tsv)" >> "$GITHUB_OUTPUT"
+      - name: Build images
+        id: images
+        run: |
+          acr="${{ steps.infra.outputs.acr }}"
+          echo "api=$acr.azurecr.io/csp-commerce-api:${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          echo "web=$acr.azurecr.io/csp-commerce-web:${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          docker build -t "$acr.azurecr.io/csp-commerce-api:${{ inputs.tag }}" apps/api
+          docker build -t "$acr.azurecr.io/csp-commerce-web:${{ inputs.tag }}" apps/web
+      - name: Scan API image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.api }}
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+      - name: Scan web image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.web }}
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Push images
+        run: |
+          az acr login -n "${{ steps.infra.outputs.acr }}"
+          docker push "${{ steps.images.outputs.api }}"
+          docker push "${{ steps.images.outputs.web }}"
+      - name: Deploy container apps
+        id: apps
+        run: |
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep \
+            -p environment=prod deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" \
+               portalClientId="${{ vars.ENTRA_PORTAL_CLIENT_ID }}" \
+               partnerCenterEnabled="${{ vars.PARTNER_CENTER_ENABLED || 'false' }}" \
+               partnerCenterClientId="${{ vars.PARTNER_CENTER_CLIENT_ID }}" \
+               partnerCenterWriteMode="${{ vars.PARTNER_CENTER_WRITE_MODE || 'Disabled' }}" \
+               partnerCenterWriteTenantIds="${{ vars.PARTNER_CENTER_WRITE_TENANT_IDS }}" \
+               partnerCenterAttestationAccepted="${{ vars.PARTNER_CENTER_ATTESTATION_ACCEPTED || 'false' }}" \
+               billingEnabled="${{ vars.BILLING_ENABLED || 'false' }}" \
+               customerSelfService="${{ vars.CUSTOMER_SELF_SERVICE || 'false' }}" \
+               apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
+          echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
+          echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
+      - name: Smoke tests
+        run: |
+          retry() { for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w '%{http_code}' "$1"); [[ "$code" == "$2" ]] && { echo "$1 -> $code"; return 0; }; sleep 10; done; return 1; }
+          retry "${{ steps.apps.outputs.api }}/health/ready" 200
+          retry "${{ steps.apps.outputs.api }}/api/v1/organizations" 401
+          retry "${{ steps.apps.outputs.web }}/" 200
+          echo "### Released ${{ inputs.tag }} to prod" >> "$GITHUB_STEP_SUMMARY"

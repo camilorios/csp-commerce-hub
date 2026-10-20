@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using CspCommerce.Api.Billing;
 using CspCommerce.Api.Marketplace;
+using CspCommerce.Api.Operations;
 using CspCommerce.Api.Organizations;
 using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
@@ -25,6 +26,8 @@ builder.Services.AddPartnerCenter();
 builder.Services.AddMarketplace();
 builder.Services.AddProvisioning();
 builder.Services.AddBilling();
+// Closes out work interrupted by a restart before any new work is accepted.
+builder.Services.AddHostedService<StartupRecoveryService>();
 
 // Browser clients (the portal) call the API cross-origin with bearer tokens; no cookies are accepted.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -50,6 +53,18 @@ var app = builder.Build();
 await app.MigrateIfConfiguredAsync();
 
 app.UseExceptionHandler();
+app.Use(async (context, next) =>
+{
+    // The API only serves JSON: deny framing, sniffing and any active content.
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    headers["Cache-Control"] = "no-store";
+    await next();
+});
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseCors();
 app.UseAuthentication();

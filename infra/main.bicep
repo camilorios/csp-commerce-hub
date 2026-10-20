@@ -393,6 +393,112 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   dependsOn: [webAcrPull]
 }
 
+// Alerts go to subscription Owners through an action group (no personal e-mail addresses in code).
+resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
+  name: 'ag-${prefix}'
+  location: 'global'
+  tags: tags
+  properties: {
+    groupShortName: take('cspch${environment}', 12)
+    enabled: true
+    armRoleReceivers: [
+      {
+        name: 'owners'
+        roleId: '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
+        useCommonAlertSchema: true
+      }
+    ]
+  }
+}
+
+resource api5xxAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (deployApps) {
+  name: 'alert-${prefix}-api-5xx'
+  location: 'global'
+  tags: tags
+  properties: {
+    description: 'API returned more than 10 server errors in 5 minutes'
+    severity: 2
+    enabled: true
+    scopes: [api.id]
+    evaluationFrequency: 'PT1M'
+    windowSize: 'PT5M'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'server-errors'
+          criterionType: 'StaticThresholdCriterion'
+          metricNamespace: 'Microsoft.App/containerApps'
+          metricName: 'Requests'
+          dimensions: [{ name: 'statusCodeCategory', operator: 'Include', values: ['5xx'] }]
+          operator: 'GreaterThan'
+          threshold: 10
+          timeAggregation: 'Total'
+        }
+      ]
+    }
+    actions: [{ actionGroupId: actionGroup.id }]
+  }
+}
+
+resource apiRestartAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (deployApps) {
+  name: 'alert-${prefix}-api-restarts'
+  location: 'global'
+  tags: tags
+  properties: {
+    description: 'API replicas restarted more than 3 times in 15 minutes'
+    severity: 2
+    enabled: true
+    scopes: [api.id]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'restarts'
+          criterionType: 'StaticThresholdCriterion'
+          metricNamespace: 'Microsoft.App/containerApps'
+          metricName: 'RestartCount'
+          operator: 'GreaterThan'
+          threshold: 3
+          timeAggregation: 'Total'
+        }
+      ]
+    }
+    actions: [{ actionGroupId: actionGroup.id }]
+  }
+}
+
+resource postgresCpuAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
+  name: 'alert-${prefix}-psql-cpu'
+  location: 'global'
+  tags: tags
+  properties: {
+    description: 'PostgreSQL CPU above 80% for 15 minutes'
+    severity: 3
+    enabled: true
+    scopes: [postgres.id]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'cpu'
+          criterionType: 'StaticThresholdCriterion'
+          metricNamespace: 'Microsoft.DBforPostgreSQL/flexibleServers'
+          metricName: 'cpu_percent'
+          operator: 'GreaterThan'
+          threshold: 80
+          timeAggregation: 'Average'
+        }
+      ]
+    }
+    actions: [{ actionGroupId: actionGroup.id }]
+  }
+}
+
 resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
   name: 'budget-${prefix}'
   properties: {

@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] — Sprint 6 (enterprise readiness)
+
+### Added
+- Startup recovery of work interrupted by restarts (sync runs, provisioning, invoice ingestion) — safe and idempotent.
+- Security headers on API (CSP none, HSTS, nosniff, DENY, no-store) and portal (CSP, HSTS, frame-ancestors none).
+- .NET security analyzers (`AnalysisModeSecurity=All`) in the build; MD5 replaced by SHA-256 in derived request IDs.
+- Dependabot (NuGet, npm, Actions, Docker); alerts (API 5xx, restarts, PostgreSQL CPU) with an Owners action group.
+- `deploy-prod.yml`: tag-only, CI-verified, approval-gated production release (not yet executed).
+- Load probe script; docs: SOLUTION-ARCHITECTURE, RUNBOOK (rollback, reconciliation, backup/restore), PRODUCTION-READINESS.
+
 ## [Unreleased] — Customer self-service (multi-tenant)
 
 ### Added

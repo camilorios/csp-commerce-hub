@@ -1,16 +1,31 @@
 using CspCommerce.Api.Domain;
 using CspCommerce.Api.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CspCommerce.Api.Marketplace;
 
-public sealed record PriceQuote(decimal UnitPriceUsd, decimal? UnitPriceCop, decimal? ExchangeRate, DateOnly? ExchangeRateDate);
+public sealed class MarketplaceOptions
+{
+    public const string Section = "Marketplace";
+
+    /// <summary>
+    /// Optional local display currency (ISO 4217), e.g. COP. Empty means USD only (Guatemala operates in USD):
+    /// no conversion is shown and exchange rates cannot be recorded.
+    /// </summary>
+    public string? LocalCurrency { get; set; }
+}
+
+/// <summary>A price in USD, plus its local-currency equivalent when a local currency and a current rate exist.</summary>
+public sealed record PriceQuote(decimal UnitPriceUsd, string? LocalCurrency, decimal? UnitPriceLocal, decimal? ExchangeRate, DateOnly? ExchangeRateDate);
 
 /// <summary>Pure pricing rules; persistence lookups live in <see cref="PricingService"/>.</summary>
 public static class Pricing
 {
     public const string BaseCurrency = "USD";
-    public const string LocalCurrency = "COP";
+
+    // Currencies quoted without minor units in practice.
+    private static readonly HashSet<string> WholeUnitCurrencies = ["COP", "CLP", "PYG", "JPY"];
 
     public static decimal UnitPriceUsd(CatalogItem item, CustomerPrice? customerPrice)
     {
@@ -22,26 +37,35 @@ public static class Pricing
         return decimal.Round(item.CostUsd * (1 + margin / 100m), 2, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>COP has no minor unit in practice; amounts are rounded to whole pesos.</summary>
-    public static decimal ToCop(decimal usd, decimal rate) =>
-        decimal.Round(usd * rate, 0, MidpointRounding.AwayFromZero);
+    public static decimal ToLocal(decimal usd, ExchangeRate rate) =>
+        decimal.Round(usd * rate.Rate, WholeUnitCurrencies.Contains(rate.ToCurrency) ? 0 : 2, MidpointRounding.AwayFromZero);
 
     public static PriceQuote Quote(CatalogItem item, CustomerPrice? customerPrice, ExchangeRate? rate)
     {
         var usd = UnitPriceUsd(item, customerPrice);
         return rate is null
-            ? new PriceQuote(usd, null, null, null)
-            : new PriceQuote(usd, ToCop(usd, rate.Rate), rate.Rate, rate.EffectiveDate);
+            ? new PriceQuote(usd, null, null, null, null)
+            : new PriceQuote(usd, rate.ToCurrency, ToLocal(usd, rate), rate.Rate, rate.EffectiveDate);
     }
+
+    public static string? NormalizeCurrency(string? code) =>
+        string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant();
 }
 
-public sealed class PricingService(AppDbContext db, TimeProvider clock)
+public sealed class PricingService(AppDbContext db, TimeProvider clock, IOptions<MarketplaceOptions> options)
 {
-    public async Task<ExchangeRate?> CurrentUsdCopRateAsync(CancellationToken ct)
+    public string? LocalCurrency => Pricing.NormalizeCurrency(options.Value.LocalCurrency);
+
+    /// <summary>Latest USD→local rate effective on or before today; null when operating in USD only.</summary>
+    public async Task<ExchangeRate?> CurrentLocalRateAsync(CancellationToken ct)
     {
+        if (LocalCurrency is not { } local)
+        {
+            return null;
+        }
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         return await db.ExchangeRates.AsNoTracking()
-            .Where(r => r.FromCurrency == Pricing.BaseCurrency && r.ToCurrency == Pricing.LocalCurrency && r.EffectiveDate <= today)
+            .Where(r => r.FromCurrency == Pricing.BaseCurrency && r.ToCurrency == local && r.EffectiveDate <= today)
             .OrderByDescending(r => r.EffectiveDate)
             .FirstOrDefaultAsync(ct);
     }

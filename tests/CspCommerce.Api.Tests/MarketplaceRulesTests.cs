@@ -35,13 +35,27 @@ public class MarketplaceRulesTests
         var quote = Pricing.Quote(Item(), null, rate);
 
         Assert.Equal(12.00m, quote.UnitPriceUsd);
-        Assert.Equal(49483m, quote.UnitPriceCop); // 12 * 4123.57 = 49482.84
+        Assert.Equal(49483m, quote.UnitPriceLocal); // 12 * 4123.57 = 49482.84
         Assert.Equal(new DateOnly(2026, 10, 19), quote.ExchangeRateDate);
     }
 
     [Fact]
-    public void Quote_WithoutRate_HasNoCop() =>
-        Assert.Null(Pricing.Quote(Item(), null, null).UnitPriceCop);
+    public void Quote_WithoutRate_IsUsdOnly()
+    {
+        var quote = Pricing.Quote(Item(), null, null);
+
+        Assert.Equal(12.00m, quote.UnitPriceUsd);
+        Assert.Null(quote.LocalCurrency);
+        Assert.Null(quote.UnitPriceLocal);
+    }
+
+    [Fact]
+    public void Quote_KeepsCentsForCurrenciesWithMinorUnits()
+    {
+        var gtq = new ExchangeRate { FromCurrency = "USD", ToCurrency = "GTQ", Rate = 7.7123m, EffectiveDate = new DateOnly(2026, 10, 19), Source = "test" };
+
+        Assert.Equal(92.55m, Pricing.Quote(Item(), null, gtq).UnitPriceLocal); // 12 * 7.7123 = 92.5476
+    }
 
     private static Order DraftWithLine() =>
         new() { Number = "ORD-1", Lines = [new OrderLine { Quantity = 1 }] };

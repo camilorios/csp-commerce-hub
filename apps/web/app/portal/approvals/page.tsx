@@ -1,7 +1,7 @@
 "use client";
 
 import { OrderActions } from "../../../components/OrderActions";
-import { formatCop, formatDate, formatUsd } from "../../../lib/format";
+import { formatDate, formatLocal, formatUsd } from "../../../lib/format";
 import { isPartnerManager } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
 import { useLoader } from "../../../lib/useLoader";
@@ -23,7 +23,7 @@ export default function ApprovalsPage() {
         <article key={o.id} className="card" style={{ marginBottom: "1rem" }}>
           <h2 style={{ marginTop: 0 }}>{o.number}</h2>
           <p>
-            Enviado {formatDate(o.submittedAt)} · {o.lines.length} líneas · {formatUsd(o.totalUsd)} · {formatCop(o.totalCop)}
+            Enviado {formatDate(o.submittedAt)} · {o.lines.length} líneas · {formatUsd(o.totalUsd)}{o.localCurrency && ` · ${formatLocal(o.totalLocal, o.localCurrency)}`}
           </p>
           <OrderActions api={api} me={me} order={o} onChange={() => queue.reload()} />
         </article>

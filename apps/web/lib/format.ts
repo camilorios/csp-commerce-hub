@@ -1,11 +1,16 @@
 import type { OrderStatus, OrganizationRole } from "./types";
 
-const usd = new Intl.NumberFormat("es-CO", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
-const cop = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
-const date = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "America/Bogota" });
+// Guatemala locale and time zone; the platform operates in USD.
+const LOCALE = "es-GT";
+const usd = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+const date = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "America/Guatemala" });
 
 export const formatUsd = (value: number) => usd.format(value);
-export const formatCop = (value: number | null | undefined) => (value == null ? "—" : cop.format(value));
+/** Optional local-currency amount (only when the platform is configured with one). */
+export function formatLocal(value: number | null | undefined, currency: string | null | undefined): string {
+  if (value == null || !currency) return "—";
+  return new Intl.NumberFormat(LOCALE, { style: "currency", currency }).format(value);
+}
 export const formatDate = (iso: string | null | undefined) => (iso ? date.format(new Date(iso)) : "—");
 
 export const orderStatusLabel: Record<OrderStatus, string> = {

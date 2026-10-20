@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased] — Guatemala
+
+### Changed
+- Market GT for Partner Center catalog and organizations; customer sync aligns country of linked organizations.
+- Local currency is optional (`Marketplace:LocalCurrency`); Guatemala runs USD-only. `PriceQuote` and orders expose
+  `localCurrency`/`unitPriceLocal`/`totalLocal` (migration `LocalCurrencyGeneralization` renames `TotalCop`).
+- Portal formats in es-GT / America/Guatemala and only shows local-currency columns when configured.
+- API keeps one replica by default so background syncs complete.
+
 ## [Unreleased] — Sprint 3 (portal)
 
 ### Added

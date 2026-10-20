@@ -10,6 +10,8 @@ Estado: Sprint 3 (backend). Las aprobaciones **solo registran la intención de c
 
 ## Precios
 
+> **Guatemala (configuración actual):** precios **solo en USD**. `Marketplace:LocalCurrency` vacío: no hay conversión ni se pueden registrar tipos de cambio (409). Para mostrar una moneda local (p. ej. COP o GTQ), basta con definir el código ISO 4217. Los montos se redondean a unidades enteras en COP/CLP/PYG/JPY y a 2 decimales en el resto.
+
 ```
 precio_unitario_usd = precio_fijo_cliente
                    ?? redondear(costo × (1 + margen_cliente ?? margen_por_defecto), 2)

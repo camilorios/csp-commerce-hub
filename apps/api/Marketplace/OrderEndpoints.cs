@@ -12,7 +12,7 @@ public sealed record OrderLineDto(
 
 public sealed record OrderDto(
     Guid Id, Guid OrganizationId, string Number, OrderStatus Status, IReadOnlyList<OrderLineDto> Lines,
-    decimal TotalUsd, decimal? TotalCop, decimal? ExchangeRateUsed, DateOnly? ExchangeRateDate,
+    decimal TotalUsd, string? LocalCurrency, decimal? TotalLocal, decimal? ExchangeRateUsed, DateOnly? ExchangeRateDate,
     DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
     string? RejectionReason, Guid ConcurrencyStamp);
 
@@ -54,7 +54,7 @@ public static class OrderEndpoints
         o.Id, o.OrganizationId, o.Number, o.Status,
         o.Lines.Where(l => !l.IsDeleted).OrderBy(l => l.CreatedAt).Select(l => new OrderLineDto(
             l.Id, l.Kind, l.CatalogItemId, l.TargetSubscriptionId, l.Quantity, l.PreviousQuantity, l.UnitPriceUsd, l.LineTotalUsd)).ToList(),
-        o.TotalUsd, o.TotalCop, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
+        o.TotalUsd, o.LocalCurrency, o.TotalLocal, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
         o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp);
 
     private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
@@ -272,10 +272,11 @@ public static class OrderEndpoints
                 line.LineTotalUsd = line.UnitPriceUsd * (line.Quantity - (line.PreviousQuantity ?? 0));
             }
             order.TotalUsd = lines.Sum(l => l.LineTotalUsd);
-            var rate = await pricing.CurrentUsdCopRateAsync(ct);
+            var rate = await pricing.CurrentLocalRateAsync(ct);
             order.ExchangeRateUsed = rate?.Rate;
             order.ExchangeRateDate = rate?.EffectiveDate;
-            order.TotalCop = rate is null ? null : Pricing.ToCop(order.TotalUsd, rate.Rate);
+            order.LocalCurrency = rate?.ToCurrency;
+            order.TotalLocal = rate is null ? null : Pricing.ToLocal(order.TotalUsd, rate);
         }
 
         return await TransitionAsync(db, order, request.ConcurrencyStamp,

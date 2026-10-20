@@ -26,7 +26,8 @@ export interface PagedResult<T> {
 
 export interface PriceQuote {
   unitPriceUsd: number;
-  unitPriceCop: number | null;
+  localCurrency: string | null;
+  unitPriceLocal: number | null;
   exchangeRate: number | null;
   exchangeRateDate: string | null;
 }
@@ -80,7 +81,8 @@ export interface Order {
   status: OrderStatus;
   lines: OrderLine[];
   totalUsd: number;
-  totalCop: number | null;
+  localCurrency: string | null;
+  totalLocal: number | null;
   exchangeRateUsed: number | null;
   exchangeRateDate: string | null;
   createdAt: string;

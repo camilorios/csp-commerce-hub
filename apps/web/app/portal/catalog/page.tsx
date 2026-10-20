@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ensureDraft } from "../../../lib/api";
-import { formatCop, formatUsd, termLabel } from "../../../lib/format";
+import { formatLocal, formatUsd, termLabel } from "../../../lib/format";
 import { useSession } from "../../../lib/session";
 import type { CatalogItem } from "../../../lib/types";
 import { errorMessage, useLoader } from "../../../lib/useLoader";
@@ -23,6 +23,8 @@ export default function CatalogPage() {
   );
 
   if (!organizationId) return <p className="alert" role="alert">Selecciona una organización para ver el catálogo.</p>;
+  // A local-currency column only appears when the platform is configured with one; Guatemala is USD only.
+  const localCurrency = items.data?.items.find((i) => i.price?.localCurrency)?.price?.localCurrency ?? null;
 
   async function add(item: CatalogItem) {
     const quantity = quantities[item.id] ?? item.minQuantity;
@@ -69,14 +71,14 @@ export default function CatalogPage() {
           <table>
             <caption className="muted" style={{ textAlign: "left", padding: "0.5rem 0.75rem" }}>
               {items.data.totalCount} productos · Precios por unidad y periodo de facturación
-              {items.data.items[0]?.price?.exchangeRateDate && ` · TRM ${items.data.items[0].price.exchangeRate} (${items.data.items[0].price.exchangeRateDate})`}
+              {localCurrency && items.data.items[0]?.price?.exchangeRateDate && ` · Tipo de cambio ${items.data.items[0].price.exchangeRate} (${items.data.items[0].price.exchangeRateDate})`}
             </caption>
             <thead>
               <tr>
                 <th scope="col">Producto</th>
                 <th scope="col">Plazo</th>
                 <th scope="col" className="num">Precio USD</th>
-                <th scope="col" className="num">Precio COP</th>
+                {localCurrency && <th scope="col" className="num">Precio {localCurrency}</th>}
                 <th scope="col">Cantidad</th>
                 <th scope="col"><span className="sr-only">Acción</span></th>
               </tr>
@@ -87,7 +89,7 @@ export default function CatalogPage() {
                   <td><strong>{item.name}</strong><div className="muted">{item.sku}</div></td>
                   <td>{termLabel(item.termDuration, item.billingCycle)}</td>
                   <td className="num">{item.price ? formatUsd(item.price.unitPriceUsd) : "—"}</td>
-                  <td className="num">{formatCop(item.price?.unitPriceCop)}</td>
+                  {localCurrency && <td className="num">{formatLocal(item.price?.unitPriceLocal, localCurrency)}</td>}
                   <td>
                     <input
                       type="number" aria-label={`Cantidad de ${item.name}`} style={{ width: "6rem" }}

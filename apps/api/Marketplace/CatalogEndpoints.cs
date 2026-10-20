@@ -37,6 +37,9 @@ public static class CatalogEndpoints
 
     public static IServiceCollection AddMarketplace(this IServiceCollection services)
     {
+        services.AddOptions<MarketplaceOptions>().BindConfiguration(MarketplaceOptions.Section)
+            .Validate(o => Pricing.NormalizeCurrency(o.LocalCurrency) is null or { Length: 3 }, "Marketplace:LocalCurrency must be an ISO 4217 code or empty.")
+            .ValidateOnStart();
         services.AddScoped<PricingService>();
         return services;
     }
@@ -115,7 +118,7 @@ public static class CatalogEndpoints
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(i => i.Name).ThenBy(i => i.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         var prices = await pricing.CustomerPricesAsync(organizationId, ct);
-        var rate = await pricing.CurrentUsdCopRateAsync(ct);
+        var rate = await pricing.CurrentLocalRateAsync(ct);
 
         var dtos = items.Select(i => new CatalogItemDto(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration,
             i.BillingCycle, i.MinQuantity, i.MaxQuantity, Pricing.Quote(i, prices.GetValueOrDefault(i.Id), rate))).ToList();
@@ -129,7 +132,7 @@ public static class CatalogEndpoints
 
     private static async Task<IResult> ListAdminItemsAsync(AppDbContext db, PricingService pricing, CancellationToken ct)
     {
-        var rate = await pricing.CurrentUsdCopRateAsync(ct);
+        var rate = await pricing.CurrentLocalRateAsync(ct);
         var items = await db.CatalogItems.AsNoTracking().OrderBy(i => i.Name).ToListAsync(ct);
         return Results.Ok(items.Select(i => ToAdminDto(i, rate)));
     }
@@ -209,7 +212,7 @@ public static class CatalogEndpoints
         Apply(item, request);
         db.CatalogItems.Add(item);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/v1/marketplace/admin/items/{item.Id}", ToAdminDto(item, await pricing.CurrentUsdCopRateAsync(ct)));
+        return Results.Created($"/api/v1/marketplace/admin/items/{item.Id}", ToAdminDto(item, await pricing.CurrentLocalRateAsync(ct)));
     }
 
     private static async Task<IResult> UpdateItemAsync(Guid id, UpsertCatalogItemRequest request, AppDbContext db, PricingService pricing, CancellationToken ct)
@@ -237,7 +240,7 @@ public static class CatalogEndpoints
         {
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The item was modified by someone else.");
         }
-        return Results.Ok(ToAdminDto(item, await pricing.CurrentUsdCopRateAsync(ct)));
+        return Results.Ok(ToAdminDto(item, await pricing.CurrentLocalRateAsync(ct)));
     }
 
     private static async Task<IResult> SetCustomerPriceAsync(
@@ -267,30 +270,34 @@ public static class CatalogEndpoints
         price.FixedUnitPriceUsd = request.FixedUnitPriceUsd;
         await db.SaveChangesAsync(ct);
 
-        return Results.Ok(Pricing.Quote(item, price, await pricing.CurrentUsdCopRateAsync(ct)));
+        return Results.Ok(Pricing.Quote(item, price, await pricing.CurrentLocalRateAsync(ct)));
     }
 
     private static async Task<IResult> CurrentRateAsync(PricingService pricing, CancellationToken ct) =>
-        await pricing.CurrentUsdCopRateAsync(ct) is { } r
+        await pricing.CurrentLocalRateAsync(ct) is { } r
             ? Results.Ok(new ExchangeRateDto(r.FromCurrency, r.ToCurrency, r.Rate, r.EffectiveDate, r.Source))
             : Results.NotFound();
 
-    private static async Task<IResult> CreateRateAsync(CreateExchangeRateRequest request, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> CreateRateAsync(CreateExchangeRateRequest request, AppDbContext db, PricingService pricing, CancellationToken ct)
     {
+        if (pricing.LocalCurrency is not { } local)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "No local currency is configured; prices are in USD only.");
+        }
         var source = request.Source?.Trim() ?? "";
         if (request.Rate <= 0 || source.Length is < 2 or > 200)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["rate"] = ["A positive rate and a source (2-200 chars) are required."] });
         }
         // Rates are immutable once recorded so historical prices remain reproducible.
-        if (await db.ExchangeRates.AnyAsync(r => r.FromCurrency == Pricing.BaseCurrency && r.ToCurrency == Pricing.LocalCurrency && r.EffectiveDate == request.EffectiveDate, ct))
+        if (await db.ExchangeRates.AnyAsync(r => r.FromCurrency == Pricing.BaseCurrency && r.ToCurrency == local && r.EffectiveDate == request.EffectiveDate, ct))
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "A USD/COP rate already exists for that date.");
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "A rate already exists for that currency and date.");
         }
         var rate = new ExchangeRate
         {
             FromCurrency = Pricing.BaseCurrency,
-            ToCurrency = Pricing.LocalCurrency,
+            ToCurrency = local,
             Rate = request.Rate,
             EffectiveDate = request.EffectiveDate,
             Source = source,

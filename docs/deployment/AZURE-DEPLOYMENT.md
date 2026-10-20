@@ -39,6 +39,12 @@ flowchart LR
 - Partner Center deshabilitado.
 - Smoke tests: `/health` 200, `/health/ready` 200, `/api/v1/organizations` 401 y la web 200.
 
+## Cambios para Guatemala (2026-10-19)
+
+- `PartnerCenter:DefaultCountryCode` y `CatalogCountries` = **GT**. La sync de clientes alinea el país de todas las organizaciones vinculadas.
+- `Marketplace:LocalCurrency` vacío: solo USD.
+- API con `minReplicas = 1` (`apiMinReplicas`), para que las syncs en segundo plano no se interrumpan al escalar a cero. Costo adicional estimado de ~10–35 USD/mes según uso. Se podrá volver a 0 cuando las syncs pasen a Service Bus y a un worker dedicado (PC-03).
+
 ## Costo mensual estimado (USD, precios de lista)
 
 | Recurso | Estimado |

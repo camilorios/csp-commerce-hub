@@ -13,7 +13,8 @@ public sealed class MarketplaceApiTests : IDisposable
     private static readonly System.Text.Json.JsonSerializerOptions Json = HttpClientJson.Options;
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-    private readonly ApiFactory _factory = new();
+    // These tests exercise the optional local-currency path (Colombia-style COP display).
+    private readonly ApiFactory _factory = new() { LocalCurrency = "COP" };
     private readonly TestUser _admin = TestUser.Customer();
     private readonly TestUser _user = TestUser.Customer();
     private readonly TestUser _operator = TestUser.Operator();
@@ -96,7 +97,7 @@ public sealed class MarketplaceApiTests : IDisposable
         Assert.Equal([seed.Item.Id], page.Items.Select(i => i.Id));
         Assert.Equal(7.20m, page.Items[0].Price!.UnitPriceUsd);
         // Current rate (yesterday), not the future-dated one.
-        Assert.Equal(28800m, page.Items[0].Price!.UnitPriceCop);
+        Assert.Equal(28800m, page.Items[0].Price!.UnitPriceLocal);
         Assert.DoesNotContain("costUsd", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("partnerCenter", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("margin", raw, StringComparison.OrdinalIgnoreCase);
@@ -156,7 +157,7 @@ public sealed class MarketplaceApiTests : IDisposable
 
         order = await ReadAsync(await ActAsync(_user, order, "submit"));
         Assert.Equal(OrderStatus.PendingCustomerApproval, order.Status);
-        Assert.Equal(288000m, order.TotalCop);
+        Assert.Equal(288000m, order.TotalLocal);
         Assert.Equal(4000m, order.ExchangeRateUsed);
 
         // A later price change must not alter the submitted order.

@@ -84,6 +84,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 services.Remove(descriptor);
             }
 
+            // The app registers an Entra-aware NpgsqlDataSource; EF would pick it up from DI instead of the test database.
+            foreach (var descriptor in services.Where(d => d.ServiceType == typeof(Npgsql.NpgsqlDataSource)).ToList())
+            {
+                services.Remove(descriptor);
+            }
+
             services.AddDbContext<AppDbContext>(o =>
             {
                 if (_sqliteConnectionString is not null)

@@ -14,6 +14,8 @@ interface Session {
   me: Me;
   organizationId: string | null;
   setOrganizationId: (id: string) => void;
+  /** Reloads memberships and roles, e.g. after adding yourself to an organization. */
+  refreshMe: () => void;
   signOut: () => void;
 }
 
@@ -40,6 +42,7 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [organizationId, setOrg] = useState<string | null>(null);
+  const [profileVersion, setProfileVersion] = useState(0);
 
   const api = useMemo(() => createApi(config.apiBaseUrl, async () => {
     const account = instance.getActiveAccount();
@@ -65,7 +68,9 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
       setOrg(valid?.id ?? null);
     }, () => !cancelled && setError("No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal."));
     return () => { cancelled = true; };
-  }, [api]);
+  }, [api, profileVersion]);
+
+  const refreshMe = useCallback(() => setProfileVersion((v) => v + 1), []);
 
   const setOrganizationId = useCallback((id: string) => {
     setOrg(id);
@@ -82,7 +87,7 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
 
   if (!me) return <>{fallback(error)}</>;
   return (
-    <SessionContext.Provider value={{ api, me, organizationId, setOrganizationId, signOut }}>
+    <SessionContext.Provider value={{ api, me, organizationId, setOrganizationId, refreshMe, signOut }}>
       {children}
     </SessionContext.Provider>
   );

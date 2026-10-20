@@ -17,6 +17,11 @@ public sealed record SubscriptionDto(
     DateTimeOffset? CommitmentEndDate, DateTimeOffset? CancellationAllowedUntilDate, DateTimeOffset LastSyncedAt,
     DateTimeOffset? MissingFromSourceSince);
 
+/// <summary>A purchasable combination for building a catalog item: SKU + availability + term + billing cycle.</summary>
+public sealed record ProductOfferDto(
+    string SkuId, string? SkuTitle, int MinimumQuantity, int MaximumQuantity, bool IsTrial,
+    string AvailabilityId, string? CatalogItemId, string? TermDuration, string? BillingCycle, string? TermDescription);
+
 public sealed record ProductDto(string ProductId, string Country, string TargetView, string? Title, string? ProductType, string? PublisherName);
 
 public static class PartnerCenterEndpoints
@@ -70,6 +75,8 @@ public static class PartnerCenterEndpoints
         app.MapGet("/api/v1/organizations/{id:guid}/subscriptions", ListSubscriptionsAsync).WithTags("Subscriptions");
         app.MapGet("/api/v1/partner-center/products", ListProductsAsync).WithTags("Partner Center")
             .RequireAuthorization(Policies.PartnerStaff);
+        app.MapGet("/api/v1/partner-center/products/{productId}/offers", ListProductOffersAsync).WithTags("Partner Center")
+            .RequireAuthorization(Policies.ManageCatalog);
         return app;
     }
 
@@ -130,6 +137,45 @@ public static class PartnerCenterEndpoints
                 s.CancellationAllowedUntilDate, s.LastSyncedAt, s.MissingFromSourceSince))
             .ToListAsync(ct);
         return Results.Ok(items);
+    }
+
+    /// <summary>
+    /// Live, read-only lookup of a product's SKUs, availabilities and terms in the partner's market, so catalog items
+    /// can be mapped by choosing an option instead of typing Partner Center IDs.
+    /// </summary>
+    private static async Task<IResult> ListProductOffersAsync(
+        string productId, IPartnerCenterClient client, IOptions<PartnerCenterOptions> options, HttpContext http, CancellationToken ct)
+    {
+        if (!options.Value.Enabled)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Partner Center integration is not enabled.");
+        }
+        var country = options.Value.CatalogCountries.FirstOrDefault() ?? options.Value.DefaultCountryCode;
+        var correlationId = http.TraceIdentifier;
+        var offers = new List<ProductOfferDto>();
+        try
+        {
+            await foreach (var sku in client.GetSkusAsync(productId, country, correlationId, ct))
+            {
+                await foreach (var availability in client.GetAvailabilitiesAsync(productId, sku.Id, country, correlationId, ct))
+                {
+                    if (!availability.IsPurchasable)
+                    {
+                        continue;
+                    }
+                    foreach (var term in availability.Terms is { Count: > 0 } terms ? terms : [new PcTerm(null, null, null)])
+                    {
+                        offers.Add(new ProductOfferDto(sku.Id, sku.Title, sku.MinimumQuantity, sku.MaximumQuantity, sku.IsTrial,
+                            availability.Id, availability.CatalogItemId, term.Duration, term.BillingCycle?.ToLowerInvariant(), term.Description));
+                    }
+                }
+            }
+        }
+        catch (PartnerCenterException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
+        {
+            return Results.NotFound();
+        }
+        return Results.Ok(offers);
     }
 
     private static async Task<IResult> ListProductsAsync(

@@ -17,7 +17,12 @@ export function navigationFor(me: Me): NavItem[] {
     );
   }
   if (isPartnerManager(me)) {
-    items.push({ href: "/portal/approvals", label: "Aprobaciones" }, { href: "/portal/admin/sync", label: "Partner Center" });
+    items.push(
+      { href: "/portal/approvals", label: "Aprobaciones" },
+      { href: "/portal/admin/organizations", label: "Organizaciones" },
+      { href: "/portal/admin/catalog", label: "Catálogo (admin)" },
+      { href: "/portal/admin/sync", label: "Partner Center" },
+    );
   }
   return items;
 }

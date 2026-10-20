@@ -153,6 +153,84 @@ export interface SyncRun {
   error: string | null;
 }
 
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  countryCode: string;
+  partnerCenterTenantId: string | null;
+  status: "Active" | "Suspended";
+  concurrencyStamp: string;
+  createdAt: string;
+}
+
+export interface Member {
+  id: string;
+  userObjectId: string;
+  role: OrganizationRole;
+}
+
+export interface CatalogItemAdmin {
+  id: string;
+  sku: string;
+  name: string;
+  description: string | null;
+  categoryId: string;
+  kind: CatalogItemKind;
+  termDuration: string | null;
+  billingCycle: string | null;
+  minQuantity: number;
+  maxQuantity: number;
+  costUsd: number;
+  defaultMarginPercent: number;
+  isPublished: boolean;
+  partnerCenterProductId: string | null;
+  partnerCenterSkuId: string | null;
+  partnerCenterAvailabilityId: string | null;
+  concurrencyStamp: string;
+  listPrice: PriceQuote;
+}
+
+export interface UpsertCatalogItem {
+  sku: string;
+  name: string;
+  description: string | null;
+  categoryId: string;
+  kind: CatalogItemKind;
+  termDuration: string | null;
+  billingCycle: string | null;
+  costUsd: number;
+  defaultMarginPercent: number;
+  minQuantity: number;
+  maxQuantity: number;
+  isPublished: boolean;
+  partnerCenterProductId: string | null;
+  partnerCenterSkuId: string | null;
+  partnerCenterAvailabilityId: string | null;
+  concurrencyStamp?: string | null;
+}
+
+export interface PartnerCenterProduct {
+  productId: string;
+  country: string;
+  targetView: string;
+  title: string | null;
+  productType: string | null;
+  publisherName: string | null;
+}
+
+export interface ProductOffer {
+  skuId: string;
+  skuTitle: string | null;
+  minimumQuantity: number;
+  maximumQuantity: number;
+  isTrial: boolean;
+  availabilityId: string;
+  catalogItemId: string | null;
+  termDuration: string | null;
+  billingCycle: string | null;
+  termDescription: string | null;
+}
+
 export interface ProblemDetails {
   title?: string;
   status?: number;

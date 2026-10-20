@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Admin screens
+
+### Added
+- Portal: **Organizaciones** (search the synced customers by name or tenant ID, list and add members, "use my ID") and
+  **Catálogo (admin)** (create categories; create items from a synced Partner Center product by choosing a live
+  SKU/availability/term/billing offer; publish/unpublish with concurrency check).
+- API: organization search, `GET /organizations/{id}/members`, `GET /partner-center/products/{id}/offers`
+  (live read-only SKUs + availabilities for the partner market).
+- Session profile refresh after adding yourself to an organization.
+- Tests: 101 API, 22 web.
+
 ## [Unreleased] — Sprint 4 (NCE lifecycle)
 
 ### Added

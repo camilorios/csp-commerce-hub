@@ -1,5 +1,5 @@
 import type {
-  CatalogItem, Category, Me, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  CatalogItem, CatalogItemAdmin, Category, Me, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -87,6 +87,19 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     cancel: (o: Order) => action(o, "cancel"),
     subscriptions: (organizationId: string) => request<Subscription[]>("GET", `${org(organizationId)}/subscriptions`),
     partnerQueue: () => request<Order[]>("GET", "/api/v1/orders?status=PendingPartnerReview"),
+    organizations: (search: string, page = 1) =>
+      request<PagedResult<OrganizationSummary>>("GET", `/api/v1/organizations?${new URLSearchParams({ search, page: String(page), pageSize: "25" })}`),
+    members: (organizationId: string) => request<Member[]>("GET", `${org(organizationId)}/members`),
+    addMember: (organizationId: string, userObjectId: string, role: OrganizationRole) =>
+      request<Member>("POST", `${org(organizationId)}/members`, { userObjectId, role }),
+    adminItems: () => request<CatalogItemAdmin[]>("GET", "/api/v1/marketplace/admin/items"),
+    createCategory: (name: string, slug: string, sortOrder = 0) =>
+      request<Category>("POST", "/api/v1/marketplace/categories", { name, slug, sortOrder }),
+    createItem: (item: UpsertCatalogItem) => request<CatalogItemAdmin>("POST", "/api/v1/marketplace/admin/items", item),
+    updateItem: (id: string, item: UpsertCatalogItem) => request<CatalogItemAdmin>("PUT", `/api/v1/marketplace/admin/items/${id}`, item),
+    partnerCenterProducts: (search: string) =>
+      request<PagedResult<PartnerCenterProduct>>("GET", `/api/v1/partner-center/products?${new URLSearchParams({ search, pageSize: "25" })}`),
+    productOffers: (productId: string) => request<ProductOffer[]>("GET", `/api/v1/partner-center/products/${encodeURIComponent(productId)}/offers`),
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
   };

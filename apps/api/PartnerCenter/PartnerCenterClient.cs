@@ -12,6 +12,10 @@ public interface IPartnerCenterClient
     IAsyncEnumerable<PcSubscription> GetSubscriptionsAsync(Guid customerTenantId, string correlationId, CancellationToken ct);
     IAsyncEnumerable<PcProduct> GetProductsAsync(string country, string targetView, string correlationId, CancellationToken ct);
 
+    IAsyncEnumerable<PcSku> GetSkusAsync(string productId, string country, string correlationId, CancellationToken ct);
+
+    IAsyncEnumerable<PcAvailability> GetAvailabilitiesAsync(string productId, string skuId, string country, string correlationId, CancellationToken ct);
+
     /// <summary>The full subscription resource, as required by PATCH (Partner Center replaces the whole resource).</summary>
     Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct);
 
@@ -45,6 +49,12 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
 
     public IAsyncEnumerable<PcProduct> GetProductsAsync(string country, string targetView, string correlationId, CancellationToken ct) =>
         PageAsync<PcProduct>($"products?country={Uri.EscapeDataString(country)}&targetView={Uri.EscapeDataString(targetView)}", correlationId, ct);
+
+    public IAsyncEnumerable<PcSku> GetSkusAsync(string productId, string country, string correlationId, CancellationToken ct) =>
+        PageAsync<PcSku>($"products/{Uri.EscapeDataString(productId)}/skus?country={Uri.EscapeDataString(country)}", correlationId, ct);
+
+    public IAsyncEnumerable<PcAvailability> GetAvailabilitiesAsync(string productId, string skuId, string country, string correlationId, CancellationToken ct) =>
+        PageAsync<PcAvailability>($"products/{Uri.EscapeDataString(productId)}/skus/{Uri.EscapeDataString(skuId)}/availabilities?country={Uri.EscapeDataString(country)}", correlationId, ct);
 
     public async Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct)
     {

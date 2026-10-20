@@ -24,7 +24,12 @@ namespace CspCommerce.Api.Tests.Infrastructure;
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    private static readonly string? PostgresConnectionString = Environment.GetEnvironmentVariable("CSPCH_TEST_POSTGRES");
+    private static readonly string? PostgresServer = Environment.GetEnvironmentVariable("CSPCH_TEST_POSTGRES");
+
+    // One database per host: test classes run in parallel and each one migrates from scratch.
+    private readonly string? _postgresConnectionString = PostgresServer is null
+        ? null
+        : new Npgsql.NpgsqlConnectionStringBuilder(PostgresServer) { Database = $"cspch_test_{Guid.NewGuid():N}" }.ToString();
 
     private readonly string? _sqliteConnectionString;
     private readonly string? _sqlitePath;
@@ -37,7 +42,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public ApiFactory()
     {
-        if (PostgresConnectionString is null)
+        if (_postgresConnectionString is null)
         {
             _sqlitePath = Path.Combine(Path.GetTempPath(), $"cspch-test-{Guid.NewGuid():N}.db");
             _sqliteConnectionString = new SqliteConnectionStringBuilder { DataSource = _sqlitePath, Pooling = false, DefaultTimeout = 30 }.ToString();
@@ -87,7 +92,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 }
                 else
                 {
-                    o.UseNpgsql(PostgresConnectionString);
+                    o.UseNpgsql(_postgresConnectionString);
                 }
             });
         });
@@ -160,6 +165,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                     // Best effort: temp files are harmless if a handle lingers.
                 }
             }
+        }
+        if (disposing && _postgresConnectionString is not null)
+        {
+            // The host may already be disposed here, so drop the per-host database with a plain connection.
+            var target = new Npgsql.NpgsqlConnectionStringBuilder(_postgresConnectionString);
+            var admin = new Npgsql.NpgsqlConnectionStringBuilder(_postgresConnectionString) { Database = "postgres", Pooling = false };
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            using var connection = new Npgsql.NpgsqlConnection(admin.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"DROP DATABASE IF EXISTS \"{target.Database}\" WITH (FORCE)";
+            command.ExecuteNonQuery();
         }
     }
 

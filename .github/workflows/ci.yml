@@ -51,6 +51,7 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet tool restore
+      - run: dotnet restore CspCommerceHub.slnx
       - name: Fail if model changes lack a migration
         run: dotnet ef migrations has-pending-model-changes -p apps/api
       - run: dotnet test CspCommerceHub.slnx -c Release

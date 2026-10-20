@@ -1,0 +1,59 @@
+# Preparación para producción (Sprint 6)
+
+Estado al 2026-10-20. ✅ = hecho y verificado · 🟡 = hecho, pendiente de validar · ❌ = pendiente.
+
+## Seguridad
+
+| Control | Estado | Nota |
+|---------|--------|------|
+| Entra ID, RBAC, aislamiento por tenant, multi-tenant estricto | ✅ | ADR 0004/0005, con pruebas y mutaciones de control |
+| Sin secretos (OIDC, identidades administradas, PostgreSQL solo Entra) | ✅ | |
+| Cabeceras de seguridad en el API (CSP `default-src 'none'`, HSTS, nosniff, DENY) | ✅ | prueba automatizada |
+| Cabeceras en el portal (CSP, HSTS, `frame-ancestors 'none'`, Permissions-Policy) | ✅ | verificado en navegador. `script-src 'unsafe-inline'` lo exige Next.js; usar *nonce* en producción |
+| Rate limiting por usuario o IP | ✅ | verificado bajo carga: 120/min por IP, el resto 429 |
+| Analizadores de seguridad .NET (`AnalysisModeSecurity=All`) en el build | ✅ | 2 hallazgos corregidos o justificados |
+| Escaneo de imágenes (Trivy) y auditoría de dependencias en CI; Dependabot | ✅ | |
+| CodeQL | ❌ | el repositorio privado requiere GitHub Advanced Security; activarlo si hay licencia |
+| App dedicada de mínimo privilegio para Partner Center/Graph | ❌ | hoy se usa la app compartida `45a107f5`, con permisos amplios de Graph |
+| Identidad de despliegue dedicada con alcance solo al RG | ❌ | hoy es la compartida `id-csp-`, con Contributor en la suscripción (SEC-04) |
+| Red privada (PostgreSQL y Key Vault con private endpoints; Container Apps con VNet) | ❌ | **implica recrear el Container Apps Environment**: requiere aprobación y una ventana |
+| Revisores obligatorios en los environments `dev` y `prod` | ❌ | configurarlo en GitHub |
+
+## Operación y confiabilidad
+
+| Control | Estado | Nota |
+|---------|--------|------|
+| Health checks (liveness y readiness con BD) y probes | ✅ | |
+| Recuperación del trabajo interrumpido al arrancar | ✅ | prueba automatizada (idempotente) |
+| Alertas (5xx, reinicios, CPU de PostgreSQL) y presupuesto | 🟡 | en Bicep; se aplican en el próximo despliegue |
+| Runbook, rollback y procedimientos | ✅ | [RUNBOOK.md](RUNBOOK.md) |
+| Backup PITR de 7 días | ✅ | configurado |
+| Simulacro de restauración | ❌ | procedimiento escrito, sin ejecutar |
+| Colas durables (Service Bus) y worker dedicado | ❌ | PC-03; permitiría volver a `minReplicas=0` |
+| Geo-redundancia y alta disponibilidad de PostgreSQL | ❌ | decisión de costo para producción |
+
+## Rendimiento y escala (más de 1000 clientes)
+
+| Medición | Resultado |
+|----------|-----------|
+| Sync de clientes (real, 878) | correcta; segundos |
+| Sync de suscripciones (real, 878 clientes) | **unos 42 minutos**, porque es secuencial y Partner Center tarda unos 4 s por cliente (p95). Cuello de botella: **paralelismo acotado (PC-04)** |
+| Sonda de carga en `/health/ready` (10 conexiones, 30 s, desde 1 IP) | 1.069 req/s atendidas, **31.841 limitadas (429)** con p95 de 33 ms. Solo valida el limitador. |
+| Prueba de capacidad autenticada (catálogo, pedidos) | ❌ | requiere varios tokens o un entorno de rendimiento con un límite más alto. Script: `tests/load/smoke-load.mjs <url> <concurrencia> <segundos> <token>` |
+
+## Release
+
+| Control | Estado |
+|---------|--------|
+| CI completa (formato, build, pruebas con SQLite y **PostgreSQL real**, lint, tsc, auditorías) | ✅ |
+| Despliegue a dev manual con what-if, Trivy y smoke tests | ✅ |
+| Release a producción (`deploy-prod.yml`): solo tags `vX.Y.Z` en `main` con CI verde, environment `prod` con aprobación, Trivy CRITICAL+HIGH | 🟡 creado, nunca ejecutado. Faltan la suscripción y el RG de prod, y el environment con revisores |
+| Versionado semántico y CHANGELOG | 🟡 |
+
+## Funcionalidad pendiente
+
+- Primera escritura real en Partner Center sobre el cliente de prueba (requiere autorización).
+- Certificador FEL y NIT de los clientes.
+- Ingesta de facturación real: el permiso `PartnerBilling.Read.All` ya está concedido; falta `BILLING_ENABLED=true`.
+- Activar el autoservicio multi-tenant: `scripts/enable-customer-self-service.sh`.
+- Notificaciones (aprobaciones, solicitudes de acceso, facturas).

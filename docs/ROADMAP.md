@@ -41,4 +41,8 @@
 - [ ] Unbilled / daily usage, notifications
 
 ## Sprint 6 — Production readiness
-- Load testing for 1,000+ customers, disaster recovery, security review
+- [x] Security hardening (headers, analyzers, Dependabot), startup recovery, alerts, runbook, backup/restore procedure
+- [x] Production release workflow with approvals (not executed)
+- [ ] Private networking (requires recreating the Container Apps environment), dedicated least-privilege identities
+- [ ] Restore drill, authenticated capacity test, Service Bus workers, subscription-sync parallelism (PC-04)
+- See docs/operations/PRODUCTION-READINESS.md

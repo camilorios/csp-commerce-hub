@@ -198,7 +198,7 @@ public sealed class ProvisioningService(
 
     /// <summary>A second stable ID derived from the operation, for the checkout call that follows cart creation.</summary>
     internal static string DeriveRequestId(Guid requestId, string purpose) =>
-        new Guid(MD5.HashData(Encoding.UTF8.GetBytes($"{requestId:N}:{purpose}"))).ToString();
+        new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"{requestId:N}:{purpose}")).AsSpan(0, 16)).ToString();
 
     private static string Truncate(string value, int max = 2000) => value.Length > max ? value[..max] : value;
 }

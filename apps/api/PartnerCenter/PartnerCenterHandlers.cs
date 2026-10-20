@@ -159,6 +159,8 @@ public sealed class RetryHandler(IOptions<PartnerCenterOptions> options, ILogger
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Retry jitter only spreads load; it has no security purpose.")]
     private static TimeSpan Backoff(PartnerCenterOptions o, int attempt)
     {
         var cap = Math.Min(o.MaxRetryDelay.TotalMilliseconds, o.RetryBaseDelay.TotalMilliseconds * Math.Pow(2, attempt));

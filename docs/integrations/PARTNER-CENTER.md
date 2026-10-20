@@ -97,3 +97,18 @@ El propietario aprobó la opción B: conectar con el tenant CSP de producción e
 - La sync de clientes copia **todos** los clientes (nombre y tenant ID) a dev.
 - La allowlist solo limita las suscripciones.
 - Que la credencial federada funcione con los tokens solo-app de Partner Center está **pendiente de verificar en vivo**. Si falla, la alternativa es un certificado en Key Vault.
+
+## Validación en vivo (2026-10-19)
+
+- Tenant del partner `8df36837-…` (CSP Guatemala, partner ID 2502158), app `45a107f5-…` con credencial federada `csp-commerce-hub-api-dev` para la identidad `id-cspch-dev-api`. Sin secretos.
+- Allowlist de suscripciones: cliente de prueba `cdffd03c-b908-4c9a-adeb-d236db4e6614`.
+- Ejecuciones lanzadas desde el portal por un PlatformAdmin:
+
+| Sync | Estado | Leídos | Creados | Fallidos |
+|------|--------|--------|---------|----------|
+| Clientes | Succeeded | 878 | 878 | 0 |
+| Suscripciones (solo el cliente de prueba) | Succeeded | 8 | 8 | 0 |
+| Productos (CO: OnlineServices y MicrosoftAzure) | Succeeded | 223 | 223 | 0 |
+
+- Logs del API: sin reintentos, sin throttling (429) y sin excepciones.
+- Pendiente: el catálogo se sincronizó para **CO** (valor por defecto). Para Guatemala hay que añadir `PartnerCenter:CatalogCountries = GT` y la moneda local (GTQ) en precios. Lo mismo aplica a `DefaultCountryCode` de las organizaciones creadas (hoy `CO`).

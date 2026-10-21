@@ -119,3 +119,15 @@ export const recommendedCategories: { name: string; slug: string; group: Categor
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isGuid = (value: string) => GUID.test(value.trim());
+
+export const offerKey = (o: ProductOffer) => `${o.availabilityId}|${o.termDuration}|${o.billingCycle}`;
+
+/**
+ * Offers not yet in the catalog, best first: paid before trial, then annual commitment billed monthly
+ * (the usual NCE choice), then monthly commitment.
+ */
+export function importableOffers(offers: ProductOffer[]): ProductOffer[] {
+  const rank = (o: ProductOffer) =>
+    (o.isTrial ? 10 : 0) + (o.termDuration === "P1Y" && o.billingCycle === "monthly" ? 0 : o.termDuration === "P1M" ? 1 : 2);
+  return offers.filter((o) => !o.catalogItemId).sort((a, b) => rank(a) - rank(b));
+}

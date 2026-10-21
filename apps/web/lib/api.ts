@@ -112,8 +112,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     deleteCustomerPrice: (organizationId: string, itemId: string) => request<void>("DELETE", `${org(organizationId)}/prices/${itemId}`),
     createItem: (item: UpsertCatalogItem) => request<CatalogItemAdmin>("POST", "/api/v1/marketplace/admin/items", item),
     updateItem: (id: string, item: UpsertCatalogItem) => request<CatalogItemAdmin>("PUT", `/api/v1/marketplace/admin/items/${id}`, item),
-    partnerCenterProducts: (search: string) =>
-      request<PagedResult<PartnerCenterProduct>>("GET", `/api/v1/partner-center/products?${new URLSearchParams({ search, pageSize: "25" })}`),
+    partnerCenterProducts: (search: string, pageSize = 25) =>
+      request<PagedResult<PartnerCenterProduct>>("GET", `/api/v1/partner-center/products?${new URLSearchParams({ search, pageSize: String(pageSize) })}`),
     productOffers: (productId: string) => request<ProductOffer[]>("GET", `/api/v1/partner-center/products/${encodeURIComponent(productId)}/offers`),
     billingInvoices: () => request<PartnerInvoice[]>("GET", "/api/v1/billing/invoices"),
     registerInvoice: (invoiceNumber: string) => request<PartnerInvoice>("POST", "/api/v1/billing/invoices", { invoiceNumber }),

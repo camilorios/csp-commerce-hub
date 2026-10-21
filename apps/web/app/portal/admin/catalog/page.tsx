@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { BulkImport } from "../../../../components/BulkImport";
 import { PlanCard } from "../../../../components/PlanCard";
 import {
   buildItemFromOffer, effectiveMargin, listPrice, offerLabel, recommendedCategories, slugify, suggestSku, withPublication, type ItemDraft,
@@ -82,7 +83,7 @@ export default function CatalogAdminPage() {
 
       {items.error && <p className="alert" role="alert">{items.error}</p>}
       {items.loading && <p className="muted" role="status">Cargando catálogo…</p>}
-      {items.data && visible.length === 0 && <div className="empty card"><p className="muted">No hay productos con estos filtros.</p></div>}
+      {items.data && visible.length === 0 && <div className="empty card"><p className="muted">{all.length === 0 ? "El catálogo está vacío. Importa productos desde Partner Center abajo." : "No hay productos con estos filtros."}</p></div>}
 
       <div className="admin-grid">
         {visible.map((i) => {
@@ -117,8 +118,12 @@ export default function CatalogAdminPage() {
         })}
       </div>
 
+      <details className="card add-panel" open={items.data?.length === 0}>
+        <summary><strong>+ Importar varios productos desde Partner Center</strong></summary>
+        <BulkImport categories={cats} onCreated={(n) => { setMessage({ ok: true, text: `${n} borrador${n === 1 ? "" : "es"} creado${n === 1 ? "" : "s"}. Edítalos y publícalos.` }); setStatus("draft"); items.reload(); }} />
+      </details>
       <details className="card add-panel">
-        <summary><strong>+ Agregar producto desde Partner Center</strong></summary>
+        <summary><strong>+ Agregar un producto desde Partner Center</strong></summary>
         <NewItemWizard categories={cats} onCreated={(created) => { setMessage({ ok: true, text: `"${created.name}" creado. Complétalo y publícalo.` }); items.reload(); setEditing(created); }} />
       </details>
       <details className="card add-panel">

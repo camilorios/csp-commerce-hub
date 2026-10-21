@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItemFromOffer, isGuid, kindFor, offerLabel, slugify, suggestSku, withPublication, listPrice, effectiveMargin } from "./catalogAdmin";
+import { buildItemFromOffer, isGuid, kindFor, offerLabel, slugify, suggestSku, withPublication, listPrice, effectiveMargin, importableOffers } from "./catalogAdmin";
 import type { CatalogItemAdmin, ProductOffer } from "./types";
 
 const offer: ProductOffer = {
@@ -42,6 +42,14 @@ describe("catalog admin helpers", () => {
     expect(listPrice(6, 20, 6.75)).toBe(6.75);
     expect(effectiveMargin(6, 7.5)).toBe(25);
     expect(effectiveMargin(0, 7.5)).toBeNull();
+  });
+
+  it("orders importable offers and skips imported ones", () => {
+    const o = (availabilityId: string, termDuration: string, billingCycle: string, extra: Partial<ProductOffer> = {}): ProductOffer => ({
+      skuId: "0001", skuTitle: "X", minimumQuantity: 1, maximumQuantity: 300, isTrial: false, availabilityId, catalogItemId: null,
+      termDuration, billingCycle, termDescription: null, ...extra });
+    const result = importableOffers([o("m", "P1M", "monthly"), o("t", "P1M", "none", { isTrial: true }), o("y", "P1Y", "monthly"), o("done", "P1Y", "annual", { catalogItemId: "i" })]);
+    expect(result.map((x) => x.availabilityId)).toEqual(["y", "m", "t"]);
   });
 
   it("validates Entra object IDs", () => {

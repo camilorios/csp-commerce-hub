@@ -4,7 +4,7 @@ import type { CatalogItem } from "./types";
 
 const item = (id: string, name: string, price: number | null, overrides: Partial<CatalogItem> = {}): CatalogItem => ({
   id, sku: id.toUpperCase(), name, description: null, categoryId: "cat-a", kind: "Microsoft365License",
-  termDuration: "P1Y", billingCycle: "monthly", minQuantity: 1, maxQuantity: 100, badge: null, bestFor: null, highlights: [], isFeatured: false,
+  termDuration: "P1Y", billingCycle: "monthly", minQuantity: 1, maxQuantity: 100, badge: null, bestFor: null, highlights: [], isFeatured: false, isQuoteOnly: false,
   price: price === null ? null : ({ unitPriceUsd: price } as CatalogItem["price"]), ...overrides,
 });
 

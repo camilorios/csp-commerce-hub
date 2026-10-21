@@ -36,7 +36,7 @@ describe("catalog admin helpers", () => {
       billingCycle: "monthly", minQuantity: 1, maxQuantity: 10, costUsd: 5, defaultMarginPercent: 10, isPublished: false,
       partnerCenterProductId: "P", partnerCenterSkuId: "0001", partnerCenterAvailabilityId: "A", concurrencyStamp: "stamp-9",
       listPrice: { unitPriceUsd: 5.5, localCurrency: null, unitPriceLocal: null, exchangeRate: null, exchangeRateDate: null },
-      fixedListPriceUsd: null, publishToAllCustomers: true, audience: [], badge: null, bestFor: null, highlights: ["Teams"], isFeatured: false } satisfies CatalogItemAdmin;
+      fixedListPriceUsd: null, publishToAllCustomers: true, audience: [], badge: null, bestFor: null, highlights: ["Teams"], isFeatured: false, isQuoteOnly: false } satisfies CatalogItemAdmin;
     expect(withPublication(item, true)).toMatchObject({ isPublished: true, concurrencyStamp: "stamp-9", sku: "S", highlights: ["Teams"] });
     expect(listPrice(6, 20, null)).toBe(7.2);
     expect(listPrice(6, 20, 6.75)).toBe(6.75);

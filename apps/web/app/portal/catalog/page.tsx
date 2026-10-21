@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { notifyCartChanged } from "../../../components/AppShell";
 import { PlanCard } from "../../../components/PlanCard";
+import { usePortalConfig } from "../../../components/Providers";
 import { ensureDraft } from "../../../lib/api";
 import { categoriesWithItems, emptyFilters, filterCatalog, toneFor, type SortKey } from "../../../lib/marketplace";
 import { useSession } from "../../../lib/session";
@@ -104,6 +105,7 @@ function Product({ item, cats, variant, onAdded }: {
   item: CatalogItem; cats: Category[]; variant: "plan" | "featured" | "addon"; onAdded: (text: string, ok: boolean) => void;
 }) {
   const { api, organizationId } = useSession();
+  const config = usePortalConfig();
   const [qty, setQty] = useState(item.minQuantity);
   const [busy, setBusy] = useState(false);
   const index = cats.findIndex((c) => c.id === item.categoryId);
@@ -130,6 +132,11 @@ function Product({ item, cats, variant, onAdded }: {
       tone={toneFor(category?.slug, index)}
       variant={variant}
     >
+      {item.isQuoteOnly ? (
+        config.brand.supportEmail
+          ? <a className="button primary block" href={`mailto:${config.brand.supportEmail}?subject=${encodeURIComponent(`Cotización: ${item.name}`)}`}>Solicitar cotización →</a>
+          : <p className="muted small">Contacta a tu proveedor para cotizar este plan.</p>
+      ) : (
       <div className="buy">
         <div className="stepper" role="group" aria-label={`Cantidad de ${item.name}`}>
           <button type="button" aria-label="Menos" onClick={() => setQty(clamp(qty - 1))} disabled={qty <= item.minQuantity}>−</button>
@@ -140,6 +147,7 @@ function Product({ item, cats, variant, onAdded }: {
           {busy ? "Agregando…" : variant === "addon" ? "Agregar al plan →" : "Agregar"}
         </button>
       </div>
+      )}
     </PlanCard>
   );
 }

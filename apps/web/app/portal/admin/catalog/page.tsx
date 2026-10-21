@@ -5,7 +5,7 @@ import { BulkImport } from "../../../../components/BulkImport";
 import { PlanCard } from "../../../../components/PlanCard";
 import { PriceListBuilder } from "../../../../components/PriceListBuilder";
 import {
-  buildItemFromOffer, effectiveMargin, listPrice, offerLabel, recommendedCategories, slugify, suggestSku, withPublication, type ItemDraft,
+  buildItemFromOffer, effectiveMargin, listPrice, managedServiceItem, managedServicesTemplate, offerLabel, recommendedCategories, slugify, suggestSku, withPublication, type ItemDraft,
 } from "../../../../lib/catalogAdmin";
 import { formatUsd, termLabel } from "../../../../lib/format";
 import { toneFor } from "../../../../lib/marketplace";
@@ -74,6 +74,9 @@ export default function CatalogAdminPage() {
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
 
       {categories.data && cats.length === 0 && <CategorySetup onDone={categories.reload} />}
+      {categories.data && !cats.some((c) => c.slug === managedServicesTemplate.category.slug) && (
+        <ManagedServicesSetup categories={cats} onDone={(n) => { categories.reload(); items.reload(); setStatus("draft"); setMessage({ ok: true, text: `Categoría "Servicios administrados" y ${n} planes creados como borradores. Edítalos y publícalos.` }); }} />
+      )}
 
       <CategoryChips categories={cats} items={all} selected={categoryId} onSelect={setCategoryId} />
       <div className="segmented" role="group" aria-label="Estado">
@@ -203,6 +206,37 @@ function CategorySetup({ onDone }: { onDone: () => void }) {
   );
 }
 
+function ManagedServicesSetup({ categories, onDone }: { categories: Category[]; onDone: (created: number) => void }) {
+  const { api } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { category, plans } = managedServicesTemplate;
+      const existing = categories.find((c) => c.slug === category.slug);
+      const categoryId = existing?.id ?? (await api.createCategory(category.name, category.slug, categories.length, category.group)).id;
+      for (const plan of plans) await api.createItem(managedServiceItem(plan, categoryId));
+      onDone(plans.length);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card setup">
+      <h2>Servicios administrados</h2>
+      <p className="muted">Crea la categoría y tres planes de ejemplo (Essential $49, Professional $79 y Enterprise a medida) como borradores, listos para editar antes de publicar. Son servicios tuyos: no se envían a Partner Center.</p>
+      <button className="primary" disabled={busy} onClick={create}>{busy ? "Creando…" : "Crear servicios administrados"}</button>
+      {error && <p className="alert" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 function CategoryForm({ categories, onCreated }: { categories: Category[]; onCreated: () => void }) {
   const { api } = useSession();
   const [name, setName] = useState("");
@@ -258,6 +292,7 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
     bestFor: item.bestFor ?? "",
     highlights: item.highlights.join("\n"),
     isFeatured: item.isFeatured,
+    isQuoteOnly: item.isQuoteOnly,
     costUsd: String(item.costUsd),
     pricing: item.fixedListPriceUsd !== null ? "fixed" as const : "margin" as const,
     marginPercent: String(item.defaultMarginPercent),
@@ -265,6 +300,7 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
     isPublished: item.isPublished,
     publishToAll: item.publishToAllCustomers,
   });
+  const isService = item.kind === "ManagedService";
   const [audience, setAudience] = useState(item.audience);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -294,6 +330,7 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
         bestFor: form.bestFor.trim() || null,
         highlights,
         isFeatured: form.isFeatured,
+        isQuoteOnly: isService && form.isQuoteOnly,
         publishToAllCustomers: form.publishToAll,
         audienceOrganizationIds: audience.map((a) => a.organizationId),
       });
@@ -338,7 +375,10 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
 
             <fieldset>
               <legend>Precio</legend>
-              <label>Costo partner (USD por licencia)<input type="number" min="0" step="0.01" value={form.costUsd} onChange={(e) => set("costUsd", e.target.value)} /></label>
+              {isService && (
+                <label className="check"><input type="checkbox" checked={form.isQuoteOnly} onChange={(e) => set("isQuoteOnly", e.target.checked)} /> Precio a medida: el cliente solicita cotización en lugar de comprar</label>
+              )}
+              <label>{isService ? "Costo de entrega (USD por usuario)" : "Costo partner (USD por licencia)"}<input type="number" min="0" step="0.01" value={form.costUsd} onChange={(e) => set("costUsd", e.target.value)} /></label>
               <div className="segmented" role="radiogroup" aria-label="Cómo calcular el precio">
                 <button type="button" aria-pressed={form.pricing === "margin"} onClick={() => set("pricing", "margin")}>Margen sobre costo</button>
                 <button type="button" aria-pressed={form.pricing === "fixed"} onClick={() => set("pricing", "fixed")}>Precio fijo</button>
@@ -376,7 +416,7 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
             <p className="eyebrow">Así lo verá el cliente</p>
             <PlanCard
               data={{ name: form.name || "Nombre del producto", description: form.description || null, kind: item.kind, termDuration: item.termDuration,
-                billingCycle: item.billingCycle, priceUsd: price, badge: form.badge || null, bestFor: form.bestFor || null, highlights, isFeatured: form.isFeatured }}
+                billingCycle: item.billingCycle, priceUsd: price, badge: form.badge || null, bestFor: form.bestFor || null, highlights, isFeatured: form.isFeatured, isQuoteOnly: isService && form.isQuoteOnly }}
               categoryName={category?.name}
               tone={tone}
               variant={category?.group === "AddOn" ? "addon" : form.isFeatured ? "featured" : "plan"}

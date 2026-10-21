@@ -139,6 +139,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.CostUsd).HasPrecision(18, 4);
             b.Property(x => x.DefaultMarginPercent).HasPrecision(9, 4);
             b.Property(x => x.FixedListPriceUsd).HasPrecision(18, 4);
+            b.Ignore(x => x.IsPartnerService);
             b.Property(x => x.Badge).HasMaxLength(30);
             b.Property(x => x.BestFor).HasMaxLength(200);
             b.Property(x => x.Highlights).HasConversion(

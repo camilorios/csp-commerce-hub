@@ -365,4 +365,36 @@ public sealed class MarketplaceApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         Assert.Equal(7.20m, after!.Items.Single().Price!.UnitPriceUsd);
     }
+
+    [Fact]
+    public async Task ManagedServices_PublishWithoutPartnerCenter_AndQuoteOnlyPlansCannotBeOrdered()
+    {
+        var seed = await SeedAsync();
+        var op = _factory.CreateClientAs(_operator);
+        var categoryId = await _factory.WithDbAsync(db => db.ProductCategories.Select(c => c.Id).SingleAsync());
+        UpsertCatalogItemRequest Service(string sku, bool quoteOnly, string? pcProduct = null, CatalogItemKind kind = CatalogItemKind.ManagedService) =>
+            new(sku, "Professional", null, categoryId, kind, "P1M", "monthly", 40m, 0m, 1, 1000, true, pcProduct, null, null, null,
+                FixedListPriceUsd: quoteOnly ? null : 79m, Highlights: ["24/7 helpdesk"], IsQuoteOnly: quoteOnly);
+
+        var professional = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-PRO", false), Json);
+        var enterprise = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-ENT", true), Json);
+        var mapped = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-BAD", false, "CFQ7TTC0LH18"), Json);
+        var quoteLicense = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("LIC-Q", true, "CFQ7TTC0LH18", CatalogItemKind.Microsoft365License), Json);
+        var pro = (await professional.Content.ReadFromJsonAsync<CatalogItemAdminDto>(Json))!;
+        var ent = (await enterprise.Content.ReadFromJsonAsync<CatalogItemAdminDto>(Json))!;
+
+        var catalog = await _factory.CreateClientAs(_user).GetFromJsonAsync<PagedResult<CatalogItemDto>>($"/api/v1/marketplace/items?organizationId={seed.Org.Id}", Json);
+        var order = await CreateOrderWithLineAsync(_admin, seed.Org.Id, pro.Id, 10);
+        var quoteAdd = await _factory.CreateClientAs(_admin).PostAsJsonAsync(
+            $"/api/v1/organizations/{seed.Org.Id}/orders/{order.Id}/lines", new AddOrderLineRequest(ent.Id, 10, null, null), Json);
+
+        Assert.Equal(HttpStatusCode.Created, professional.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, enterprise.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, mapped.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, quoteLicense.StatusCode);
+        Assert.Contains(catalog!.Items, i => i.Id == ent.Id && i.IsQuoteOnly);
+        Assert.Equal(79m, catalog.Items.Single(i => i.Id == pro.Id).Price!.UnitPriceUsd);
+        Assert.Equal(790m, order.TotalUsd);
+        Assert.Equal(HttpStatusCode.BadRequest, quoteAdd.StatusCode);
+    }
 }

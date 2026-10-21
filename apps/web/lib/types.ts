@@ -49,7 +49,7 @@ export interface PriceQuote {
   exchangeRateDate: string | null;
 }
 
-export type CatalogItemKind = "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software";
+export type CatalogItemKind = "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software" | "ManagedService";
 
 export interface Category {
   id: string;
@@ -67,6 +67,8 @@ export interface Merchandising {
   bestFor: string | null;
   highlights: string[];
   isFeatured: boolean;
+  /** Priced per engagement: customers request a quote instead of buying online. */
+  isQuoteOnly: boolean;
 }
 
 export interface CatalogItem extends Merchandising {
@@ -282,6 +284,7 @@ export interface UpsertCatalogItem {
   bestFor?: string | null;
   highlights?: string[];
   isFeatured?: boolean;
+  isQuoteOnly?: boolean;
   /** Replaces the audience when present; omitted keeps it. */
   audienceOrganizationIds?: string[];
 }

@@ -85,6 +85,36 @@ export function withPublication(item: CatalogItemAdmin, isPublished: boolean): U
     bestFor: item.bestFor,
     highlights: item.highlights,
     isFeatured: item.isFeatured,
+    isQuoteOnly: item.isQuoteOnly,
+  };
+}
+
+/** Managed-services template: one category and three editable draft plans (priced by user per month or per engagement). */
+export const managedServicesTemplate = {
+  category: { name: "Servicios administrados", slug: "servicios-administrados", group: "Plan" as CategoryGroup },
+  plans: [
+    {
+      sku: "MS-ESSENTIAL", name: "Essential", price: 49, badge: null, featured: false, quoteOnly: false, bestFor: "1 a 50 empleados",
+      highlights: ["Mesa de ayuda 8x5 (N1/N2)", "Monitoreo de equipos", "Gestión automatizada de parches", "Respaldo básico", "Reporte mensual"],
+    },
+    {
+      sku: "MS-PROFESSIONAL", name: "Professional", price: 79, badge: "Popular", featured: true, quoteOnly: false, bestFor: "50 a 250 empleados",
+      highlights: ["Mesa de ayuda 24/7 (N1/N2/N3)", "Monitoreo de red + NOC", "Administración de servidores", "Ciberseguridad (EDR + SIEM)", "Respaldo y recuperación ante desastres", "Revisiones trimestrales de negocio"],
+    },
+    {
+      sku: "MS-ENTERPRISE", name: "Enterprise", price: null, badge: null, featured: false, quoteOnly: true, bestFor: "Más de 250 empleados",
+      highlights: ["Equipo de cuenta dedicado", "NOC + SOC 24/7", "Gestión multinube", "Cumplimiento HIPAA / PCI / SOX", "vCIO y planificación estratégica", "SLA y reportes a la medida"],
+    },
+  ],
+};
+
+/** Payload for one template plan as an unpublished managed-service item. */
+export function managedServiceItem(plan: (typeof managedServicesTemplate.plans)[number], categoryId: string): UpsertCatalogItem {
+  return {
+    sku: plan.sku, name: plan.name, description: null, categoryId, kind: "ManagedService", termDuration: "P1M", billingCycle: "monthly",
+    costUsd: 0, defaultMarginPercent: 0, minQuantity: 1, maxQuantity: 10000, isPublished: false,
+    partnerCenterProductId: null, partnerCenterSkuId: null, partnerCenterAvailabilityId: null,
+    fixedListPriceUsd: plan.price, badge: plan.badge, bestFor: plan.bestFor, highlights: plan.highlights, isFeatured: plan.featured, isQuoteOnly: plan.quoteOnly,
   };
 }
 

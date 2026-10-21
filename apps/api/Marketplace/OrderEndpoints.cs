@@ -133,6 +133,10 @@ public static class OrderEndpoints
             {
                 return Invalid("catalogItemId", "Item not found or not available.");
             }
+            if (item.IsQuoteOnly)
+            {
+                return Invalid("catalogItemId", "This plan is priced per engagement; request a quote from your provider.");
+            }
             var quantity = request.Quantity ?? 0;
             if (quantity < item.MinQuantity || quantity > item.MaxQuantity)
             {

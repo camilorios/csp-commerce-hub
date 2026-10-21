@@ -5,6 +5,7 @@ export const kindInfo: Record<CatalogItemKind, { label: string; short: string; t
   AzurePlan: { label: "Azure", short: "Az", tone: "kind-azure" },
   AzureReservation: { label: "Reservas de Azure", short: "RI", tone: "kind-azure" },
   Software: { label: "Software", short: "SW", tone: "kind-software" },
+  ManagedService: { label: "Servicios administrados", short: "MS", tone: "kind-software" },
 };
 
 export type SortKey = "name" | "price-asc" | "price-desc";
@@ -52,7 +53,7 @@ export function commitmentText(term: string | null): string {
 // Known category slugs get a stable color; anything else cycles through the palette.
 const knownTones: Record<string, number> = {
   business: 1, enterprise: 2, frontline: 3, "office-365": 4, "apps-only": 5, education: 6, nonprofit: 3, government: 5,
-  developer: 2, azure: 1, "addon-security": 7, "addon-compliance": 8, "addon-comms": 4, "addon-ai": 8, "addon-device": 5,
+  developer: 2, azure: 1, "servicios-administrados": 7, "addon-security": 7, "addon-compliance": 8, "addon-comms": 4, "addon-ai": 8, "addon-device": 5,
 };
 
 export function toneFor(slug: string | undefined, index = 0): string {

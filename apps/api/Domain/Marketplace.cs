@@ -25,6 +25,9 @@ public enum CatalogItemKind
     AzurePlan,
     AzureReservation,
     Software,
+
+    /// <summary>The partner's own service (e.g. managed services); sold and billed by the partner, never sent to Partner Center.</summary>
+    ManagedService,
 }
 
 /// <summary>
@@ -73,6 +76,11 @@ public class CatalogItem : Entity
 
     /// <summary>Shown in the "most popular plans" row of the marketplace.</summary>
     public bool IsFeatured { get; set; }
+
+    /// <summary>Priced per engagement: customers request a quote instead of adding it to the cart.</summary>
+    public bool IsQuoteOnly { get; set; }
+
+    public bool IsPartnerService => Kind == CatalogItemKind.ManagedService;
 
     public string? PartnerCenterProductId { get; set; }
     public string? PartnerCenterSkuId { get; set; }

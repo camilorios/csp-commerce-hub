@@ -13,7 +13,7 @@ public sealed record CreateCategoryRequest(string? Name, string? Slug, int SortO
 public sealed record CatalogItemDto(
     Guid Id, string Sku, string Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration,
     string? BillingCycle, int MinQuantity, int MaxQuantity, PriceQuote? Price, string? Badge, string? BestFor,
-    IReadOnlyList<string> Highlights, bool IsFeatured);
+    IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly);
 
 /// <summary>Partner staff view, including cost, margin, publication state and Partner Center mapping.</summary>
 public sealed record CatalogItemAdminDto(
@@ -21,14 +21,15 @@ public sealed record CatalogItemAdminDto(
     string? BillingCycle, int MinQuantity, int MaxQuantity, decimal CostUsd, decimal DefaultMarginPercent, bool IsPublished,
     string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid ConcurrencyStamp,
     PriceQuote ListPrice, decimal? FixedListPriceUsd, bool PublishToAllCustomers, IReadOnlyList<AudienceMemberDto> Audience,
-    string? Badge, string? BestFor, IReadOnlyList<string> Highlights, bool IsFeatured);
+    string? Badge, string? BestFor, IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly);
 
 public sealed record UpsertCatalogItemRequest(
     string? Sku, string? Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration, string? BillingCycle,
     decimal CostUsd, decimal DefaultMarginPercent, int MinQuantity, int MaxQuantity, bool IsPublished,
     string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid? ConcurrencyStamp,
     decimal? FixedListPriceUsd = null, bool? PublishToAllCustomers = null, string? Badge = null, string? BestFor = null,
-    IReadOnlyList<string>? Highlights = null, bool IsFeatured = false, IReadOnlyList<Guid>? AudienceOrganizationIds = null);
+    IReadOnlyList<string>? Highlights = null, bool IsFeatured = false, IReadOnlyList<Guid>? AudienceOrganizationIds = null,
+    bool IsQuoteOnly = false);
 
 public sealed record AudienceMemberDto(Guid OrganizationId, string Name);
 
@@ -135,7 +136,7 @@ public static class CatalogEndpoints
 
         var dtos = items.Select(i => new CatalogItemDto(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration,
             i.BillingCycle, i.MinQuantity, i.MaxQuantity, Pricing.Quote(i, prices.GetValueOrDefault(i.Id), rate), i.Badge, i.BestFor,
-            i.Highlights, i.IsFeatured)).ToList();
+            i.Highlights, i.IsFeatured, i.IsQuoteOnly)).ToList();
         return Results.Ok(new PagedResult<CatalogItemDto>(dtos, page, pageSize, total));
     }
 
@@ -143,7 +144,7 @@ public static class CatalogEndpoints
         new(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration, i.BillingCycle, i.MinQuantity, i.MaxQuantity,
             i.CostUsd, i.DefaultMarginPercent, i.IsPublished, i.PartnerCenterProductId, i.PartnerCenterSkuId,
             i.PartnerCenterAvailabilityId, i.ConcurrencyStamp, Pricing.Quote(i, null, rate), i.FixedListPriceUsd,
-            i.PublishToAllCustomers, audience, i.Badge, i.BestFor, i.Highlights, i.IsFeatured);
+            i.PublishToAllCustomers, audience, i.Badge, i.BestFor, i.Highlights, i.IsFeatured, i.IsQuoteOnly);
 
     private static async Task<List<AudienceMemberDto>> AudienceAsync(AppDbContext db, Guid itemId, CancellationToken ct) =>
         (await db.CatalogItemAudiences.AsNoTracking().Where(a => a.CatalogItemId == itemId)
@@ -224,9 +225,21 @@ public static class CatalogEndpoints
         {
             errors["partnerCenterProductId"] = ["Product not found in the synced Partner Center catalog."];
         }
-        if (r.IsPublished && string.IsNullOrWhiteSpace(r.PartnerCenterProductId))
+        // Microsoft products must be provisionable; the partner's own services have no Partner Center mapping.
+        if (r.Kind == CatalogItemKind.ManagedService)
+        {
+            if (!string.IsNullOrWhiteSpace(r.PartnerCenterProductId))
+            {
+                errors["partnerCenterProductId"] = ["Managed services are not Partner Center products."];
+            }
+        }
+        else if (r.IsPublished && string.IsNullOrWhiteSpace(r.PartnerCenterProductId))
         {
             errors["isPublished"] = ["Only items mapped to a Partner Center product can be published."];
+        }
+        if (r.IsQuoteOnly && r.Kind != CatalogItemKind.ManagedService)
+        {
+            errors["isQuoteOnly"] = ["Only managed services can be priced on request."];
         }
         return errors;
     }
@@ -254,6 +267,7 @@ public static class CatalogEndpoints
         item.BestFor = string.IsNullOrWhiteSpace(r.BestFor) ? null : r.BestFor.Trim();
         item.Highlights = r.Highlights?.Select(h => h.Trim()).ToList() ?? item.Highlights;
         item.IsFeatured = r.IsFeatured;
+        item.IsQuoteOnly = r.IsQuoteOnly;
     }
 
     /// <summary>Replaces the audience when the request names one; null keeps the current audience.</summary>

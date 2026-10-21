@@ -107,6 +107,12 @@ public sealed class ProvisioningService(
     private async Task PurchaseAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, Guid tenantId, string correlationId, CancellationToken ct)
     {
         var item = await db.CatalogItems.SingleAsync(i => i.Id == line.CatalogItemId, ct);
+        // The partner's own services are delivered outside Microsoft: nothing to send to Partner Center.
+        if (item.IsPartnerService)
+        {
+            Finish(op, op.Mode == ProvisioningMode.DryRun ? ProvisioningStatus.DryRunCompleted : ProvisioningStatus.Succeeded, null);
+            return;
+        }
         var decision = NceRules.ValidatePurchase(item, line.Quantity);
         if (!decision.Allowed)
         {

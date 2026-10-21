@@ -25,6 +25,19 @@ Flujo de una compra: carrito → envío → aprobación del administrador del cl
 
 Menú lateral: **Resumen · Aprobaciones · Clientes y accesos · Catálogo y precios · Partner Center · Facturación** (cada rol ve solo lo suyo).
 
+### Catálogo y precios
+
+1. La primera vez, pulsa **Crear categorías recomendadas**: familias de planes (Business, Enterprise, Frontline, Office 365, Apps Only, Education, Nonprofit, Government, Azure) y grupos de add-ons (Seguridad, Cumplimiento, Comunicaciones, IA, Dispositivos).
+2. **+ Agregar producto desde Partner Center**: buscas el producto sincronizado, eliges la oferta, indicas costo y margen. Se crea como borrador.
+3. **Editar** abre un panel con vista previa en vivo de la tarjeta que verá el cliente:
+   - nombre visible, categoría, etiqueta ("Más vendido"), "Ideal para", características (una por línea) y **Destacar en “Más populares”**;
+   - precio: costo + **margen** o **precio fijo**, con la ganancia y el margen real calculados al instante;
+   - publicación: **todos los clientes** o **clientes seleccionados**;
+   - **precios especiales por cliente** (margen o precio fijo solo para ese cliente).
+4. **Publicar / Despublicar** desde la tarjeta.
+
+El marketplace del cliente muestra los destacados arriba, luego **Planes** con pestañas por familia y al final **Add-ons**.
+
 Guía de prueba de punta a punta (también en la portada de la consola):
 
 1. **Partner Center**: sincroniza clientes, suscripciones y productos (solo lectura).

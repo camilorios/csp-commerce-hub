@@ -56,9 +56,20 @@ export interface Category {
   name: string;
   slug: string;
   sortOrder: number;
+  group: CategoryGroup;
 }
 
-export interface CatalogItem {
+export type CategoryGroup = "Plan" | "AddOn";
+
+/** Merchandising fields shared by the customer and admin views of an item. */
+export interface Merchandising {
+  badge: string | null;
+  bestFor: string | null;
+  highlights: string[];
+  isFeatured: boolean;
+}
+
+export interface CatalogItem extends Merchandising {
   id: string;
   sku: string;
   name: string;
@@ -186,7 +197,7 @@ export interface Member {
   role: OrganizationRole;
 }
 
-export interface CatalogItemAdmin {
+export interface CatalogItemAdmin extends Merchandising {
   id: string;
   sku: string;
   name: string;
@@ -205,6 +216,17 @@ export interface CatalogItemAdmin {
   partnerCenterAvailabilityId: string | null;
   concurrencyStamp: string;
   listPrice: PriceQuote;
+  fixedListPriceUsd: number | null;
+  publishToAllCustomers: boolean;
+  audience: { organizationId: string; name: string }[];
+}
+
+export interface CustomerPriceRow {
+  organizationId: string;
+  organizationName: string;
+  marginPercent: number | null;
+  fixedUnitPriceUsd: number | null;
+  price: PriceQuote;
 }
 
 export interface UpsertCatalogItem {
@@ -224,6 +246,14 @@ export interface UpsertCatalogItem {
   partnerCenterSkuId: string | null;
   partnerCenterAvailabilityId: string | null;
   concurrencyStamp?: string | null;
+  fixedListPriceUsd?: number | null;
+  publishToAllCustomers?: boolean;
+  badge?: string | null;
+  bestFor?: string | null;
+  highlights?: string[];
+  isFeatured?: boolean;
+  /** Replaces the audience when present; omitted keeps it. */
+  audienceOrganizationIds?: string[];
 }
 
 export interface PartnerCenterProduct {

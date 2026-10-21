@@ -8,6 +8,15 @@ public class ProductCategory : Entity
     public required string Slug { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>Plans are base licenses (Business, Enterprise…); add-ons extend a plan (Security, Copilot…).</summary>
+    public CategoryGroup Group { get; set; } = CategoryGroup.Plan;
+}
+
+public enum CategoryGroup
+{
+    Plan,
+    AddOn,
 }
 
 public enum CatalogItemKind
@@ -47,9 +56,34 @@ public class CatalogItem : Entity
     public int MaxQuantity { get; set; } = 10000;
     public bool IsPublished { get; set; }
 
+    /// <summary>Fixed list price in USD; when set it replaces cost + default margin for customers without an override.</summary>
+    public decimal? FixedListPriceUsd { get; set; }
+
+    /// <summary>When false, the item is visible only to the organizations in <see cref="CatalogItemAudience"/>.</summary>
+    public bool PublishToAllCustomers { get; set; } = true;
+
+    /// <summary>Marketing ribbon such as "Más vendido".</summary>
+    public string? Badge { get; set; }
+
+    /// <summary>Short "ideal para" sentence shown on featured cards.</summary>
+    public string? BestFor { get; set; }
+
+    /// <summary>Key features shown as a checklist on the card.</summary>
+    public List<string> Highlights { get; set; } = [];
+
+    /// <summary>Shown in the "most popular plans" row of the marketplace.</summary>
+    public bool IsFeatured { get; set; }
+
     public string? PartnerCenterProductId { get; set; }
     public string? PartnerCenterSkuId { get; set; }
     public string? PartnerCenterAvailabilityId { get; set; }
+}
+
+/// <summary>Organization allowed to see an item published to selected customers only.</summary>
+public class CatalogItemAudience : Entity
+{
+    public Guid CatalogItemId { get; set; }
+    public Guid OrganizationId { get; set; }
 }
 
 /// <summary>Customer-specific price: either a margin override or a fixed unit price (fixed wins).</summary>

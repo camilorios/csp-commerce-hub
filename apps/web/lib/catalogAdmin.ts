@@ -1,4 +1,4 @@
-import type { CatalogItemAdmin, CatalogItemKind, ProductOffer, UpsertCatalogItem } from "./types";
+import type { CatalogItemAdmin, CatalogItemKind, CategoryGroup, ProductOffer, UpsertCatalogItem } from "./types";
 
 /** Lowercase kebab-case slug accepted by the API (accents removed). */
 export function slugify(text: string): string {
@@ -79,8 +79,43 @@ export function withPublication(item: CatalogItemAdmin, isPublished: boolean): U
     partnerCenterSkuId: item.partnerCenterSkuId,
     partnerCenterAvailabilityId: item.partnerCenterAvailabilityId,
     concurrencyStamp: item.concurrencyStamp,
+    fixedListPriceUsd: item.fixedListPriceUsd,
+    publishToAllCustomers: item.publishToAllCustomers,
+    badge: item.badge,
+    bestFor: item.bestFor,
+    highlights: item.highlights,
+    isFeatured: item.isFeatured,
   };
 }
+
+/** Customer price for a cost, margin and optional fixed price, rounded like the API. */
+export function listPrice(costUsd: number, marginPercent: number, fixedUsd: number | null): number {
+  const raw = fixedUsd ?? costUsd * (1 + marginPercent / 100);
+  return Math.round(raw * 100) / 100;
+}
+
+/** Margin actually earned at a given price, in percent of cost (null when cost is zero). */
+export function effectiveMargin(costUsd: number, priceUsd: number): number | null {
+  return costUsd > 0 ? Math.round(((priceUsd - costUsd) / costUsd) * 1000) / 10 : null;
+}
+
+/** Standard Microsoft 365 families and add-on groups, for one-click category setup. */
+export const recommendedCategories: { name: string; slug: string; group: CategoryGroup }[] = [
+  { name: "Business", slug: "business", group: "Plan" },
+  { name: "Enterprise", slug: "enterprise", group: "Plan" },
+  { name: "Frontline", slug: "frontline", group: "Plan" },
+  { name: "Office 365", slug: "office-365", group: "Plan" },
+  { name: "Apps Only", slug: "apps-only", group: "Plan" },
+  { name: "Education", slug: "education", group: "Plan" },
+  { name: "Nonprofit", slug: "nonprofit", group: "Plan" },
+  { name: "Government", slug: "government", group: "Plan" },
+  { name: "Azure", slug: "azure", group: "Plan" },
+  { name: "Seguridad", slug: "addon-security", group: "AddOn" },
+  { name: "Cumplimiento", slug: "addon-compliance", group: "AddOn" },
+  { name: "Comunicaciones", slug: "addon-comms", group: "AddOn" },
+  { name: "IA y analítica", slug: "addon-ai", group: "AddOn" },
+  { name: "Dispositivos y productividad", slug: "addon-device", group: "AddOn" },
+];
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isGuid = (value: string) => GUID.test(value.trim());

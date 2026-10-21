@@ -3,105 +3,111 @@
 import Link from "next/link";
 import { useState } from "react";
 import { notifyCartChanged } from "../../../components/AppShell";
+import { PlanCard } from "../../../components/PlanCard";
 import { ensureDraft } from "../../../lib/api";
-import { formatUsd } from "../../../lib/format";
-import { commitmentText, countBy, emptyFilters, filterCatalog, kindInfo, priceUnit, type MarketFilters } from "../../../lib/marketplace";
+import { categoriesWithItems, emptyFilters, filterCatalog, toneFor, type SortKey } from "../../../lib/marketplace";
 import { useSession } from "../../../lib/session";
-import type { CatalogItem, CatalogItemKind } from "../../../lib/types";
+import type { CatalogItem, Category } from "../../../lib/types";
 import { errorMessage, useLoader } from "../../../lib/useLoader";
+
+type Toast = { ok: boolean; text: string } | null;
 
 export default function MarketplacePage() {
   const { api, organizationId } = useSession();
-  const [filters, setFilters] = useState<MarketFilters>(emptyFilters);
-  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortKey>("price-asc");
+  const [toast, setToast] = useState<Toast>(null);
   const categories = useLoader(() => api.categories(), [api]);
   const items = useLoader(organizationId ? () => api.allCatalog(organizationId) : null, [api, organizationId]);
 
   if (!organizationId) return <p className="alert" role="alert">Selecciona una organización para ver el marketplace.</p>;
 
-  const all = items.data ?? [];
-  const visible = filterCatalog(all, filters);
-  const byCategory = countBy(all, (i) => i.categoryId);
-  const byKind = countBy(all, (i) => i.kind);
-  const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
+  const cats = categories.data ?? [];
+  const groupOf = new Map(cats.map((c) => [c.id, c.group]));
+  const all = filterCatalog(items.data ?? [], { ...emptyFilters, search, sort });
+  const plans = all.filter((i) => groupOf.get(i.categoryId) !== "AddOn");
+  const addOns = all.filter((i) => groupOf.get(i.categoryId) === "AddOn");
+  const featured = plans.filter((i) => i.isFeatured);
+  const onAdded = (text: string, ok: boolean) => { setToast({ ok, text }); if (ok) notifyCartChanged(); };
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Marketplace</h1>
-          <p className="muted">Licencias de Microsoft 365, Azure y software. Precios en USD para tu organización.</p>
+          <p className="muted">Planes de Microsoft 365, Azure y complementos. Precios en USD para tu organización.</p>
         </div>
-        <label className="search">
-          <span className="sr-only">Buscar productos</span>
-          <input type="search" placeholder="Buscar productos…" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
-        </label>
+        <div className="actions">
+          <label className="search">
+            <span className="sr-only">Buscar productos</span>
+            <input type="search" placeholder="Buscar productos…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <select aria-label="Ordenar" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            <option value="price-asc">Precio: menor a mayor</option>
+            <option value="price-desc">Precio: mayor a menor</option>
+            <option value="name">Nombre</option>
+          </select>
+        </div>
       </div>
-      <div aria-live="polite">
-        {toast && (
-          <p className={toast.ok ? "notice" : "alert"}>
-            {toast.text} {toast.ok && <Link href="/portal/cart">Ver carrito →</Link>}
-          </p>
-        )}
+      <div aria-live="polite" className="toast-slot">
+        {toast && <p className={toast.ok ? "notice" : "alert"}>{toast.text} {toast.ok && <Link href="/portal/cart">Ver carrito →</Link>}</p>}
       </div>
 
-      <div className="market">
-        <aside className="filters" aria-label="Filtros">
-          <section>
-            <div className="filter-head"><h2>Categorías</h2>{filters.categoryIds.length > 0 && <button className="link" onClick={() => setFilters({ ...filters, categoryIds: [] })}>Limpiar</button>}</div>
-            {categories.data?.map((c) => (
-              <label key={c.id} className="check">
-                <input type="checkbox" checked={filters.categoryIds.includes(c.id)} onChange={() => setFilters({ ...filters, categoryIds: toggle(filters.categoryIds, c.id) })} />
-                {c.name} <span className="muted">({byCategory[c.id] ?? 0})</span>
-              </label>
-            ))}
-          </section>
-          <section>
-            <div className="filter-head"><h2>Tipo</h2>{filters.kinds.length > 0 && <button className="link" onClick={() => setFilters({ ...filters, kinds: [] })}>Limpiar</button>}</div>
-            {(Object.keys(kindInfo) as CatalogItemKind[]).filter((k) => byKind[k]).map((k) => (
-              <label key={k} className="check">
-                <input type="checkbox" checked={filters.kinds.includes(k)} onChange={() => setFilters({ ...filters, kinds: toggle(filters.kinds, k) })} />
-                {kindInfo[k].label} <span className="muted">({byKind[k]})</span>
-              </label>
-            ))}
-          </section>
-          <section>
-            <h2>Ordenar</h2>
-            <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value as MarketFilters["sort"] })}>
-              <option value="name">Nombre</option>
-              <option value="price-asc">Precio: menor a mayor</option>
-              <option value="price-desc">Precio: mayor a menor</option>
-            </select>
-          </section>
-        </aside>
+      {items.error && <p className="alert" role="alert">{items.error}</p>}
+      {items.loading && <p className="muted" role="status">Cargando productos…</p>}
+      {items.data && items.data.length === 0 && (
+        <div className="empty card"><h2>El marketplace está vacío</h2><p className="muted">Tu proveedor aún no ha publicado productos.</p></div>
+      )}
 
-        <section aria-label="Productos">
-          {items.error && <p className="alert" role="alert">{items.error}</p>}
-          {items.loading && <p className="muted" role="status">Cargando productos…</p>}
-          {items.data && <p className="muted result-count">{visible.length} de {all.length} productos</p>}
-          {items.data && all.length === 0 && (
-            <div className="empty card">
-              <h2>El marketplace está vacío</h2>
-              <p className="muted">Tu proveedor aún no ha publicado productos. Vuelve más tarde.</p>
-            </div>
-          )}
-          <div className="product-grid">
-            {visible.map((item) => (
-              <ProductCard key={item.id} item={item} categoryName={categories.data?.find((c) => c.id === item.categoryId)?.name}
-                onAdded={(text, ok) => { setToast({ ok, text }); if (ok) notifyCartChanged(); }} />
-            ))}
+      {featured.length > 0 && !search && (
+        <section aria-labelledby="popular">
+          <h2 id="popular" className="section-title">★ Planes más populares</h2>
+          <div className="featured-grid">
+            {featured.map((i) => <Product key={i.id} item={i} cats={cats} variant="featured" onAdded={onAdded} />)}
           </div>
         </section>
-      </div>
+      )}
+
+      {plans.length > 0 && <Section title="Planes" subtitle={`${plans.length} planes`} items={plans} cats={cats} group="Plan" onAdded={onAdded} />}
+      {addOns.length > 0 && (
+        <Section title="Add-ons · amplía cualquier plan" subtitle={`${addOns.length} complementos para mejorar capacidades específicas`} items={addOns} cats={cats} group="AddOn" onAdded={onAdded} />
+      )}
     </>
   );
 }
 
-function ProductCard({ item, categoryName, onAdded }: { item: CatalogItem; categoryName?: string; onAdded: (text: string, ok: boolean) => void }) {
+function Section({ title, subtitle, items, cats, group, onAdded }: {
+  title: string; subtitle: string; items: CatalogItem[]; cats: Category[]; group: Category["group"]; onAdded: (text: string, ok: boolean) => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const tabs = categoriesWithItems(cats, items, group);
+  const visible = selected ? items.filter((i) => i.categoryId === selected) : items;
+
+  return (
+    <section className="market-section" aria-label={title}>
+      <h2 className="section-title">{title}</h2>
+      <p className="muted small">{subtitle}</p>
+      {tabs.length > 1 && (
+        <div className="chips" role="group" aria-label={`Filtrar ${title}`}>
+          <button className="chip" aria-pressed={selected === null} onClick={() => setSelected(null)}>Todos</button>
+          {tabs.map((c) => <button key={c.id} className="chip" aria-pressed={selected === c.id} onClick={() => setSelected(c.id)}>{c.name}</button>)}
+        </div>
+      )}
+      <div className={group === "AddOn" ? "addon-grid" : "plan-grid"}>
+        {visible.map((i) => <Product key={i.id} item={i} cats={cats} variant={group === "AddOn" ? "addon" : "plan"} onAdded={onAdded} />)}
+      </div>
+    </section>
+  );
+}
+
+function Product({ item, cats, variant, onAdded }: {
+  item: CatalogItem; cats: Category[]; variant: "plan" | "featured" | "addon"; onAdded: (text: string, ok: boolean) => void;
+}) {
   const { api, organizationId } = useSession();
   const [qty, setQty] = useState(item.minQuantity);
   const [busy, setBusy] = useState(false);
-  const kind = kindInfo[item.kind];
+  const index = cats.findIndex((c) => c.id === item.categoryId);
+  const category = cats[index];
   const clamp = (n: number) => Math.min(item.maxQuantity, Math.max(item.minQuantity, n || item.minQuantity));
 
   async function add() {
@@ -118,28 +124,22 @@ function ProductCard({ item, categoryName, onAdded }: { item: CatalogItem; categ
   }
 
   return (
-    <article className="product-card">
-      <div className="product-top">
-        <span className={`product-icon ${kind.tone}`} aria-hidden="true">{kind.short}</span>
-        <div>
-          <h3>{item.name}</h3>
-          <p className="muted small">{categoryName ?? kind.label} · {commitmentText(item.termDuration)}</p>
+    <PlanCard
+      data={{ ...item, priceUsd: item.price?.unitPriceUsd ?? null }}
+      categoryName={category?.name}
+      tone={toneFor(category?.slug, index)}
+      variant={variant}
+    >
+      <div className="buy">
+        <div className="stepper" role="group" aria-label={`Cantidad de ${item.name}`}>
+          <button type="button" aria-label="Menos" onClick={() => setQty(clamp(qty - 1))} disabled={qty <= item.minQuantity}>−</button>
+          <input inputMode="numeric" value={qty} aria-label="Cantidad" onChange={(e) => setQty(clamp(Number(e.target.value)))} />
+          <button type="button" aria-label="Más" onClick={() => setQty(clamp(qty + 1))} disabled={qty >= item.maxQuantity}>+</button>
         </div>
+        <button className={variant === "addon" ? "outline" : "primary"} disabled={busy} onClick={add}>
+          {busy ? "Agregando…" : variant === "addon" ? "Agregar al plan →" : "Agregar"}
+        </button>
       </div>
-      {item.description && <p className="product-desc">{item.description}</p>}
-      <div className="product-bottom">
-        <div className="price">
-          {item.price ? <><strong>{formatUsd(item.price.unitPriceUsd)}</strong> <span className="muted small">{priceUnit(item)}</span></> : <span className="muted">Precio a consultar</span>}
-        </div>
-        <div className="buy">
-          <div className="stepper" role="group" aria-label={`Cantidad de ${item.name}`}>
-            <button type="button" aria-label="Menos" onClick={() => setQty(clamp(qty - 1))} disabled={qty <= item.minQuantity}>−</button>
-            <input inputMode="numeric" value={qty} aria-label="Cantidad" onChange={(e) => setQty(clamp(Number(e.target.value)))} />
-            <button type="button" aria-label="Más" onClick={() => setQty(clamp(qty + 1))} disabled={qty >= item.maxQuantity}>+</button>
-          </div>
-          <button className="primary" disabled={busy} onClick={add}>{busy ? "Agregando…" : "Agregar"}</button>
-        </div>
-      </div>
-    </article>
+    </PlanCard>
   );
 }

@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, CatalogItem, CatalogItemAdmin, Category, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -104,8 +104,12 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     addMember: (organizationId: string, userObjectId: string, role: OrganizationRole) =>
       request<Member>("POST", `${org(organizationId)}/members`, { userObjectId, role }),
     adminItems: () => request<CatalogItemAdmin[]>("GET", "/api/v1/marketplace/admin/items"),
-    createCategory: (name: string, slug: string, sortOrder = 0) =>
-      request<Category>("POST", "/api/v1/marketplace/categories", { name, slug, sortOrder }),
+    createCategory: (name: string, slug: string, sortOrder = 0, group: CategoryGroup = "Plan") =>
+      request<Category>("POST", "/api/v1/marketplace/categories", { name, slug, sortOrder, group }),
+    itemPrices: (itemId: string) => request<CustomerPriceRow[]>("GET", `/api/v1/marketplace/admin/items/${itemId}/prices`),
+    setCustomerPrice: (organizationId: string, itemId: string, price: { marginPercent: number | null; fixedUnitPriceUsd: number | null }) =>
+      request<PriceQuote>("PUT", `${org(organizationId)}/prices/${itemId}`, price),
+    deleteCustomerPrice: (organizationId: string, itemId: string) => request<void>("DELETE", `${org(organizationId)}/prices/${itemId}`),
     createItem: (item: UpsertCatalogItem) => request<CatalogItemAdmin>("POST", "/api/v1/marketplace/admin/items", item),
     updateItem: (id: string, item: UpsertCatalogItem) => request<CatalogItemAdmin>("PUT", `/api/v1/marketplace/admin/items/${id}`, item),
     partnerCenterProducts: (search: string) =>

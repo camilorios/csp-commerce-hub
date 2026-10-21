@@ -33,6 +33,10 @@ public static class Pricing
         {
             return decimal.Round(fixedPrice, 2, MidpointRounding.AwayFromZero);
         }
+        if (customerPrice?.MarginPercent is null && item.FixedListPriceUsd is { } listPrice)
+        {
+            return decimal.Round(listPrice, 2, MidpointRounding.AwayFromZero);
+        }
         var margin = customerPrice?.MarginPercent ?? item.DefaultMarginPercent;
         return decimal.Round(item.CostUsd * (1 + margin / 100m), 2, MidpointRounding.AwayFromZero);
     }
@@ -69,6 +73,11 @@ public sealed class PricingService(AppDbContext db, TimeProvider clock, IOptions
             .OrderByDescending(r => r.EffectiveDate)
             .FirstOrDefaultAsync(ct);
     }
+
+    /// <summary>Published items this organization may see: everything published to all, plus its own audience.</summary>
+    public IQueryable<CatalogItem> VisibleItems(Guid organizationId) =>
+        db.CatalogItems.Where(i => i.IsPublished &&
+            (i.PublishToAllCustomers || db.CatalogItemAudiences.Any(a => a.CatalogItemId == i.Id && a.OrganizationId == organizationId)));
 
     public async Task<Dictionary<Guid, CustomerPrice>> CustomerPricesAsync(Guid organizationId, CancellationToken ct) =>
         await db.CustomerPrices.AsNoTracking()

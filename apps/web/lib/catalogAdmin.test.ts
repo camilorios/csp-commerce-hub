@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItemFromOffer, isGuid, kindFor, offerLabel, slugify, suggestSku, withPublication } from "./catalogAdmin";
+import { buildItemFromOffer, isGuid, kindFor, offerLabel, slugify, suggestSku, withPublication, listPrice, effectiveMargin } from "./catalogAdmin";
 import type { CatalogItemAdmin, ProductOffer } from "./types";
 
 const offer: ProductOffer = {
@@ -35,8 +35,13 @@ describe("catalog admin helpers", () => {
     const item = { id: "i", sku: "S", name: "N", description: null, categoryId: "c", kind: "Microsoft365License", termDuration: "P1M",
       billingCycle: "monthly", minQuantity: 1, maxQuantity: 10, costUsd: 5, defaultMarginPercent: 10, isPublished: false,
       partnerCenterProductId: "P", partnerCenterSkuId: "0001", partnerCenterAvailabilityId: "A", concurrencyStamp: "stamp-9",
-      listPrice: { unitPriceUsd: 5.5, localCurrency: null, unitPriceLocal: null, exchangeRate: null, exchangeRateDate: null } } satisfies CatalogItemAdmin;
-    expect(withPublication(item, true)).toMatchObject({ isPublished: true, concurrencyStamp: "stamp-9", sku: "S" });
+      listPrice: { unitPriceUsd: 5.5, localCurrency: null, unitPriceLocal: null, exchangeRate: null, exchangeRateDate: null },
+      fixedListPriceUsd: null, publishToAllCustomers: true, audience: [], badge: null, bestFor: null, highlights: ["Teams"], isFeatured: false } satisfies CatalogItemAdmin;
+    expect(withPublication(item, true)).toMatchObject({ isPublished: true, concurrencyStamp: "stamp-9", sku: "S", highlights: ["Teams"] });
+    expect(listPrice(6, 20, null)).toBe(7.2);
+    expect(listPrice(6, 20, 6.75)).toBe(6.75);
+    expect(effectiveMargin(6, 7.5)).toBe(25);
+    expect(effectiveMargin(0, 7.5)).toBeNull();
   });
 
   it("validates Entra object IDs", () => {

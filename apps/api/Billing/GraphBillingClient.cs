@@ -22,6 +22,12 @@ public sealed class BillingOptions
     /// <summary>Margin applied to cost lines with no catalog mapping (e.g. Azure consumption), in percent.</summary>
     public decimal FallbackMarginPercent { get; set; }
 
+    /// <summary>
+    /// Optional customer tenant IDs for which statements may be generated (e.g. a test customer). Ingestion,
+    /// reconciliation and profitability still cover every customer; empty means statements for all customers.
+    /// </summary>
+    public string[]? StatementTenantIds { get; set; }
+
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan MaxWait { get; set; } = TimeSpan.FromMinutes(30);
 }

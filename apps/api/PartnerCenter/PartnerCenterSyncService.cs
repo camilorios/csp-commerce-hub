@@ -88,16 +88,47 @@ public sealed class PartnerCenterSyncService(
             orgs = orgs.Where(o => allowed.Contains(o.TenantId)).ToList();
         }
 
-        foreach (var org in orgs)
+        // Partner Center latency (~4 s per customer) dominates, so subscriptions are fetched for several customers
+        // concurrently; database writes stay sequential on the single DbContext.
+        var parallelism = Math.Max(1, options.Value.SubscriptionSyncParallelism);
+        foreach (var batch in orgs.Chunk(parallelism * 4))
         {
-            var local = await db.CustomerSubscriptions
-                .Where(s => s.OrganizationId == org.Id)
-                .ToDictionaryAsync(s => s.PartnerCenterSubscriptionId, ct);
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            try
+            var fetched = new System.Collections.Concurrent.ConcurrentDictionary<Guid, (List<PcSubscription>? Items, PartnerCenterException? Error)>();
+            await Parallel.ForEachAsync(batch, new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = ct }, async (org, token) =>
             {
-                await foreach (var pc in client.GetSubscriptionsAsync(org.TenantId, correlationId, ct))
+                try
+                {
+                    var items = new List<PcSubscription>();
+                    await foreach (var pc in client.GetSubscriptionsAsync(org.TenantId, correlationId, token))
+                    {
+                        items.Add(pc);
+                    }
+                    fetched[org.Id] = (items, null);
+                }
+                catch (PartnerCenterException ex)
+                {
+                    // Isolate per-customer failures (e.g. 403 when the reseller relationship was removed).
+                    fetched[org.Id] = (null, ex);
+                }
+            });
+
+            foreach (var org in batch)
+            {
+                var (items, error) = fetched[org.Id];
+                if (error is not null)
+                {
+                    failed++;
+                    errors.Add($"org {org.Id}: HTTP {error.StatusCode}{(error.ErrorCode is { } c ? $" code {c}" : "")}");
+                    logger.LogWarning("Subscription sync failed for organization {OrganizationId}: {Status} {Code} (request {RequestId})",
+                        org.Id, error.StatusCode, error.ErrorCode, error.RequestId);
+                    continue;
+                }
+
+                var local = await db.CustomerSubscriptions
+                    .Where(s => s.OrganizationId == org.Id)
+                    .ToDictionaryAsync(s => s.PartnerCenterSubscriptionId, ct);
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pc in items!)
                 {
                     read++;
                     seen.Add(pc.Id);
@@ -115,26 +146,16 @@ public sealed class PartnerCenterSyncService(
                     }
                     sub.LastSyncedAt = now;
                 }
-            }
-            catch (PartnerCenterException ex)
-            {
-                // Isolate per-customer failures (e.g. 403 when the reseller relationship was removed).
-                failed++;
-                errors.Add($"org {org.Id}: HTTP {ex.StatusCode}{(ex.ErrorCode is { } c ? $" code {c}" : "")}");
-                logger.LogWarning("Subscription sync failed for organization {OrganizationId}: {Status} {Code} (request {RequestId})",
-                    org.Id, ex.StatusCode, ex.ErrorCode, ex.RequestId);
+
+                foreach (var missing in local.Values.Where(s => !seen.Contains(s.PartnerCenterSubscriptionId) && s.MissingFromSourceSince is null))
+                {
+                    missing.MissingFromSourceSince = now;
+                    updated++;
+                }
+
+                await db.SaveChangesAsync(ct);
                 db.ChangeTracker.Clear();
-                continue;
             }
-
-            foreach (var missing in local.Values.Where(s => !seen.Contains(s.PartnerCenterSubscriptionId) && s.MissingFromSourceSince is null))
-            {
-                missing.MissingFromSourceSince = now;
-                updated++;
-            }
-
-            await db.SaveChangesAsync(ct);
-            db.ChangeTracker.Clear();
         }
 
         return new SyncCounts(read, created, updated, failed, errors.Count == 0 ? null : Truncate(string.Join("; ", errors)));

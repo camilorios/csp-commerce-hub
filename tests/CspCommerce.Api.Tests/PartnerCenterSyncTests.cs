@@ -127,6 +127,27 @@ public sealed class PartnerCenterSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task SubscriptionSync_FetchesCustomersConcurrently_WithBoundedParallelism()
+    {
+        var tenants = Enumerable.Range(0, 12).Select(_ => Guid.NewGuid()).ToList();
+        foreach (var (tenant, i) in tenants.Select((t, i) => (t, i)))
+        {
+            _factory.PartnerCenter.Customers.Add(FakePartnerCenter.Customer(tenant, $"Parallel {i}"));
+            _factory.PartnerCenter.Subscriptions[tenant] = [FakePartnerCenter.Subscription($"p-{i}", "Microsoft 365 E3", i + 1)];
+        }
+        await RunSyncAsync("customers");
+        _factory.PartnerCenter.SubscriptionDelay = TimeSpan.FromMilliseconds(150);
+
+        var run = await RunSyncAsync("subscriptions");
+
+        Assert.Equal(SyncStatus.Succeeded, run.Status);
+        Assert.Equal((12, 12), (run.ItemsRead, run.ItemsCreated));
+        Assert.InRange(_factory.PartnerCenter.MaxConcurrentSubscriptionCalls, 2, 4); // default parallelism = 4
+        var quantities = await _factory.WithDbAsync(db => db.CustomerSubscriptions.OrderBy(s => s.Quantity).Select(s => s.Quantity).ToListAsync());
+        Assert.Equal(Enumerable.Range(1, 12), quantities);
+    }
+
+    [Fact]
     public async Task SubscriptionSync_HonoursTenantAllowlist()
     {
         var testCustomer = Guid.NewGuid();

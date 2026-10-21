@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { customerUser, finance, operator } from "../test/fixtures";
 import { isAuthConfigured, readConfigFromEnv } from "./config";
 import { formatLocal, formatUsd } from "./format";
-import { navigationFor } from "./navigation";
+import { customerNavigation, isConsolePath, partnerNavigation } from "./navigation";
 
 describe("runtime config", () => {
   it("applies defaults and rejects unsafe brand colors", () => {
@@ -28,12 +28,16 @@ describe("runtime config", () => {
 });
 
 describe("navigation and formatting", () => {
-  it("shows customer sections to members and approvals to partner managers", () => {
-    expect(navigationFor(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/orders", "/portal/subscriptions", "/portal/statements"]);
-    expect(navigationFor(finance).map((i) => i.href)).toEqual(["/portal", "/portal/admin/billing"]);
-    expect(navigationFor(operator).map((i) => i.href)).toEqual([
-      "/portal", "/portal/approvals", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/sync",
+  it("separates the customer portal from the partner console", () => {
+    expect(customerNavigation(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/subscriptions", "/portal/orders", "/portal/statements"]);
+    expect(partnerNavigation(customerUser)).toEqual([]);
+    expect(customerNavigation(finance)).toEqual([]);
+    expect(partnerNavigation(finance).map((i) => i.href)).toEqual(["/portal/admin", "/portal/admin/billing"]);
+    expect(partnerNavigation(operator).map((i) => i.href)).toEqual([
+      "/portal/admin", "/portal/admin/approvals", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/sync",
     ]);
+    expect(isConsolePath("/portal/admin/sync")).toBe(true);
+    expect(isConsolePath("/portal/catalog")).toBe(false);
   });
 
   it("formats USD and an optional local currency", () => {

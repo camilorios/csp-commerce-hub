@@ -63,8 +63,15 @@ public sealed class PriceListTests : IDisposable
             var category = new ProductCategory { Name = "Business", Slug = "business" };
             var i = new CatalogItem
             {
-                Sku = "BB-Y", Name = "Business Basic", Category = category, TermDuration = "P1Y", BillingCycle = "monthly", CostUsd = 1m,
-                PartnerCenterProductId = "CFQ7TTC0LH18", PartnerCenterSkuId = "0001", PartnerCenterAvailabilityId = "AV1",
+                Sku = "BB-Y",
+                Name = "Business Basic",
+                Category = category,
+                TermDuration = "P1Y",
+                BillingCycle = "monthly",
+                CostUsd = 1m,
+                PartnerCenterProductId = "CFQ7TTC0LH18",
+                PartnerCenterSkuId = "0001",
+                PartnerCenterAvailabilityId = "AV1",
             };
             db.CatalogItems.Add(i);
             await db.SaveChangesAsync();

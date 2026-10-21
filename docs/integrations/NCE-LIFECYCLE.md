@@ -79,3 +79,19 @@ Se evalúan justo antes de escribir, sobre el **recurso vivo** de Partner Center
 - Consultar `provisioningstatus` del pedido para obtener el ID de suscripción cuando el checkout es asíncrono.
 - Recuperar operaciones `InProgress` al arrancar el proceso (hoy se reanudan al volver a pedir el aprovisionamiento).
 - Cola en Service Bus (PC-03).
+
+## Autorización de escrituras reales (2026-10-20)
+
+El propietario autorizó **explícitamente** escrituras **Live** únicamente para el cliente de prueba `cdffd03c-b908-4c9a-adeb-d236db4e6614` y aceptó la atestación partner-of-record.
+
+Configuración del environment `dev`:
+- `PARTNER_CENTER_WRITE_MODE=Live`
+- `PARTNER_CENTER_WRITE_TENANT_IDS=cdffd03c-…` (allowlist de un solo cliente)
+- `PARTNER_CENTER_ATTESTATION_ACCEPTED=true`
+
+Para el resto de los clientes no cambia nada:
+- el `WriteGuardHandler` bloquea cualquier escritura fuera de la allowlist;
+- la sync, la facturación y la rentabilidad siguen en **solo lectura**;
+- los estados de cuenta solo se generan para el cliente de prueba (`BILLING_STATEMENT_TENANT_IDS`).
+
+**Revertir**: `PARTNER_CENTER_WRITE_MODE=DryRun` y volver a desplegar.

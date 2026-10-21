@@ -28,7 +28,8 @@ Menú lateral: **Resumen · Aprobaciones · Clientes y accesos · Catálogo y pr
 ### Catálogo y precios
 
 1. La primera vez, pulsa **Crear categorías recomendadas**: familias de planes (Business, Enterprise, Frontline, Office 365, Apps Only, Education, Nonprofit, Government, Azure) y grupos de add-ons (Seguridad, Cumplimiento, Comunicaciones, IA, Dispositivos).
-2. **+ Agregar producto desde Partner Center**: buscas el producto sincronizado, eliges la oferta, indicas costo y margen. Se crea como borrador.
+2. **Construir el catálogo desde la lista de precios** (recomendado): en Partner Center ve a *Pricing → Price lists → NCE*, marca *License-based services* y pulsa *Download*. Sube el .zip o .csv en la consola. La plataforma propone las licencias más vendidas (Business, E3/E5, F1/F3, Office 365, Apps, Exchange, Teams, Copilot, Defender, Entra, Intune, Power BI, Visio, Project) con tu **costo real** y el **precio ERP** de Microsoft. Eliges precio ERP o costo + margen y se crean como borradores. Con **Actualizar costos del catálogo** se reprecian los productos existentes cuando subes una lista nueva. La API de precios de Microsoft no admite autenticación solo de aplicación, por eso el archivo se sube a mano.
+3. Alternativa: **+ Agregar producto desde Partner Center**: buscas el producto sincronizado, eliges la oferta, indicas costo y margen. Se crea como borrador.
 3. **Editar** abre un panel con vista previa en vivo de la tarjeta que verá el cliente:
    - nombre visible, categoría, etiqueta ("Más vendido"), "Ideal para", características (una por línea) y **Destacar en “Más populares”**;
    - precio: costo + **margen** o **precio fijo**, con la ganancia y el margen real calculados al instante;

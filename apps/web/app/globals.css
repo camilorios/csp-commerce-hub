@@ -310,3 +310,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 
 .pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0.15rem 1rem; max-height: 18rem; overflow-y: auto; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .table-wrap td select, .table-wrap td input { max-width: 100%; }
+.pricelist-status { border-left: 4px solid var(--brand); padding-left: 1rem; }
+.pricelist-status ol { margin: 0.25rem 0; }
+label.button { display: inline-flex; flex-direction: row; color: var(--text); cursor: pointer; }
+tr.muted td { color: var(--muted); }

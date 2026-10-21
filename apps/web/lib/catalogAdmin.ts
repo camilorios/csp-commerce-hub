@@ -122,12 +122,24 @@ export const isGuid = (value: string) => GUID.test(value.trim());
 
 export const offerKey = (o: ProductOffer) => `${o.availabilityId}|${o.termDuration}|${o.billingCycle}`;
 
+/** Identity of a sellable offer in our catalog: product, SKU, term and billing cycle. */
+export const offerIdentity = (productId: string | null, skuId: string | null, term: string | null, billing: string | null) =>
+  [productId ?? "", skuId ?? "", term ?? "", billing ?? ""].join("|");
+
 /**
- * Offers not yet in the catalog, best first: paid before trial, then annual commitment billed monthly
- * (the usual NCE choice), then monthly commitment.
+ * Offers not yet in our catalog, best first: paid before trial, then annual commitment billed monthly
+ * (the usual NCE choice), then monthly commitment. Note: an offer's own catalogItemId is Partner Center's
+ * identifier, not ours, so existing items are matched by product, SKU, term and billing.
  */
-export function importableOffers(offers: ProductOffer[]): ProductOffer[] {
+export function importableOffers(productId: string, offers: ProductOffer[], existing: Set<string> = new Set()): ProductOffer[] {
   const rank = (o: ProductOffer) =>
     (o.isTrial ? 10 : 0) + (o.termDuration === "P1Y" && o.billingCycle === "monthly" ? 0 : o.termDuration === "P1M" ? 1 : 2);
-  return offers.filter((o) => !o.catalogItemId).sort((a, b) => rank(a) - rank(b));
+  return offers
+    .filter((o) => !existing.has(offerIdentity(productId, o.skuId, o.termDuration, o.billingCycle)))
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+/** Partner Center offer matching a price-list row (SKU, term and billing cycle), preferring non-trial. */
+export function matchOffer(offers: ProductOffer[], skuId: string, term: string | null, billing: string | null): ProductOffer | undefined {
+  return offers.filter((o) => o.skuId === skuId && o.termDuration === term && o.billingCycle === billing).sort((a, b) => Number(a.isTrial) - Number(b.isTrial))[0];
 }

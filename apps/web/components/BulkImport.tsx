@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { buildItemFromOffer, importableOffers, kindFor, listPrice, offerKey, offerLabel, suggestSku } from "../lib/catalogAdmin";
+import { buildItemFromOffer, importableOffers, kindFor, listPrice, offerIdentity, offerKey, offerLabel, suggestSku } from "../lib/catalogAdmin";
 import { formatUsd } from "../lib/format";
 import { useSession } from "../lib/session";
-import type { Category, PartnerCenterProduct, ProductOffer } from "../lib/types";
+import type { CatalogItemAdmin, Category, PartnerCenterProduct, ProductOffer } from "../lib/types";
 import { errorMessage } from "../lib/useLoader";
 
 interface Row {
@@ -23,7 +23,7 @@ interface Row {
  * Bulk import of synced Partner Center products as draft catalog items. Partner Center does not return the
  * partner's cost, so it is typed per row; items are created unpublished for review in the editor.
  */
-export function BulkImport({ categories, onCreated }: { categories: Category[]; onCreated: (count: number) => void }) {
+export function BulkImport({ categories, items, onCreated }: { categories: Category[]; items: CatalogItemAdmin[]; onCreated: (count: number) => void }) {
   const { api } = useSession();
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<PartnerCenterProduct[] | null>(null);
@@ -51,7 +51,8 @@ export function BulkImport({ categories, onCreated }: { categories: Category[]; 
     }
     setRows((rs) => [...rs, { product: p, offers: null, offer: "", name: p.title ?? p.productId, categoryId: defaults.categoryId, cost: "", margin: defaults.margin, state: "loading" }]);
     try {
-      const offers = importableOffers(await api.productOffers(p.productId));
+      const existing = new Set(items.map((i) => offerIdentity(i.partnerCenterProductId, i.partnerCenterSkuId, i.termDuration, i.billingCycle)));
+      const offers = importableOffers(p.productId, await api.productOffers(p.productId), existing);
       const first = offers[0];
       patch(p.productId, first
         ? { offers, offer: offerKey(first), name: first.skuTitle ?? p.title ?? p.productId, state: "ready" }

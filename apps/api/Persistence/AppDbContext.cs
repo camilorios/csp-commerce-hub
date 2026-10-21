@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<CustomerPrice> CustomerPrices => Set<CustomerPrice>();
     public DbSet<CatalogItemAudience> CatalogItemAudiences => Set<CatalogItemAudience>();
+    public DbSet<PriceListEntry> PriceListEntries => Set<PriceListEntry>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
@@ -153,6 +154,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasIndex(x => x.Sku).IsUnique();
             b.HasIndex(x => new { x.PartnerCenterProductId, x.PartnerCenterSkuId });
             b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<PriceListEntry>(b =>
+        {
+            b.ToTable("price_list_entries");
+            b.Property(x => x.Market).HasMaxLength(8);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.ProductId).HasMaxLength(64);
+            b.Property(x => x.SkuId).HasMaxLength(64);
+            b.Property(x => x.ProductTitle).HasMaxLength(300);
+            b.Property(x => x.SkuTitle).HasMaxLength(300);
+            b.Property(x => x.TermDuration).HasMaxLength(16);
+            b.Property(x => x.BillingCycle).HasMaxLength(16);
+            b.Property(x => x.Segment).HasMaxLength(32);
+            b.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            b.Property(x => x.ErpPrice).HasPrecision(18, 4);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.Market, x.ProductId, x.SkuId, x.TermDuration, x.BillingCycle });
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 

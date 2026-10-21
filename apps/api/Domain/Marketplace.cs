@@ -79,6 +79,30 @@ public class CatalogItem : Entity
     public string? PartnerCenterAvailabilityId { get; set; }
 }
 
+/// <summary>
+/// One row of the Partner Center license-based (NCE) price list, uploaded by the partner. Gives the partner's
+/// cost (UnitPrice) and Microsoft's suggested retail price (ERP) per product, SKU, term and billing plan.
+/// </summary>
+public class PriceListEntry : Entity
+{
+    public required string Market { get; set; }
+    public required string Currency { get; set; }
+    public required string ProductId { get; set; }
+    public required string SkuId { get; set; }
+    public required string ProductTitle { get; set; }
+    public required string SkuTitle { get; set; }
+    public string? TermDuration { get; set; }
+
+    /// <summary>monthly | annual | triennial | none, matching catalog item billing cycles.</summary>
+    public string? BillingCycle { get; set; }
+
+    public string? Segment { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal? ErpPrice { get; set; }
+    public DateTimeOffset? EffectiveStartDate { get; set; }
+    public DateTimeOffset? EffectiveEndDate { get; set; }
+}
+
 /// <summary>Organization allowed to see an item published to selected customers only.</summary>
 public class CatalogItemAudience : Entity
 {

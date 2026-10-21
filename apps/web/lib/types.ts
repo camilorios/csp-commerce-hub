@@ -221,6 +221,36 @@ export interface CatalogItemAdmin extends Merchandising {
   audience: { organizationId: string; name: string }[];
 }
 
+export interface PriceListSummary {
+  market: string;
+  currency: string;
+  rows: number;
+  products: number;
+  importedAt: string;
+}
+
+export interface PriceListOffer {
+  productId: string;
+  skuId: string;
+  productTitle: string;
+  skuTitle: string;
+  termDuration: string | null;
+  billingCycle: string | null;
+  segment: string | null;
+  costUsd: number;
+  erpPriceUsd: number | null;
+  suggestedCategorySlug: string | null;
+  isAddOn: boolean;
+  isRecommended: boolean;
+  catalogItemId: string | null;
+}
+
+export interface ApplyCostsResult {
+  updated: number;
+  unchanged: number;
+  notInPriceList: number;
+}
+
 export interface CustomerPriceRow {
   organizationId: string;
   organizationName: string;

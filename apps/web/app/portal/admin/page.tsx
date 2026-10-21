@@ -7,7 +7,7 @@ import { useLoader } from "../../../lib/useLoader";
 
 const steps = [
   { href: "/portal/admin/sync", title: "Sincroniza Partner Center", text: "Trae clientes, suscripciones y productos desde Microsoft. Es solo lectura." },
-  { href: "/portal/admin/catalog", title: "Publica el catálogo y precios", text: "Elige qué productos ven tus clientes y a qué precio en USD." },
+  { href: "/portal/admin/catalog", title: "Construye el catálogo y precios", text: "Sube la lista de precios NCE de Partner Center, elige las licencias más vendidas y publícalas." },
   { href: "/portal/admin/organizations", title: "Da acceso a los clientes", text: "Vincula usuarios de cada tenant como Administrador o Usuario, o aprueba sus solicitudes." },
   { href: "/portal", title: "Compra como cliente", text: "Entra al portal de autoservicio, agrega productos al carrito y envía el pedido." },
   { href: "/portal/admin/approvals", title: "Aprueba y aprovisiona", text: "Revisa el pedido, simúlalo (DryRun) y aprovisiónalo en Microsoft." },

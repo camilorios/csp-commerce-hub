@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, ApplyCostsResult, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -36,9 +36,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       method,
       headers: {
         Authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
     if (!response.ok) {
       let problem: ProblemDetails | null = null;
@@ -106,6 +106,18 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     adminItems: () => request<CatalogItemAdmin[]>("GET", "/api/v1/marketplace/admin/items"),
     createCategory: (name: string, slug: string, sortOrder = 0, group: CategoryGroup = "Plan") =>
       request<Category>("POST", "/api/v1/marketplace/categories", { name, slug, sortOrder, group }),
+    priceListSummary: () => request<PriceListSummary>("GET", "/api/v1/marketplace/admin/price-list").catch((e) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
+    uploadPriceList: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<PriceListSummary>("POST", "/api/v1/marketplace/admin/price-list", form);
+    },
+    priceListOffers: (search = "") =>
+      request<PriceListOffer[]>("GET", `/api/v1/marketplace/admin/price-list/offers${search ? `?${new URLSearchParams({ search })}` : ""}`),
+    applyPriceListCosts: () => request<ApplyCostsResult>("POST", "/api/v1/marketplace/admin/price-list/apply-costs"),
     itemPrices: (itemId: string) => request<CustomerPriceRow[]>("GET", `/api/v1/marketplace/admin/items/${itemId}/prices`),
     setCustomerPrice: (organizationId: string, itemId: string, price: { marginPercent: number | null; fixedUnitPriceUsd: number | null }) =>
       request<PriceQuote>("PUT", `${org(organizationId)}/prices/${itemId}`, price),

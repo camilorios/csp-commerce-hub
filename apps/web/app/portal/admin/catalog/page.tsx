@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { BulkImport } from "../../../../components/BulkImport";
 import { PlanCard } from "../../../../components/PlanCard";
+import { PriceListBuilder } from "../../../../components/PriceListBuilder";
 import {
   buildItemFromOffer, effectiveMargin, listPrice, offerLabel, recommendedCategories, slugify, suggestSku, withPublication, type ItemDraft,
 } from "../../../../lib/catalogAdmin";
@@ -65,7 +66,7 @@ export default function CatalogAdminPage() {
       </div>
 
       <ol className="howto">
-        <li><strong>Agrega</strong> productos desde Partner Center (abajo).</li>
+        <li><strong>Sube</strong> la lista de precios de Partner Center y elige las licencias más vendidas (abajo).</li>
         <li><strong>Edita</strong> nombre, características, costo y margen o precio fijo.</li>
         <li><strong>Publica</strong> para todos los clientes o solo para algunos, con precios especiales por cliente.</li>
       </ol>
@@ -119,8 +120,12 @@ export default function CatalogAdminPage() {
       </div>
 
       <details className="card add-panel" open={items.data?.length === 0}>
-        <summary><strong>+ Importar varios productos desde Partner Center</strong></summary>
-        <BulkImport categories={cats} onCreated={(n) => { setMessage({ ok: true, text: `${n} borrador${n === 1 ? "" : "es"} creado${n === 1 ? "" : "s"}. Edítalos y publícalos.` }); setStatus("draft"); items.reload(); }} />
+        <summary><strong>Construir el catálogo desde la lista de precios de Partner Center</strong> <span className="muted">· recomendado</span></summary>
+        <PriceListBuilder categories={cats} onChanged={(text) => { setMessage({ ok: true, text }); items.reload(); }} />
+      </details>
+      <details className="card add-panel">
+        <summary><strong>+ Importar varios productos (costo manual)</strong></summary>
+        <BulkImport categories={cats} items={all} onCreated={(n) => { setMessage({ ok: true, text: `${n} borrador${n === 1 ? "" : "es"} creado${n === 1 ? "" : "s"}. Edítalos y publícalos.` }); setStatus("draft"); items.reload(); }} />
       </details>
       <details className="card add-panel">
         <summary><strong>+ Agregar un producto desde Partner Center</strong></summary>

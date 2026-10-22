@@ -372,6 +372,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         {
             b.ToTable("statement_lines");
             b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Category).HasConversion<string>().HasMaxLength(24);
             b.Property(x => x.Description).HasMaxLength(500);
             b.Property(x => x.SubscriptionId).HasMaxLength(64);
             b.Property(x => x.Quantity).HasPrecision(18, 6);

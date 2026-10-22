@@ -344,3 +344,27 @@ a.button.primary { background: var(--brand); border-color: var(--brand); color: 
   .usecase-aside { position: static; }
   .rec-buy { align-items: flex-start; }
 }
+
+/* --- Monthly invoice --- */
+.invoice { display: flex; flex-direction: column; gap: 1.25rem; }
+.invoice-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.invoice-head h2 { margin: 0.15rem 0; font-size: 1.6rem; }
+.invoice-head p { margin: 0; }
+.invoice-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
+.invoice-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.75rem; }
+.invoice-totals div { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.75rem 1rem; background: var(--bg); border-radius: 10px; }
+.invoice-totals span { font-size: 0.8rem; color: var(--muted); }
+.invoice-totals strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.invoice-totals .grand { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); }
+.invoice-totals .grand strong { color: var(--brand); }
+.invoice-section-head { display: flex; justify-content: space-between; align-items: baseline; }
+.invoice-section-head h3 { margin: 0; }
+.invoice-section p { margin: 0.25rem 0 0.5rem; }
+tr[aria-current="true"] td { background: color-mix(in srgb, var(--brand) 8%, transparent); }
+@media print {
+  .topbar, .tabs, .no-print, .skip-link, .sidebar { display: none !important; }
+  body { background: #fff; }
+  main.content { padding: 0; max-width: none; }
+  .invoice { border: none; padding: 0; }
+  .table-wrap { overflow: visible; border: none; }
+}

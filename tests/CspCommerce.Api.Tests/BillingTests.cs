@@ -158,6 +158,15 @@ public sealed class BillingFlowTests : IDisposable
         var b = rows.Single(r => r.OrganizationName == "Cliente B");
         Assert.Equal((100m, 100m, 1), (b.Cost, b.Revenue, b.UnmappedLines)); // Azure usage, fallback margin 0 %
 
+        // Monthly invoice sections: licenses vs Azure consumption, and the period taken from the charges.
+        var statementA = await finance.GetFromJsonAsync<StatementDto>($"/api/v1/billing/statements/{a.StatementId}", Json);
+        var statementB = await finance.GetFromJsonAsync<StatementDto>($"/api/v1/billing/statements/{b.StatementId}", Json);
+        Assert.Equal(new StatementTotalsDto(57.60m, 0m, 0m), statementA!.Totals);
+        Assert.Equal(new StatementTotalsDto(0m, 100m, 0m), statementB!.Totals);
+        Assert.All(statementB.Lines, l => Assert.Equal(StatementLineCategory.AzureConsumption, l.Category));
+        Assert.Equal((new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 9, 30, 0, 0, 0, TimeSpan.Zero)),
+            (statementA.PeriodStart, statementA.PeriodEnd));
+
         var adjusted = await (await finance.PostAsJsonAsync($"/api/v1/billing/statements/{a.StatementId}/adjustments", new AdjustmentRequest("Descuento comercial", -7.6m), Json))
             .Content.ReadFromJsonAsync<StatementDto>(Json);
         Assert.Equal(50.00m, adjusted!.Revenue);

@@ -25,13 +25,17 @@ public sealed record ProfitabilityRow(
     Guid OrganizationId, string OrganizationName, Guid? StatementId, StatementStatus? Status, decimal Cost, decimal Revenue,
     decimal Margin, decimal? MarginPercent, int UnmappedLines);
 
-public sealed record StatementLineDto(Guid Id, StatementLineKind Kind, string Description, string? SubscriptionId, decimal Quantity,
-    decimal Revenue, decimal? Cost, string? PricingBasis, DateTimeOffset? ChargeStartDate, DateTimeOffset? ChargeEndDate);
+public sealed record StatementLineDto(Guid Id, StatementLineKind Kind, StatementLineCategory Category, string Description, string? SubscriptionId,
+    decimal Quantity, decimal Revenue, decimal? Cost, string? PricingBasis, DateTimeOffset? ChargeStartDate, DateTimeOffset? ChargeEndDate);
+
+/// <summary>Revenue per invoice section, so the customer sees licenses and Azure consumption separately.</summary>
+public sealed record StatementTotalsDto(decimal Licenses, decimal AzureConsumption, decimal Adjustments);
 
 public sealed record StatementDto(
     Guid Id, string Number, Guid OrganizationId, string MicrosoftInvoiceNumber, StatementStatus Status, string Currency,
     decimal Revenue, decimal? Cost, decimal? Margin, int? UnmappedLines, string? FiscalAuthorizationNumber,
-    Guid ConcurrencyStamp, IReadOnlyList<StatementLineDto> Lines);
+    Guid ConcurrencyStamp, IReadOnlyList<StatementLineDto> Lines, DateTimeOffset? PeriodStart = null, DateTimeOffset? PeriodEnd = null,
+    StatementTotalsDto? Totals = null, DateTimeOffset? IssuedAt = null);
 
 public sealed record AdjustmentRequest(string? Description, decimal AmountUsd);
 
@@ -239,13 +243,23 @@ public static class BillingEndpoints
         return Results.Ok(export);
     }
 
-    private static StatementDto ToDto(CustomerStatement s, string invoiceNumber, bool includeCost) => new(
-        s.Id, s.Number, s.OrganizationId, invoiceNumber, s.Status, s.Currency, s.RevenueUsd,
-        includeCost ? s.CostUsd : null, includeCost ? s.MarginUsd : null, includeCost ? s.UnmappedLineCount : null,
-        s.FiscalAuthorizationNumber, s.ConcurrencyStamp,
-        s.Lines.Where(l => !l.IsDeleted).OrderBy(l => l.Kind).ThenBy(l => l.Description)
-            .Select(l => new StatementLineDto(l.Id, l.Kind, l.Description, l.SubscriptionId, l.Quantity, l.RevenueUsd,
-                includeCost ? l.CostUsd : null, includeCost ? l.PricingBasis : null, l.ChargeStartDate, l.ChargeEndDate)).ToList());
+    private static StatementDto ToDto(CustomerStatement s, string invoiceNumber, bool includeCost)
+    {
+        var lines = s.Lines.Where(l => !l.IsDeleted).ToList();
+        var charges = lines.Where(l => l.Kind == StatementLineKind.Charge).ToList();
+        decimal Sum(StatementLineCategory c) => lines.Where(l => l.Category == c).Sum(l => l.RevenueUsd);
+        return new(
+            s.Id, s.Number, s.OrganizationId, invoiceNumber, s.Status, s.Currency, s.RevenueUsd,
+            includeCost ? s.CostUsd : null, includeCost ? s.MarginUsd : null, includeCost ? s.UnmappedLineCount : null,
+            s.FiscalAuthorizationNumber, s.ConcurrencyStamp,
+            lines.OrderBy(l => l.Category).ThenBy(l => l.Description)
+                .Select(l => new StatementLineDto(l.Id, l.Kind, l.Category, l.Description, l.SubscriptionId, l.Quantity, l.RevenueUsd,
+                    includeCost ? l.CostUsd : null, includeCost ? l.PricingBasis : null, l.ChargeStartDate, l.ChargeEndDate)).ToList(),
+            // The billing period comes from the charges themselves: Microsoft invoices are registered by number only.
+            charges.Min(l => l.ChargeStartDate), charges.Max(l => l.ChargeEndDate),
+            new StatementTotalsDto(Sum(StatementLineCategory.License), Sum(StatementLineCategory.AzureConsumption), Sum(StatementLineCategory.Adjustment)),
+            s.FiscalCertifiedAt ?? s.ApprovedAt);
+    }
 
     /// <summary>Partner staff see cost and margin; customers see only approved/issued statements, without cost.</summary>
     private static async Task<IResult> GetStatementAsync(Guid id, AppDbContext db, ICurrentUser user, CancellationToken ct)
@@ -293,6 +307,7 @@ public static class BillingEndpoints
         {
             StatementId = statement.Id,
             Kind = StatementLineKind.Adjustment,
+            Category = StatementLineCategory.Adjustment,
             Description = description,
             Quantity = 1,
             RevenueUsd = decimal.Round(request.AmountUsd, 2, MidpointRounding.AwayFromZero),

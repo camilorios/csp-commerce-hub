@@ -1,110 +1,145 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { notifyCartChanged } from "../../../components/AppShell";
 import { ensureDraft } from "../../../lib/api";
-import { formatLocal, formatUsd, termLabel } from "../../../lib/format";
+import { formatUsd } from "../../../lib/format";
+import { commitmentText, countBy, emptyFilters, filterCatalog, kindInfo, priceUnit, type MarketFilters } from "../../../lib/marketplace";
 import { useSession } from "../../../lib/session";
-import type { CatalogItem } from "../../../lib/types";
+import type { CatalogItem, CatalogItemKind } from "../../../lib/types";
 import { errorMessage, useLoader } from "../../../lib/useLoader";
 
-export default function CatalogPage() {
+export default function MarketplacePage() {
   const { api, organizationId } = useSession();
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-
+  const [filters, setFilters] = useState<MarketFilters>(emptyFilters);
+  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const categories = useLoader(() => api.categories(), [api]);
-  const items = useLoader(
-    organizationId ? () => api.catalog(organizationId, { search: query, categoryId: categoryId || undefined }) : null,
-    [api, organizationId, query, categoryId],
+  const items = useLoader(organizationId ? () => api.allCatalog(organizationId) : null, [api, organizationId]);
+
+  if (!organizationId) return <p className="alert" role="alert">Selecciona una organización para ver el marketplace.</p>;
+
+  const all = items.data ?? [];
+  const visible = filterCatalog(all, filters);
+  const byCategory = countBy(all, (i) => i.categoryId);
+  const byKind = countBy(all, (i) => i.kind);
+  const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Marketplace</h1>
+          <p className="muted">Licencias de Microsoft 365, Azure y software. Precios en USD para tu organización.</p>
+        </div>
+        <label className="search">
+          <span className="sr-only">Buscar productos</span>
+          <input type="search" placeholder="Buscar productos…" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
+        </label>
+      </div>
+      <div aria-live="polite">
+        {toast && (
+          <p className={toast.ok ? "notice" : "alert"}>
+            {toast.text} {toast.ok && <Link href="/portal/cart">Ver carrito →</Link>}
+          </p>
+        )}
+      </div>
+
+      <div className="market">
+        <aside className="filters" aria-label="Filtros">
+          <section>
+            <div className="filter-head"><h2>Categorías</h2>{filters.categoryIds.length > 0 && <button className="link" onClick={() => setFilters({ ...filters, categoryIds: [] })}>Limpiar</button>}</div>
+            {categories.data?.map((c) => (
+              <label key={c.id} className="check">
+                <input type="checkbox" checked={filters.categoryIds.includes(c.id)} onChange={() => setFilters({ ...filters, categoryIds: toggle(filters.categoryIds, c.id) })} />
+                {c.name} <span className="muted">({byCategory[c.id] ?? 0})</span>
+              </label>
+            ))}
+          </section>
+          <section>
+            <div className="filter-head"><h2>Tipo</h2>{filters.kinds.length > 0 && <button className="link" onClick={() => setFilters({ ...filters, kinds: [] })}>Limpiar</button>}</div>
+            {(Object.keys(kindInfo) as CatalogItemKind[]).filter((k) => byKind[k]).map((k) => (
+              <label key={k} className="check">
+                <input type="checkbox" checked={filters.kinds.includes(k)} onChange={() => setFilters({ ...filters, kinds: toggle(filters.kinds, k) })} />
+                {kindInfo[k].label} <span className="muted">({byKind[k]})</span>
+              </label>
+            ))}
+          </section>
+          <section>
+            <h2>Ordenar</h2>
+            <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value as MarketFilters["sort"] })}>
+              <option value="name">Nombre</option>
+              <option value="price-asc">Precio: menor a mayor</option>
+              <option value="price-desc">Precio: mayor a menor</option>
+            </select>
+          </section>
+        </aside>
+
+        <section aria-label="Productos">
+          {items.error && <p className="alert" role="alert">{items.error}</p>}
+          {items.loading && <p className="muted" role="status">Cargando productos…</p>}
+          {items.data && <p className="muted result-count">{visible.length} de {all.length} productos</p>}
+          {items.data && all.length === 0 && (
+            <div className="empty card">
+              <h2>El marketplace está vacío</h2>
+              <p className="muted">Tu proveedor aún no ha publicado productos. Vuelve más tarde.</p>
+            </div>
+          )}
+          <div className="product-grid">
+            {visible.map((item) => (
+              <ProductCard key={item.id} item={item} categoryName={categories.data?.find((c) => c.id === item.categoryId)?.name}
+                onAdded={(text, ok) => { setToast({ ok, text }); if (ok) notifyCartChanged(); }} />
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
   );
+}
 
-  if (!organizationId) return <p className="alert" role="alert">Selecciona una organización para ver el catálogo.</p>;
-  // A local-currency column only appears when the platform is configured with one; Guatemala is USD only.
-  const localCurrency = items.data?.items.find((i) => i.price?.localCurrency)?.price?.localCurrency ?? null;
+function ProductCard({ item, categoryName, onAdded }: { item: CatalogItem; categoryName?: string; onAdded: (text: string, ok: boolean) => void }) {
+  const { api, organizationId } = useSession();
+  const [qty, setQty] = useState(item.minQuantity);
+  const [busy, setBusy] = useState(false);
+  const kind = kindInfo[item.kind];
+  const clamp = (n: number) => Math.min(item.maxQuantity, Math.max(item.minQuantity, n || item.minQuantity));
 
-  async function add(item: CatalogItem) {
-    const quantity = quantities[item.id] ?? item.minQuantity;
-    setBusy(item.id);
-    setMessage(null);
+  async function add() {
+    setBusy(true);
     try {
       const draft = await ensureDraft(api, organizationId!);
-      await api.addItem(draft, item.id, quantity);
-      setMessage({ ok: true, text: `${quantity} × ${item.name} añadido al pedido ${draft.number}.` });
+      await api.addItem(draft, item.id, qty);
+      onAdded(`Agregaste ${qty} × ${item.name} al carrito.`, true);
     } catch (e) {
-      setMessage({ ok: false, text: errorMessage(e) });
+      onAdded(errorMessage(e), false);
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
   return (
-    <>
-      <h1>Catálogo</h1>
-      <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()); }}>
-        <label>
-          Buscar
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nombre o SKU" />
-        </label>
-        <label>
-          Categoría
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">Todas</option>
-            {categories.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <button type="submit">Buscar</button>
-      </form>
-
-      <div aria-live="polite">
-        {message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}
-        {items.error && <p className="alert">{items.error}</p>}
-      </div>
-
-      {items.loading && <p className="muted" role="status">Cargando productos…</p>}
-      {items.data && items.data.items.length === 0 && <p className="muted">No hay productos que coincidan.</p>}
-      {items.data && items.data.items.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="muted" style={{ textAlign: "left", padding: "0.5rem 0.75rem" }}>
-              {items.data.totalCount} productos · Precios por unidad y periodo de facturación
-              {localCurrency && items.data.items[0]?.price?.exchangeRateDate && ` · Tipo de cambio ${items.data.items[0].price.exchangeRate} (${items.data.items[0].price.exchangeRateDate})`}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Producto</th>
-                <th scope="col">Plazo</th>
-                <th scope="col" className="num">Precio USD</th>
-                {localCurrency && <th scope="col" className="num">Precio {localCurrency}</th>}
-                <th scope="col">Cantidad</th>
-                <th scope="col"><span className="sr-only">Acción</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.data.items.map((item) => (
-                <tr key={item.id}>
-                  <td><strong>{item.name}</strong><div className="muted">{item.sku}</div></td>
-                  <td>{termLabel(item.termDuration, item.billingCycle)}</td>
-                  <td className="num">{item.price ? formatUsd(item.price.unitPriceUsd) : "—"}</td>
-                  {localCurrency && <td className="num">{formatLocal(item.price?.unitPriceLocal, localCurrency)}</td>}
-                  <td>
-                    <input
-                      type="number" aria-label={`Cantidad de ${item.name}`} style={{ width: "6rem" }}
-                      min={item.minQuantity} max={item.maxQuantity}
-                      value={quantities[item.id] ?? item.minQuantity}
-                      onChange={(e) => setQuantities({ ...quantities, [item.id]: Number(e.target.value) })}
-                    />
-                  </td>
-                  <td><button className="primary" disabled={busy !== null} onClick={() => add(item)}>Añadir al pedido</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <article className="product-card">
+      <div className="product-top">
+        <span className={`product-icon ${kind.tone}`} aria-hidden="true">{kind.short}</span>
+        <div>
+          <h3>{item.name}</h3>
+          <p className="muted small">{categoryName ?? kind.label} · {commitmentText(item.termDuration)}</p>
         </div>
-      )}
-    </>
+      </div>
+      {item.description && <p className="product-desc">{item.description}</p>}
+      <div className="product-bottom">
+        <div className="price">
+          {item.price ? <><strong>{formatUsd(item.price.unitPriceUsd)}</strong> <span className="muted small">{priceUnit(item)}</span></> : <span className="muted">Precio a consultar</span>}
+        </div>
+        <div className="buy">
+          <div className="stepper" role="group" aria-label={`Cantidad de ${item.name}`}>
+            <button type="button" aria-label="Menos" onClick={() => setQty(clamp(qty - 1))} disabled={qty <= item.minQuantity}>−</button>
+            <input inputMode="numeric" value={qty} aria-label="Cantidad" onChange={(e) => setQty(clamp(Number(e.target.value)))} />
+            <button type="button" aria-label="Más" onClick={() => setQty(clamp(qty + 1))} disabled={qty >= item.maxQuantity}>+</button>
+          </div>
+          <button className="primary" disabled={busy} onClick={add}>{busy ? "Agregando…" : "Agregar"}</button>
+        </div>
+      </div>
+    </article>
   );
 }

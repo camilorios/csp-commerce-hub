@@ -1,0 +1,100 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { notifyCartChanged } from "../../../components/AppShell";
+import { formatUsd, lineKindLabel } from "../../../lib/format";
+import { roleIn } from "../../../lib/permissions";
+import { useSession } from "../../../lib/session";
+import type { Order } from "../../../lib/types";
+import { errorMessage, useLoader } from "../../../lib/useLoader";
+
+export default function CartPage() {
+  const { api, me, organizationId } = useSession();
+  const draft = useLoader(organizationId ? () => api.orders(organizationId, "Draft").then((d) => d[0] ?? null) : null, [api, organizationId]);
+  const catalog = useLoader(organizationId ? () => api.allCatalog(organizationId) : null, [api, organizationId]);
+  const [updated, setUpdated] = useState<Order | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
+
+  const order = updated ?? draft.data;
+  const names = new Map(catalog.data?.map((i) => [i.id, i.name]) ?? []);
+  const isAdmin = roleIn(me, organizationId) === "CustomerAdmin";
+
+  async function run(fn: () => Promise<Order>, ok: string) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await fn();
+      setUpdated(result);
+      setMessage({ ok: true, text: ok });
+      notifyCartChanged();
+    } catch (e) {
+      setMessage({ ok: false, text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const submitted = order && order.status !== "Draft";
+
+  return (
+    <>
+      <h1>Carrito</h1>
+      <ol className="flow" aria-label="Cómo se procesa una compra">
+        <li className="done">Agregas productos o cambios</li>
+        <li className={submitted ? "done" : "now"}>Envías el pedido</li>
+        {!isAdmin && <li>Un administrador de tu empresa lo aprueba</li>}
+        <li>Tu proveedor lo revisa</li>
+        <li>Se aplica en Microsoft</li>
+      </ol>
+      <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
+
+      {draft.loading && <p className="muted" role="status">Cargando…</p>}
+      {draft.data === null && !updated && (
+        <div className="empty card">
+          <h2>Tu carrito está vacío</h2>
+          <p className="muted">Explora el <Link href="/portal/catalog">marketplace</Link> o cambia licencias desde <Link href="/portal/subscriptions">Mis suscripciones</Link>.</p>
+        </div>
+      )}
+
+      {order && order.status === "Draft" && (
+        <div className="cart">
+          <div className="card">
+            {order.lines.length === 0 && <p className="muted">No hay productos en el carrito.</p>}
+            {order.lines.map((l) => (
+              <div key={l.id} className="cart-line">
+                <div>
+                  <strong>{names.get(l.catalogItemId) ?? "Producto"}</strong>
+                  <div className="muted small">{lineKindLabel[l.kind]}{l.kind === "QuantityChange" && ` · de ${l.previousQuantity} a ${l.quantity} licencias`}{l.kind === "NewSubscription" && ` · ${l.quantity} licencias`}{l.kind === "Cancellation" && " · se cancela la suscripción"}</div>
+                </div>
+                <div className="cart-line-end">
+                  <strong>{formatUsd(l.lineTotalUsd)}</strong>
+                  <button className="link" disabled={busy} onClick={() => run(() => api.removeLine(order, l.id), "Producto quitado.")}>Quitar</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <aside className="card summary">
+            <h2>Resumen</h2>
+            <p className="summary-total"><span>Total por periodo</span><strong>{formatUsd(order.totalUsd)}</strong></p>
+            <p className="muted small">Los precios se confirman al enviar. Las reducciones y cancelaciones solo aplican dentro de la ventana de Microsoft (normalmente 7 días).</p>
+            <button className="primary block" disabled={busy || order.lines.length === 0} onClick={() => run(() => api.submit(order), isAdmin ? "Pedido enviado a tu proveedor." : "Pedido enviado. Un administrador de tu empresa debe aprobarlo.")}>
+              Enviar pedido
+            </button>
+            <p className="muted small">Pedido {order.number}</p>
+          </aside>
+        </div>
+      )}
+
+      {submitted && (
+        <div className="card">
+          <h2>Pedido {order.number} enviado</h2>
+          <p>Puedes seguir su estado en <Link href={`/portal/orders/${order.id}`}>Pedidos</Link>.</p>
+        </div>
+      )}
+    </>
+  );
+}

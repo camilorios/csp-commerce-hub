@@ -65,6 +65,17 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       if (opts.categoryId) q.set("categoryId", opts.categoryId);
       return request<PagedResult<CatalogItem>>("GET", `/api/v1/marketplace/items?${q}`);
     },
+    /** Every published item for the organization (pages of 100), for client-side filtering. */
+    allCatalog: async (organizationId: string) => {
+      const items: CatalogItem[] = [];
+      for (let page = 1; page <= 20; page++) {
+        const q = new URLSearchParams({ organizationId, page: String(page), pageSize: "100" });
+        const result = await request<PagedResult<CatalogItem>>("GET", `/api/v1/marketplace/items?${q}`);
+        items.push(...result.items);
+        if (items.length >= result.totalCount || result.items.length === 0) break;
+      }
+      return items;
+    },
     orders: (organizationId: string, status?: OrderStatus) =>
       request<Order[]>("GET", `${org(organizationId)}/orders${status ? `?status=${status}` : ""}`),
     order: (organizationId: string, orderId: string) => request<Order>("GET", `${org(organizationId)}/orders/${orderId}`),

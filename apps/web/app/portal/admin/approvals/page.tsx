@@ -1,10 +1,10 @@
 "use client";
 
-import { OrderActions } from "../../../components/OrderActions";
-import { formatDate, formatLocal, formatUsd } from "../../../lib/format";
-import { isPartnerManager } from "../../../lib/permissions";
-import { useSession } from "../../../lib/session";
-import { useLoader } from "../../../lib/useLoader";
+import { OrderActions } from "../../../../components/OrderActions";
+import { formatDate, formatLocal, formatUsd } from "../../../../lib/format";
+import { isPartnerManager } from "../../../../lib/permissions";
+import { useSession } from "../../../../lib/session";
+import { useLoader } from "../../../../lib/useLoader";
 
 export default function ApprovalsPage() {
   const { api, me } = useSession();

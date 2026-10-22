@@ -19,6 +19,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<CustomerPrice> CustomerPrices => Set<CustomerPrice>();
     public DbSet<CatalogItemAudience> CatalogItemAudiences => Set<CatalogItemAudience>();
     public DbSet<PriceListEntry> PriceListEntries => Set<PriceListEntry>();
+    public DbSet<QuoteRequest> QuoteRequests => Set<QuoteRequest>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
@@ -156,6 +157,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasIndex(x => new { x.PartnerCenterProductId, x.PartnerCenterSkuId });
             b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<QuoteRequest>(b =>
+        {
+            b.ToTable("quote_requests");
+            b.Property(x => x.Subject).HasMaxLength(200);
+            b.Property(x => x.Details).HasMaxLength(4000);
+            b.Property(x => x.Source).HasMaxLength(64);
+            b.Property(x => x.RequestedByName).HasMaxLength(200);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.Status, x.CreatedAt });
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
         });
 
         modelBuilder.Entity<PriceListEntry>(b =>

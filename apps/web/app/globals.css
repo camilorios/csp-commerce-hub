@@ -314,3 +314,33 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .pricelist-status ol { margin: 0.25rem 0; }
 label.button { display: inline-flex; flex-direction: row; color: var(--text); cursor: pointer; }
 tr.muted td { color: var(--muted); }
+
+/* --- Use cases and quotes --- */
+.usecase-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+.usecase-card { display: flex; flex-direction: column; gap: 0.5rem; text-align: left; padding: 1.25rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.usecase-card:hover { border-color: var(--brand); }
+.usecase-card .link-text { color: var(--brand); font-weight: 600; margin-top: auto; }
+.usecase-icon { font-size: 1.8rem; line-height: 1; }
+.usecase-icon.big { font-size: 2.5rem; }
+.usecase-head { display: flex; gap: 1rem; align-items: center; margin: 0.75rem 0 1rem; }
+.usecase-head h2 { margin: 0; }
+.usecase-head p { margin: 0.25rem 0 0; }
+.usecase-layout { display: grid; grid-template-columns: 1fr 20rem; gap: 1.5rem; align-items: start; }
+.usecase-layout h3 { margin: 0.5rem 0 0; }
+.usecase-aside { position: sticky; top: 7rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.usecase-aside h3 { margin: 0; }
+.rec-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.rec { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.rec.primary-rec { border-left: 4px solid var(--brand); }
+.rec p { margin: 0.25rem 0 0; }
+.rec-buy { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
+.quote-form { display: flex; flex-direction: column; gap: 0.6rem; }
+.quote-form label { display: flex; }
+.quote-card h3 { margin: 0; }
+.quote-details { white-space: pre-wrap; font: inherit; font-size: 0.9rem; background: var(--bg); padding: 0.75rem; border-radius: 8px; margin: 0.75rem 0; }
+a.button.primary { background: var(--brand); border-color: var(--brand); color: #fff; text-align: center; }
+@media (max-width: 860px) {
+  .usecase-layout { grid-template-columns: 1fr; }
+  .usecase-aside { position: static; }
+  .rec-buy { align-items: flex-start; }
+}

@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, ApplyCostsResult, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -118,6 +118,11 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     priceListOffers: (search = "") =>
       request<PriceListOffer[]>("GET", `/api/v1/marketplace/admin/price-list/offers${search ? `?${new URLSearchParams({ search })}` : ""}`),
     applyPriceListCosts: () => request<ApplyCostsResult>("POST", "/api/v1/marketplace/admin/price-list/apply-costs"),
+    requestQuote: (organizationId: string, quote: { subject: string; details: string | null; userCount: number | null; source: string | null }) =>
+      request<QuoteRequest>("POST", `${org(organizationId)}/quote-requests`, quote),
+    organizationQuotes: (organizationId: string) => request<QuoteRequest[]>("GET", `${org(organizationId)}/quote-requests`),
+    quoteInbox: (status?: QuoteStatus) => request<QuoteRequest[]>("GET", `/api/v1/quote-requests${status ? `?status=${status}` : ""}`),
+    setQuoteStatus: (id: string, status: QuoteStatus) => request<QuoteRequest>("POST", `/api/v1/quote-requests/${id}/status`, { status }),
     itemPrices: (itemId: string) => request<CustomerPriceRow[]>("GET", `/api/v1/marketplace/admin/items/${itemId}/prices`),
     setCustomerPrice: (organizationId: string, itemId: string, price: { marginPercent: number | null; fixedUnitPriceUsd: number | null }) =>
       request<PriceQuote>("PUT", `${org(organizationId)}/prices/${itemId}`, price),

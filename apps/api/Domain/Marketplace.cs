@@ -111,6 +111,30 @@ public class PriceListEntry : Entity
     public DateTimeOffset? EffectiveEndDate { get; set; }
 }
 
+public enum QuoteStatus
+{
+    New,
+    InProgress,
+    Won,
+    Lost,
+}
+
+/// <summary>A customer's request for professional services (use-case implementation or a per-engagement plan).</summary>
+public class QuoteRequest : Entity
+{
+    public Guid OrganizationId { get; set; }
+    public required string Subject { get; set; }
+    public string? Details { get; set; }
+    public int? UserCount { get; set; }
+
+    /// <summary>Where it came from, e.g. "use-case:device-management" or "catalog:MS-ENTERPRISE".</summary>
+    public string? Source { get; set; }
+
+    public QuoteStatus Status { get; set; } = QuoteStatus.New;
+    public Guid? RequestedBy { get; set; }
+    public string? RequestedByName { get; set; }
+}
+
 /// <summary>Organization allowed to see an item published to selected customers only.</summary>
 public class CatalogItemAudience : Entity
 {

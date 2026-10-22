@@ -253,6 +253,21 @@ export interface ApplyCostsResult {
   notInPriceList: number;
 }
 
+export type QuoteStatus = "New" | "InProgress" | "Won" | "Lost";
+
+export interface QuoteRequest {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  subject: string;
+  details: string | null;
+  userCount: number | null;
+  source: string | null;
+  status: QuoteStatus;
+  requestedByName: string | null;
+  createdAt: string;
+}
+
 export interface CustomerPriceRow {
   organizationId: string;
   organizationName: string;

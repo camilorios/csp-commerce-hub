@@ -91,6 +91,7 @@ app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
 app.MapCatalogEndpoints();
 app.MapPriceListEndpoints();
+app.MapQuoteEndpoints();
 app.MapOrderEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();

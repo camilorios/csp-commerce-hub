@@ -317,4 +317,22 @@ public sealed class ProvisioningTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Live_QuantityChange_IsRefused_WhenSubscriptionChangedSinceApproval()
+    {
+        Create("Live");
+        var seed = await SeedAsync(10, DateTimeOffset.UtcNow.AddDays(2), (10, DateTimeOffset.UtcNow.AddDays(2)));
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(null, null, seed.SubscriptionId, 12));
+        // Another order already took the subscription from 10 to 15: writing 12 would silently remove 3 licenses.
+        _factory.PartnerCenter.SubscriptionResources["pc-sub-1"] =
+            FakePartnerCenter.SubscriptionResource("pc-sub-1", 15, DateTimeOffset.UtcNow.AddDays(2), [(15, DateTimeOffset.UtcNow.AddDays(2))]);
+
+        await ProvisionAsync(order, dryRun: false);
+        var op = (await WaitForOperationsAsync(order, 1)).Single();
+
+        Assert.Equal(ProvisioningStatus.Failed, op.Status);
+        Assert.Contains("approved from 10", op.Error);
+        Assert.Empty(_factory.PartnerCenter.Writes);
+    }
 }

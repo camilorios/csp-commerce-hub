@@ -26,6 +26,12 @@ public static class PriceListEndpoints
 {
     public const long MaxUploadBytes = 200L * 1024 * 1024;
 
+    // Bounds for untrusted files: a small zip can expand to gigabytes, and a quoted field can grow without end.
+    public const long MaxUncompressedBytes = 1024L * 1024 * 1024;
+    public const int MaxRows = 2_000_000;
+    public const int MaxFieldChars = 8_000;
+    public const int MaxFields = 64;
+
     /// <summary>
     /// Best-selling licenses offered as a starting catalog, matched on SKU title (normalized). Keeps the catalog
     /// focused instead of importing thousands of SKUs. Titles follow the NCE price list naming.
@@ -231,18 +237,24 @@ public static class PriceListEndpoints
     /// </summary>
     public static async Task<List<PriceListEntry>> ParseAsync(Stream input, DateTimeOffset now, CancellationToken ct)
     {
-        var buffered = new MemoryStream();
+        await using var buffered = new MemoryStream();
         await input.CopyToAsync(buffered, ct);
         buffered.Position = 0;
+        ZipArchive? zip = null;
         Stream csv = buffered;
         if (buffered.Length > 4 && buffered.GetBuffer() is [(byte)'P', (byte)'K', ..])
         {
-            var zip = new ZipArchive(buffered, ZipArchiveMode.Read);
+            zip = new ZipArchive(buffered, ZipArchiveMode.Read, leaveOpen: true);
             var entry = zip.Entries.FirstOrDefault(e => e.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
                 ?? throw new FormatException("The zip file does not contain a .csv price list.");
-            csv = entry.Open();
+            if (entry.Length > MaxUncompressedBytes)
+            {
+                throw new FormatException("The price list inside the zip is too large.");
+            }
+            csv = new LimitedStream(entry.Open(), MaxUncompressedBytes);
         }
 
+        using var zipScope = zip;
         using var reader = new StreamReader(csv, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var header = ReadRecord(reader) ?? throw new FormatException("The file is empty.");
         var col = header.Select((h, i) => (h.Trim(), i)).GroupBy(x => x.Item1, StringComparer.OrdinalIgnoreCase)
@@ -255,8 +267,17 @@ public static class PriceListEndpoints
 
         string? Get(string[] r, string name) => col.TryGetValue(name, out var i) && i < r.Length && r[i].Length > 0 ? r[i].Trim() : null;
         var result = new List<PriceListEntry>();
+        var rows = 0;
         while (ReadRecord(reader) is { } r)
         {
+            if (++rows > MaxRows)
+            {
+                throw new FormatException($"The file has more than {MaxRows:N0} rows.");
+            }
+            if (rows % 10_000 == 0)
+            {
+                ct.ThrowIfCancellationRequested();
+            }
             var term = Get(r, "TermDuration");
             if (term is not ("P1M" or "P1Y" or "P3Y"))
             {
@@ -314,6 +335,10 @@ public static class PriceListEndpoints
         while ((c = reader.Read()) != -1)
         {
             any = true;
+            if (field.Length > MaxFieldChars)
+            {
+                throw new FormatException("A field in the file is too long.");
+            }
             var ch = (char)c;
             if (inQuotes)
             {
@@ -342,6 +367,10 @@ public static class PriceListEndpoints
             {
                 fields.Add(field.ToString());
                 field.Clear();
+                if (fields.Count > MaxFields)
+                {
+                    throw new FormatException("A row has too many columns.");
+                }
             }
             else if (ch == '\n')
             {
@@ -358,5 +387,37 @@ public static class PriceListEndpoints
         }
         fields.Add(field.ToString());
         return fields.Count == 1 && fields[0].Length == 0 ? [] : fields.ToArray();
+    }
+
+    /// <summary>Read-only stream that fails once more than <c>limit</c> bytes were read (zip-bomb guard).</summary>
+    private sealed class LimitedStream(Stream inner, long limit) : Stream
+    {
+        private long _read;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = inner.Read(buffer, offset, count);
+            _read += n;
+            return _read > limit ? throw new FormatException("The price list is too large once uncompressed.") : n;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _read; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+            base.Dispose(disposing);
+        }
     }
 }

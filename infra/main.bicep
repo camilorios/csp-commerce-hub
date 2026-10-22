@@ -336,9 +336,11 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           ]
         }
       ]
+      // One replica: background workers (sync, billing ingestion, provisioning) and startup recovery assume a
+      // single instance. Scaling out needs durable job leases first (Codex review H01).
       scale: {
         minReplicas: apiMinReplicas
-        maxReplicas: 2
+        maxReplicas: 1
       }
     }
   }

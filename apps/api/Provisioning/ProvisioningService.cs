@@ -166,6 +166,14 @@ public sealed class ProvisioningService(
         var resource = await client.GetSubscriptionResourceAsync(tenantId, local.PartnerCenterSubscriptionId, correlationId, ct);
         var state = NceSubscriptionState.FromResource(resource);
         var now = clock.GetUtcNow();
+        // The order was approved against a base quantity. If the subscription changed since (another order, the
+        // customer or Microsoft), an absolute PATCH would silently undo that change: stop and ask for a new review.
+        if (line.PreviousQuantity is { } approvedBase && state.Quantity != approvedBase)
+        {
+            Finish(op, ProvisioningStatus.Failed,
+                $"The subscription now has {state.Quantity} licenses but the order was approved from {approvedBase}. Create a new order from the current quantity.");
+            return;
+        }
         var decision = op.Kind == OrderLineKind.Cancellation
             ? NceRules.ValidateCancellation(state, now)
             : NceRules.ValidateQuantityChange(state, line.Quantity, now);

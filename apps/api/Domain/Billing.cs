@@ -80,6 +80,27 @@ public enum StatementLineKind
     Adjustment,
 }
 
+/// <summary>How a statement line is grouped on the customer's monthly invoice.</summary>
+public enum StatementLineCategory
+{
+    License,
+    AzureConsumption,
+    Adjustment,
+}
+
+public static class BillingCategories
+{
+    /// <summary>Microsoft's Azure plan product (consumption billed in arrears).</summary>
+    public const string AzurePlanProductId = "DZH318Z0BPS6";
+
+    /// <summary>Azure plan usage, reservations and savings plans are Azure; everything else is a license.</summary>
+    public static StatementLineCategory Classify(string? productId, string? productName) =>
+        string.Equals(productId, AzurePlanProductId, StringComparison.OrdinalIgnoreCase) ||
+        (productName?.Contains("Azure", StringComparison.OrdinalIgnoreCase) ?? false)
+            ? StatementLineCategory.AzureConsumption
+            : StatementLineCategory.License;
+}
+
 /// <summary>
 /// What the partner bills one customer for one Microsoft invoice period. It is NOT a fiscal invoice until an
 /// authorized FEL certifier returns an authorization (see ADR 0003).
@@ -128,6 +149,7 @@ public class StatementLine : Entity
 {
     public Guid StatementId { get; set; }
     public StatementLineKind Kind { get; set; }
+    public StatementLineCategory Category { get; set; }
     public long? ReconciliationLineId { get; set; }
     public required string Description { get; set; }
     public string? SubscriptionId { get; set; }

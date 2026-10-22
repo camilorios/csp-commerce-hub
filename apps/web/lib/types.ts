@@ -367,6 +367,7 @@ export interface ProfitabilityRow {
 export interface StatementLine {
   id: string;
   kind: "Charge" | "Adjustment";
+  category: StatementLineCategory;
   description: string;
   subscriptionId: string | null;
   quantity: number;
@@ -391,7 +392,13 @@ export interface Statement {
   fiscalAuthorizationNumber: string | null;
   concurrencyStamp: string;
   lines: StatementLine[];
+  periodStart: string | null;
+  periodEnd: string | null;
+  totals: { licenses: number; azureConsumption: number; adjustments: number } | null;
+  issuedAt: string | null;
 }
+
+export type StatementLineCategory = "License" | "AzureConsumption" | "Adjustment";
 
 export interface GenerationResult {
   created: number;

@@ -219,6 +219,7 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
                 {
                     StatementId = statement.Id,
                     Kind = StatementLineKind.Charge,
+                    Category = BillingCategories.Classify(l.ProductId, l.ProductName),
                     ReconciliationLineId = l.Id,
                     Description = Clip($"{l.ProductName ?? l.ProductId} · {l.ChargeType}", 500)!,
                     SubscriptionId = l.SubscriptionId,

@@ -1503,6 +1503,11 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<DateTimeOffset?>("ChargeEndDate")
                         .HasColumnType("timestamp with time zone");
 

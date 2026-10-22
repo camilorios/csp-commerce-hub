@@ -332,6 +332,16 @@ public static class BillingEndpoints
         {
             return Results.NotFound();
         }
+        // Only a statement built from the latest completed ingestion can be approved.
+        var source = await db.PartnerInvoices.AsNoTracking().SingleAsync(i => i.Id == statement.PartnerInvoiceId, ct);
+        if (source.IngestStatus != InvoiceIngestStatus.Ingested || statement.BasisIngestedAt != source.IngestedAt)
+        {
+            return Conflict("The Microsoft invoice was re-ingested (or is being ingested). Regenerate the statements before approving.");
+        }
+        if (statement.Lines.All(l => l.IsDeleted))
+        {
+            return Conflict("The statement has no charges or adjustments to bill.");
+        }
         db.Entry(statement).Property(s => s.ConcurrencyStamp).OriginalValue = request.ConcurrencyStamp;
         try
         {

@@ -14,12 +14,15 @@ concurrency:
   cancel-in-progress: false
 env:
   RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  # Expose the release tag to scripts as $TAG instead of interpolating it into them.
+  TAG: ${{ inputs.tag }}
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - name: Tag format
-        run: '[[ "${{ inputs.tag }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag must be vX.Y.Z"; exit 1; }'
+        # The input is passed through the environment, never interpolated into the script (no shell injection).
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag must be vX.Y.Z"; exit 1; }'
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ inputs.tag }}
@@ -67,10 +70,10 @@ jobs:
         id: images
         run: |
           acr="${{ steps.infra.outputs.acr }}"
-          echo "api=$acr.azurecr.io/csp-commerce-api:${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          echo "web=$acr.azurecr.io/csp-commerce-web:${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          docker build -t "$acr.azurecr.io/csp-commerce-api:${{ inputs.tag }}" apps/api
-          docker build -t "$acr.azurecr.io/csp-commerce-web:${{ inputs.tag }}" apps/web
+          echo "api=$acr.azurecr.io/csp-commerce-api:${TAG}" >> "$GITHUB_OUTPUT"
+          echo "web=$acr.azurecr.io/csp-commerce-web:${TAG}" >> "$GITHUB_OUTPUT"
+          docker build -t "$acr.azurecr.io/csp-commerce-api:${TAG}" apps/api
+          docker build -t "$acr.azurecr.io/csp-commerce-web:${TAG}" apps/web
       - name: Scan API image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -118,4 +121,4 @@ jobs:
           retry "${{ steps.apps.outputs.api }}/health/ready" 200
           retry "${{ steps.apps.outputs.api }}/api/v1/organizations" 401
           retry "${{ steps.apps.outputs.web }}/" 200
-          echo "### Released ${{ inputs.tag }} to prod" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Released ${TAG} to prod" >> "$GITHUB_STEP_SUMMARY"

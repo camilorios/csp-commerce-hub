@@ -13,13 +13,14 @@ export default function CartPage() {
   const { api, me, organizationId } = useSession();
   const draft = useLoader(organizationId ? () => api.orders(organizationId, "Draft").then((d) => d[0] ?? null) : null, [api, organizationId]);
   const catalog = useLoader(organizationId ? () => api.allCatalog(organizationId) : null, [api, organizationId]);
-  const [updated, setUpdated] = useState<Order | null>(null);
+  // Local result of the last action, tagged with its organization so switching organization never shows it.
+  const [updated, setUpdated] = useState<{ organizationId: string; order: Order } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
 
-  const order = updated ?? draft.data;
+  const order = (updated?.organizationId === organizationId ? updated.order : null) ?? draft.data;
   const names = new Map(catalog.data?.map((i) => [i.id, i.name]) ?? []);
   const isAdmin = roleIn(me, organizationId) === "CustomerAdmin";
 
@@ -28,7 +29,7 @@ export default function CartPage() {
     setMessage(null);
     try {
       const result = await fn();
-      setUpdated(result);
+      setUpdated({ organizationId: result.organizationId, order: result });
       setMessage({ ok: true, text: ok });
       notifyCartChanged();
     } catch (e) {
@@ -53,7 +54,7 @@ export default function CartPage() {
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
 
       {draft.loading && <p className="muted" role="status">Cargando…</p>}
-      {draft.data === null && !updated && (
+      {draft.data === null && !draft.loading && !order && (
         <div className="empty card">
           <h2>Tu carrito está vacío</h2>
           <p className="muted">Explora el <Link href="/portal/catalog">marketplace</Link> o cambia licencias desde <Link href="/portal/subscriptions">Mis suscripciones</Link>.</p>

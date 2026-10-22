@@ -116,6 +116,10 @@ public class CustomerStatement : Entity
     public decimal RevenueUsd { get; set; }
     public decimal MarginUsd => RevenueUsd - CostUsd;
     public int UnmappedLineCount { get; set; }
+
+    /// <summary>Ingestion of the Microsoft invoice the charges were built from; approval requires the latest one.</summary>
+    public DateTimeOffset? BasisIngestedAt { get; set; }
+
     public List<StatementLine> Lines { get; set; } = [];
 
     public Guid? ApprovedBy { get; set; }

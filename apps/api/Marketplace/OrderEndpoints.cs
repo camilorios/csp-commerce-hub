@@ -152,7 +152,7 @@ public static class OrderEndpoints
             {
                 return Invalid("subscriptionId", "Subscription not found or not active.");
             }
-            var item = await FindCatalogItemForOfferAsync(db, sub.OfferId, ct);
+            var item = await FindCatalogItemForSubscriptionAsync(db, sub, ct);
             if (item is null)
             {
                 return Invalid("subscriptionId", "No catalog item is mapped to this subscription's offer.");
@@ -218,14 +218,16 @@ public static class OrderEndpoints
     }
 
     /// <summary>Partner Center offer IDs are "{productId}:{skuId}:{availabilityId}".</summary>
-    private static async Task<CatalogItem?> FindCatalogItemForOfferAsync(AppDbContext db, string? offerId, CancellationToken ct)
+    /// <summary>Catalog item of a subscription's exact offer: product, SKU and availability or term/billing cycle.</summary>
+    private static async Task<CatalogItem?> FindCatalogItemForSubscriptionAsync(AppDbContext db, CustomerSubscription sub, CancellationToken ct)
     {
-        var parts = offerId?.Split(':') ?? [];
+        var parts = sub.OfferId?.Split(':') ?? [];
         if (parts.Length < 2)
         {
             return null;
         }
-        return await db.CatalogItems.FirstOrDefaultAsync(i => i.PartnerCenterProductId == parts[0] && i.PartnerCenterSkuId == parts[1], ct);
+        var sameSku = await db.CatalogItems.Where(i => i.PartnerCenterProductId == parts[0] && i.PartnerCenterSkuId == parts[1]).ToListAsync(ct);
+        return Billing.Rebilling.ResolveItem(sameSku, parts.Length > 2 ? parts[2] : null, sub.TermDuration, sub.BillingCycle);
     }
 
     private static async Task<IResult> RemoveLineAsync(Guid organizationId, Guid orderId, Guid lineId, AppDbContext db, ICurrentUser user, CancellationToken ct)

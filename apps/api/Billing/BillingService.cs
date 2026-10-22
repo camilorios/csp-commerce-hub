@@ -15,6 +15,57 @@ public static class Rebilling
     public const string BasisManual = "manual-adjustment";
 
     /// <summary>
+    /// The catalog item a Microsoft charge belongs to. Product + SKU is not enough: the same SKU is sold monthly and
+    /// annually at different prices, so the availability or the term/billing cycle must also match. Returns null when
+    /// the charge cannot be tied to exactly one item (then the fallback margin applies and the line counts as unmapped).
+    /// </summary>
+    public static CatalogItem? ResolveItem(IReadOnlyList<CatalogItem> sameSku, string? availabilityId, string? termDuration, string? billingCycle)
+    {
+        if (sameSku.Count <= 1)
+        {
+            return sameSku.FirstOrDefault();
+        }
+        if (!string.IsNullOrEmpty(availabilityId))
+        {
+            var byAvailability = sameSku.Where(i => string.Equals(i.PartnerCenterAvailabilityId, availabilityId, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (byAvailability.Count == 1)
+            {
+                return byAvailability[0];
+            }
+            if (byAvailability.Count > 1)
+            {
+                sameSku = byAvailability;
+            }
+        }
+        var byTerm = sameSku.Where(i =>
+            (termDuration is null || string.Equals(i.TermDuration, termDuration, StringComparison.OrdinalIgnoreCase)) &&
+            (billingCycle is null || string.Equals(i.BillingCycle, billingCycle, StringComparison.OrdinalIgnoreCase))).ToList();
+        return termDuration is null && billingCycle is null ? null : byTerm.Count == 1 ? byTerm[0] : null;
+    }
+
+    /// <summary>
+    /// Parses Microsoft's "TermAndBillingCycle" text (e.g. "One-Year commitment for monthly billing") into the
+    /// catalog's term (P1M/P1Y/P3Y) and billing cycle (monthly/annual/triennial).
+    /// </summary>
+    public static (string? Term, string? BillingCycle) ParseTermAndBilling(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return (null, null);
+        }
+        var t = text.ToLowerInvariant();
+        string? term = t.Contains("one-month") || t.Contains("1 month") || t.Contains("monthly commitment") ? "P1M"
+            : t.Contains("three-year") || t.Contains("3 year") ? "P3Y"
+            : t.Contains("one-year") || t.Contains("1 year") || t.Contains("annual commitment") ? "P1Y"
+            : null;
+        string? cycle = t.Contains("monthly billing") || t.Contains("billed monthly") ? "monthly"
+            : t.Contains("yearly billing") || t.Contains("annual billing") || t.Contains("billed annually") ? "annual"
+            : t.Contains("triennial billing") || t.Contains("billed triennially") ? "triennial"
+            : null;
+        return (term, cycle);
+    }
+
+    /// <summary>
     /// revenue = cost × (customer unit price / Microsoft effective unit price). Proration, credits and refunds are
     /// inherited from Microsoft's subtotal; negative cost (a credit) produces a proportional negative revenue.
     /// Without a catalog mapping, or when Microsoft's unit price is zero, the fallback margin is applied to the cost.
@@ -103,6 +154,15 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
 
+            // Re-billing multiplies by USD catalog prices: a reconciliation in another (or mixed) currency would
+            // produce wrong amounts labelled with the wrong currency.
+            var currencies = await db.ReconciliationLines.Where(l => l.PartnerInvoiceId == partnerInvoiceId)
+                .Select(l => l.Currency).Distinct().ToListAsync(ct);
+            if (currencies.Any(c => !string.Equals(c, "USD", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new BillingExportException($"The reconciliation must be in USD only; found {string.Join(", ", currencies.Select(c => c ?? "(none)"))}.");
+            }
+
             invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
             invoice.IngestStatus = InvoiceIngestStatus.Ingested;
             invoice.ManifestETag = manifest.ETag;
@@ -163,11 +223,12 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
         var lines = await db.ReconciliationLines.AsNoTracking().Where(l => l.PartnerInvoiceId == invoice.Id).ToListAsync(ct);
         var unassigned = lines.Count(l => l.OrganizationId is null);
         var items = await db.CatalogItems.AsNoTracking().Where(i => i.PartnerCenterProductId != null).ToListAsync(ct);
-        var itemByOffer = items.GroupBy(i => (i.PartnerCenterProductId!, i.PartnerCenterSkuId ?? ""))
-            .ToDictionary(g => g.Key, g => g.First());
+        var itemsBySku = items.GroupBy(i => (i.PartnerCenterProductId!, i.PartnerCenterSkuId ?? ""))
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<CatalogItem>)g.ToList());
         var existing = await db.CustomerStatements.Include(s => s.Lines).Where(s => s.PartnerInvoiceId == invoice.Id).ToListAsync(ct);
         var fallback = options.Value.FallbackMarginPercent;
         int created = 0, rebuilt = 0, skipped = 0;
+        var generated = new HashSet<Guid>();
 
         var allowedTenants = options.Value.StatementTenantIds is { Length: > 0 } ids
             ? ids.Select(Guid.Parse).ToHashSet()
@@ -209,7 +270,8 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
             var unmapped = 0;
             foreach (var l in group)
             {
-                var item = itemByOffer.GetValueOrDefault((l.ProductId ?? "", l.SkuId ?? ""));
+                var (term, cycle) = Rebilling.ParseTermAndBilling(l.TermAndBillingCycle);
+                var item = Rebilling.ResolveItem(itemsBySku.GetValueOrDefault((l.ProductId ?? "", l.SkuId ?? "")) ?? [], l.AvailabilityId, term, cycle);
                 var (revenue, basis) = Rebilling.Revenue(l.Subtotal, l.EffectiveUnitPrice, item, item is null ? null : prices.GetValueOrDefault(item.Id), fallback);
                 if (basis == Rebilling.BasisFallbackMargin)
                 {
@@ -238,7 +300,23 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
                 }
             }
             statement.UnmappedLineCount = unmapped;
+            statement.BasisIngestedAt = invoice.IngestedAt;
             statement.RecalculateTotals();
+            generated.Add(group.Key);
+        }
+
+        // A re-ingestion can drop a customer entirely: its old draft must not stay approvable with stale charges.
+        foreach (var stale in existing.Where(s => s.Status == StatementStatus.Draft && !generated.Contains(s.OrganizationId)))
+        {
+            foreach (var old in stale.Lines.Where(l => l.Kind == StatementLineKind.Charge && !l.IsDeleted).ToList())
+            {
+                db.StatementLines.Remove(old);
+                stale.Lines.Remove(old);
+            }
+            stale.UnmappedLineCount = 0;
+            stale.BasisIngestedAt = invoice.IngestedAt;
+            stale.RecalculateTotals();
+            rebuilt++;
         }
 
         await db.SaveChangesAsync(ct);

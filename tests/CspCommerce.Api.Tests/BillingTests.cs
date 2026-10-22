@@ -53,7 +53,7 @@ public sealed class BillingFlowTests : IDisposable
 
     public void Dispose() => _factory.Dispose();
 
-    private static object Record(Guid tenant, string name, string product, string sku, decimal effectiveUnit, decimal subtotal, string chargeType = "new") => new
+    private static object Record(Guid tenant, string name, string product, string sku, decimal effectiveUnit, decimal subtotal, string chargeType = "new", string currency = "USD") => new
     {
         CustomerId = tenant.ToString(),
         CustomerName = name,
@@ -70,7 +70,7 @@ public sealed class BillingFlowTests : IDisposable
         Subtotal = subtotal,
         TaxTotal = 0m,
         Total = subtotal,
-        Currency = "USD",
+        Currency = currency,
         ChargeStartDate = "2026-09-01T00:00:00Z",
         ChargeEndDate = "2026-09-30T00:00:00Z",
     };
@@ -272,6 +272,63 @@ public sealed class BillingFlowTests : IDisposable
         var invoice = (await (await client.PostAsJsonAsync("/api/v1/billing/invoices", new RegisterInvoiceRequest("G000000010"), Json)).Content.ReadFromJsonAsync<PartnerInvoiceDto>(Json))!;
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync($"/api/v1/billing/invoices/{invoice.Id}/ingest", null)).StatusCode);
+    }
+
+    private async Task<InvoiceIngestStatus> ReingestAsync(Guid invoiceId)
+    {
+        var finance = _factory.CreateClientAs(_finance);
+        Assert.Equal(HttpStatusCode.Accepted, (await finance.PostAsync($"/api/v1/billing/invoices/{invoiceId}/ingest", null)).StatusCode);
+        for (var i = 0; i < 300; i++)
+        {
+            var current = (await finance.GetFromJsonAsync<List<PartnerInvoiceDto>>("/api/v1/billing/invoices", Json))!.Single(x => x.Id == invoiceId);
+            if (current.IngestStatus is InvoiceIngestStatus.Ingested or InvoiceIngestStatus.Failed)
+            {
+                return current.IngestStatus;
+            }
+            await Task.Delay(50);
+        }
+        throw new TimeoutException("Ingestion did not finish.");
+    }
+
+    [Fact]
+    public async Task H04_H05_ReingestionMakesOldDraftsUnapprovable_AndEmptiesCustomersThatDisappeared()
+    {
+        var invoiceId = await SeedAndIngestAsync();
+        var finance = _factory.CreateClientAs(_finance);
+        await finance.PostAsync($"/api/v1/billing/invoices/{invoiceId}/statements", null);
+        var rows = await finance.GetFromJsonAsync<List<ProfitabilityRow>>($"/api/v1/billing/invoices/{invoiceId}/profitability", Json);
+        var a = rows!.Single(r => r.OrganizationName == "Cliente A");
+        var b = rows.Single(r => r.OrganizationName == "Cliente B");
+
+        // Microsoft corrects the invoice: Cliente B's charges disappear.
+        _factory.PartnerCenter.ReconciliationRecords.RemoveAll(r => r.ToString()!.Contains("Cliente B"));
+        Assert.Equal(InvoiceIngestStatus.Ingested, await ReingestAsync(invoiceId));
+
+        var staleA = await finance.GetFromJsonAsync<StatementDto>($"/api/v1/billing/statements/{a.StatementId}", Json);
+        var approveStale = await finance.PostAsJsonAsync($"/api/v1/billing/statements/{a.StatementId}/approve", new StatementActionRequest(staleA!.ConcurrencyStamp), Json);
+        await finance.PostAsync($"/api/v1/billing/invoices/{invoiceId}/statements", null);
+        var freshA = await finance.GetFromJsonAsync<StatementDto>($"/api/v1/billing/statements/{a.StatementId}", Json);
+        var freshB = await finance.GetFromJsonAsync<StatementDto>($"/api/v1/billing/statements/{b.StatementId}", Json);
+        var approveA = await finance.PostAsJsonAsync($"/api/v1/billing/statements/{a.StatementId}/approve", new StatementActionRequest(freshA!.ConcurrencyStamp), Json);
+        var approveB = await finance.PostAsJsonAsync($"/api/v1/billing/statements/{b.StatementId}/approve", new StatementActionRequest(freshB!.ConcurrencyStamp), Json);
+
+        Assert.Equal(HttpStatusCode.Conflict, approveStale.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, approveA.StatusCode);
+        Assert.Equal((0m, 0), (freshB.Revenue, freshB.Lines.Count));
+        Assert.Equal(HttpStatusCode.Conflict, approveB.StatusCode);
+    }
+
+    [Fact]
+    public async Task H10_NonUsdReconciliation_FailsIngestion()
+    {
+        await _factory.SeedOrganizationAsync("Cliente A", (_customerA.ObjectId, OrganizationRole.CustomerAdmin));
+        _factory.PartnerCenter.ReconciliationRecords.Add(Record(_tenantA, "Cliente A", "CFQ7TTC0LH18", "0001", 6m, 60m, currency: "EUR"));
+        var finance = _factory.CreateClientAs(_finance);
+        var invoice = (await (await finance.PostAsJsonAsync("/api/v1/billing/invoices", new RegisterInvoiceRequest("G016907411"), Json)).Content.ReadFromJsonAsync<PartnerInvoiceDto>(Json))!;
+
+        Assert.Equal(InvoiceIngestStatus.Failed, await ReingestAsync(invoice.Id));
+        var current = (await finance.GetFromJsonAsync<List<PartnerInvoiceDto>>("/api/v1/billing/invoices", Json))!.Single(x => x.Id == invoice.Id);
+        Assert.Contains("USD", current.Error);
     }
 }
 

@@ -8,6 +8,15 @@ public class ProductCategory : Entity
     public required string Slug { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>Plans are base licenses (Business, Enterprise…); add-ons extend a plan (Security, Copilot…).</summary>
+    public CategoryGroup Group { get; set; } = CategoryGroup.Plan;
+}
+
+public enum CategoryGroup
+{
+    Plan,
+    AddOn,
 }
 
 public enum CatalogItemKind
@@ -16,6 +25,9 @@ public enum CatalogItemKind
     AzurePlan,
     AzureReservation,
     Software,
+
+    /// <summary>The partner's own service (e.g. managed services); sold and billed by the partner, never sent to Partner Center.</summary>
+    ManagedService,
 }
 
 /// <summary>
@@ -47,9 +59,87 @@ public class CatalogItem : Entity
     public int MaxQuantity { get; set; } = 10000;
     public bool IsPublished { get; set; }
 
+    /// <summary>Fixed list price in USD; when set it replaces cost + default margin for customers without an override.</summary>
+    public decimal? FixedListPriceUsd { get; set; }
+
+    /// <summary>When false, the item is visible only to the organizations in <see cref="CatalogItemAudience"/>.</summary>
+    public bool PublishToAllCustomers { get; set; } = true;
+
+    /// <summary>Marketing ribbon such as "Más vendido".</summary>
+    public string? Badge { get; set; }
+
+    /// <summary>Short "ideal para" sentence shown on featured cards.</summary>
+    public string? BestFor { get; set; }
+
+    /// <summary>Key features shown as a checklist on the card.</summary>
+    public List<string> Highlights { get; set; } = [];
+
+    /// <summary>Shown in the "most popular plans" row of the marketplace.</summary>
+    public bool IsFeatured { get; set; }
+
+    /// <summary>Priced per engagement: customers request a quote instead of adding it to the cart.</summary>
+    public bool IsQuoteOnly { get; set; }
+
+    public bool IsPartnerService => Kind == CatalogItemKind.ManagedService;
+
     public string? PartnerCenterProductId { get; set; }
     public string? PartnerCenterSkuId { get; set; }
     public string? PartnerCenterAvailabilityId { get; set; }
+}
+
+/// <summary>
+/// One row of the Partner Center license-based (NCE) price list, uploaded by the partner. Gives the partner's
+/// cost (UnitPrice) and Microsoft's suggested retail price (ERP) per product, SKU, term and billing plan.
+/// </summary>
+public class PriceListEntry : Entity
+{
+    public required string Market { get; set; }
+    public required string Currency { get; set; }
+    public required string ProductId { get; set; }
+    public required string SkuId { get; set; }
+    public required string ProductTitle { get; set; }
+    public required string SkuTitle { get; set; }
+    public string? TermDuration { get; set; }
+
+    /// <summary>monthly | annual | triennial | none, matching catalog item billing cycles.</summary>
+    public string? BillingCycle { get; set; }
+
+    public string? Segment { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal? ErpPrice { get; set; }
+    public DateTimeOffset? EffectiveStartDate { get; set; }
+    public DateTimeOffset? EffectiveEndDate { get; set; }
+}
+
+public enum QuoteStatus
+{
+    New,
+    InProgress,
+    Won,
+    Lost,
+}
+
+/// <summary>A customer's request for professional services (use-case implementation or a per-engagement plan).</summary>
+public class QuoteRequest : Entity
+{
+    public Guid OrganizationId { get; set; }
+    public required string Subject { get; set; }
+    public string? Details { get; set; }
+    public int? UserCount { get; set; }
+
+    /// <summary>Where it came from, e.g. "use-case:device-management" or "catalog:MS-ENTERPRISE".</summary>
+    public string? Source { get; set; }
+
+    public QuoteStatus Status { get; set; } = QuoteStatus.New;
+    public Guid? RequestedBy { get; set; }
+    public string? RequestedByName { get; set; }
+}
+
+/// <summary>Organization allowed to see an item published to selected customers only.</summary>
+public class CatalogItemAudience : Entity
+{
+    public Guid CatalogItemId { get; set; }
+    public Guid OrganizationId { get; set; }
 }
 
 /// <summary>Customer-specific price: either a margin override or a fixed unit price (fixed wins).</summary>

@@ -40,6 +40,7 @@ export default function CustomerHome() {
       <p className="muted">Este es el portal de autoservicio de <strong>{current?.name}</strong>. Desde aquí compras licencias, ajustas las que tienes y consultas tu facturación.</p>
       <div className="tiles">
         <Link className="tile" href="/portal/catalog"><span className="tile-icon kind-m365" aria-hidden="true">+</span><strong>Comprar</strong><span>Explora el marketplace de Microsoft 365, Azure y software.</span></Link>
+        <Link className="tile" href="/portal/solutions"><span className="tile-icon kind-azure" aria-hidden="true">?</span><strong>¿Qué licencia necesito?</strong><span>Elige un caso de uso y te recomendamos las licencias y el servicio de implementación.</span></Link>
         <Link className="tile" href="/portal/subscriptions"><span className="tile-icon kind-azure" aria-hidden="true">{subs.data ? active : "…"}</span><strong>Mis suscripciones</strong><span>Sube o baja licencias, o cancela dentro de la ventana permitida.</span></Link>
         <Link className="tile" href="/portal/cart"><span className="tile-icon kind-software" aria-hidden="true">{orders.data ? inCart : "…"}</span><strong>Carrito</strong><span>Revisa los productos y cambios antes de enviarlos.</span></Link>
         <Link className="tile" href="/portal/orders"><span className="tile-icon" aria-hidden="true">{orders.data ? pending : "…"}</span><strong>Pedidos en curso</strong><span>Sigue el estado de tus compras y aprueba las de tu equipo.</span></Link>

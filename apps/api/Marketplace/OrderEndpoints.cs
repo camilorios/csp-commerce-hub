@@ -128,10 +128,14 @@ public static class OrderEndpoints
         OrderLine line;
         if (request.CatalogItemId is { } itemId)
         {
-            var item = await db.CatalogItems.FirstOrDefaultAsync(i => i.Id == itemId && i.IsPublished, ct);
+            var item = await pricing.VisibleItems(organizationId).FirstOrDefaultAsync(i => i.Id == itemId, ct);
             if (item is null)
             {
                 return Invalid("catalogItemId", "Item not found or not available.");
+            }
+            if (item.IsQuoteOnly)
+            {
+                return Invalid("catalogItemId", "This plan is priced per engagement; request a quote from your provider.");
             }
             var quantity = request.Quantity ?? 0;
             if (quantity < item.MinQuantity || quantity > item.MaxQuantity)
@@ -285,9 +289,10 @@ public static class OrderEndpoints
             var prices = await pricing.CustomerPricesAsync(organizationId, ct);
             var itemIds = lines.Select(l => l.CatalogItemId).ToList();
             var items = await db.CatalogItems.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+            var visible = await pricing.VisibleItems(organizationId).Where(i => itemIds.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct);
             foreach (var line in lines)
             {
-                if (!items.TryGetValue(line.CatalogItemId, out var item) || (line.Kind == OrderLineKind.NewSubscription && !item.IsPublished))
+                if (!items.TryGetValue(line.CatalogItemId, out var item) || (line.Kind == OrderLineKind.NewSubscription && !visible.Contains(item.Id)))
                 {
                     return Conflict("An item in this order is no longer available.");
                 }

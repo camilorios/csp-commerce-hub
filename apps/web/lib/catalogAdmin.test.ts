@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItemFromOffer, isGuid, kindFor, offerLabel, slugify, suggestSku, withPublication } from "./catalogAdmin";
+import { buildItemFromOffer, isGuid, kindFor, offerLabel, slugify, suggestSku, withPublication, listPrice, effectiveMargin, importableOffers, matchOffer, offerIdentity } from "./catalogAdmin";
 import type { CatalogItemAdmin, ProductOffer } from "./types";
 
 const offer: ProductOffer = {
@@ -35,8 +35,25 @@ describe("catalog admin helpers", () => {
     const item = { id: "i", sku: "S", name: "N", description: null, categoryId: "c", kind: "Microsoft365License", termDuration: "P1M",
       billingCycle: "monthly", minQuantity: 1, maxQuantity: 10, costUsd: 5, defaultMarginPercent: 10, isPublished: false,
       partnerCenterProductId: "P", partnerCenterSkuId: "0001", partnerCenterAvailabilityId: "A", concurrencyStamp: "stamp-9",
-      listPrice: { unitPriceUsd: 5.5, localCurrency: null, unitPriceLocal: null, exchangeRate: null, exchangeRateDate: null } } satisfies CatalogItemAdmin;
-    expect(withPublication(item, true)).toMatchObject({ isPublished: true, concurrencyStamp: "stamp-9", sku: "S" });
+      listPrice: { unitPriceUsd: 5.5, localCurrency: null, unitPriceLocal: null, exchangeRate: null, exchangeRateDate: null },
+      fixedListPriceUsd: null, publishToAllCustomers: true, audience: [], badge: null, bestFor: null, highlights: ["Teams"], isFeatured: false, isQuoteOnly: false } satisfies CatalogItemAdmin;
+    expect(withPublication(item, true)).toMatchObject({ isPublished: true, concurrencyStamp: "stamp-9", sku: "S", highlights: ["Teams"] });
+    expect(listPrice(6, 20, null)).toBe(7.2);
+    expect(listPrice(6, 20, 6.75)).toBe(6.75);
+    expect(effectiveMargin(6, 7.5)).toBe(25);
+    expect(effectiveMargin(0, 7.5)).toBeNull();
+  });
+
+  it("orders importable offers and skips imported ones", () => {
+    const o = (availabilityId: string, termDuration: string, billingCycle: string, extra: Partial<ProductOffer> = {}): ProductOffer => ({
+      skuId: "0001", skuTitle: "X", minimumQuantity: 1, maximumQuantity: 300, isTrial: false, availabilityId, catalogItemId: null,
+      termDuration, billingCycle, termDescription: null, ...extra });
+    // Partner Center sets its own catalogItemId on every offer; only our catalog decides what is already imported.
+    const result = importableOffers("P", [o("m", "P1M", "monthly", { catalogItemId: "pc" }), o("t", "P1M", "none", { isTrial: true }), o("y", "P1Y", "monthly"), o("done", "P1Y", "annual")],
+      new Set([offerIdentity("P", "0001", "P1Y", "annual")]));
+    expect(result.map((x) => x.availabilityId)).toEqual(["y", "m", "t"]);
+    expect(matchOffer([o("trial", "P1M", "monthly", { isTrial: true }), o("paid", "P1M", "monthly")], "0001", "P1M", "monthly")?.availabilityId).toBe("paid");
+    expect(matchOffer([o("x", "P1Y", "annual")], "0001", "P1M", "monthly")).toBeUndefined();
   });
 
   it("validates Entra object IDs", () => {

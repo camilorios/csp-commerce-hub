@@ -13,6 +13,7 @@ export function customerNavigation(me: Me): NavItem[] {
   return [
     { href: "/portal", label: "Inicio" },
     { href: "/portal/catalog", label: "Marketplace" },
+    { href: "/portal/solutions", label: "Soluciones" },
     { href: "/portal/subscriptions", label: "Mis suscripciones" },
     { href: "/portal/orders", label: "Pedidos" },
     { href: "/portal/statements", label: "Facturación" },
@@ -27,6 +28,7 @@ export function partnerNavigation(me: Me): NavItem[] {
   if (isPartnerManager(me)) {
     items.push(
       { href: "/portal/admin/approvals", label: "Aprobaciones", description: "Pedidos de clientes por revisar" },
+      { href: "/portal/admin/quotes", label: "Cotizaciones", description: "Servicios profesionales solicitados" },
       { href: "/portal/admin/organizations", label: "Clientes y accesos", description: "Clientes CSP, usuarios y solicitudes" },
       { href: "/portal/admin/catalog", label: "Catálogo y precios", description: "Productos del marketplace" },
       { href: "/portal/admin/sync", label: "Partner Center", description: "Sincronización con Microsoft" },

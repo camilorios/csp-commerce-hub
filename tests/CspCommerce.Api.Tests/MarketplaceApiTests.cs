@@ -305,4 +305,96 @@ public sealed class MarketplaceApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, byOperator.StatusCode);
         Assert.Equal(4000m, current!.Rate); // latest effective rate on or before today
     }
+
+    private static UpsertCatalogItemRequest Edit(CatalogItem item, Guid categoryId, Guid stamp, decimal? fixedPrice, bool publishToAll,
+        IReadOnlyList<Guid>? audience, IReadOnlyList<string>? highlights = null) =>
+        new(item.Sku, "Business Basic", "Correo y Teams", categoryId, item.Kind, item.TermDuration, item.BillingCycle, item.CostUsd,
+            item.DefaultMarginPercent, item.MinQuantity, item.MaxQuantity, true, item.PartnerCenterProductId, item.PartnerCenterSkuId,
+            item.PartnerCenterAvailabilityId, stamp, fixedPrice, publishToAll, "Más vendido", "Pymes", highlights ?? ["Teams", "1 TB OneDrive"], true,
+            audience);
+
+    [Fact]
+    public async Task CatalogEditor_PublishesToSelectedCustomers_WithFixedListPrice()
+    {
+        var seed = await SeedAsync();
+        var op = _factory.CreateClientAs(_operator);
+        var categoryId = await _factory.WithDbAsync(db => db.ProductCategories.Select(c => c.Id).SingleAsync());
+
+        var noAudience = await op.PutAsJsonAsync($"/api/v1/marketplace/admin/items/{seed.Item.Id}",
+            Edit(seed.Item, categoryId, seed.Item.ConcurrencyStamp, 6.75m, false, []), Json);
+        var tooMany = await op.PutAsJsonAsync($"/api/v1/marketplace/admin/items/{seed.Item.Id}",
+            Edit(seed.Item, categoryId, seed.Item.ConcurrencyStamp, 6.75m, false, [seed.Org.Id], Enumerable.Repeat("x", 11).ToList()), Json);
+        var updated = await op.PutAsJsonAsync($"/api/v1/marketplace/admin/items/{seed.Item.Id}",
+            Edit(seed.Item, categoryId, seed.Item.ConcurrencyStamp, 6.75m, false, [seed.Org.Id]), Json);
+        var admin = (await updated.Content.ReadFromJsonAsync<CatalogItemAdminDto>(Json))!;
+
+        var mine = await _factory.CreateClientAs(_user).GetFromJsonAsync<PagedResult<CatalogItemDto>>($"/api/v1/marketplace/items?organizationId={seed.Org.Id}", Json);
+        var theirs = await _factory.CreateClientAs(seed.Outsider).GetFromJsonAsync<PagedResult<CatalogItemDto>>($"/api/v1/marketplace/items?organizationId={seed.OtherOrg.Id}", Json);
+        var outsiderOrder = await _factory.CreateClientAs(seed.Outsider).PostAsync($"/api/v1/organizations/{seed.OtherOrg.Id}/orders", null);
+        var outsiderDraft = (await outsiderOrder.Content.ReadFromJsonAsync<OrderDto>(Json))!;
+        var outsiderAdd = await _factory.CreateClientAs(seed.Outsider).PostAsJsonAsync(
+            $"/api/v1/organizations/{seed.OtherOrg.Id}/orders/{outsiderDraft.Id}/lines", new AddOrderLineRequest(seed.Item.Id, 1, null, null), Json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, noAudience.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal([new AudienceMemberDto(seed.Org.Id, seed.Org.Name)], admin.Audience);
+        Assert.Equal(6.75m, admin.ListPrice.UnitPriceUsd);
+        var item = mine!.Items.Single();
+        Assert.Equal(("Business Basic", 6.75m, "Más vendido", true), (item.Name, item.Price!.UnitPriceUsd, item.Badge, item.IsFeatured));
+        Assert.Equal(["Teams", "1 TB OneDrive"], item.Highlights);
+        Assert.Empty(theirs!.Items);
+        Assert.Equal(HttpStatusCode.BadRequest, outsiderAdd.StatusCode);
+    }
+
+    [Fact]
+    public async Task CustomerPriceOverrides_CanBeListedAndRemoved()
+    {
+        var seed = await SeedAsync();
+        var op = _factory.CreateClientAs(_operator);
+
+        await op.PutAsJsonAsync($"/api/v1/organizations/{seed.Org.Id}/prices/{seed.Item.Id}", new SetCustomerPriceRequest(50m, null), Json);
+        var listed = await op.GetFromJsonAsync<List<CustomerPriceDto>>($"/api/v1/marketplace/admin/items/{seed.Item.Id}/prices", Json);
+        var byCustomer = await _factory.CreateClientAs(_admin).DeleteAsync($"/api/v1/organizations/{seed.Org.Id}/prices/{seed.Item.Id}");
+        var removed = await op.DeleteAsync($"/api/v1/organizations/{seed.Org.Id}/prices/{seed.Item.Id}");
+        var after = await _factory.CreateClientAs(_user).GetFromJsonAsync<PagedResult<CatalogItemDto>>($"/api/v1/marketplace/items?organizationId={seed.Org.Id}", Json);
+
+        Assert.Equal(9.00m, listed!.Single().Price.UnitPriceUsd);
+        Assert.Equal(seed.Org.Name, listed!.Single().OrganizationName);
+        Assert.Equal(HttpStatusCode.Forbidden, byCustomer.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(7.20m, after!.Items.Single().Price!.UnitPriceUsd);
+    }
+
+    [Fact]
+    public async Task ManagedServices_PublishWithoutPartnerCenter_AndQuoteOnlyPlansCannotBeOrdered()
+    {
+        var seed = await SeedAsync();
+        var op = _factory.CreateClientAs(_operator);
+        var categoryId = await _factory.WithDbAsync(db => db.ProductCategories.Select(c => c.Id).SingleAsync());
+        UpsertCatalogItemRequest Service(string sku, bool quoteOnly, string? pcProduct = null, CatalogItemKind kind = CatalogItemKind.ManagedService) =>
+            new(sku, "Professional", null, categoryId, kind, "P1M", "monthly", 40m, 0m, 1, 1000, true, pcProduct, null, null, null,
+                FixedListPriceUsd: quoteOnly ? null : 79m, Highlights: ["24/7 helpdesk"], IsQuoteOnly: quoteOnly);
+
+        var professional = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-PRO", false), Json);
+        var enterprise = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-ENT", true), Json);
+        var mapped = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-BAD", false, "CFQ7TTC0LH18"), Json);
+        var quoteLicense = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("LIC-Q", true, "CFQ7TTC0LH18", CatalogItemKind.Microsoft365License), Json);
+        var pro = (await professional.Content.ReadFromJsonAsync<CatalogItemAdminDto>(Json))!;
+        var ent = (await enterprise.Content.ReadFromJsonAsync<CatalogItemAdminDto>(Json))!;
+
+        var catalog = await _factory.CreateClientAs(_user).GetFromJsonAsync<PagedResult<CatalogItemDto>>($"/api/v1/marketplace/items?organizationId={seed.Org.Id}", Json);
+        var order = await CreateOrderWithLineAsync(_admin, seed.Org.Id, pro.Id, 10);
+        var quoteAdd = await _factory.CreateClientAs(_admin).PostAsJsonAsync(
+            $"/api/v1/organizations/{seed.Org.Id}/orders/{order.Id}/lines", new AddOrderLineRequest(ent.Id, 10, null, null), Json);
+
+        Assert.Equal(HttpStatusCode.Created, professional.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, enterprise.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, mapped.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, quoteLicense.StatusCode);
+        Assert.Contains(catalog!.Items, i => i.Id == ent.Id && i.IsQuoteOnly);
+        Assert.Equal(79m, catalog.Items.Single(i => i.Id == pro.Id).Price!.UnitPriceUsd);
+        Assert.Equal(790m, order.TotalUsd);
+        Assert.Equal(HttpStatusCode.BadRequest, quoteAdd.StatusCode);
+    }
 }

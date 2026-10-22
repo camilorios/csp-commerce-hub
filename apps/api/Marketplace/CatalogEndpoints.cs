@@ -6,25 +6,35 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CspCommerce.Api.Marketplace;
 
-public sealed record CategoryDto(Guid Id, string Name, string Slug, int SortOrder);
-public sealed record CreateCategoryRequest(string? Name, string? Slug, int SortOrder);
+public sealed record CategoryDto(Guid Id, string Name, string Slug, int SortOrder, CategoryGroup Group);
+public sealed record CreateCategoryRequest(string? Name, string? Slug, int SortOrder, CategoryGroup? Group = null);
 
 /// <summary>Customer-facing view: price only, no cost, margin or Partner Center identifiers.</summary>
 public sealed record CatalogItemDto(
     Guid Id, string Sku, string Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration,
-    string? BillingCycle, int MinQuantity, int MaxQuantity, PriceQuote? Price);
+    string? BillingCycle, int MinQuantity, int MaxQuantity, PriceQuote? Price, string? Badge, string? BestFor,
+    IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly);
 
 /// <summary>Partner staff view, including cost, margin, publication state and Partner Center mapping.</summary>
 public sealed record CatalogItemAdminDto(
     Guid Id, string Sku, string Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration,
     string? BillingCycle, int MinQuantity, int MaxQuantity, decimal CostUsd, decimal DefaultMarginPercent, bool IsPublished,
     string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid ConcurrencyStamp,
-    PriceQuote ListPrice);
+    PriceQuote ListPrice, decimal? FixedListPriceUsd, bool PublishToAllCustomers, IReadOnlyList<AudienceMemberDto> Audience,
+    string? Badge, string? BestFor, IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly);
 
 public sealed record UpsertCatalogItemRequest(
     string? Sku, string? Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration, string? BillingCycle,
     decimal CostUsd, decimal DefaultMarginPercent, int MinQuantity, int MaxQuantity, bool IsPublished,
-    string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid? ConcurrencyStamp);
+    string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid? ConcurrencyStamp,
+    decimal? FixedListPriceUsd = null, bool? PublishToAllCustomers = null, string? Badge = null, string? BestFor = null,
+    IReadOnlyList<string>? Highlights = null, bool IsFeatured = false, IReadOnlyList<Guid>? AudienceOrganizationIds = null,
+    bool IsQuoteOnly = false);
+
+public sealed record AudienceMemberDto(Guid OrganizationId, string Name);
+
+/// <summary>A customer-specific price override, for the catalog editor.</summary>
+public sealed record CustomerPriceDto(Guid OrganizationId, string OrganizationName, decimal? MarginPercent, decimal? FixedUnitPriceUsd, PriceQuote Price);
 
 public sealed record SetCustomerPriceRequest(decimal? MarginPercent, decimal? FixedUnitPriceUsd);
 
@@ -34,6 +44,7 @@ public sealed record CreateExchangeRateRequest(decimal Rate, DateOnly EffectiveD
 public static class CatalogEndpoints
 {
     public const decimal MaxMarginPercent = 300m;
+    public const int MaxHighlights = 10;
 
     public static IServiceCollection AddMarketplace(this IServiceCollection services)
     {
@@ -53,8 +64,11 @@ public static class CatalogEndpoints
         mkt.MapGet("/admin/items", ListAdminItemsAsync).RequireAuthorization(Policies.PartnerStaff);
         mkt.MapPost("/admin/items", CreateItemAsync).RequireAuthorization(Policies.ManageCatalog);
         mkt.MapPut("/admin/items/{id:guid}", UpdateItemAsync).RequireAuthorization(Policies.ManageCatalog);
+        mkt.MapGet("/admin/items/{id:guid}/prices", ListCustomerPricesAsync).RequireAuthorization(Policies.PartnerStaff);
 
         app.MapPut("/api/v1/organizations/{organizationId:guid}/prices/{itemId:guid}", SetCustomerPriceAsync)
+            .WithTags("Marketplace").RequireAuthorization(Policies.ManageCatalog);
+        app.MapDelete("/api/v1/organizations/{organizationId:guid}/prices/{itemId:guid}", DeleteCustomerPriceAsync)
             .WithTags("Marketplace").RequireAuthorization(Policies.ManageCatalog);
 
         var fx = app.MapGroup("/api/v1/finance/exchange-rates").WithTags("Finance");
@@ -65,7 +79,7 @@ public static class CatalogEndpoints
 
     private static async Task<IResult> ListCategoriesAsync(AppDbContext db, CancellationToken ct) =>
         Results.Ok(await db.ProductCategories.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
-            .Select(c => new CategoryDto(c.Id, c.Name, c.Slug, c.SortOrder)).ToListAsync(ct));
+            .Select(c => new CategoryDto(c.Id, c.Name, c.Slug, c.SortOrder, c.Group)).ToListAsync(ct));
 
     private static async Task<IResult> CreateCategoryAsync(CreateCategoryRequest request, AppDbContext db, CancellationToken ct)
     {
@@ -79,10 +93,10 @@ public static class CatalogEndpoints
         {
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Category slug already exists.");
         }
-        var category = new ProductCategory { Name = name, Slug = slug, SortOrder = request.SortOrder };
+        var category = new ProductCategory { Name = name, Slug = slug, SortOrder = request.SortOrder, Group = request.Group ?? CategoryGroup.Plan };
         db.ProductCategories.Add(category);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/v1/marketplace/categories/{category.Id}", new CategoryDto(category.Id, name, slug, category.SortOrder));
+        return Results.Created($"/api/v1/marketplace/categories/{category.Id}", new CategoryDto(category.Id, name, slug, category.SortOrder, category.Group));
     }
 
     /// <summary>
@@ -100,7 +114,7 @@ public static class CatalogEndpoints
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, OrganizationEndpoints.MaxPageSize);
 
-        var query = db.CatalogItems.AsNoTracking().Where(i => i.IsPublished);
+        var query = pricing.VisibleItems(organizationId).AsNoTracking();
         if (categoryId is { } cat)
         {
             query = query.Where(i => i.CategoryId == cat);
@@ -121,20 +135,31 @@ public static class CatalogEndpoints
         var rate = await pricing.CurrentLocalRateAsync(ct);
 
         var dtos = items.Select(i => new CatalogItemDto(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration,
-            i.BillingCycle, i.MinQuantity, i.MaxQuantity, Pricing.Quote(i, prices.GetValueOrDefault(i.Id), rate))).ToList();
+            i.BillingCycle, i.MinQuantity, i.MaxQuantity, Pricing.Quote(i, prices.GetValueOrDefault(i.Id), rate), i.Badge, i.BestFor,
+            i.Highlights, i.IsFeatured, i.IsQuoteOnly)).ToList();
         return Results.Ok(new PagedResult<CatalogItemDto>(dtos, page, pageSize, total));
     }
 
-    private static CatalogItemAdminDto ToAdminDto(CatalogItem i, ExchangeRate? rate) =>
+    private static CatalogItemAdminDto ToAdminDto(CatalogItem i, IReadOnlyList<AudienceMemberDto> audience, ExchangeRate? rate) =>
         new(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration, i.BillingCycle, i.MinQuantity, i.MaxQuantity,
             i.CostUsd, i.DefaultMarginPercent, i.IsPublished, i.PartnerCenterProductId, i.PartnerCenterSkuId,
-            i.PartnerCenterAvailabilityId, i.ConcurrencyStamp, Pricing.Quote(i, null, rate));
+            i.PartnerCenterAvailabilityId, i.ConcurrencyStamp, Pricing.Quote(i, null, rate), i.FixedListPriceUsd,
+            i.PublishToAllCustomers, audience, i.Badge, i.BestFor, i.Highlights, i.IsFeatured, i.IsQuoteOnly);
+
+    private static async Task<List<AudienceMemberDto>> AudienceAsync(AppDbContext db, Guid itemId, CancellationToken ct) =>
+        (await db.CatalogItemAudiences.AsNoTracking().Where(a => a.CatalogItemId == itemId)
+            .Join(db.Organizations.AsNoTracking(), a => a.OrganizationId, o => o.Id, (a, o) => new AudienceMemberDto(o.Id, o.Name))
+            .ToListAsync(ct)).OrderBy(m => m.Name).ToList();
 
     private static async Task<IResult> ListAdminItemsAsync(AppDbContext db, PricingService pricing, CancellationToken ct)
     {
         var rate = await pricing.CurrentLocalRateAsync(ct);
         var items = await db.CatalogItems.AsNoTracking().OrderBy(i => i.Name).ToListAsync(ct);
-        return Results.Ok(items.Select(i => ToAdminDto(i, rate)));
+        var audiences = (await db.CatalogItemAudiences.AsNoTracking()
+                .Join(db.Organizations.AsNoTracking(), a => a.OrganizationId, o => o.Id, (a, o) => new { a.CatalogItemId, o.Id, o.Name })
+                .ToListAsync(ct))
+            .ToLookup(a => a.CatalogItemId, a => new AudienceMemberDto(a.Id, a.Name));
+        return Results.Ok(items.Select(i => ToAdminDto(i, audiences[i.Id].OrderBy(m => m.Name).ToList(), rate)));
     }
 
     private static async Task<Dictionary<string, string[]>> ValidateAsync(UpsertCatalogItemRequest r, AppDbContext db, Guid? existingId, CancellationToken ct)
@@ -165,6 +190,31 @@ public static class CatalogEndpoints
         {
             errors["defaultMarginPercent"] = [$"Margin must be between 0 and {MaxMarginPercent}%."];
         }
+        if (r.FixedListPriceUsd is <= 0)
+        {
+            errors["fixedListPriceUsd"] = ["Fixed list price must be positive."];
+        }
+        if (r.Badge?.Trim().Length > 30 || r.BestFor?.Trim().Length > 200)
+        {
+            errors["badge"] = ["Badge is at most 30 characters and best-for at most 200."];
+        }
+        if (r.Highlights is { } highlights &&
+            (highlights.Count > MaxHighlights || highlights.Any(h => string.IsNullOrWhiteSpace(h) || h.Trim().Length > 100)))
+        {
+            errors["highlights"] = [$"Up to {MaxHighlights} highlights of 1-100 characters."];
+        }
+        if (r.AudienceOrganizationIds is { Count: > 0 } audience)
+        {
+            var ids = audience.Distinct().ToList();
+            if (await db.Organizations.CountAsync(o => ids.Contains(o.Id), ct) != ids.Count)
+            {
+                errors["audienceOrganizationIds"] = ["Unknown organization in the audience."];
+            }
+        }
+        if (r.IsPublished && r.PublishToAllCustomers == false && r.AudienceOrganizationIds is { Count: 0 })
+        {
+            errors["audienceOrganizationIds"] = ["Choose at least one customer or publish to all customers."];
+        }
         if (r.MinQuantity < 1 || r.MaxQuantity < r.MinQuantity)
         {
             errors["quantity"] = ["MinQuantity must be >= 1 and <= MaxQuantity."];
@@ -175,9 +225,21 @@ public static class CatalogEndpoints
         {
             errors["partnerCenterProductId"] = ["Product not found in the synced Partner Center catalog."];
         }
-        if (r.IsPublished && string.IsNullOrWhiteSpace(r.PartnerCenterProductId))
+        // Microsoft products must be provisionable; the partner's own services have no Partner Center mapping.
+        if (r.Kind == CatalogItemKind.ManagedService)
+        {
+            if (!string.IsNullOrWhiteSpace(r.PartnerCenterProductId))
+            {
+                errors["partnerCenterProductId"] = ["Managed services are not Partner Center products."];
+            }
+        }
+        else if (r.IsPublished && string.IsNullOrWhiteSpace(r.PartnerCenterProductId))
         {
             errors["isPublished"] = ["Only items mapped to a Partner Center product can be published."];
+        }
+        if (r.IsQuoteOnly && r.Kind != CatalogItemKind.ManagedService)
+        {
+            errors["isQuoteOnly"] = ["Only managed services can be priced on request."];
         }
         return errors;
     }
@@ -199,6 +261,29 @@ public static class CatalogEndpoints
         item.PartnerCenterProductId = string.IsNullOrWhiteSpace(r.PartnerCenterProductId) ? null : r.PartnerCenterProductId.Trim();
         item.PartnerCenterSkuId = string.IsNullOrWhiteSpace(r.PartnerCenterSkuId) ? null : r.PartnerCenterSkuId.Trim();
         item.PartnerCenterAvailabilityId = string.IsNullOrWhiteSpace(r.PartnerCenterAvailabilityId) ? null : r.PartnerCenterAvailabilityId.Trim();
+        item.FixedListPriceUsd = r.FixedListPriceUsd;
+        item.PublishToAllCustomers = r.PublishToAllCustomers ?? true;
+        item.Badge = string.IsNullOrWhiteSpace(r.Badge) ? null : r.Badge.Trim();
+        item.BestFor = string.IsNullOrWhiteSpace(r.BestFor) ? null : r.BestFor.Trim();
+        item.Highlights = r.Highlights?.Select(h => h.Trim()).ToList() ?? item.Highlights;
+        item.IsFeatured = r.IsFeatured;
+        item.IsQuoteOnly = r.IsQuoteOnly;
+    }
+
+    /// <summary>Replaces the audience when the request names one; null keeps the current audience.</summary>
+    private static async Task SyncAudienceAsync(AppDbContext db, CatalogItem item, IReadOnlyList<Guid>? requested, CancellationToken ct)
+    {
+        if (requested is null)
+        {
+            return;
+        }
+        var wanted = requested.ToHashSet();
+        var current = await db.CatalogItemAudiences.Where(a => a.CatalogItemId == item.Id).ToListAsync(ct);
+        db.CatalogItemAudiences.RemoveRange(current.Where(a => !wanted.Contains(a.OrganizationId)));
+        foreach (var orgId in wanted.Except(current.Select(a => a.OrganizationId)))
+        {
+            db.CatalogItemAudiences.Add(new CatalogItemAudience { CatalogItemId = item.Id, OrganizationId = orgId });
+        }
     }
 
     private static async Task<IResult> CreateItemAsync(UpsertCatalogItemRequest request, AppDbContext db, PricingService pricing, CancellationToken ct)
@@ -211,8 +296,10 @@ public static class CatalogEndpoints
         var item = new CatalogItem { Sku = "", Name = "" };
         Apply(item, request);
         db.CatalogItems.Add(item);
+        await SyncAudienceAsync(db, item, request.AudienceOrganizationIds, ct);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/v1/marketplace/admin/items/{item.Id}", ToAdminDto(item, await pricing.CurrentLocalRateAsync(ct)));
+        return Results.Created($"/api/v1/marketplace/admin/items/{item.Id}",
+            ToAdminDto(item, await AudienceAsync(db, item.Id, ct), await pricing.CurrentLocalRateAsync(ct)));
     }
 
     private static async Task<IResult> UpdateItemAsync(Guid id, UpsertCatalogItemRequest request, AppDbContext db, PricingService pricing, CancellationToken ct)
@@ -232,6 +319,7 @@ public static class CatalogEndpoints
             db.Entry(item).Property(i => i.ConcurrencyStamp).OriginalValue = stamp;
         }
         Apply(item, request);
+        await SyncAudienceAsync(db, item, request.AudienceOrganizationIds, ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -240,7 +328,7 @@ public static class CatalogEndpoints
         {
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The item was modified by someone else.");
         }
-        return Results.Ok(ToAdminDto(item, await pricing.CurrentLocalRateAsync(ct)));
+        return Results.Ok(ToAdminDto(item, await AudienceAsync(db, item.Id, ct), await pricing.CurrentLocalRateAsync(ct)));
     }
 
     private static async Task<IResult> SetCustomerPriceAsync(
@@ -271,6 +359,33 @@ public static class CatalogEndpoints
         await db.SaveChangesAsync(ct);
 
         return Results.Ok(Pricing.Quote(item, price, await pricing.CurrentLocalRateAsync(ct)));
+    }
+
+    private static async Task<IResult> ListCustomerPricesAsync(Guid id, AppDbContext db, PricingService pricing, CancellationToken ct)
+    {
+        var item = await db.CatalogItems.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, ct);
+        if (item is null)
+        {
+            return Results.NotFound();
+        }
+        var rate = await pricing.CurrentLocalRateAsync(ct);
+        var rows = await db.CustomerPrices.AsNoTracking().Where(p => p.CatalogItemId == id)
+            .Join(db.Organizations.AsNoTracking(), p => p.OrganizationId, o => o.Id, (p, o) => new { p, o.Name })
+            .ToListAsync(ct);
+        return Results.Ok(rows.OrderBy(r => r.Name)
+            .Select(r => new CustomerPriceDto(r.p.OrganizationId, r.Name, r.p.MarginPercent, r.p.FixedUnitPriceUsd, Pricing.Quote(item, r.p, rate))));
+    }
+
+    private static async Task<IResult> DeleteCustomerPriceAsync(Guid organizationId, Guid itemId, AppDbContext db, CancellationToken ct)
+    {
+        var price = await db.CustomerPrices.FirstOrDefaultAsync(p => p.OrganizationId == organizationId && p.CatalogItemId == itemId, ct);
+        if (price is null)
+        {
+            return Results.NotFound();
+        }
+        db.CustomerPrices.Remove(price);
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> CurrentRateAsync(PricingService pricing, CancellationToken ct) =>

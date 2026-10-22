@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, CatalogItem, CatalogItemAdmin, Category, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, ApplyCostsResult, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -36,9 +36,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       method,
       headers: {
         Authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
     if (!response.ok) {
       let problem: ProblemDetails | null = null;
@@ -104,12 +104,33 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     addMember: (organizationId: string, userObjectId: string, role: OrganizationRole) =>
       request<Member>("POST", `${org(organizationId)}/members`, { userObjectId, role }),
     adminItems: () => request<CatalogItemAdmin[]>("GET", "/api/v1/marketplace/admin/items"),
-    createCategory: (name: string, slug: string, sortOrder = 0) =>
-      request<Category>("POST", "/api/v1/marketplace/categories", { name, slug, sortOrder }),
+    createCategory: (name: string, slug: string, sortOrder = 0, group: CategoryGroup = "Plan") =>
+      request<Category>("POST", "/api/v1/marketplace/categories", { name, slug, sortOrder, group }),
+    priceListSummary: () => request<PriceListSummary>("GET", "/api/v1/marketplace/admin/price-list").catch((e) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
+    uploadPriceList: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<PriceListSummary>("POST", "/api/v1/marketplace/admin/price-list", form);
+    },
+    priceListOffers: (search = "") =>
+      request<PriceListOffer[]>("GET", `/api/v1/marketplace/admin/price-list/offers${search ? `?${new URLSearchParams({ search })}` : ""}`),
+    applyPriceListCosts: () => request<ApplyCostsResult>("POST", "/api/v1/marketplace/admin/price-list/apply-costs"),
+    requestQuote: (organizationId: string, quote: { subject: string; details: string | null; userCount: number | null; source: string | null }) =>
+      request<QuoteRequest>("POST", `${org(organizationId)}/quote-requests`, quote),
+    organizationQuotes: (organizationId: string) => request<QuoteRequest[]>("GET", `${org(organizationId)}/quote-requests`),
+    quoteInbox: (status?: QuoteStatus) => request<QuoteRequest[]>("GET", `/api/v1/quote-requests${status ? `?status=${status}` : ""}`),
+    setQuoteStatus: (id: string, status: QuoteStatus) => request<QuoteRequest>("POST", `/api/v1/quote-requests/${id}/status`, { status }),
+    itemPrices: (itemId: string) => request<CustomerPriceRow[]>("GET", `/api/v1/marketplace/admin/items/${itemId}/prices`),
+    setCustomerPrice: (organizationId: string, itemId: string, price: { marginPercent: number | null; fixedUnitPriceUsd: number | null }) =>
+      request<PriceQuote>("PUT", `${org(organizationId)}/prices/${itemId}`, price),
+    deleteCustomerPrice: (organizationId: string, itemId: string) => request<void>("DELETE", `${org(organizationId)}/prices/${itemId}`),
     createItem: (item: UpsertCatalogItem) => request<CatalogItemAdmin>("POST", "/api/v1/marketplace/admin/items", item),
     updateItem: (id: string, item: UpsertCatalogItem) => request<CatalogItemAdmin>("PUT", `/api/v1/marketplace/admin/items/${id}`, item),
-    partnerCenterProducts: (search: string) =>
-      request<PagedResult<PartnerCenterProduct>>("GET", `/api/v1/partner-center/products?${new URLSearchParams({ search, pageSize: "25" })}`),
+    partnerCenterProducts: (search: string, pageSize = 25) =>
+      request<PagedResult<PartnerCenterProduct>>("GET", `/api/v1/partner-center/products?${new URLSearchParams({ search, pageSize: String(pageSize) })}`),
     productOffers: (productId: string) => request<ProductOffer[]>("GET", `/api/v1/partner-center/products/${encodeURIComponent(productId)}/offers`),
     billingInvoices: () => request<PartnerInvoice[]>("GET", "/api/v1/billing/invoices"),
     registerInvoice: (invoiceNumber: string) => request<PartnerInvoice>("POST", "/api/v1/billing/invoices", { invoiceNumber }),

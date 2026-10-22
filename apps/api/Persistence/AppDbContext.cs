@@ -17,6 +17,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<CustomerPrice> CustomerPrices => Set<CustomerPrice>();
+    public DbSet<CatalogItemAudience> CatalogItemAudiences => Set<CatalogItemAudience>();
+    public DbSet<PriceListEntry> PriceListEntries => Set<PriceListEntry>();
+    public DbSet<QuoteRequest> QuoteRequests => Set<QuoteRequest>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
@@ -119,6 +122,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.ToTable("product_categories");
             b.Property(x => x.Name).HasMaxLength(100);
             b.Property(x => x.Slug).HasMaxLength(100);
+            b.Property(x => x.Group).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.Slug).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted);
@@ -135,6 +139,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.BillingCycle).HasMaxLength(16);
             b.Property(x => x.CostUsd).HasPrecision(18, 4);
             b.Property(x => x.DefaultMarginPercent).HasPrecision(9, 4);
+            b.Property(x => x.FixedListPriceUsd).HasPrecision(18, 4);
+            b.Ignore(x => x.IsPartnerService);
+            b.Property(x => x.Badge).HasMaxLength(30);
+            b.Property(x => x.BestFor).HasMaxLength(200);
+            b.Property(x => x.Highlights).HasConversion(
+                v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>(),
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<string>>(
+                    (a, b) => a!.SequenceEqual(b!), v => v.Aggregate(0, (h, x) => HashCode.Combine(h, x.GetHashCode())), v => v.ToList()))
+                .HasMaxLength(2000);
             b.Property(x => x.PartnerCenterProductId).HasMaxLength(64);
             b.Property(x => x.PartnerCenterSkuId).HasMaxLength(64);
             b.Property(x => x.PartnerCenterAvailabilityId).HasMaxLength(64);
@@ -142,6 +156,52 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasIndex(x => x.Sku).IsUnique();
             b.HasIndex(x => new { x.PartnerCenterProductId, x.PartnerCenterSkuId });
             b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<QuoteRequest>(b =>
+        {
+            b.ToTable("quote_requests");
+            b.Property(x => x.Subject).HasMaxLength(200);
+            b.Property(x => x.Details).HasMaxLength(4000);
+            b.Property(x => x.Source).HasMaxLength(64);
+            b.Property(x => x.RequestedByName).HasMaxLength(200);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.Status, x.CreatedAt });
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<PriceListEntry>(b =>
+        {
+            b.ToTable("price_list_entries");
+            b.Property(x => x.Market).HasMaxLength(8);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.ProductId).HasMaxLength(64);
+            b.Property(x => x.SkuId).HasMaxLength(64);
+            b.Property(x => x.ProductTitle).HasMaxLength(300);
+            b.Property(x => x.SkuTitle).HasMaxLength(300);
+            b.Property(x => x.TermDuration).HasMaxLength(16);
+            b.Property(x => x.BillingCycle).HasMaxLength(16);
+            b.Property(x => x.Segment).HasMaxLength(32);
+            b.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            b.Property(x => x.ErpPrice).HasPrecision(18, 4);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.Market, x.ProductId, x.SkuId, x.TermDuration, x.BillingCycle });
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<CatalogItemAudience>(b =>
+        {
+            b.ToTable("catalog_item_audiences");
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.CatalogItemId, x.OrganizationId }).IsUnique();
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Cascade);
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 

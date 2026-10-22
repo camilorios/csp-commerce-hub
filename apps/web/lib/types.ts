@@ -49,16 +49,29 @@ export interface PriceQuote {
   exchangeRateDate: string | null;
 }
 
-export type CatalogItemKind = "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software";
+export type CatalogItemKind = "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software" | "ManagedService";
 
 export interface Category {
   id: string;
   name: string;
   slug: string;
   sortOrder: number;
+  group: CategoryGroup;
 }
 
-export interface CatalogItem {
+export type CategoryGroup = "Plan" | "AddOn";
+
+/** Merchandising fields shared by the customer and admin views of an item. */
+export interface Merchandising {
+  badge: string | null;
+  bestFor: string | null;
+  highlights: string[];
+  isFeatured: boolean;
+  /** Priced per engagement: customers request a quote instead of buying online. */
+  isQuoteOnly: boolean;
+}
+
+export interface CatalogItem extends Merchandising {
   id: string;
   sku: string;
   name: string;
@@ -186,7 +199,7 @@ export interface Member {
   role: OrganizationRole;
 }
 
-export interface CatalogItemAdmin {
+export interface CatalogItemAdmin extends Merchandising {
   id: string;
   sku: string;
   name: string;
@@ -205,6 +218,62 @@ export interface CatalogItemAdmin {
   partnerCenterAvailabilityId: string | null;
   concurrencyStamp: string;
   listPrice: PriceQuote;
+  fixedListPriceUsd: number | null;
+  publishToAllCustomers: boolean;
+  audience: { organizationId: string; name: string }[];
+}
+
+export interface PriceListSummary {
+  market: string;
+  currency: string;
+  rows: number;
+  products: number;
+  importedAt: string;
+}
+
+export interface PriceListOffer {
+  productId: string;
+  skuId: string;
+  productTitle: string;
+  skuTitle: string;
+  termDuration: string | null;
+  billingCycle: string | null;
+  segment: string | null;
+  costUsd: number;
+  erpPriceUsd: number | null;
+  suggestedCategorySlug: string | null;
+  isAddOn: boolean;
+  isRecommended: boolean;
+  catalogItemId: string | null;
+}
+
+export interface ApplyCostsResult {
+  updated: number;
+  unchanged: number;
+  notInPriceList: number;
+}
+
+export type QuoteStatus = "New" | "InProgress" | "Won" | "Lost";
+
+export interface QuoteRequest {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  subject: string;
+  details: string | null;
+  userCount: number | null;
+  source: string | null;
+  status: QuoteStatus;
+  requestedByName: string | null;
+  createdAt: string;
+}
+
+export interface CustomerPriceRow {
+  organizationId: string;
+  organizationName: string;
+  marginPercent: number | null;
+  fixedUnitPriceUsd: number | null;
+  price: PriceQuote;
 }
 
 export interface UpsertCatalogItem {
@@ -224,6 +293,15 @@ export interface UpsertCatalogItem {
   partnerCenterSkuId: string | null;
   partnerCenterAvailabilityId: string | null;
   concurrencyStamp?: string | null;
+  fixedListPriceUsd?: number | null;
+  publishToAllCustomers?: boolean;
+  badge?: string | null;
+  bestFor?: string | null;
+  highlights?: string[];
+  isFeatured?: boolean;
+  isQuoteOnly?: boolean;
+  /** Replaces the audience when present; omitted keeps it. */
+  audienceOrganizationIds?: string[];
 }
 
 export interface PartnerCenterProduct {

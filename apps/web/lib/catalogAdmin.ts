@@ -1,4 +1,4 @@
-import type { CatalogItemAdmin, CatalogItemKind, ProductOffer, UpsertCatalogItem } from "./types";
+import type { CatalogItemAdmin, CatalogItemKind, CategoryGroup, ProductOffer, UpsertCatalogItem } from "./types";
 
 /** Lowercase kebab-case slug accepted by the API (accents removed). */
 export function slugify(text: string): string {
@@ -79,8 +79,97 @@ export function withPublication(item: CatalogItemAdmin, isPublished: boolean): U
     partnerCenterSkuId: item.partnerCenterSkuId,
     partnerCenterAvailabilityId: item.partnerCenterAvailabilityId,
     concurrencyStamp: item.concurrencyStamp,
+    fixedListPriceUsd: item.fixedListPriceUsd,
+    publishToAllCustomers: item.publishToAllCustomers,
+    badge: item.badge,
+    bestFor: item.bestFor,
+    highlights: item.highlights,
+    isFeatured: item.isFeatured,
+    isQuoteOnly: item.isQuoteOnly,
   };
 }
 
+/** Managed-services template: one category and three editable draft plans (priced by user per month or per engagement). */
+export const managedServicesTemplate = {
+  category: { name: "Servicios administrados", slug: "servicios-administrados", group: "Plan" as CategoryGroup },
+  plans: [
+    {
+      sku: "MS-ESSENTIAL", name: "Essential", price: 49, badge: null, featured: false, quoteOnly: false, bestFor: "1 a 50 empleados",
+      highlights: ["Mesa de ayuda 8x5 (N1/N2)", "Monitoreo de equipos", "Gestión automatizada de parches", "Respaldo básico", "Reporte mensual"],
+    },
+    {
+      sku: "MS-PROFESSIONAL", name: "Professional", price: 79, badge: "Popular", featured: true, quoteOnly: false, bestFor: "50 a 250 empleados",
+      highlights: ["Mesa de ayuda 24/7 (N1/N2/N3)", "Monitoreo de red + NOC", "Administración de servidores", "Ciberseguridad (EDR + SIEM)", "Respaldo y recuperación ante desastres", "Revisiones trimestrales de negocio"],
+    },
+    {
+      sku: "MS-ENTERPRISE", name: "Enterprise", price: null, badge: null, featured: false, quoteOnly: true, bestFor: "Más de 250 empleados",
+      highlights: ["Equipo de cuenta dedicado", "NOC + SOC 24/7", "Gestión multinube", "Cumplimiento HIPAA / PCI / SOX", "vCIO y planificación estratégica", "SLA y reportes a la medida"],
+    },
+  ],
+};
+
+/** Payload for one template plan as an unpublished managed-service item. */
+export function managedServiceItem(plan: (typeof managedServicesTemplate.plans)[number], categoryId: string): UpsertCatalogItem {
+  return {
+    sku: plan.sku, name: plan.name, description: null, categoryId, kind: "ManagedService", termDuration: "P1M", billingCycle: "monthly",
+    costUsd: 0, defaultMarginPercent: 0, minQuantity: 1, maxQuantity: 10000, isPublished: false,
+    partnerCenterProductId: null, partnerCenterSkuId: null, partnerCenterAvailabilityId: null,
+    fixedListPriceUsd: plan.price, badge: plan.badge, bestFor: plan.bestFor, highlights: plan.highlights, isFeatured: plan.featured, isQuoteOnly: plan.quoteOnly,
+  };
+}
+
+/** Customer price for a cost, margin and optional fixed price, rounded like the API. */
+export function listPrice(costUsd: number, marginPercent: number, fixedUsd: number | null): number {
+  const raw = fixedUsd ?? costUsd * (1 + marginPercent / 100);
+  return Math.round(raw * 100) / 100;
+}
+
+/** Margin actually earned at a given price, in percent of cost (null when cost is zero). */
+export function effectiveMargin(costUsd: number, priceUsd: number): number | null {
+  return costUsd > 0 ? Math.round(((priceUsd - costUsd) / costUsd) * 1000) / 10 : null;
+}
+
+/** Standard Microsoft 365 families and add-on groups, for one-click category setup. */
+export const recommendedCategories: { name: string; slug: string; group: CategoryGroup }[] = [
+  { name: "Business", slug: "business", group: "Plan" },
+  { name: "Enterprise", slug: "enterprise", group: "Plan" },
+  { name: "Frontline", slug: "frontline", group: "Plan" },
+  { name: "Office 365", slug: "office-365", group: "Plan" },
+  { name: "Apps Only", slug: "apps-only", group: "Plan" },
+  { name: "Education", slug: "education", group: "Plan" },
+  { name: "Nonprofit", slug: "nonprofit", group: "Plan" },
+  { name: "Government", slug: "government", group: "Plan" },
+  { name: "Azure", slug: "azure", group: "Plan" },
+  { name: "Seguridad", slug: "addon-security", group: "AddOn" },
+  { name: "Cumplimiento", slug: "addon-compliance", group: "AddOn" },
+  { name: "Comunicaciones", slug: "addon-comms", group: "AddOn" },
+  { name: "IA y analítica", slug: "addon-ai", group: "AddOn" },
+  { name: "Dispositivos y productividad", slug: "addon-device", group: "AddOn" },
+];
+
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isGuid = (value: string) => GUID.test(value.trim());
+
+export const offerKey = (o: ProductOffer) => `${o.availabilityId}|${o.termDuration}|${o.billingCycle}`;
+
+/** Identity of a sellable offer in our catalog: product, SKU, term and billing cycle. */
+export const offerIdentity = (productId: string | null, skuId: string | null, term: string | null, billing: string | null) =>
+  [productId ?? "", skuId ?? "", term ?? "", billing ?? ""].join("|");
+
+/**
+ * Offers not yet in our catalog, best first: paid before trial, then annual commitment billed monthly
+ * (the usual NCE choice), then monthly commitment. Note: an offer's own catalogItemId is Partner Center's
+ * identifier, not ours, so existing items are matched by product, SKU, term and billing.
+ */
+export function importableOffers(productId: string, offers: ProductOffer[], existing: Set<string> = new Set()): ProductOffer[] {
+  const rank = (o: ProductOffer) =>
+    (o.isTrial ? 10 : 0) + (o.termDuration === "P1Y" && o.billingCycle === "monthly" ? 0 : o.termDuration === "P1M" ? 1 : 2);
+  return offers
+    .filter((o) => !existing.has(offerIdentity(productId, o.skuId, o.termDuration, o.billingCycle)))
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+/** Partner Center offer matching a price-list row (SKU, term and billing cycle), preferring non-trial. */
+export function matchOffer(offers: ProductOffer[], skuId: string, term: string | null, billing: string | null): ProductOffer | undefined {
+  return offers.filter((o) => o.skuId === skuId && o.termDuration === term && o.billingCycle === billing).sort((a, b) => Number(a.isTrial) - Number(b.isTrial))[0];
+}

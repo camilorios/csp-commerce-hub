@@ -15,9 +15,25 @@ export function usePortalConfig(): PortalConfig {
 
 type State =
   | { kind: "loading" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; retry?: boolean }
   | { kind: "unconfigured"; config: PortalConfig }
   | { kind: "ready"; config: PortalConfig; msal: PublicClientApplication };
+
+/** Removes MSAL's in-progress markers and cached request state from sessionStorage. */
+function clearMsalInteraction() {
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith("msal.") && !key.includes("account") && !key.includes("token")) sessionStorage.removeItem(key);
+  }
+}
+
+export function describeAuthError(e: unknown): string {
+  if (e && typeof e === "object") {
+    const { errorCode, errorMessage, message } = e as { errorCode?: string; errorMessage?: string; message?: string };
+    const text = (errorMessage || message || "").split("\n")[0].trim();
+    return [errorCode, text].filter(Boolean).join(" — ") || "error desconocido";
+  }
+  return String(e);
+}
 
 async function bootstrap(): Promise<State> {
   const response = await fetch("/api/config", { cache: "no-store" });
@@ -38,7 +54,17 @@ async function bootstrap(): Promise<State> {
     cache: { cacheLocation: "sessionStorage" },
   });
   await msal.initialize();
-  const redirect = await msal.handleRedirectPromise();
+  let redirect: AuthenticationResult | null = null;
+  try {
+    redirect = await msal.handleRedirectPromise();
+  } catch (e) {
+    // A failed or stale sign-in response (e.g. AADSTS error, state from another tab or an older deployment)
+    // must not lock the portal: drop the response and the pending interaction so the user can sign in again.
+    console.error("Sign-in redirect failed", e);
+    history.replaceState(null, "", window.location.pathname);
+    clearMsalInteraction();
+    return { kind: "error", message: `No se pudo completar el inicio de sesión: ${describeAuthError(e)}`, retry: true };
+  }
   const account = redirect?.account ?? msal.getAllAccounts()[0];
   if (account) msal.setActiveAccount(account);
   msal.addEventCallback((event) => {
@@ -53,14 +79,22 @@ export function Providers({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
-    bootstrap().then(setState, () => setState({ kind: "error", message: "No se pudo inicializar el inicio de sesión." }));
+    bootstrap().then(setState, (e) => {
+      console.error("Sign-in initialization failed", e);
+      setState({ kind: "error", message: `No se pudo inicializar el inicio de sesión: ${describeAuthError(e)}`, retry: true });
+    });
   }, []);
 
   switch (state.kind) {
     case "loading":
       return <p className="center muted" role="status">Cargando…</p>;
     case "error":
-      return <p className="center alert" role="alert">{state.message}</p>;
+      return (
+        <main className="center">
+          <p className="alert" role="alert">{state.message}</p>
+          {state.retry && <button className="primary" onClick={() => { clearMsalInteraction(); window.location.href = `${window.location.origin}/portal`; }}>Reintentar</button>}
+        </main>
+      );
     case "unconfigured":
       return (
         <ConfigContext.Provider value={state.config}>

@@ -40,7 +40,57 @@ public static class DatabaseServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Applies pending migrations when <c>Database:MigrateOnStartup</c> is set (dev only; production uses a gated release step).</summary>
+    /// <summary>
+    /// Migration job entry point (<c>--migrate-only</c>), run as the database administrator identity: applies pending
+    /// migrations, then gives the application identity (<c>Database:ApplicationRole</c>) DML-only access, so the API
+    /// itself never needs DDL or administrator rights (Codex review H11).
+    /// </summary>
+    public static async Task MigrateAndGrantAsync(this WebApplication app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<AppDbContext>>();
+        var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        logger.LogInformation("Applying {Count} pending migrations", pending.Count);
+        await db.Database.MigrateAsync();
+
+        var role = app.Configuration["Database:ApplicationRole"];
+        if (string.IsNullOrWhiteSpace(role))
+        {
+            return;
+        }
+        foreach (var sql in ApplicationRoleGrants(role))
+        {
+#pragma warning disable EF1002 // The role name is validated by ApplicationRoleGrants and quoted as an identifier.
+            await db.Database.ExecuteSqlRawAsync(sql);
+#pragma warning restore EF1002
+        }
+        logger.LogInformation("Granted DML-only access to {Role}", role);
+    }
+
+    /// <summary>
+    /// SQL that creates the Entra principal for the application identity (if missing) and grants DML on the schema,
+    /// including tables created by future migrations. Only identity names with letters, digits, '-' and '_' are accepted.
+    /// </summary>
+    public static IReadOnlyList<string> ApplicationRoleGrants(string role)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(role, "^[A-Za-z0-9_-]{1,63}$"))
+        {
+            throw new ArgumentException("Invalid application role name.", nameof(role));
+        }
+        var id = $"\"{role}\"";
+        return
+        [
+            $"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN PERFORM pgaadauth_create_principal('{role}', false, false); END IF; END $$;",
+            $"GRANT USAGE ON SCHEMA public TO {id};",
+            $"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {id};",
+            $"GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {id};",
+            $"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {id};",
+            $"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {id};",
+        ];
+    }
+
+    /// <summary>Applies pending migrations when <c>Database:MigrateOnStartup</c> is set (dev only; production uses the migration job).</summary>
     public static async Task MigrateIfConfiguredAsync(this WebApplication app)
     {
         if (!app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))

@@ -62,7 +62,26 @@ public static class ProvisioningEndpoints
         var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders/{orderId:guid}").WithTags("Provisioning");
         g.MapPost("/provision", ProvisionAsync).RequireAuthorization(Policies.PlatformAdmin);
         g.MapGet("/provisioning", ListAsync);
+        g.MapPost("/provisioning/{operationId:guid}/reconcile", ReconcileAsync).RequireAuthorization(Policies.PlatformAdmin);
         return app;
+    }
+
+    /// <summary>Checks the live subscription and settles an operation whose outcome was unknown (Codex review H12).</summary>
+    private static async Task<IResult> ReconcileAsync(
+        Guid organizationId, Guid orderId, Guid operationId, AppDbContext db, ProvisioningService service, CancellationToken ct)
+    {
+        if (!await db.ProvisioningOperations.AnyAsync(p => p.Id == operationId && p.OrderId == orderId && p.OrganizationId == organizationId, ct))
+        {
+            return Results.NotFound();
+        }
+        try
+        {
+            return Results.Ok(ToDto(await service.ReconcileAsync(db, operationId, ct)));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
+        }
     }
 
     private static ProvisioningOperationDto ToDto(ProvisioningOperation p) =>

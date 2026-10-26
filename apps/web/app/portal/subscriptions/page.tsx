@@ -6,7 +6,7 @@ import { notifyCartChanged } from "../../../components/AppShell";
 import { ensureDraft } from "../../../lib/api";
 import { formatDate, termLabel } from "../../../lib/format";
 import { useSession } from "../../../lib/session";
-import type { Subscription } from "../../../lib/types";
+import type { Refundable, Subscription } from "../../../lib/types";
 import { errorMessage, useLoader } from "../../../lib/useLoader";
 
 const canReduce = (s: Subscription) => s.cancellationAllowedUntilDate !== null && new Date(s.cancellationAllowedUntilDate) > new Date();
@@ -65,8 +65,23 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
   const { api, organizationId } = useSession();
   const [qty, setQty] = useState(sub.quantity);
   const [busy, setBusy] = useState(false);
+  const [refundable, setRefundable] = useState<Refundable | null>(null);
+  const [checking, setChecking] = useState(false);
   const reducible = canReduce(sub);
-  const blocked = qty < sub.quantity && !reducible;
+  // After the general window, only licenses added recently (each with its own window) can be removed.
+  const minimum = refundable ? refundable.currentQuantity - refundable.reducibleQuantity : sub.quantity;
+  const blocked = qty < sub.quantity && !reducible && qty < minimum;
+
+  async function checkRefundable() {
+    setChecking(true);
+    try {
+      setRefundable(await api.refundable(organizationId!, sub.id));
+    } catch (e) {
+      onResult(false, errorMessage(e));
+    } finally {
+      setChecking(false);
+    }
+  }
 
   async function run(fn: (draftId: { id: string; organizationId: string }) => Promise<unknown>, text: string) {
     setBusy(true);
@@ -104,7 +119,18 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
         <br />
         {reducible ? `Puedes reducir o cancelar hasta el ${formatDate(sub.cancellationAllowedUntilDate)}.` : "Ventana de reducción cerrada: solo puedes subir licencias."}
       </p>
-      {blocked && <p className="alert small">No puedes reducir licencias fuera de la ventana de Microsoft.</p>}
+      {!reducible && !refundable && (
+        <button className="link small" disabled={checking} onClick={checkRefundable}>{checking ? "Consultando…" : "¿Agregaste licencias hace poco? Ver cuántas puedes quitar"}</button>
+      )}
+      {refundable && !reducible && (
+        <p className="muted small">
+          {refundable.reducibleQuantity > 0
+            ? `Puedes quitar hasta ${refundable.reducibleQuantity} licencias agregadas recientemente (mínimo ${minimum}).`
+            : "No hay licencias recientes que se puedan quitar."}
+          {refundable.windows.map((w) => <span key={w.allowedUntil}><br />{w.quantity} hasta el {formatDate(w.allowedUntil)}</span>)}
+        </p>
+      )}
+      {blocked && <p className="alert small">{refundable ? `No puedes bajar de ${minimum} licencias.` : "Fuera de la ventana de Microsoft solo puedes subir licencias, salvo las agregadas recientemente."}</p>}
       <div className="actions">
         <button className="primary" disabled={busy || qty === sub.quantity || blocked}
           onClick={() => run((d) => api.requestQuantityChange(d, sub.id, qty), `Cambio a ${qty} licencias agregado al carrito.`)}>

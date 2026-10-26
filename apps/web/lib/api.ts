@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, ApplyCostsResult, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -88,6 +88,10 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, cancel: true }),
     provision: (o: Order, dryRun: boolean, confirmOrderNumber: string) =>
       request<void>("POST", `${org(o.organizationId)}/orders/${o.id}/provision`, { dryRun, confirmOrderNumber }),
+    reconcileOperation: (o: Pick<Order, "id" | "organizationId">, operationId: string) =>
+      request<ProvisioningOperation>("POST", `${org(o.organizationId)}/orders/${o.id}/provisioning/${operationId}/reconcile`),
+    refundable: (organizationId: string, subscriptionId: string) =>
+      request<Refundable>("GET", `${org(organizationId)}/subscriptions/${subscriptionId}/refundable`),
     provisioning: (o: Pick<Order, "id" | "organizationId">) =>
       request<ProvisioningOperation[]>("GET", `${org(o.organizationId)}/orders/${o.id}/provisioning`),
     removeLine: (o: Order, lineId: string) => request<Order>("DELETE", `${org(o.organizationId)}/orders/${o.id}/lines/${lineId}`),

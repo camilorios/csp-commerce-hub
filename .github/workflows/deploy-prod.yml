@@ -115,6 +115,20 @@ jobs:
                apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
           echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
           echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
+      - name: Migrate database (least-privilege job)
+        run: |
+          job="$(az containerapp job list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-migrate')].name | [0]" -o tsv)"
+          exec="$(az containerapp job start -g "$RESOURCE_GROUP" -n "$job" --query name -o tsv)"
+          for i in $(seq 1 60); do
+            status="$(az containerapp job execution show -g "$RESOURCE_GROUP" -n "$job" --job-execution-name "$exec" --query properties.status -o tsv)"
+            echo "migration: $status"
+            [[ "$status" == "Succeeded" ]] && break
+            [[ "$status" == "Failed" || "$status" == "Stopped" ]] && { echo "::error::Database migration failed"; exit 1; }
+            sleep 15
+          done
+          [[ "$status" == "Succeeded" ]] || { echo "::error::Database migration timed out"; exit 1; }
+          api="$(az containerapp list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-api')].name | [0]" -o tsv)"
+          az containerapp revision restart -g "$RESOURCE_GROUP" -n "$api" --revision "$(az containerapp show -g "$RESOURCE_GROUP" -n "$api" --query properties.latestRevisionName -o tsv)"
       - name: Smoke tests
         run: |
           retry() { for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w '%{http_code}' "$1"); [[ "$code" == "$2" ]] && { echo "$1 -> $code"; return 0; }; sleep 10; done; return 1; }

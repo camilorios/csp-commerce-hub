@@ -44,12 +44,7 @@ public sealed class ProvisioningService(
 
         if (mode == ProvisioningMode.Live && order.Status == OrderStatus.Provisioning)
         {
-            var live = await db.ProvisioningOperations.Where(p => p.OrderId == orderId && p.Mode == ProvisioningMode.Live).ToListAsync(ct);
-            // Lines whose latest live operation succeeded (or was accepted for async completion) count as done.
-            var done = order.Lines.Where(l => !l.IsDeleted).All(l => live
-                .Where(p => p.OrderLineId == l.Id).OrderByDescending(p => p.CreatedAt).FirstOrDefault()?.Status
-                    is ProvisioningStatus.Succeeded or ProvisioningStatus.Accepted);
-            order.CompleteProvisioning(done);
+            await CompleteOrderIfDoneAsync(db, order, ct);
             await db.SaveChangesAsync(ct);
         }
     }
@@ -199,8 +194,72 @@ public sealed class ProvisioningService(
             return;
         }
 
-        var result = await client.PatchSubscriptionAsync(tenantId, local.PartnerCenterSubscriptionId, resource, op.RequestId.ToString(), correlationId, ct);
+        PatchResult result;
+        try
+        {
+            result = await client.PatchSubscriptionAsync(tenantId, local.PartnerCenterSubscriptionId, resource, op.RequestId.ToString(), correlationId, ct);
+        }
+        catch (PartnerCenterException ex) when (IsOutcomeUncertain(ex.StatusCode))
+        {
+            // A 5xx (or timeout) after the PATCH was sent does not prove it was not applied: never retry blindly.
+            Finish(op, ProvisioningStatus.NeedsReconciliation,
+                $"Partner Center HTTP {ex.StatusCode} (request {ex.RequestId}): the change may or may not have been applied. Reconcile before retrying.");
+            return;
+        }
         Finish(op, result.Accepted202 ? ProvisioningStatus.Accepted : ProvisioningStatus.Succeeded, null);
+    }
+
+    /// <summary>Server errors and gateway timeouts leave a write's outcome unknown; 4xx means it was rejected.</summary>
+    internal static bool IsOutcomeUncertain(int statusCode) => statusCode >= 500 || statusCode == 408;
+
+    /// <summary>
+    /// Resolves a subscription change whose outcome is unknown by reading the live subscription: if it already shows
+    /// the approved result the operation succeeded; otherwise it failed and can be provisioned again safely.
+    /// </summary>
+    public async Task<ProvisioningOperation> ReconcileAsync(AppDbContext db, Guid operationId, CancellationToken ct)
+    {
+        var op = await db.ProvisioningOperations.SingleAsync(p => p.Id == operationId, ct);
+        if (op.Status != ProvisioningStatus.NeedsReconciliation)
+        {
+            throw new InvalidOperationException($"Operation is {op.Status}; only operations that need reconciliation can be reconciled.");
+        }
+        var order = await db.Orders.Include(o => o.Lines).SingleAsync(o => o.Id == op.OrderId, ct);
+        var line = order.Lines.Single(l => l.Id == op.OrderLineId);
+        var org = await db.Organizations.SingleAsync(o => o.Id == order.OrganizationId, ct);
+        var local = await db.CustomerSubscriptions.SingleAsync(s => s.Id == line.TargetSubscriptionId, ct);
+        var resource = await client.GetSubscriptionResourceAsync(org.PartnerCenterTenantId!.Value, local.PartnerCenterSubscriptionId, order.Id.ToString(), ct);
+        var state = NceSubscriptionState.FromResource(resource);
+
+        var applied = op.Kind == OrderLineKind.Cancellation
+            ? string.Equals(state.Status, "deleted", StringComparison.OrdinalIgnoreCase)
+            : state.Quantity == line.Quantity;
+        Finish(op, applied ? ProvisioningStatus.Succeeded : ProvisioningStatus.Failed,
+            applied ? null : $"Reconciled: the change was not applied (live quantity {state.Quantity}, status {state.Status}). It can be provisioned again.");
+        await CompleteOrderIfDoneAsync(db, order, ct);
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Reconciled provisioning operation {OperationId}: applied={Applied}", op.Id, applied);
+        return op;
+    }
+
+    private static async Task CompleteOrderIfDoneAsync(AppDbContext db, Order order, CancellationToken ct)
+    {
+        if (order.Status is not (OrderStatus.Provisioning or OrderStatus.ProvisioningFailed))
+        {
+            return;
+        }
+        var live = await db.ProvisioningOperations.Where(p => p.OrderId == order.Id && p.Mode == ProvisioningMode.Live).ToListAsync(ct);
+        // Lines whose latest live operation succeeded (or was accepted for async completion) count as done.
+        var done = order.Lines.Where(l => !l.IsDeleted).All(l => live
+            .Where(p => p.OrderLineId == l.Id).OrderByDescending(p => p.CreatedAt).FirstOrDefault()?.Status
+                is ProvisioningStatus.Succeeded or ProvisioningStatus.Accepted);
+        if (order.Status == OrderStatus.Provisioning)
+        {
+            order.CompleteProvisioning(done);
+        }
+        else if (done)
+        {
+            order.Status = OrderStatus.Provisioned;
+        }
     }
 
     private void Finish(ProvisioningOperation op, ProvisioningStatus status, string? error)

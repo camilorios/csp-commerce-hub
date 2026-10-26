@@ -27,7 +27,8 @@ builder.Services.AddMarketplace();
 builder.Services.AddProvisioning();
 builder.Services.AddBilling();
 // Closes out work interrupted by a restart before any new work is accepted.
-builder.Services.AddHostedService<StartupRecoveryService>();
+builder.Services.AddSingleton<AppInstance>();
+builder.Services.AddHostedService<InstanceHeartbeatService>();
 
 // Browser clients (the portal) call the API cross-origin with bearer tokens; no cookies are accepted.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];

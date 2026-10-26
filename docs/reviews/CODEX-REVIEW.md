@@ -63,7 +63,7 @@ Las rutas y líneas corresponden al árbol revisado. En los escenarios numérico
 
 | ID | Estado | Cambio |
 |---|---|---|
-| H01 | Mitigado | La API queda en una sola réplica (`maxReplicas: 1`) hasta implementar trabajos durables con leases. |
+| H01 | Corregido (bloque 3) | Cada proceso de la API registra un heartbeat (`worker_instances`) y cada trabajo (sync, ingesta de factura, operación de aprovisionamiento) guarda su instancia dueña. La recuperación corre al iniciar y cada minuto, y solo cierra trabajos cuyo dueño lleva más de 2 minutos sin heartbeat. La API vuelve a permitir 2 réplicas. |
 | H02 | Corregido | `Rebilling.ResolveItem` exige oferta inequívoca por producto, SKU y disponibilidad o plazo/ciclo (parseado de `TermAndBillingCycle`); los cambios de suscripción usan la misma regla. |
 | H03 | Corregido | Antes del PATCH se compara la cantidad Live con la base aprobada; si difiere, la operación falla sin escribir. |
 | H04 | Corregido | Cada estado guarda `BasisIngestedAt`; aprobar exige ingesta completada y que el estado venga de la última. |

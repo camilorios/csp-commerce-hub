@@ -74,6 +74,9 @@ public class SyncRun : Entity
     public int ItemsUpdated { get; set; }
     public int ItemsFailed { get; set; }
 
+    /// <summary>API instance whose in-process queue holds this work; recovery only touches it once that instance is gone.</summary>
+    public Guid? OwnerInstanceId { get; set; }
+
     /// <summary>Sanitized error summary: status and error codes only, never response bodies or tokens.</summary>
     public string? Error { get; set; }
 }

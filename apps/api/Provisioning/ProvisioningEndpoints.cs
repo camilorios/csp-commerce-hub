@@ -96,7 +96,7 @@ public static class ProvisioningEndpoints
     /// </summary>
     private static async Task<IResult> ProvisionAsync(
         Guid organizationId, Guid orderId, ProvisionRequest request, AppDbContext db, ICurrentUser user,
-        IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, TimeProvider clock, CancellationToken ct)
+        IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, TimeProvider clock, Operations.AppInstance instance, CancellationToken ct)
     {
         var writes = pcOptions.Value.Writes;
         if (writes.Mode == PartnerCenterWriteMode.Disabled)
@@ -159,6 +159,8 @@ public static class ProvisioningEndpoints
             // Interrupted operations (pending, or stuck in progress after a restart) are resumed, not duplicated.
             if (latest?.Status is ProvisioningStatus.Pending or ProvisioningStatus.InProgress)
             {
+                // This instance's queue takes the work over.
+                latest.OwnerInstanceId = instance.Id;
                 resumed++;
                 continue;
             }
@@ -177,6 +179,7 @@ public static class ProvisioningEndpoints
                 RequestedBy = user.ObjectId!.Value,
                 // A retried purchase checks out the cart it already created (idempotent) instead of buying again.
                 CartId = mode == ProvisioningMode.Live ? latest?.CartId : null,
+                OwnerInstanceId = instance.Id,
             });
             added++;
         }

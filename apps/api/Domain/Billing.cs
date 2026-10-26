@@ -21,6 +21,10 @@ public class PartnerInvoice : Entity
 
     public InvoiceIngestStatus IngestStatus { get; set; } = InvoiceIngestStatus.NotIngested;
 
+    /// <summary>API instance whose in-process queue holds this work; recovery only touches it once that instance is gone.</summary>
+    public Guid? OwnerInstanceId { get; set; }
+
+
     /// <summary>Manifest eTag of the last ingestion; Microsoft changes it when the billing data changes.</summary>
     public string? ManifestETag { get; set; }
 

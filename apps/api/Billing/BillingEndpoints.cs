@@ -143,7 +143,7 @@ public static class BillingEndpoints
         return Results.Created($"/api/v1/billing/invoices/{invoice.Id}", ToDto(invoice));
     }
 
-    private static async Task<IResult> IngestAsync(Guid id, AppDbContext db, BillingQueue queue, IOptions<BillingOptions> options, CancellationToken ct)
+    private static async Task<IResult> IngestAsync(Guid id, AppDbContext db, BillingQueue queue, IOptions<BillingOptions> options, Operations.AppInstance instance, CancellationToken ct)
     {
         if (!options.Value.Enabled)
         {
@@ -163,6 +163,7 @@ public static class BillingEndpoints
             return Conflict("Statements for this invoice were already approved; re-ingestion would change their basis.");
         }
         invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
+        invoice.OwnerInstanceId = instance.Id;
         await db.SaveChangesAsync(ct);
         await queue.EnqueueAsync(id, ct);
         return Results.Accepted($"/api/v1/billing/invoices", ToDto(invoice));

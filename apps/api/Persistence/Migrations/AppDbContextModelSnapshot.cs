@@ -1054,6 +1054,9 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<Guid?>("OwnerInstanceId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("TotalCharges")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -1279,6 +1282,9 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OwnerInstanceId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("PartnerCenterOrderId")
@@ -1635,6 +1641,9 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid?>("OwnerInstanceId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("RequestedBy")
                         .HasColumnType("uuid");
 
@@ -1657,6 +1666,28 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.HasIndex("Kind", "Status");
 
                     b.ToTable("sync_runs", (string)null);
+                });
+
+            modelBuilder.Entity("CspCommerce.Api.Operations.WorkerInstance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("HeartbeatAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MachineName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HeartbeatAt");
+
+                    b.ToTable("worker_instances", (string)null);
                 });
 
             modelBuilder.Entity("CspCommerce.Api.Domain.AccessRequest", b =>

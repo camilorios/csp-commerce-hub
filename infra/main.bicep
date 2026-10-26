@@ -357,11 +357,11 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           ]
         }
       ]
-      // One replica: background workers (sync, billing ingestion, provisioning) and startup recovery assume a
-      // single instance. Scaling out needs durable job leases first (Codex review H01).
+      // Safe to scale out: background jobs record their owner instance and recovery only touches work whose owner
+      // stopped sending heartbeats (Codex review H01).
       scale: {
         minReplicas: apiMinReplicas
-        maxReplicas: 1
+        maxReplicas: 2
       }
     }
   }

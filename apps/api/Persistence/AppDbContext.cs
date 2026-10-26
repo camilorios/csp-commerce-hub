@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<CatalogItemAudience> CatalogItemAudiences => Set<CatalogItemAudience>();
     public DbSet<PriceListEntry> PriceListEntries => Set<PriceListEntry>();
     public DbSet<QuoteRequest> QuoteRequests => Set<QuoteRequest>();
+    public DbSet<CspCommerce.Api.Operations.WorkerInstance> WorkerInstances => Set<CspCommerce.Api.Operations.WorkerInstance>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
@@ -157,6 +158,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasIndex(x => new { x.PartnerCenterProductId, x.PartnerCenterSkuId });
             b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<CspCommerce.Api.Operations.WorkerInstance>(b =>
+        {
+            b.ToTable("worker_instances");
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.MachineName).HasMaxLength(128);
+            b.HasIndex(x => x.HeartbeatAt);
         });
 
         modelBuilder.Entity<QuoteRequest>(b =>

@@ -55,6 +55,45 @@ public sealed class EnterpriseReadinessTests : IDisposable
     }
 
     [Fact]
+    public async Task H01_Recovery_LeavesWorkOfLiveInstances_AndRecoversStoppedOnes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (alive, gone) = (Guid.NewGuid(), Guid.NewGuid());
+        var ids = await _factory.WithDbAsync(async db =>
+        {
+            db.WorkerInstances.Add(new WorkerInstance { Id = alive, StartedAt = now, HeartbeatAt = now });
+            db.WorkerInstances.Add(new WorkerInstance { Id = gone, StartedAt = now.AddHours(-1), HeartbeatAt = now.AddMinutes(-10) });
+            // Another replica is importing this invoice right now; a second one was owned by a replica that died.
+            var busy = new PartnerInvoice { InvoiceNumber = "G000LIVE1", IngestStatus = InvoiceIngestStatus.Ingesting, OwnerInstanceId = alive };
+            var orphan = new PartnerInvoice { InvoiceNumber = "G000DEAD1", IngestStatus = InvoiceIngestStatus.Ingesting, OwnerInstanceId = gone };
+            var running = new SyncRun { Kind = SyncKind.Customers, Status = SyncStatus.Running, OwnerInstanceId = alive };
+            db.AddRange(busy, orphan, running);
+            await db.SaveChangesAsync();
+            return (Busy: busy.Id, Orphan: orphan.Id, Running: running.Id);
+        });
+
+        var result = await _factory.WithDbAsync(db => StartupRecovery.RecoverAsync(db, TimeProvider.System, CancellationToken.None, Guid.NewGuid()));
+
+        Assert.Equal(new RecoveryResult(0, 0, 0, 1), result);
+        await _factory.WithDbAsync(async db =>
+        {
+            Assert.Equal(InvoiceIngestStatus.Ingesting, (await db.PartnerInvoices.SingleAsync(i => i.Id == ids.Busy)).IngestStatus);
+            Assert.Equal(InvoiceIngestStatus.Failed, (await db.PartnerInvoices.SingleAsync(i => i.Id == ids.Orphan)).IngestStatus);
+            Assert.Equal(SyncStatus.Running, (await db.SyncRuns.SingleAsync(r => r.Id == ids.Running)).Status);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task H01_Heartbeat_RegistersThisInstance()
+    {
+        var id = Guid.NewGuid();
+        await _factory.WithDbAsync(async db => { await InstanceHeartbeatService.BeatAsync(db, id, TimeProvider.System, CancellationToken.None); return 0; });
+        var row = await _factory.WithDbAsync(db => db.WorkerInstances.SingleAsync(i => i.Id == id));
+        Assert.True(row.HeartbeatAt > DateTimeOffset.UtcNow.AddMinutes(-1));
+    }
+
+    [Fact]
     public async Task Api_SendsSecurityHeaders()
     {
         var response = await _factory.CreateClient().GetAsync("/health");

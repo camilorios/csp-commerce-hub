@@ -85,7 +85,7 @@ public static class PartnerCenterEndpoints
         new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error);
 
     private static async Task<IResult> StartSyncAsync(
-        string kind, AppDbContext db, SyncQueue queue, ICurrentUser user, IOptions<PartnerCenterOptions> options, CancellationToken ct)
+        string kind, AppDbContext db, SyncQueue queue, ICurrentUser user, IOptions<PartnerCenterOptions> options, Operations.AppInstance instance, CancellationToken ct)
     {
         if (!options.Value.Enabled)
         {
@@ -102,7 +102,7 @@ public static class PartnerCenterEndpoints
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: $"A {syncKind} sync is already in progress.");
         }
 
-        var run = new SyncRun { Kind = syncKind, Status = SyncStatus.Pending, RequestedBy = user.ObjectId };
+        var run = new SyncRun { Kind = syncKind, Status = SyncStatus.Pending, RequestedBy = user.ObjectId, OwnerInstanceId = instance.Id };
         db.SyncRuns.Add(run);
         await db.SaveChangesAsync(ct);
         await queue.EnqueueAsync(run.Id, ct);

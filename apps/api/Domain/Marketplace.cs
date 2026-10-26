@@ -338,6 +338,9 @@ public enum ProvisioningStatus
 /// </summary>
 public class ProvisioningOperation : Entity
 {
+    /// <summary>API instance whose in-process queue holds this work; recovery only touches it once that instance is gone.</summary>
+    public Guid? OwnerInstanceId { get; set; }
+
     public Guid OrderId { get; set; }
     public Guid OrderLineId { get; set; }
     public Guid OrganizationId { get; set; }

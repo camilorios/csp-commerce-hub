@@ -367,7 +367,7 @@ public sealed class ProvisioningTests : IDisposable
         Assert.Equal(expected, settled.Status);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal(orderStatus, (await ReloadAsync(order)).Status);
-        _ = retry;
+        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
     }
 
     [Fact]

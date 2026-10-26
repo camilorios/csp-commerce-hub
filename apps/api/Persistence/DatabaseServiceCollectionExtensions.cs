@@ -87,6 +87,9 @@ public static class DatabaseServiceCollectionExtensions
             $"GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {id};",
             $"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {id};",
             $"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {id};",
+            // An identity that used to be the server's Entra admin keeps azure_pg_admin: drop it (best effort, logged).
+            $"DO $$ BEGIN IF pg_has_role('{role}', 'azure_pg_admin', 'MEMBER') THEN REVOKE azure_pg_admin FROM {id}; END IF; " +
+            $"EXCEPTION WHEN undefined_object OR insufficient_privilege THEN RAISE WARNING 'Could not revoke azure_pg_admin from {role}'; END $$;",
         ];
     }
 

@@ -1,0 +1,56 @@
+name: Recreate dev database (destructive)
+# One-off maintenance for Codex review H11: drops the dev database so the least-privilege mode can own every object.
+# Deletes all dev data. Run deploy-dev afterwards (with DATABASE_LEAST_PRIVILEGE=true) and resync Partner Center.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type RECREATE-DEV-DB to confirm that all dev data will be deleted
+        required: true
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: cspch-deploy-dev
+  cancel-in-progress: false
+env:
+  EXPECTED_SUBSCRIPTION: az-ccoetrans-jun01-2026-dev-1000USD-01-gt
+  RESOURCE_GROUP: rg-csp-commerce-hub-dev
+jobs:
+  recreate:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: Confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: '[[ "$CONFIRM" == "RECREATE-DEV-DB" ]] || { echo "::error::Confirmation text does not match"; exit 1; }'
+      - name: Azure login (OIDC, no secrets)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Guard - dev subscription only
+        run: |
+          actual="$(az account show --query name -o tsv)"
+          [[ "$actual" == "$EXPECTED_SUBSCRIPTION" ]] || { echo "::error::Logged into '$actual'"; exit 1; }
+      - name: Stop the API so nothing holds connections
+        run: |
+          api="$(az containerapp list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-api')].name | [0]" -o tsv)"
+          for rev in $(az containerapp revision list -g "$RESOURCE_GROUP" -n "$api" --query "[?properties.active].name" -o tsv); do
+            az containerapp revision deactivate -g "$RESOURCE_GROUP" -n "$api" --revision "$rev"
+          done
+      - name: Drop the dev database and the API's admin rights
+        run: |
+          server="$(az postgres flexible-server list -g "$RESOURCE_GROUP" --query "[0].name" -o tsv)"
+          az postgres flexible-server db delete -g "$RESOURCE_GROUP" -s "$server" -d cspch --yes
+          apiId="$(az identity list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-api')].principalId | [0]" -o tsv)"
+          az postgres flexible-server microsoft-entra-admin delete -g "$RESOURCE_GROUP" -s "$server" -i "$apiId" --yes \
+            || az postgres flexible-server ad-admin delete -g "$RESOURCE_GROUP" -s "$server" -i "$apiId" --yes \
+            || echo "API identity was not an Entra admin"
+          az postgres flexible-server microsoft-entra-admin list -g "$RESOURCE_GROUP" -s "$server" -o table || true
+          {
+            echo "### Dev database dropped"
+            echo "Next: set DATABASE_LEAST_PRIVILEGE=true in the dev environment, run deploy-dev, then resync Partner Center."
+          } >> "$GITHUB_STEP_SUMMARY"

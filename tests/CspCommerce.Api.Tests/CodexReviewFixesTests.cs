@@ -44,7 +44,8 @@ public sealed class CodexReviewFixesTests
 
         Assert.Contains(sql, s => s.Contains("pgaadauth_create_principal('id-cspch-dev-api', false, false)"));
         Assert.Contains(sql, s => s == "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO \"id-cspch-dev-api\";");
-        Assert.DoesNotContain(sql, s => s.Contains("ALL PRIVILEGES") || s.Contains("CREATE ON") || s.Contains("azure_pg_admin"));
+        Assert.DoesNotContain(sql, s => s.Contains("ALL PRIVILEGES") || s.Contains("CREATE ON") || s.Contains("GRANT azure_pg_admin"));
+        Assert.Contains(sql, s => s.Contains("REVOKE azure_pg_admin FROM \"id-cspch-dev-api\""));
         Assert.Throws<ArgumentException>(() => CspCommerce.Api.Persistence.DatabaseServiceCollectionExtensions.ApplicationRoleGrants("x\"; DROP TABLE orders; --"));
     }
 

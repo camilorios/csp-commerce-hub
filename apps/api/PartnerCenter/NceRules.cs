@@ -6,6 +6,9 @@ namespace CspCommerce.Api.PartnerCenter;
 
 public sealed record RefundableDetail(int Quantity, DateTimeOffset AllowedUntil);
 
+/// <summary>What a customer can still remove from a subscription right now, read from the live resource.</summary>
+public sealed record RefundableDto(int CurrentQuantity, int ReducibleQuantity, IReadOnlyList<RefundableDetail> Windows);
+
 /// <summary>The fields of a live Partner Center subscription that NCE rules depend on, read fresh before any change.</summary>
 public sealed record NceSubscriptionState(
     string Id,

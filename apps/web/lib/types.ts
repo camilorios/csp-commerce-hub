@@ -98,6 +98,13 @@ export type OrderStatus =
 
 export type OrderLineKind = "NewSubscription" | "QuantityChange" | "Cancellation";
 
+/** Licenses a customer can still remove: recent additions inside their own refundable window. */
+export interface Refundable {
+  currentQuantity: number;
+  reducibleQuantity: number;
+  windows: { quantity: number; allowedUntil: string }[];
+}
+
 export type ProvisioningStatus = "Pending" | "InProgress" | "Succeeded" | "Accepted" | "DryRunCompleted" | "Failed" | "NeedsReconciliation";
 
 export interface ProvisioningOperation {

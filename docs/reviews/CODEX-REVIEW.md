@@ -72,4 +72,6 @@ Las rutas y líneas corresponden al árbol revisado. En los escenarios numérico
 | H07 | Corregido | El tag del workflow de producción se pasa como variable de entorno `TAG`, nunca interpolado en scripts. |
 | H09 | Corregido | `useLoader` etiqueta los resultados con sus dependencias y el carrito guarda su estado por organización. |
 | H10 | Corregido | La ingesta falla si la conciliación no es 100 % USD. |
-| H08, H11, H12 | Pendiente | Bloque 2: cantidades reembolsables en el portal, identidades separadas en PostgreSQL y clasificación de 5xx inciertos. |
+| H08 | Corregido (bloque 2) | Fuera de la ventana general, el pedido y el portal consultan en vivo las licencias reembolsables (`GET …/subscriptions/{id}/refundable`) y permiten quitar las agregadas recientemente. |
+| H11 | Corregido para entornos nuevos (bloque 2) | `databaseLeastPrivilege` (por defecto en prod): identidad `id-…-dbadmin` como admin de PostgreSQL, job de migración `--migrate-only` y la API solo con DML. Dev sigue con el modo anterior hasta una ventana de mantenimiento (ver RUNBOOK). |
+| H12 | Corregido (bloque 2) | Un 5xx/408 en el PATCH deja la operación en "Requiere conciliación"; nueva acción **Conciliar con Microsoft** que lee la suscripción y la marca como aplicada o fallida. |

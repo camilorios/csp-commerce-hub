@@ -56,6 +56,11 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     /// <summary>When true, PATCH responds 202 (asynchronous completion).</summary>
     public bool PatchReturnsAccepted { get; set; }
 
+    /// <summary>When set, subscription PATCHes answer with this status (after applying the change if <see cref="PatchAppliesBeforeFailing"/>).</summary>
+    public HttpStatusCode? PatchFailureStatus { get; set; }
+
+    public bool PatchAppliesBeforeFailing { get; set; }
+
     public IEnumerable<RecordedRequest> Writes => Requests.Where(r => r.Method != HttpMethod.Get);
 
     /// <summary>Artificial latency for subscription list calls, to observe concurrency.</summary>
@@ -216,6 +221,14 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         if (method == HttpMethod.Patch && seg is ["v1", "customers", _, "subscriptions", var patched])
         {
             var updated = JsonNode.Parse(body!)!.AsObject();
+            if (PatchFailureStatus is { } failure)
+            {
+                if (PatchAppliesBeforeFailing)
+                {
+                    SubscriptionResources[patched] = updated;
+                }
+                return Error(failure, 0, "Upstream error");
+            }
             SubscriptionResources[patched] = updated;
             return JsonResponse(PatchReturnsAccepted ? HttpStatusCode.Accepted : HttpStatusCode.OK, updated.DeepClone());
         }

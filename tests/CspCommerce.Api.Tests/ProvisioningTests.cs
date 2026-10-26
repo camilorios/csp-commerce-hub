@@ -335,4 +335,65 @@ public sealed class ProvisioningTests : IDisposable
         Assert.Contains("approved from 10", op.Error);
         Assert.Empty(_factory.PartnerCenter.Writes);
     }
+
+    private Task<HttpResponseMessage> ReconcileAsync(OrderDto order, Guid operationId) =>
+        _factory.CreateClientAs(_platformAdmin).PostAsync(
+            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/provisioning/{operationId}/reconcile", null);
+
+    [Theory]
+    [InlineData(true, ProvisioningStatus.Succeeded, OrderStatus.Provisioned)]
+    [InlineData(false, ProvisioningStatus.Failed, OrderStatus.ProvisioningFailed)]
+    public async Task H12_Patch5xx_NeedsReconciliation_ThenSettlesFromTheLiveSubscription(bool applied, ProvisioningStatus expected, OrderStatus orderStatus)
+    {
+        Create("Live");
+        var seed = await SeedAsync(10, DateTimeOffset.UtcNow.AddDays(2), (10, DateTimeOffset.UtcNow.AddDays(2)));
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(null, null, seed.SubscriptionId, 12));
+        _factory.PartnerCenter.PatchFailureStatus = HttpStatusCode.BadGateway;
+        _factory.PartnerCenter.PatchAppliesBeforeFailing = applied;
+
+        await ProvisionAsync(order, dryRun: false);
+        var op = (await WaitForOperationsAsync(order, 1)).Single();
+        var retry = await ProvisionAsync(order, dryRun: false);
+        var byCustomer = await _factory.CreateClientAs(_customerAdmin).PostAsync(
+            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/provisioning/{op.Id}/reconcile", null);
+        var reconciled = await ReconcileAsync(order, op.Id);
+        var settled = (await reconciled.Content.ReadFromJsonAsync<ProvisioningOperationDto>(Json))!;
+        var again = await ReconcileAsync(order, op.Id);
+
+        Assert.Equal(ProvisioningStatus.NeedsReconciliation, op.Status);
+        Assert.Contains("may or may not", op.Error);
+        Assert.Single(_factory.PartnerCenter.Writes); // no blind retry
+        Assert.Equal(HttpStatusCode.Forbidden, byCustomer.StatusCode);
+        Assert.Equal(expected, settled.Status);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal(orderStatus, (await ReloadAsync(order)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
+    }
+
+    [Fact]
+    public async Task H08_ReductionAfterWindow_IsAllowedForRecentlyAddedRefundableLicenses()
+    {
+        Create("DryRun");
+        // General window closed locally, but 4 licenses were added 2 days ago and are still refundable.
+        var seed = await SeedAsync(10, DateTimeOffset.UtcNow.AddDays(-30), (4, DateTimeOffset.UtcNow.AddDays(5)), (6, DateTimeOffset.UtcNow.AddDays(-25)));
+        await _factory.WithDbAsync(async db =>
+        {
+            var sub = await db.CustomerSubscriptions.SingleAsync(s => s.Id == seed.SubscriptionId);
+            sub.CancellationAllowedUntilDate = DateTimeOffset.UtcNow.AddDays(-30);
+            return await db.SaveChangesAsync();
+        });
+        var customer = _factory.CreateClientAs(_customerAdmin);
+        var refundable = await customer.GetFromJsonAsync<CspCommerce.Api.PartnerCenter.RefundableDto>($"/api/v1/organizations/{seed.OrgId}/subscriptions/{seed.SubscriptionId}/refundable", Json);
+        var order = (await (await customer.PostAsync($"/api/v1/organizations/{seed.OrgId}/orders", null)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
+
+        var tooMuch = await customer.PostAsJsonAsync($"/api/v1/organizations/{seed.OrgId}/orders/{order.Id}/lines",
+            new AddOrderLineRequest(null, null, seed.SubscriptionId, 5), Json);
+        var allowed = await customer.PostAsJsonAsync($"/api/v1/organizations/{seed.OrgId}/orders/{order.Id}/lines",
+            new AddOrderLineRequest(null, null, seed.SubscriptionId, 6), Json);
+
+        Assert.Equal((10, 4), (refundable!.CurrentQuantity, refundable.ReducibleQuantity));
+        Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
+        Assert.Contains("Only 4", await tooMuch.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
 }

@@ -50,6 +50,13 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
+// Migration job mode: migrate, grant the API's least-privilege role, and exit without serving requests.
+if (args.Contains("--migrate-only"))
+{
+    await app.MigrateAndGrantAsync();
+    return;
+}
+
 await app.MigrateIfConfiguredAsync();
 
 app.UseExceptionHandler();

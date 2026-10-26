@@ -97,3 +97,23 @@ az postgres flexible-server restore -g rg-csp-commerce-hub-dev \
 
 - Plataforma: PlatformAdmin del portal.
 - Microsoft Partner Center: soporte del partner (ID 2502158).
+
+
+## Base de datos con mínimo privilegio (hallazgo H11)
+
+Con `databaseLeastPrivilege=true` (por defecto en prod):
+
+- La identidad `id-cspch-<env>-dbadmin` es la administradora Entra de PostgreSQL.
+- El job `job-cspch-<env>-migrate` (la imagen de la API con `--migrate-only`) aplica las migraciones y da a `id-cspch-<env>-api` solo `SELECT/INSERT/UPDATE/DELETE`.
+- La API arranca con `Database__MigrateOnStartup=false`.
+- `deploy-prod.yml` ejecuta el job, espera a que termine y reinicia la revisión de la API.
+
+**Dev sigue en el modo anterior**: la API es administradora y dueña de las tablas. Para pasar dev al nuevo modo hay que cambiar el dueño de todos los objetos. En PostgreSQL 16, un administrador Entra no puede hacer `REASSIGN OWNED` sobre roles que no creó, así que el cambio seguro es **recrear la base de dev** en una ventana:
+
+1. Exportar lo que se quiera conservar.
+2. Borrar y recrear la base `cspch`.
+3. Desplegar con `databaseLeastPrivilege=true`.
+4. Ejecutar el job.
+5. Volver a sincronizar Partner Center.
+
+Requiere aprobación porque borra los datos de dev.

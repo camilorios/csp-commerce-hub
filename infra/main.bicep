@@ -75,6 +75,9 @@ param budgetAmount int = 100
 @description('First day of the current month; budgets must start on a month boundary')
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
+@description('Least-privilege database access (Codex review H11): a dedicated identity is the PostgreSQL Entra admin and runs migrations from a job; the API only gets DML. On by default for prod. Existing dev databases keep the API as admin until migrated in a maintenance window (see docs/operations/RUNBOOK.md).')
+param databaseLeastPrivilege bool = environment == 'prod'
+
 var prefix = 'cspch-${environment}'
 var pcAllowlist = empty(partnerCenterSubscriptionTenantIds) ? [] : split(partnerCenterSubscriptionTenantIds, ',')
 var pcWriteAllowlist = empty(partnerCenterWriteTenantIds) ? [] : split(partnerCenterWriteTenantIds, ',')
@@ -149,6 +152,23 @@ resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
   name: 'id-${prefix}-api'
   location: location
   tags: tags
+}
+
+// Database administrator used only by the migration job; the API identity never administers the server.
+resource dbAdminIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = if (databaseLeastPrivilege) {
+  name: 'id-${prefix}-dbadmin'
+  location: location
+  tags: tags
+}
+
+resource dbAdminAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (databaseLeastPrivilege) {
+  name: guid(acr.id, 'dbadmin', acrPullRoleId)
+  scope: acr
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleId)
+    principalId: dbAdminIdentity!.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
 }
 
 resource webIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
@@ -240,8 +260,8 @@ module postgresAdmin 'modules/postgres-admin.bicep' = {
   name: 'postgres-admin'
   params: {
     serverName: postgres.name
-    principalId: apiIdentity.properties.principalId
-    principalName: apiIdentity.name
+    principalId: databaseLeastPrivilege ? dbAdminIdentity!.properties.principalId : apiIdentity.properties.principalId
+    principalName: databaseLeastPrivilege ? dbAdminIdentity!.name : apiIdentity.name
     tenantId: subscription().tenantId
   }
   dependsOn: [postgresAllowAzure, postgresDb]
@@ -307,7 +327,8 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'AZURE_CLIENT_ID', value: apiIdentity.properties.clientId }
             { name: 'ConnectionStrings__Postgres', value: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${postgresDb.name};Username=${apiIdentity.name};Ssl Mode=Require' }
             { name: 'Database__UseEntraAuthentication', value: 'true' }
-            { name: 'Database__MigrateOnStartup', value: 'true' }
+            // With least privilege the API cannot run DDL: migrations run in the migration job instead.
+            { name: 'Database__MigrateOnStartup', value: string(!databaseLeastPrivilege) }
             { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
             { name: 'Authentication__EntraId__Audience', value: apiAudience }
             { name: 'Authentication__EntraId__AllowCustomerTenants', value: string(customerSelfService) }
@@ -345,6 +366,55 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
     }
   }
   dependsOn: [apiAcrPull, postgresAdmin]
+}
+
+// Runs pending migrations and grants the API identity DML-only access. Started by the release workflow before the API
+// revision serves traffic: `az containerapp job start -n <name>`.
+resource migrationJob 'Microsoft.App/jobs@2024-03-01' = if (deployApps && databaseLeastPrivilege) {
+  name: 'job-${prefix}-migrate'
+  location: location
+  tags: tags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${dbAdminIdentity.id}': {} }
+  }
+  properties: {
+    environmentId: env.id
+    configuration: {
+      triggerType: 'Manual'
+      replicaTimeout: 900
+      replicaRetryLimit: 0
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+      registries: [
+        {
+          server: acr.properties.loginServer
+          identity: dbAdminIdentity.id
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'migrate'
+          image: apiImage
+          args: ['--migrate-only']
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: [
+            { name: 'AZURE_CLIENT_ID', value: dbAdminIdentity!.properties.clientId }
+            { name: 'ConnectionStrings__Postgres', value: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${postgresDb.name};Username=${dbAdminIdentity!.name};Ssl Mode=Require' }
+            { name: 'Database__UseEntraAuthentication', value: 'true' }
+            { name: 'Database__ApplicationRole', value: apiIdentity.name }
+            { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
+            { name: 'Authentication__EntraId__Audience', value: apiAudience }
+          ]
+        }
+      ]
+    }
+  }
+  dependsOn: [dbAdminAcrPull, postgresAdmin]
 }
 
 resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {

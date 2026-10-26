@@ -35,6 +35,24 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const allowed = canProvision(order, me);
+  const canReconcile = me.partnerRoles.includes("PlatformAdmin");
+
+  async function reconcile(operationId: string) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const op = await api.reconcileOperation(order, operationId);
+      setMessage(op.status === "Succeeded"
+        ? { ok: true, text: "Conciliado: el cambio sí se aplicó en Microsoft." }
+        : { ok: true, text: "Conciliado: el cambio no se aplicó. Puedes aprovisionar de nuevo." });
+      onOrderChange(await api.order(order.organizationId, order.id));
+      ops.reload();
+    } catch (e) {
+      setMessage({ ok: false, text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function run(dryRun: boolean) {
     setBusy(true);
@@ -96,7 +114,12 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
                 <tr key={op.id}>
                   <td>{lineKindLabel[op.kind]}</td>
                   <td>{op.mode === "DryRun" ? "Simulación" : "Real"}</td>
-                  <td><span className={`badge ${tone[op.status]}`}>{statusLabel[op.status]}</span></td>
+                  <td>
+                    <span className={`badge ${tone[op.status]}`}>{statusLabel[op.status]}</span>
+                    {op.status === "NeedsReconciliation" && canReconcile && (
+                      <button className="link" disabled={busy} onClick={() => reconcile(op.id)}>Conciliar con Microsoft</button>
+                    )}
+                  </td>
                   <td className="num">{op.attempts}</td>
                   <td>{op.partnerCenterOrderId ?? op.partnerCenterSubscriptionId ?? "—"}</td>
                   <td>

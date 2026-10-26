@@ -62,7 +62,26 @@ public static class ProvisioningEndpoints
         var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders/{orderId:guid}").WithTags("Provisioning");
         g.MapPost("/provision", ProvisionAsync).RequireAuthorization(Policies.PlatformAdmin);
         g.MapGet("/provisioning", ListAsync);
+        g.MapPost("/provisioning/{operationId:guid}/reconcile", ReconcileAsync).RequireAuthorization(Policies.PlatformAdmin);
         return app;
+    }
+
+    /// <summary>Checks the live subscription and settles an operation whose outcome was unknown (Codex review H12).</summary>
+    private static async Task<IResult> ReconcileAsync(
+        Guid organizationId, Guid orderId, Guid operationId, AppDbContext db, ProvisioningService service, CancellationToken ct)
+    {
+        if (!await db.ProvisioningOperations.AnyAsync(p => p.Id == operationId && p.OrderId == orderId && p.OrganizationId == organizationId, ct))
+        {
+            return Results.NotFound();
+        }
+        try
+        {
+            return Results.Ok(ToDto(await service.ReconcileAsync(db, operationId, ct)));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
+        }
     }
 
     private static ProvisioningOperationDto ToDto(ProvisioningOperation p) =>
@@ -132,12 +151,15 @@ public static class ProvisioningEndpoints
             return Conflict("Provisioning is already running for this order.");
         }
 
+        var added = 0;
+        var resumed = 0;
         foreach (var line in order.Lines.Where(l => !l.IsDeleted))
         {
             var latest = existing.Where(p => p.OrderLineId == line.Id).OrderByDescending(p => p.CreatedAt).FirstOrDefault();
             // Interrupted operations (pending, or stuck in progress after a restart) are resumed, not duplicated.
             if (latest?.Status is ProvisioningStatus.Pending or ProvisioningStatus.InProgress)
             {
+                resumed++;
                 continue;
             }
             // Never repeat a live change that succeeded or whose outcome must be reconciled first.
@@ -156,6 +178,12 @@ public static class ProvisioningEndpoints
                 // A retried purchase checks out the cart it already created (idempotent) instead of buying again.
                 CartId = mode == ProvisioningMode.Live ? latest?.CartId : null,
             });
+            added++;
+        }
+        // Nothing to send (e.g. every line awaits reconciliation): starting a run would only race with reconciliation.
+        if (added == 0 && resumed == 0)
+        {
+            return Conflict("Nothing to provision: lines already succeeded or need reconciliation first.");
         }
 
         if (mode == ProvisioningMode.Live)

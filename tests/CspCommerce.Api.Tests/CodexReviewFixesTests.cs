@@ -37,6 +37,17 @@ public sealed class CodexReviewFixesTests
         Assert.Equal((null, null), Rebilling.ParseTermAndBilling(null));
     }
 
+    [Fact]
+    public void H11_ApplicationRoleGrants_AreDmlOnly_AndRejectInjectedNames()
+    {
+        var sql = CspCommerce.Api.Persistence.DatabaseServiceCollectionExtensions.ApplicationRoleGrants("id-cspch-dev-api");
+
+        Assert.Contains(sql, s => s.Contains("pgaadauth_create_principal('id-cspch-dev-api', false, false)"));
+        Assert.Contains(sql, s => s == "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO \"id-cspch-dev-api\";");
+        Assert.DoesNotContain(sql, s => s.Contains("ALL PRIVILEGES") || s.Contains("CREATE ON") || s.Contains("azure_pg_admin"));
+        Assert.Throws<ArgumentException>(() => CspCommerce.Api.Persistence.DatabaseServiceCollectionExtensions.ApplicationRoleGrants("x\"; DROP TABLE orders; --"));
+    }
+
     private static readonly string Header =
         "ProductTitle,ProductId,SkuId,SkuTitle,TermDuration,BillingPlan,Market,Currency,UnitPrice\n";
 

@@ -73,6 +73,7 @@ public static class PartnerCenterEndpoints
         sync.MapGet("/runs", ListRunsAsync);
 
         app.MapGet("/api/v1/organizations/{id:guid}/subscriptions", ListSubscriptionsAsync).WithTags("Subscriptions");
+        app.MapGet("/api/v1/organizations/{id:guid}/subscriptions/{subscriptionId:guid}/refundable", RefundableAsync).WithTags("Subscriptions");
         app.MapGet("/api/v1/partner-center/products", ListProductsAsync).WithTags("Partner Center")
             .RequireAuthorization(Policies.PartnerStaff);
         app.MapGet("/api/v1/partner-center/products/{productId}/offers", ListProductOffersAsync).WithTags("Partner Center")
@@ -119,6 +120,31 @@ public static class PartnerCenterEndpoints
     {
         var runs = await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.CreatedAt).Take(50).ToListAsync(ct);
         return Results.Ok(runs.Select(ToDto));
+    }
+
+    /// <summary>
+    /// Live refundable licenses of one subscription. NCE allows removing licenses added recently (each addition has
+    /// its own window) even after the subscription's general cancellation window closed (Codex review H08).
+    /// </summary>
+    private static async Task<IResult> RefundableAsync(
+        Guid id, Guid subscriptionId, AppDbContext db, IPartnerCenterClient client, IOptions<PartnerCenterOptions> options,
+        TimeProvider clock, HttpContext http, CancellationToken ct)
+    {
+        if (!options.Value.Enabled)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Partner Center integration is not enabled.");
+        }
+        var org = await db.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+        var sub = await db.CustomerSubscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == subscriptionId && s.OrganizationId == id, ct);
+        if (org?.PartnerCenterTenantId is not { } tenant || sub is null)
+        {
+            return Results.NotFound();
+        }
+        var state = NceSubscriptionState.FromResource(
+            await client.GetSubscriptionResourceAsync(tenant, sub.PartnerCenterSubscriptionId, http.TraceIdentifier, ct));
+        var now = clock.GetUtcNow();
+        return Results.Ok(new RefundableDto(state.Quantity, NceRules.ReducibleQuantity(state, now),
+            state.Refundable.Where(d => d.AllowedUntil > now).OrderBy(d => d.AllowedUntil).ToList()));
     }
 
     private static async Task<IResult> ListSubscriptionsAsync(Guid id, AppDbContext db, CancellationToken ct)

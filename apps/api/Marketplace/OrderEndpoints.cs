@@ -2,7 +2,9 @@ using System.Security.Cryptography;
 using CspCommerce.Api.Domain;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
+using CspCommerce.Api.PartnerCenter;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CspCommerce.Api.Marketplace;
 
@@ -108,7 +110,7 @@ public static class OrderEndpoints
 
     private static async Task<IResult> AddLineAsync(
         Guid organizationId, Guid orderId, AddOrderLineRequest request, AppDbContext db, ICurrentUser user, PricingService pricing,
-        TimeProvider clock, CancellationToken ct)
+        TimeProvider clock, IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http, CancellationToken ct)
     {
         if (await MemberRoleAsync(db, organizationId, user, ct) is null)
         {
@@ -187,10 +189,24 @@ public static class OrderEndpoints
                 {
                     return Invalid("newQuantity", $"New quantity must differ from {sub.Quantity} and be between {item.MinQuantity} and {item.MaxQuantity}.");
                 }
-                // NCE pre-check: license reductions are only allowed inside the cancellation window. Re-validated at provisioning.
+                // NCE pre-check: inside the general cancellation window any reduction is allowed; after it, only licenses
+                // added recently (each with its own refundable window) can be removed, read live. Re-validated at provisioning.
                 if (newQuantity < sub.Quantity && !(sub.CancellationAllowedUntilDate > clock.GetUtcNow()))
                 {
-                    return Invalid("newQuantity", "Quantity reductions are only allowed within the subscription's cancellation window.");
+                    var tenant = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.PartnerCenterTenantId).SingleAsync(ct);
+                    if (!pcOptions.Value.Enabled || tenant is null)
+                    {
+                        return Invalid("newQuantity", "Quantity reductions are only allowed within the subscription's cancellation window.");
+                    }
+                    var state = NceSubscriptionState.FromResource(
+                        await partnerCenter.GetSubscriptionResourceAsync(tenant.Value, sub.PartnerCenterSubscriptionId, http.TraceIdentifier, ct));
+                    var reducible = NceRules.ReducibleQuantity(state, clock.GetUtcNow());
+                    if (sub.Quantity - newQuantity > reducible)
+                    {
+                        return Invalid("newQuantity", reducible == 0
+                            ? "The cancellation window has closed and no recently added licenses can be removed."
+                            : $"Only {reducible} recently added licenses can still be removed (minimum quantity {sub.Quantity - reducible}).");
+                    }
                 }
                 var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
                 line = new OrderLine

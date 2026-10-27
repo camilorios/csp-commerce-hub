@@ -62,6 +62,7 @@ public static class DatabaseServiceCollectionExtensions
         foreach (var sql in ApplicationRoleGrants(role))
         {
 #pragma warning disable EF1002 // The role name is validated by ApplicationRoleGrants and quoted as an identifier.
+            Console.WriteLine($"Grant step: {sql}");
             await db.Database.ExecuteSqlRawAsync(sql);
 #pragma warning restore EF1002
         }

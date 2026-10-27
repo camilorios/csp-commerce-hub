@@ -33,13 +33,13 @@ jobs:
       - name: Infrastructure what-if
         run: |
           az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep \
-            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" --result-format ResourceIdOnly
+            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" --result-format ResourceIdOnly
 
       - name: Deploy infrastructure (without apps)
         id: infra
         run: |
           az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep \
-            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" -o none
+            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" -o none
           echo "acr=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-infra --query properties.outputs.registryName.value -o tsv)" >> "$GITHUB_OUTPUT"
 
       - name: Build images
@@ -86,7 +86,7 @@ jobs:
         id: apps
         run: |
           az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep \
-            -p deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" portalClientId="${{ vars.ENTRA_PORTAL_CLIENT_ID }}" \
+            -p deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" portalClientId="${{ vars.ENTRA_PORTAL_CLIENT_ID }}" \
                partnerCenterEnabled="${{ vars.PARTNER_CENTER_ENABLED || 'false' }}" \
                partnerCenterClientId="${{ vars.PARTNER_CENTER_CLIENT_ID }}" \
                partnerCenterSubscriptionTenantIds="${{ vars.PARTNER_CENTER_TEST_TENANT_IDS }}" \
@@ -99,6 +99,22 @@ jobs:
                apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
           echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
           echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
+
+      - name: Migrate database (least-privilege job)
+        if: vars.DATABASE_LEAST_PRIVILEGE == 'true'
+        run: |
+          job="$(az containerapp job list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-migrate')].name | [0]" -o tsv)"
+          exec="$(az containerapp job start -g "$RESOURCE_GROUP" -n "$job" --query name -o tsv)"
+          for i in $(seq 1 60); do
+            status="$(az containerapp job execution show -g "$RESOURCE_GROUP" -n "$job" --job-execution-name "$exec" --query properties.status -o tsv)"
+            echo "migration: $status"
+            [[ "$status" == "Succeeded" ]] && break
+            [[ "$status" == "Failed" || "$status" == "Stopped" ]] && { echo "::error::Database migration failed"; exit 1; }
+            sleep 15
+          done
+          [[ "$status" == "Succeeded" ]] || { echo "::error::Database migration timed out"; exit 1; }
+          api="$(az containerapp list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-api')].name | [0]" -o tsv)"
+          az containerapp revision restart -g "$RESOURCE_GROUP" -n "$api" --revision "$(az containerapp show -g "$RESOURCE_GROUP" -n "$api" --query properties.latestRevisionName -o tsv)"
 
       - name: Smoke tests
         run: |

@@ -124,7 +124,7 @@ export default function CatalogAdminPage() {
 
       <details className="card add-panel" open={items.data?.length === 0}>
         <summary><strong>Construir el catálogo desde la lista de precios de Partner Center</strong> <span className="muted">· recomendado</span></summary>
-        <PriceListBuilder categories={cats} onChanged={(text) => { setMessage({ ok: true, text }); items.reload(); }} />
+        <PriceListBuilder categories={cats} onCategoriesChanged={categories.reload} onChanged={(text) => { setMessage({ ok: true, text }); items.reload(); }} />
       </details>
       <details className="card add-panel">
         <summary><strong>+ Importar varios productos (costo manual)</strong></summary>

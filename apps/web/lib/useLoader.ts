@@ -10,8 +10,11 @@ export interface Loaded<T> {
   reload: () => void;
 }
 
+/** User-facing message: API errors are translated; the portal's own validation errors (plain Error) keep their text. */
 export function errorMessage(e: unknown): string {
-  return e instanceof ApiError ? e.userMessage : "Ocurrió un error inesperado. Inténtalo de nuevo.";
+  if (e instanceof ApiError) return e.userMessage;
+  if (e instanceof Error && e.name === "Error" && e.message) return e.message;
+  return "Ocurrió un error inesperado. Inténtalo de nuevo.";
 }
 
 const sameDeps = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));

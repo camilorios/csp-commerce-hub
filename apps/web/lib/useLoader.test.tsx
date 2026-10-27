@@ -29,3 +29,12 @@ describe("useLoader", () => {
     await waitFor(() => expect(result.current.data).toBe(2));
   });
 });
+
+describe("errorMessage", () => {
+  it("keeps the portal's own validation messages but hides unexpected errors", async () => {
+    const { errorMessage } = await import("./useLoader");
+    expect(errorMessage(new Error("Sin categoría"))).toBe("Sin categoría");
+    expect(errorMessage(new TypeError("x is undefined"))).toBe("Ocurrió un error inesperado. Inténtalo de nuevo.");
+    expect(errorMessage("boom")).toBe("Ocurrió un error inesperado. Inténtalo de nuevo.");
+  });
+});

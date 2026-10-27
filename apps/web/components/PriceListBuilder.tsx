@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { buildItemFromOffer, matchOffer, suggestSku } from "../lib/catalogAdmin";
+import { buildItemFromOffer, matchOffer, recommendedCategories, suggestSku } from "../lib/catalogAdmin";
 import { formatDate, formatUsd, termLabel } from "../lib/format";
 import { useSession } from "../lib/session";
 import type { Category, PriceListOffer, ProductOffer } from "../lib/types";
@@ -15,7 +15,9 @@ type RowState = { state: "creating" | "created" | "error"; error?: string };
  * Builds the catalog from the Partner Center NCE price list: upload the file once, pick the best-selling licenses
  * (preselected) and create them with the real partner cost and either Microsoft's ERP price or cost + margin.
  */
-export function PriceListBuilder({ categories, onChanged }: { categories: Category[]; onChanged: (text: string) => void }) {
+export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }: {
+  categories: Category[]; onChanged: (text: string) => void; onCategoriesChanged?: () => void;
+}) {
   const { api } = useSession();
   const summary = useLoader(() => api.priceListSummary(), [api]);
   const [search, setSearch] = useState("");
@@ -76,13 +78,27 @@ export function PriceListBuilder({ categories, onChanged }: { categories: Catego
     setBusy(true);
     setError(null);
     const offersByProduct = new Map<string, ProductOffer[]>();
+    const selectedRows = rows.filter((r) => chosen.has(rowKey(r)) && !r.catalogItemId);
+    // Suggested categories that do not exist yet (e.g. a fresh database) are created from the recommended set.
+    const known = new Map(bySlug);
+    for (const slug of new Set(selectedRows.map((r) => r.suggestedCategorySlug).filter((s): s is string => !!s && !known.has(s)))) {
+      const template = recommendedCategories.find((c) => c.slug === slug);
+      if (!template) continue;
+      try {
+        known.set(slug, await api.createCategory(template.name, template.slug, recommendedCategories.indexOf(template), template.group));
+      } catch (e) {
+        setError(`No se pudo crear la categoría ${template.name}: ${errorMessage(e)}`);
+      }
+    }
+    const resolveCategory = (o: PriceListOffer) =>
+      (o.suggestedCategorySlug ? known.get(o.suggestedCategorySlug) : undefined) ?? categories.find((c) => c.id === fallbackCategory);
     let created = 0;
-    for (const o of rows.filter((r) => chosen.has(rowKey(r)) && !r.catalogItemId)) {
+    for (const o of selectedRows) {
       const key = rowKey(o);
-      const category = categoryFor(o);
+      const category = resolveCategory(o);
       setStatus((s) => ({ ...s, [key]: { state: "creating" } }));
       try {
-        if (!category) throw new Error("Sin categoría: crea las categorías recomendadas o elige una por defecto.");
+        if (!category) throw new Error("Sin categoría: elige una “Categoría si no hay sugerida”.");
         if (!offersByProduct.has(o.productId)) offersByProduct.set(o.productId, await api.productOffers(o.productId));
         const offer = matchOffer(offersByProduct.get(o.productId)!, o.skuId, o.termDuration, o.billingCycle);
         if (!offer) throw new Error("La oferta no está disponible para comprar en tu mercado de Partner Center.");
@@ -98,6 +114,7 @@ export function PriceListBuilder({ categories, onChanged }: { categories: Catego
     }
     setBusy(false);
     if (created > 0) {
+      onCategoriesChanged?.();
       onChanged(`${created} producto${created === 1 ? "" : "s"} creado${created === 1 ? "" : "s"} como borrador con su costo real. Revísalos y publícalos.`);
       offers.reload();
       setSelected(null);

@@ -43,13 +43,12 @@ jobs:
           done
       - name: Drop the dev database and the API's admin rights
         run: |
-          server="$(az postgres flexible-server list -g "$RESOURCE_GROUP" --query "[0].name" -o tsv)"
-          az postgres flexible-server db delete -g "$RESOURCE_GROUP" -s "$server" -d cspch --yes
+          # Resource IDs keep this independent of Azure CLI argument renames between versions.
+          serverId="$(az postgres flexible-server list -g "$RESOURCE_GROUP" --query "[0].id" -o tsv)"
+          az resource delete --ids "$serverId/databases/cspch"
           apiId="$(az identity list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-api')].principalId | [0]" -o tsv)"
-          az postgres flexible-server microsoft-entra-admin delete -g "$RESOURCE_GROUP" -s "$server" -i "$apiId" --yes \
-            || az postgres flexible-server ad-admin delete -g "$RESOURCE_GROUP" -s "$server" -i "$apiId" --yes \
-            || echo "API identity was not an Entra admin"
-          az postgres flexible-server microsoft-entra-admin list -g "$RESOURCE_GROUP" -s "$server" -o table || true
+          az resource delete --ids "$serverId/administrators/$apiId" || echo "API identity was not an Entra admin"
+          az resource list --resource-type Microsoft.DBforPostgreSQL/flexibleServers/administrators -g "$RESOURCE_GROUP" -o table || true
           {
             echo "### Dev database dropped"
             echo "Next: set DATABASE_LEAST_PRIVILEGE=true in the dev environment, run deploy-dev, then resync Partner Center."

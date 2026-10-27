@@ -59,9 +59,15 @@ public static class DatabaseServiceCollectionExtensions
         {
             return;
         }
-        foreach (var sql in ApplicationRoleGrants(role))
+        // Entra principals are created through pgaadauth_create_principal, which only exists in the server's
+        // "postgres" database; the grants themselves run in the application database.
+        var grants = ApplicationRoleGrants(role);
+        Console.WriteLine($"Grant step (postgres database): {grants[0]}");
+        await ExecuteInPostgresDatabaseAsync(app.Configuration, grants[0]);
+        foreach (var sql in grants.Skip(1))
         {
 #pragma warning disable EF1002 // The role name is validated by ApplicationRoleGrants and quoted as an identifier.
+            Console.WriteLine($"Grant step: {sql}");
             await db.Database.ExecuteSqlRawAsync(sql);
 #pragma warning restore EF1002
         }
@@ -91,6 +97,25 @@ public static class DatabaseServiceCollectionExtensions
             $"DO $$ BEGIN IF pg_has_role('{role}', 'azure_pg_admin', 'MEMBER') THEN REVOKE azure_pg_admin FROM {id}; END IF; " +
             $"EXCEPTION WHEN undefined_object OR insufficient_privilege THEN RAISE WARNING 'Could not revoke azure_pg_admin from {role}'; END $$;",
         ];
+    }
+
+    /// <summary>Runs one statement in the server's built-in "postgres" database with the same identity.</summary>
+    private static async Task ExecuteInPostgresDatabaseAsync(IConfiguration configuration, string sql)
+    {
+        var csb = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("Postgres")) { Database = "postgres" };
+        var builder = new NpgsqlDataSourceBuilder(csb.ConnectionString);
+        if (configuration.GetValue<bool>("Database:UseEntraAuthentication"))
+        {
+            TokenCredential credential = new DefaultAzureCredential();
+            builder.UsePasswordProvider(
+                _ => credential.GetToken(new TokenRequestContext([PostgresEntraScope]), default).Token,
+                async (_, ct) => (await credential.GetTokenAsync(new TokenRequestContext([PostgresEntraScope]), ct)).Token);
+        }
+        await using var source = builder.Build();
+#pragma warning disable CA2100 // Only called with statements built from a validated role name.
+        await using var cmd = source.CreateCommand(sql);
+#pragma warning restore CA2100
+        await cmd.ExecuteNonQueryAsync();
     }
 
     /// <summary>Applies pending migrations when <c>Database:MigrateOnStartup</c> is set (dev only; production uses the migration job).</summary>

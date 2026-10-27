@@ -54,8 +54,19 @@ var app = builder.Build();
 // Migration job mode: migrate, grant the API's least-privilege role, and exit without serving requests.
 if (args.Contains("--migrate-only"))
 {
-    await app.MigrateAndGrantAsync();
-    return;
+    try
+    {
+        await app.MigrateAndGrantAsync();
+        Console.WriteLine("Migration job completed.");
+        return;
+    }
+    catch (Exception ex)
+    {
+        // Written synchronously: the async logger may not flush before a failing job container exits.
+        Console.Error.WriteLine($"Migration job failed: {ex}");
+        Environment.ExitCode = 1;
+        return;
+    }
 }
 
 await app.MigrateIfConfiguredAsync();

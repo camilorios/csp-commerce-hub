@@ -44,7 +44,7 @@ jobs:
       - name: Drop the dev database and the API's admin rights
         run: |
           server="$(az postgres flexible-server list -g "$RESOURCE_GROUP" --query "[0].name" -o tsv)"
-          az postgres flexible-server db delete -g "$RESOURCE_GROUP" -s "$server" -d cspch --yes
+          az postgres flexible-server db delete -g "$RESOURCE_GROUP" -s "$server" --database-name cspch --yes
           apiId="$(az identity list -g "$RESOURCE_GROUP" --query "[?ends_with(name,'-api')].principalId | [0]" -o tsv)"
           az postgres flexible-server microsoft-entra-admin delete -g "$RESOURCE_GROUP" -s "$server" -i "$apiId" --yes \
             || az postgres flexible-server ad-admin delete -g "$RESOURCE_GROUP" -s "$server" -i "$apiId" --yes \

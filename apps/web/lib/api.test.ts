@@ -53,16 +53,14 @@ describe("api client", () => {
     expect(forbidden.correlationId).toBe("corr-1");
   });
 
-  it("ensureDraft reuses an existing draft and creates one otherwise", async () => {
-    const existing = fakeFetch([{ status: 200, body: [order()] }]);
-    const created = fakeFetch([{ status: 200, body: [] }, { status: 201, body: order({ id: "new" }) }]);
+  it("ensureDraft asks the API for the caller's own draft in a single idempotent call", async () => {
+    const fetch = fakeFetch([{ status: 200, body: order() }]);
 
-    const reused = await ensureDraft(createApi("https://x.test", async () => "t", existing.impl), ORG);
-    const fresh = await ensureDraft(createApi("https://x.test", async () => "t", created.impl), ORG);
+    const draft = await ensureDraft(createApi("https://x.test", async () => "t", fetch.impl), ORG);
 
-    expect(reused.id).toBe("order-1");
-    expect(existing.calls).toHaveLength(1);
-    expect(fresh.id).toBe("new");
-    expect(created.calls[1].init.method).toBe("POST");
+    expect(draft.id).toBe("order-1");
+    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls[0].init.method).toBe("POST");
+    expect(fetch.calls[0].url).toContain(`/organizations/${ORG}/orders/draft`);
   });
 });

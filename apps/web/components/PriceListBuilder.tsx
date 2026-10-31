@@ -66,7 +66,8 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
     setError(null);
     try {
       const r = await api.applyPriceListCosts();
-      onChanged(`Costos actualizados: ${r.updated} cambiaron, ${r.unchanged} sin cambios, ${r.notInPriceList} no están en la lista.`);
+      onChanged(`Costos actualizados: ${r.updated} cambiaron, ${r.unchanged} sin cambios, ${r.notInPriceList} no están en la lista.` +
+        (r.belowCost > 0 ? ` Atención: ${r.belowCost} precio${r.belowCost === 1 ? "" : "s"} quedan por debajo del costo (ver "Precios en pérdida").` : ""));
     } catch (e) {
       setError(errorMessage(e));
     } finally {

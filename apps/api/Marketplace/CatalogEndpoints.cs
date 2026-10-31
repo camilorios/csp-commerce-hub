@@ -29,14 +29,18 @@ public sealed record UpsertCatalogItemRequest(
     string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid? ConcurrencyStamp,
     decimal? FixedListPriceUsd = null, bool? PublishToAllCustomers = null, string? Badge = null, string? BestFor = null,
     IReadOnlyList<string>? Highlights = null, bool IsFeatured = false, IReadOnlyList<Guid>? AudienceOrganizationIds = null,
-    bool IsQuoteOnly = false);
+    bool IsQuoteOnly = false, bool AllowBelowCost = false, string? Justification = null);
 
 public sealed record AudienceMemberDto(Guid OrganizationId, string Name);
 
 /// <summary>A customer-specific price override, for the catalog editor.</summary>
 public sealed record CustomerPriceDto(Guid OrganizationId, string OrganizationName, decimal? MarginPercent, decimal? FixedUnitPriceUsd, PriceQuote Price);
 
-public sealed record SetCustomerPriceRequest(decimal? MarginPercent, decimal? FixedUnitPriceUsd);
+public sealed record SetCustomerPriceRequest(decimal? MarginPercent, decimal? FixedUnitPriceUsd, bool AllowBelowCost = false, string? Justification = null);
+
+/// <summary>A list or customer price that no longer covers the partner's cost (e.g. after a price-list update).</summary>
+public sealed record BelowCostPriceDto(Guid CatalogItemId, string ItemName, decimal CostUsd, decimal PriceUsd, Guid? OrganizationId,
+    string? OrganizationName, string? Justification);
 
 public sealed record ExchangeRateDto(string FromCurrency, string ToCurrency, decimal Rate, DateOnly EffectiveDate, string Source);
 public sealed record CreateExchangeRateRequest(decimal Rate, DateOnly EffectiveDate, string? Source);
@@ -65,6 +69,7 @@ public static class CatalogEndpoints
         mkt.MapPost("/admin/items", CreateItemAsync).RequireAuthorization(Policies.ManageCatalog);
         mkt.MapPut("/admin/items/{id:guid}", UpdateItemAsync).RequireAuthorization(Policies.ManageCatalog);
         mkt.MapGet("/admin/items/{id:guid}/prices", ListCustomerPricesAsync).RequireAuthorization(Policies.PartnerStaff);
+        mkt.MapGet("/admin/below-cost", ListBelowCostAsync).RequireAuthorization(Policies.PartnerStaff);
 
         app.MapPut("/api/v1/organizations/{organizationId:guid}/prices/{itemId:guid}", SetCustomerPriceAsync)
             .WithTags("Marketplace").RequireAuthorization(Policies.ManageCatalog);
@@ -268,6 +273,7 @@ public static class CatalogEndpoints
         item.Highlights = r.Highlights?.Select(h => h.Trim()).ToList() ?? item.Highlights;
         item.IsFeatured = r.IsFeatured;
         item.IsQuoteOnly = r.IsQuoteOnly;
+        item.BelowCostJustification = r.FixedListPriceUsd < r.CostUsd ? r.Justification?.Trim() : null;
     }
 
     /// <summary>Replaces the audience when the request names one; null keeps the current audience.</summary>
@@ -286,12 +292,19 @@ public static class CatalogEndpoints
         }
     }
 
-    private static async Task<IResult> CreateItemAsync(UpsertCatalogItemRequest request, AppDbContext db, PricingService pricing, CancellationToken ct)
+    private static IResult? ItemBelowCostGuard(UpsertCatalogItemRequest r, HttpContext http) =>
+        r.FixedListPriceUsd is { } fixedPrice ? BelowCostGuard(fixedPrice, r.CostUsd, r.AllowBelowCost, r.Justification, http) : null;
+
+    private static async Task<IResult> CreateItemAsync(UpsertCatalogItemRequest request, AppDbContext db, PricingService pricing, HttpContext http, CancellationToken ct)
     {
         var errors = await ValidateAsync(request, db, null, ct);
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
+        }
+        if (ItemBelowCostGuard(request, http) is { } refused)
+        {
+            return refused;
         }
         var item = new CatalogItem { Sku = "", Name = "" };
         Apply(item, request);
@@ -302,7 +315,7 @@ public static class CatalogEndpoints
             ToAdminDto(item, await AudienceAsync(db, item.Id, ct), await pricing.CurrentLocalRateAsync(ct)));
     }
 
-    private static async Task<IResult> UpdateItemAsync(Guid id, UpsertCatalogItemRequest request, AppDbContext db, PricingService pricing, CancellationToken ct)
+    private static async Task<IResult> UpdateItemAsync(Guid id, UpsertCatalogItemRequest request, AppDbContext db, PricingService pricing, HttpContext http, CancellationToken ct)
     {
         var item = await db.CatalogItems.FirstOrDefaultAsync(i => i.Id == id, ct);
         if (item is null)
@@ -313,6 +326,10 @@ public static class CatalogEndpoints
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
+        }
+        if (ItemBelowCostGuard(request, http) is { } refused)
+        {
+            return refused;
         }
         if (request.ConcurrencyStamp is { } stamp)
         {
@@ -331,8 +348,55 @@ public static class CatalogEndpoints
         return Results.Ok(ToAdminDto(item, await AudienceAsync(db, item.Id, ct), await pricing.CurrentLocalRateAsync(ct)));
     }
 
+    /// <summary>
+    /// Selling below cost needs an explicit, audited decision (Diagnóstico P0-04): 422 unless the request allows it,
+    /// the caller is PlatformAdmin and a justification is given. Returns null when the price may be saved.
+    /// </summary>
+    internal static IResult? BelowCostGuard(decimal priceUsd, decimal costUsd, bool allow, string? justification, HttpContext http)
+    {
+        if (priceUsd >= costUsd)
+        {
+            return null;
+        }
+        if (!allow)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "Price is below cost.",
+                detail: $"The price {priceUsd:0.00} USD is below the partner cost {costUsd:0.00} USD.",
+                extensions: new Dictionary<string, object?> { ["code"] = "below-cost", ["costUsd"] = costUsd, ["priceUsd"] = priceUsd });
+        }
+        if (!http.User.IsInRole(PartnerRoles.PlatformAdmin))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Only a PlatformAdmin can approve a price below cost.");
+        }
+        if ((justification?.Trim().Length ?? 0) < 10)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["justification"] = ["Explain why the price is below cost (at least 10 characters)."] });
+        }
+        return null;
+    }
+
+    private static async Task<IResult> ListBelowCostAsync(AppDbContext db, CancellationToken ct)
+    {
+        var items = await db.CatalogItems.AsNoTracking().ToDictionaryAsync(i => i.Id, ct);
+        var result = items.Values
+            .Where(i => Pricing.UnitPriceUsd(i, null) < i.CostUsd)
+            .Select(i => new BelowCostPriceDto(i.Id, i.Name, i.CostUsd, Pricing.UnitPriceUsd(i, null), null, null, i.BelowCostJustification))
+            .ToList();
+        var customerPrices = await db.CustomerPrices.AsNoTracking()
+            .Join(db.Organizations.AsNoTracking(), p => p.OrganizationId, o => o.Id, (p, o) => new { p, o.Name })
+            .ToListAsync(ct);
+        result.AddRange(customerPrices
+            .Where(x => items.ContainsKey(x.p.CatalogItemId) && Pricing.UnitPriceUsd(items[x.p.CatalogItemId], x.p) < items[x.p.CatalogItemId].CostUsd)
+            .Select(x =>
+            {
+                var item = items[x.p.CatalogItemId];
+                return new BelowCostPriceDto(item.Id, item.Name, item.CostUsd, Pricing.UnitPriceUsd(item, x.p), x.p.OrganizationId, x.Name, x.p.BelowCostJustification);
+            }));
+        return Results.Ok(result.OrderBy(r => r.ItemName).ThenBy(r => r.OrganizationName));
+    }
+
     private static async Task<IResult> SetCustomerPriceAsync(
-        Guid organizationId, Guid itemId, SetCustomerPriceRequest request, AppDbContext db, PricingService pricing, CancellationToken ct)
+        Guid organizationId, Guid itemId, SetCustomerPriceRequest request, AppDbContext db, PricingService pricing, HttpContext http, CancellationToken ct)
     {
         if (request.MarginPercent is null == request.FixedUnitPriceUsd is null)
         {
@@ -348,6 +412,13 @@ public static class CatalogEndpoints
             return Results.NotFound();
         }
 
+        var candidate = new CustomerPrice { MarginPercent = request.MarginPercent, FixedUnitPriceUsd = request.FixedUnitPriceUsd };
+        var unitPrice = Pricing.UnitPriceUsd(item, candidate);
+        if (BelowCostGuard(unitPrice, item.CostUsd, request.AllowBelowCost, request.Justification, http) is { } refused)
+        {
+            return refused;
+        }
+
         var price = await db.CustomerPrices.FirstOrDefaultAsync(p => p.OrganizationId == organizationId && p.CatalogItemId == itemId, ct);
         if (price is null)
         {
@@ -356,6 +427,7 @@ public static class CatalogEndpoints
         }
         price.MarginPercent = request.MarginPercent;
         price.FixedUnitPriceUsd = request.FixedUnitPriceUsd;
+        price.BelowCostJustification = unitPrice < item.CostUsd ? request.Justification!.Trim() : null;
         await db.SaveChangesAsync(ct);
 
         return Results.Ok(Pricing.Quote(item, price, await pricing.CurrentLocalRateAsync(ct)));

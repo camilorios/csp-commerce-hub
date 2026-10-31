@@ -143,6 +143,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.FixedListPriceUsd).HasPrecision(18, 4);
             b.Ignore(x => x.IsPartnerService);
             b.Property(x => x.Badge).HasMaxLength(30);
+            b.Property(x => x.BelowCostJustification).HasMaxLength(500);
             b.Property(x => x.BestFor).HasMaxLength(200);
             b.Property(x => x.Highlights).HasConversion(
                 v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
@@ -219,6 +220,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.ToTable("customer_prices");
             b.Property(x => x.MarginPercent).HasPrecision(9, 4);
             b.Property(x => x.FixedUnitPriceUsd).HasPrecision(18, 4);
+            b.Property(x => x.BelowCostJustification).HasMaxLength(500);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => new { x.OrganizationId, x.CatalogItemId }).IsUnique();
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);

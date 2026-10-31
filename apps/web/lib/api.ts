@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
 } from "./types";
 
 export class ApiError extends Error {
@@ -130,7 +130,10 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     quoteInbox: (status?: QuoteStatus) => request<QuoteRequest[]>("GET", `/api/v1/quote-requests${status ? `?status=${status}` : ""}`),
     setQuoteStatus: (id: string, status: QuoteStatus) => request<QuoteRequest>("POST", `/api/v1/quote-requests/${id}/status`, { status }),
     itemPrices: (itemId: string) => request<CustomerPriceRow[]>("GET", `/api/v1/marketplace/admin/items/${itemId}/prices`),
-    setCustomerPrice: (organizationId: string, itemId: string, price: { marginPercent: number | null; fixedUnitPriceUsd: number | null }) =>
+    belowCost: () => request<BelowCostPrice[]>("GET", "/api/v1/marketplace/admin/below-cost"),
+    setCustomerPrice: (organizationId: string, itemId: string, price: {
+      marginPercent: number | null; fixedUnitPriceUsd: number | null; allowBelowCost?: boolean; justification?: string | null;
+    }) =>
       request<PriceQuote>("PUT", `${org(organizationId)}/prices/${itemId}`, price),
     deleteCustomerPrice: (organizationId: string, itemId: string) => request<void>("DELETE", `${org(organizationId)}/prices/${itemId}`),
     createItem: (item: UpsertCatalogItem) => request<CatalogItemAdmin>("POST", "/api/v1/marketplace/admin/items", item),

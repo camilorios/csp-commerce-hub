@@ -272,6 +272,8 @@ export interface ApplyCostsResult {
   updated: number;
   unchanged: number;
   notInPriceList: number;
+  /** Prices that are now below the new cost. */
+  belowCost: number;
 }
 
 export type QuoteStatus = "New" | "InProgress" | "Won" | "Lost";
@@ -287,6 +289,16 @@ export interface QuoteRequest {
   status: QuoteStatus;
   requestedByName: string | null;
   createdAt: string;
+}
+
+export interface BelowCostPrice {
+  catalogItemId: string;
+  itemName: string;
+  costUsd: number;
+  priceUsd: number;
+  organizationId: string | null;
+  organizationName: string | null;
+  justification: string | null;
 }
 
 export interface CustomerPriceRow {
@@ -321,6 +333,9 @@ export interface UpsertCatalogItem {
   highlights?: string[];
   isFeatured?: boolean;
   isQuoteOnly?: boolean;
+  /** Required (PlatformAdmin only, with a justification) when the fixed list price is below cost. */
+  allowBelowCost?: boolean;
+  justification?: string | null;
   /** Replaces the audience when present; omitted keeps it. */
   audienceOrganizationIds?: string[];
 }

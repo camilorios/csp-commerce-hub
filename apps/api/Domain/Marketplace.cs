@@ -82,6 +82,10 @@ public class CatalogItem : Entity
 
     public bool IsPartnerService => Kind == CatalogItemKind.ManagedService;
 
+    /// <summary>Why a PlatformAdmin allowed this price below cost; null when the price covers the cost.</summary>
+    public string? BelowCostJustification { get; set; }
+
+
     public string? PartnerCenterProductId { get; set; }
     public string? PartnerCenterSkuId { get; set; }
     public string? PartnerCenterAvailabilityId { get; set; }
@@ -149,6 +153,10 @@ public class CustomerPrice : Entity
     public Guid CatalogItemId { get; set; }
     public decimal? MarginPercent { get; set; }
     public decimal? FixedUnitPriceUsd { get; set; }
+
+    /// <summary>Why a PlatformAdmin allowed this price below cost; null when the price covers the cost.</summary>
+    public string? BelowCostJustification { get; set; }
+
 }
 
 /// <summary>Exchange rate with an effective date, e.g. Colombian TRM. Rates are recorded, never fetched implicitly.</summary>

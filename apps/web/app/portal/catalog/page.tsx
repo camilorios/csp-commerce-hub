@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense, useState } from "react";
 import { PlanCard } from "../../../components/PlanCard";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
@@ -8,12 +7,12 @@ import { QuoteButton } from "../../../components/QuoteButton";
 import { categoriesWithItems, emptyFilters, filterCatalog, toneFor, type SortKey } from "../../../lib/marketplace";
 import { useSession } from "../../../lib/session";
 import type { CatalogItem, Category } from "../../../lib/types";
+import { useToast } from "../../../components/ui/Toast";
 import { useAddToCart, useCatalog, useCategories } from "../../../lib/queries";
 import { useDebouncedUrlParam, useUrlParam } from "../../../lib/useUrlState";
 import Loading from "../loading";
 import { errorMessage } from "../../../lib/useLoader";
 
-type Toast = { ok: boolean; text: string } | null;
 
 export default function MarketplacePage() {
   // useSearchParams needs a Suspense boundary for static rendering.
@@ -26,7 +25,7 @@ function Marketplace() {
   const [search, setSearch] = useDebouncedUrlParam("q");
   const [sortParam, setSort] = useUrlParam("sort", "price-asc");
   const sort = sortParam as SortKey;
-  const [toast, setToast] = useState<Toast>(null);
+  const toast = useToast();
   const categories = useCategories();
   const items = useCatalog();
 
@@ -38,7 +37,7 @@ function Marketplace() {
   const plans = all.filter((i) => groupOf.get(i.categoryId) !== "AddOn");
   const addOns = all.filter((i) => groupOf.get(i.categoryId) === "AddOn");
   const featured = plans.filter((i) => i.isFeatured);
-  const onAdded = (text: string, ok: boolean) => setToast({ ok, text });
+  const onAdded = (text: string, ok: boolean) => toast(ok ? { ok, text, action: { href: "/portal/cart", label: "Ver carrito →" } } : { ok, text });
 
   return (
     <>
@@ -59,8 +58,8 @@ function Marketplace() {
           </select>
         </div>
       </div>
-      <div aria-live="polite" className="toast-slot">
-        {toast && <p className={toast.ok ? "notice" : "alert"}>{toast.text} {toast.ok && <Link href="/portal/cart">Ver carrito →</Link>}</p>}
+      <p className="sr-only" aria-live="polite">{items.data ? `${all.length} productos` : ""}</p>
+      <div>
       </div>
 
       {items.error && <p className="alert" role="alert">{items.error}</p>}

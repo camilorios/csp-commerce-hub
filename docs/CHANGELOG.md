@@ -23,3 +23,18 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 - **4.1**: la configuración del portal se lee en el servidor (`layout.tsx` dinámico) y llega a `Providers` como prop, sin la ida y vuelta a `/api/config` antes de pintar. El título viene de la marca, y el color de marca se aplica desde el servidor. Al cargar se muestran skeletons con la marca (`loading.tsx`) en lugar de "Cargando…".
 - **4.2**: TanStack Query para catálogo, categorías, carrito y suscripciones: caché compartida (5 min para el catálogo), sin descargas repetidas entre páginas y reintentos solo en lecturas. El badge del carrito cuenta de forma optimista las altas en curso y las mutaciones actualizan o invalidan la caché; se eliminó `notifyCartChanged`/`CART_CHANGED`.
 - **4.3**: el estado del Marketplace vive en la URL (`?q=` con debounce de 250 ms, `cat`, `addon`, `sort`) y cada caso de uso tiene su ruta `/portal/solutions/[useCaseId]`.
+- **5.x — sistema de diseño**:
+  - tokens en `app/styles/tokens.css`: espaciado, radios, sombras, escala tipográfica, `--header-h` para los elementos sticky, escala de marca, acento comercial y colores por familia de producto (con modo oscuro);
+  - tipografía Inter con `next/font` sobre base de 16 px y cifras tabulares en importes;
+  - iconos de `lucide-react` en lugar de "+", "?", "$" y emojis;
+  - "Gratis" en `--success` y cintas comerciales en `--accent` (`--danger` queda solo para errores);
+  - eliminado el CSS muerto (`.shell-*`, `.product-*`, `.filters`, etc.);
+  - nueva landing con propuesta de valor, beneficios y señales de confianza;
+  - componentes base `Dialog`, `Menu`, `Toast`, `EmptyState` y `QuantityInput`.
+- **5.1-5 / A11Y-05**: el color de texto sobre la marca se calcula para cumplir AA (contraste de 4.5:1 o más).
+- **A11Y-01**: el editor del catálogo usa `<dialog>` nativo (foco atrapado, Escape y devolución del foco) y pide confirmar antes de descartar cambios.
+- **A11Y-02**: el menú de usuario es accesible (`aria-expanded`, Escape, cierra al hacer clic fuera o al perder el foco).
+- **A11Y-03**: el marketplace anuncia el número de resultados con `aria-live`.
+- **A11Y-04**: el precio se lee con texto `.sr-only` en lugar de `aria-label` en un `<p>`.
+- **UX-05**: avisos globales en una esquina que se cierran solos a los 5 s, con botón de cerrar.
+- **4.5**: la página del catálogo de la consola se dividió en `components/catalog-admin/*` (de 657 a 156 líneas), los 32 `style={{…}}` pasaron a clases, y el locale y la zona horaria vienen de `PORTAL_LOCALE` y `PORTAL_TIMEZONE`.

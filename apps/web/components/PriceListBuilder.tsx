@@ -168,7 +168,7 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
               <button type="button" aria-pressed={pricing === "erp"} onClick={() => setPricing("erp")}>Precio sugerido de Microsoft (ERP)</button>
               <button type="button" aria-pressed={pricing === "margin"} onClick={() => setPricing("margin")}>Costo + margen</button>
             </div>
-            {pricing === "margin" && <label>Margen %<input type="number" min="0" max="300" step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} style={{ width: "6rem" }} /></label>}
+            {pricing === "margin" && <label>Margen %<input type="number" min="0" max="300" step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} className="w-24" /></label>}
             <label>
               Categoría si no hay sugerida
               <select value={fallbackCategory} onChange={(e) => setFallbackCategory(e.target.value)}>

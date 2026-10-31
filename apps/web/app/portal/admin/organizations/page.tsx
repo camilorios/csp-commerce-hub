@@ -30,7 +30,7 @@ export default function OrganizationsAdminPage() {
       <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); setSelected(null); }}>
         <label>
           Buscar por nombre o tenant ID
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: "20rem" }} />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-80" />
         </label>
         <button type="submit">Buscar</button>
       </form>
@@ -40,7 +40,7 @@ export default function OrganizationsAdminPage() {
         <>
           <div className="table-wrap">
             <table>
-              <caption className="muted" style={{ textAlign: "left", padding: "0.5rem 0.75rem" }}>{orgs.data.totalCount} organizaciones</caption>
+              <caption className="muted cell-button">{orgs.data.totalCount} organizaciones</caption>
               <thead>
                 <tr><th scope="col">Nombre</th><th scope="col">País</th><th scope="col">Tenant de Microsoft</th><th scope="col"><span className="sr-only">Acción</span></th></tr>
               </thead>
@@ -56,7 +56,7 @@ export default function OrganizationsAdminPage() {
               </tbody>
             </table>
           </div>
-          <div className="actions" style={{ marginTop: "0.75rem" }}>
+          <div className="actions mt-3">
             <button disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
             <span className="muted">Página {page} de {totalPages}</span>
             <button disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Siguiente</button>
@@ -95,8 +95,8 @@ function AccessRequestsPanel({ onApproved }: { onApproved: () => void }) {
 
   if (!requests.data || requests.data.length === 0) return null;
   return (
-    <section className="card" style={{ marginBottom: "1.5rem" }} aria-labelledby="requests-title">
-      <h2 id="requests-title" style={{ marginTop: 0 }}>Solicitudes de acceso pendientes ({requests.data.length})</h2>
+    <section className="card mb-6" aria-labelledby="requests-title">
+      <h2 id="requests-title" className="mt-0">Solicitudes de acceso pendientes ({requests.data.length})</h2>
       <div className="table-wrap">
         <table>
           <thead><tr><th scope="col">Usuario</th><th scope="col">Organización</th><th scope="col">Fecha</th><th scope="col"><span className="sr-only">Acciones</span></th></tr></thead>
@@ -151,8 +151,8 @@ function MembersPanel({ organization, myObjectId, onSelfAdded }: {
   }
 
   return (
-    <section className="card" style={{ marginTop: "1.5rem" }} aria-labelledby="members-title">
-      <h2 id="members-title" style={{ marginTop: 0 }}>Miembros de {organization.name}</h2>
+    <section className="card mt-6" aria-labelledby="members-title">
+      <h2 id="members-title" className="mt-0">Miembros de {organization.name}</h2>
       {members.error && <p className="alert" role="alert">{members.error}</p>}
       {members.data?.length === 0 && <p className="muted">Sin miembros.</p>}
       {members.data && members.data.length > 0 && (
@@ -165,7 +165,7 @@ function MembersPanel({ organization, myObjectId, onSelfAdded }: {
       <form className="actions" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <label>
           Object ID del usuario (Entra ID)
-          <input value={objectId} onChange={(e) => setObjectId(e.target.value)} placeholder="00000000-0000-0000-0000-000000000000" style={{ minWidth: "22rem" }} />
+          <input value={objectId} onChange={(e) => setObjectId(e.target.value)} placeholder="00000000-0000-0000-0000-000000000000" className="min-w-88" />
         </label>
         {myObjectId && <button type="button" onClick={() => setObjectId(myObjectId)}>Usar mi ID</button>}
         <label>

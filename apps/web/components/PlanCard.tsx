@@ -19,7 +19,8 @@ export function Price({ usd, unit, quoteOnly = false }: { usd: number | null; un
   if (usd === 0) return <p className="plan-price"><span className="free">Gratis</span></p>;
   const { whole, cents } = splitPrice(usd);
   return (
-    <p className="plan-price" aria-label={`${usd.toFixed(2)} dólares ${unit}`}>
+    <p className="plan-price">
+      <span className="sr-only">{`${usd.toFixed(2)} dólares ${unit}`}</span>
       <span aria-hidden="true"><sup>$</sup><strong>{whole}</strong>{cents && <sup>{cents}</sup>}</span>
       <span className="muted small">{unit}</span>
     </p>

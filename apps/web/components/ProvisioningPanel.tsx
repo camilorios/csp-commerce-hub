@@ -76,7 +76,7 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
     <section aria-labelledby="provisioning-title">
       <h2 id="provisioning-title">Aprovisionamiento en Microsoft <button onClick={ops.reload}>Actualizar</button></h2>
       {allowed && (
-        <div className="card" style={{ marginBottom: "1rem" }}>
+        <div className="card mb-4">
           <p className="muted">
             La simulación valida las reglas NCE y registra exactamente lo que se enviaría, sin tocar Microsoft.
             El aprovisionamiento real solo funciona si está habilitado para este cliente.
@@ -124,7 +124,7 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
                   <td>{op.partnerCenterOrderId ?? op.partnerCenterSubscriptionId ?? "—"}</td>
                   <td>
                     {op.error ?? (op.requestPayload && (
-                      <details><summary>Payload</summary><pre style={{ whiteSpace: "pre-wrap", maxWidth: "40rem" }}>{op.requestPayload}</pre></details>
+                      <details><summary>Payload</summary><pre className="pre-wrap">{op.requestPayload}</pre></details>
                     )) ?? "—"}
                   </td>
                   <td>{formatDate(op.completedAt ?? op.createdAt)}</td>

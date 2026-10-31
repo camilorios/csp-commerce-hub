@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { UseCaseIcon } from "./UseCaseIcon";
 import { useState } from "react";
 import { QuoteButton } from "../QuoteButton";
 import { formatUsd } from "../../lib/format";
@@ -19,7 +20,7 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
     <section className="usecase-detail">
       <Link href="/portal/solutions">← Todos los casos de uso</Link>
       <div className="usecase-head">
-        <span className="usecase-icon big" aria-hidden="true">{useCase.icon}</span>
+        <span className="usecase-icon big" aria-hidden="true"><UseCaseIcon id={useCase.id} size={36} /></span>
         <div>
           <h2>{useCase.title}</h2>
           <p className="muted">{useCase.summary}</p>
@@ -31,8 +32,8 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
           <div className="card">
             <h3>¿Cuántos usuarios tiene tu empresa?</h3>
             <div className="actions">
-              <input type="range" min="1" max="1000" value={users} onChange={(e) => setUsers(Number(e.target.value))} aria-label="Usuarios" style={{ flex: 1 }} />
-              <input type="number" min="1" value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} aria-label="Número de usuarios" style={{ width: "6rem" }} />
+              <input type="range" min="1" max="1000" value={users} onChange={(e) => setUsers(Number(e.target.value))} aria-label="Usuarios" className="grow" />
+              <input type="number" min="1" value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} aria-label="Número de usuarios" className="w-24" />
             </div>
             {multiTier && (
               <div className="segmented" role="group" aria-label="Tamaño">

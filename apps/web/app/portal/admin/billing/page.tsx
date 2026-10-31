@@ -51,7 +51,7 @@ export default function BillingPage() {
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
       {invoices.error && <p className="alert" role="alert">{invoices.error}</p>}
       {invoices.data && invoices.data.length > 0 && (
-        <div className="table-wrap" style={{ marginTop: "1rem" }}>
+        <div className="table-wrap mt-4">
           <table>
             <thead>
               <tr><th scope="col">Factura</th><th scope="col">Estado</th><th scope="col" className="num">Líneas</th><th scope="col" className="num">Total</th><th scope="col">Ingerida</th><th scope="col"><span className="sr-only">Acciones</span></th></tr>
@@ -113,7 +113,7 @@ function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
   const totals = rows.data?.reduce((t, r) => ({ cost: t.cost + r.cost, revenue: t.revenue + r.revenue }), { cost: 0, revenue: 0 });
 
   return (
-    <section aria-labelledby="invoice-title" style={{ marginTop: "1.5rem" }}>
+    <section aria-labelledby="invoice-title" className="mt-6">
       <h2 id="invoice-title">Factura {invoice.invoiceNumber}</h2>
       {summary.data && (
         <div className="grid">
@@ -124,12 +124,12 @@ function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
         </div>
       )}
       {summary.data && summary.data.unassignedCustomers.length > 0 && (
-        <details style={{ marginTop: "0.75rem" }}>
+        <details className="mt-3">
           <summary>Clientes en la factura sin organización sincronizada</summary>
           <ul>{summary.data.unassignedCustomers.map((u) => <li key={u.customerTenantId}>{u.customerName} <code>{u.customerTenantId}</code> · {formatUsd(u.subtotal)}</li>)}</ul>
         </details>
       )}
-      <div className="actions" style={{ margin: "1rem 0" }}>
+      <div className="actions my-4">
         <button className="primary" onClick={generate}>Generar / recalcular borradores</button>
         <button onClick={downloadErp}>Exportar a ERP (aprobados)</button>
       </div>
@@ -137,7 +137,7 @@ function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
       {rows.data && rows.data.length > 0 && (
         <div className="table-wrap">
           <table>
-            <caption className="muted" style={{ textAlign: "left", padding: "0.5rem 0.75rem" }}>
+            <caption className="muted cell-button">
               Rentabilidad: costo {formatUsd(totals!.cost)} · ingreso {formatUsd(totals!.revenue)} · margen {formatUsd(totals!.revenue - totals!.cost)}
             </caption>
             <thead>
@@ -188,8 +188,8 @@ function StatementPanel({ statementId, onChanged }: { statementId: string; onCha
   }
 
   return (
-    <section className="card" style={{ marginTop: "1.5rem" }} aria-labelledby="statement-title">
-      <h3 id="statement-title" style={{ marginTop: 0 }}>Estado de cuenta {statement.number} · {statementLabel[statement.status]}</h3>
+    <section className="card mt-6" aria-labelledby="statement-title">
+      <h3 id="statement-title" className="mt-0">Estado de cuenta {statement.number} · {statementLabel[statement.status]}</h3>
       <p>Ingreso {formatUsd(statement.revenue)} · Costo {formatUsd(statement.cost ?? 0)} · Margen {formatUsd(statement.margin ?? 0)}</p>
       <div className="table-wrap">
         <table>
@@ -210,18 +210,18 @@ function StatementPanel({ statementId, onChanged }: { statementId: string; onCha
       </div>
       {statement.status === "Draft" && (
         <>
-          <form className="actions" style={{ marginTop: "1rem" }} onSubmit={(e) => { e.preventDefault(); void run(() => api.addAdjustment(statement.id, description, Number(amount)), "Ajuste añadido."); setDescription(""); setAmount(""); }}>
+          <form className="actions mt-4" onSubmit={(e) => { e.preventDefault(); void run(() => api.addAdjustment(statement.id, description, Number(amount)), "Ajuste añadido."); setDescription(""); setAmount(""); }}>
             <label>Ajuste (descripción)<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
             <label>Monto USD (negativo = descuento)<input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
             <button type="submit" disabled={description.trim().length < 3 || !Number(amount)}>Añadir ajuste</button>
           </form>
-          <div className="actions" style={{ marginTop: "0.75rem" }}>
+          <div className="actions mt-3">
             <button className="primary" onClick={() => run(() => api.approveStatement(statement), "Estado de cuenta aprobado.")}>Aprobar</button>
           </div>
         </>
       )}
       {statement.status === "Approved" && (
-        <div className="actions" style={{ marginTop: "0.75rem" }}>
+        <div className="actions mt-3">
           <button onClick={() => run(() => api.issueStatement(statement), "Emitido como FEL.")}>Emitir FEL</button>
           <span className="muted">Requiere un certificador FEL configurado.</span>
         </div>

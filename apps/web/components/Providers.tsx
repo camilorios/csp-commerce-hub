@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { isAuthConfigured, type PortalConfig } from "../lib/config";
+import { configureFormatting } from "../lib/format";
+import { ToastProvider } from "./ui/Toast";
 
 const ConfigContext = createContext<PortalConfig | null>(null);
 
@@ -49,6 +51,7 @@ export function createQueryClient() {
 
 // The configuration comes from the server-rendered layout (Diagnóstico 4.1): no /api/config round trip before paint.
 async function bootstrap(config: PortalConfig): Promise<State> {
+  configureFormatting(config.locale, config.timeZone);
   if (!isAuthConfigured(config)) return { kind: "unconfigured", config };
 
   const msal = new PublicClientApplication({
@@ -140,7 +143,7 @@ export function Providers({ children, config }: { children: ReactNode; config: P
     case "ready":
       return (
         <ConfigContext.Provider value={state.config}>
-          <MsalProvider instance={state.msal}>{children}</MsalProvider>
+          <MsalProvider instance={state.msal}><ToastProvider>{children}</ToastProvider></MsalProvider>
         </ConfigContext.Provider>
       );
   }

@@ -5,7 +5,7 @@ import { matchLicense, quoteDetails, tierFor, useCases } from "./useCases";
 const item = (id: string, name: string, termDuration = "P1Y", billingCycle = "monthly", kind: CatalogItem["kind"] = "Microsoft365License"): CatalogItem => ({
   id, sku: id, name, description: null, categoryId: "c", kind, termDuration, billingCycle, minQuantity: 1, maxQuantity: 300,
   price: { unitPriceUsd: 22, localCurrency: null, unitPriceLocal: null, exchangeRate: null, exchangeRateDate: null },
-  badge: null, bestFor: null, highlights: [], isFeatured: false, isQuoteOnly: false,
+  badge: null, bestFor: null, highlights: [], isFeatured: false, isQuoteOnly: false, productKey: id,
 });
 
 describe("use cases", () => {

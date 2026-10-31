@@ -38,3 +38,6 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 - **A11Y-04**: el precio se lee con texto `.sr-only` en lugar de `aria-label` en un `<p>`.
 - **UX-05**: avisos globales en una esquina que se cierran solos a los 5 s, con botón de cerrar.
 - **4.5**: la página del catálogo de la consola se dividió en `components/catalog-admin/*` (de 657 a 156 líneas), los 32 `style={{…}}` pasaron a clases, y el locale y la zona horaria vienen de `PORTAL_LOCALE` y `PORTAL_TIMEZONE`.
+- **UX-01**: página de detalle `/portal/catalog/[sku]`. Incluye descripción y características completas, todas las opciones de plazo y facturación con precio, precio por mes y ahorro, explicación de los plazos NCE (ventana de 7 días), complementos compatibles, preguntas frecuentes y una caja de compra.
+- **UX-02**: las variantes de un producto (mensual, anual con pago mensual, anual con pago por adelantado…) se muestran en una sola tarjeta con selector y ahorro ("ahorra 17 %"). La API expone un `productKey` opaco que no revela identificadores de Partner Center. Los destacados ya no se repiten entre los planes.
+- **UX-03**: casilla "Comparar" (hasta 3 planes, guardados en la URL), barra de comparación y tabla `/portal/catalog/compare` con precio por mes, compromiso, "ideal para" y las características en filas.

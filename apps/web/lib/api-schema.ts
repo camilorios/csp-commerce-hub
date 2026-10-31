@@ -2451,6 +2451,7 @@ export interface components {
             highlights: string[];
             isFeatured: boolean;
             isQuoteOnly: boolean;
+            productKey: string;
         };
         /** @enum {unknown} */
         CatalogItemKind: "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software" | "ManagedService";

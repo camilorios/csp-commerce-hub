@@ -91,4 +91,25 @@ public sealed class BackendP1Tests : IDisposable
         order.Reject(Guid.NewGuid(), false, "Sin presupuesto este mes", DateTimeOffset.UtcNow);
         Assert.Equal(OrderStatus.Rejected, order.Status);
     }
+
+    [Fact]
+    public void UX02_ProductKey_GroupsVariantsOfOneSku_WithoutRevealingPartnerCenterIds()
+    {
+        CatalogItem Variant(string term, string cycle) => new()
+        {
+            Sku = term + cycle,
+            Name = "E3",
+            TermDuration = term,
+            BillingCycle = cycle,
+            PartnerCenterProductId = "CFQ7TTC0LFLX",
+            PartnerCenterSkuId = "0001",
+        };
+        var monthly = CatalogEndpoints.ProductKey(Variant("P1M", "monthly"));
+        var annual = CatalogEndpoints.ProductKey(Variant("P1Y", "annual"));
+        var other = CatalogEndpoints.ProductKey(new CatalogItem { Sku = "x", Name = "x", PartnerCenterProductId = "CFQ7TTC0LFLX", PartnerCenterSkuId = "0002" });
+
+        Assert.Equal(monthly, annual);
+        Assert.NotEqual(monthly, other);
+        Assert.DoesNotContain("CFQ7", monthly, StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -457,3 +457,25 @@ button, .button { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .benefit p { margin: 0; }
 .center-text { text-align: center; }
 @media (max-width: 640px) { .hero { padding: var(--sp-8) var(--sp-4); } .hero h1 { font-size: var(--fs-2xl); } }
+
+/* --- Marketplace v2 (Diagnóstico UX-01/02/03) --- */
+.plan-link { color: inherit; text-decoration: none; }
+.plan-link:hover { color: var(--brand); text-decoration: underline; }
+.variant-select select { width: 100%; }
+.compare-check { font-size: var(--fs-sm); color: var(--muted); }
+.compare-bar { position: sticky; bottom: var(--sp-4); margin-top: var(--sp-6); display: flex; align-items: center; gap: var(--sp-4); justify-content: space-between; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-3); }
+.back-link { display: inline-flex; align-items: center; gap: var(--sp-1); margin-bottom: var(--sp-4); }
+.product-detail h1 { font-size: var(--fs-2xl); margin-bottom: var(--sp-2); }
+.product-detail .lead { font-size: var(--fs-lg); color: var(--muted); }
+.product-detail-grid { display: grid; grid-template-columns: 1fr 20rem; gap: var(--sp-8); align-items: start; }
+.buy-box { position: sticky; top: calc(var(--header-h) + var(--sp-4)); display: flex; flex-direction: column; gap: var(--sp-3); }
+.buy-box label { display: flex; }
+.terms-list li { margin: var(--sp-2) 0; }
+.addon-links { padding-left: var(--sp-6); }
+.faq { border-bottom: 1px solid var(--border); padding: var(--sp-3) 0; }
+.faq summary { cursor: pointer; font-weight: 600; }
+.compare-table th[scope="row"] { font-weight: 500; color: var(--muted); }
+.compare-table .yes { color: var(--success); }
+.compare-table .no { color: var(--border); }
+tr[aria-current="true"] td { background: var(--brand-50); }
+@media (max-width: 860px) { .product-detail-grid { grid-template-columns: 1fr; } .buy-box { position: static; } }

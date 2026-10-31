@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { commitmentText, priceUnit, splitPrice } from "../lib/marketplace";
 import type { CatalogItemKind, Merchandising } from "../lib/types";
@@ -31,8 +32,10 @@ export function Price({ usd, unit, quoteOnly = false }: { usd: number | null; un
  * Marketplace card used both by customers and by the partner's catalog editor preview, so what the partner
  * edits is exactly what customers see. Variants: "plan" (standard), "featured" (most popular row), "addon".
  */
-export function PlanCard({ data, categoryName, tone, variant = "plan", children }: {
-  data: PlanCardData; categoryName?: string; tone: string; variant?: "plan" | "featured" | "addon"; children?: ReactNode;
+export function PlanCard({ data, categoryName, tone, variant = "plan", href, extra, children }: {
+  data: PlanCardData; categoryName?: string; tone: string; variant?: "plan" | "featured" | "addon"; href?: string;
+  /** Rendered between the price and the actions, e.g. the term selector. */
+  extra?: ReactNode; children?: ReactNode;
 }) {
   const unit = data.kind === "ManagedService" ? "por usuario / mes" : priceUnit(data);
   return (
@@ -42,7 +45,7 @@ export function PlanCard({ data, categoryName, tone, variant = "plan", children 
         {categoryName && <span className="tag tone">{categoryName}</span>}
         {data.badge && <span className="ribbon">{data.badge}</span>}
       </div>
-      <h3>{data.name}</h3>
+      <h3>{href ? <Link href={href} className="plan-link">{data.name}</Link> : data.name}</h3>
       {variant === "featured" && <Price usd={data.priceUsd} unit={unit} quoteOnly={data.isQuoteOnly} />}
       {(variant === "featured" || data.kind === "ManagedService") && data.bestFor && <p className="best-for"><span className="eyebrow">Ideal para</span>{data.bestFor}</p>}
       {variant !== "addon" && data.highlights.length > 0 && (
@@ -54,6 +57,7 @@ export function PlanCard({ data, categoryName, tone, variant = "plan", children 
       {data.kind !== "ManagedService" && <p className="muted small">{commitmentText(data.termDuration)}</p>}
       <div className="plan-bottom">
         {variant !== "featured" && <Price usd={data.priceUsd} unit={unit} quoteOnly={data.isQuoteOnly} />}
+        {extra}
         {children}
       </div>
     </article>

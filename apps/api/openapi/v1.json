@@ -3446,7 +3446,9 @@
           "rejectionReason",
           "concurrencyStamp",
           "totalsByCycle",
-          "estimatedMonthlyUsd"
+          "estimatedMonthlyUsd",
+          "customerApprovedAt",
+          "partnerReviewedAt"
         ],
         "type": "object",
         "properties": {
@@ -3559,6 +3561,20 @@
           "estimatedMonthlyUsd": {
             "type": "number",
             "format": "double"
+          },
+          "customerApprovedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "partnerReviewedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -4905,6 +4921,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "unitPriceUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

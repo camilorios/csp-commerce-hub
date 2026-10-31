@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { OrderTimeline } from "../../../../components/OrderTimeline";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { OrderActions } from "../../../../components/OrderActions";
@@ -39,6 +40,7 @@ export default function OrderDetailPage() {
     <>
       <p><Link href="/portal/orders">← Pedidos</Link></p>
       <h1>Pedido {order.number} <StatusBadge status={order.status} /></h1>
+      <OrderTimeline order={order} />
       <dl className="grid">
         <div className="card"><dt className="muted">Creado</dt><dd>{formatDate(order.createdAt)}</dd></div>
         <div className="card"><dt className="muted">Enviado</dt><dd>{formatDate(order.submittedAt)}</dd></div>

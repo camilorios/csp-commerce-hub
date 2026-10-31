@@ -15,7 +15,7 @@ public sealed record SubscriptionDto(
     Guid Id, string PartnerCenterSubscriptionId, string? OfferId, string? OfferName, string? FriendlyName, string? ProductType,
     int Quantity, string? Status, string? BillingCycle, string? TermDuration, bool AutoRenewEnabled, bool IsTrial,
     DateTimeOffset? CommitmentEndDate, DateTimeOffset? CancellationAllowedUntilDate, DateTimeOffset LastSyncedAt,
-    DateTimeOffset? MissingFromSourceSince, int? MinQuantity = null, int? MaxQuantity = null);
+    DateTimeOffset? MissingFromSourceSince, int? MinQuantity = null, int? MaxQuantity = null, decimal? UnitPriceUsd = null);
 
 /// <summary>A purchasable combination for building a catalog item: SKU + availability + term + billing cycle.</summary>
 public sealed record ProductOfferDto(
@@ -147,7 +147,7 @@ public static class PartnerCenterEndpoints
             state.Refundable.Where(d => d.AllowedUntil > now).OrderBy(d => d.AllowedUntil).ToList()));
     }
 
-    private static async Task<IResult> ListSubscriptionsAsync(Guid id, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListSubscriptionsAsync(Guid id, AppDbContext db, Marketplace.PricingService pricing, CancellationToken ct)
     {
         // Organization visibility check first so another tenant's ID yields 404, not an empty list.
         if (!await db.Organizations.AnyAsync(o => o.Id == id, ct))
@@ -164,6 +164,8 @@ public static class PartnerCenterEndpoints
         var productIds = subs.Select(s => s.OfferId?.Split(':')[0]).Where(p => p is not null).Distinct().ToList();
         var catalog = (await db.CatalogItems.AsNoTracking().Where(i => productIds.Contains(i.PartnerCenterProductId)).ToListAsync(ct))
             .ToLookup(i => (i.PartnerCenterProductId, i.PartnerCenterSkuId));
+        // The customer's own price per unit, so the portal can show what each subscription costs (Diagnóstico UX-07).
+        var prices = await pricing.CustomerPricesAsync(id, ct);
         var items = subs.Select(s =>
         {
             var parts = s.OfferId?.Split(':') ?? [];
@@ -172,7 +174,8 @@ public static class PartnerCenterEndpoints
                 : null;
             return new SubscriptionDto(s.Id, s.PartnerCenterSubscriptionId, s.OfferId, s.OfferName, s.FriendlyName, s.ProductType,
                 s.Quantity, s.Status, s.BillingCycle, s.TermDuration, s.AutoRenewEnabled, s.IsTrial, s.CommitmentEndDate,
-                s.CancellationAllowedUntilDate, s.LastSyncedAt, s.MissingFromSourceSince, item?.MinQuantity, item?.MaxQuantity);
+                s.CancellationAllowedUntilDate, s.LastSyncedAt, s.MissingFromSourceSince, item?.MinQuantity, item?.MaxQuantity,
+                item is null ? null : Marketplace.Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id)));
         }).ToList();
         return Results.Ok(items);
     }

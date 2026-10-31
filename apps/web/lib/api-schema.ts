@@ -2635,6 +2635,10 @@ export interface components {
             totalsByCycle: components["schemas"]["CycleTotalDto"][];
             /** Format: double */
             estimatedMonthlyUsd: number;
+            /** Format: date-time */
+            customerApprovedAt: null | string;
+            /** Format: date-time */
+            partnerReviewedAt: null | string;
         };
         OrderLineDto: {
             /** Format: uuid */
@@ -2994,6 +2998,8 @@ export interface components {
             minQuantity?: null | number;
             /** Format: int32 */
             maxQuantity?: null | number;
+            /** Format: double */
+            unitPriceUsd?: null | number;
         };
         /** @enum {unknown} */
         SyncKind: "Customers" | "Subscriptions" | "Products";

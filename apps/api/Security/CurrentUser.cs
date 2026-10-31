@@ -51,9 +51,10 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor, Microsoft.Ext
     public Guid? TenantId =>
         Guid.TryParse(Principal?.FindFirstValue(TenantIdClaim), out var tid) ? tid : null;
 
-    // Entra access tokens always carry tid; a missing claim only happens with test authentication.
+    // Fail closed (Diagnóstico P0-05): an authenticated caller without a tid claim is never the partner's tenant, so a
+    // future authentication scheme (API key, B2C, service token) cannot turn its users into partner staff.
     public bool IsHomeTenant =>
-        TenantId is not { } tid || string.Equals(tid.ToString(), entra.Value.TenantId, StringComparison.OrdinalIgnoreCase);
+        TenantId is { } tid && string.Equals(tid.ToString(), entra.Value.TenantId, StringComparison.OrdinalIgnoreCase);
 
     public bool IsPartnerStaff =>
         IsHomeTenant && Principal is { } p && PartnerRoles.All.Any(p.IsInRole);

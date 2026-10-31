@@ -230,6 +230,9 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
     public const string RolesHeader = "X-Test-Roles";
     public const string TenantHeader = "X-Test-Tenant";
 
+    /// <summary>Set to omit the tid claim, to test callers without a tenant.</summary>
+    public const string NoTenantHeader = "X-Test-No-Tenant";
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue(UserHeader, out var oid))
@@ -238,9 +241,10 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
         }
 
         var claims = new List<Claim> { new("oid", oid.ToString()), new("name", "Test User"), new("preferred_username", "test.user@example.test") };
-        if (Request.Headers.TryGetValue(TenantHeader, out var tid))
+        // Like Entra ID, always emit tid (the partner's home tenant unless the test chooses a customer tenant).
+        if (!Request.Headers.ContainsKey(NoTenantHeader))
         {
-            claims.Add(new Claim("tid", tid.ToString()));
+            claims.Add(new Claim("tid", Request.Headers.TryGetValue(TenantHeader, out var tid) ? tid.ToString() : TestUser.HomeTenantId));
         }
         var roles = Request.Headers[RolesHeader].ToString();
         claims.AddRange(roles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim("roles", r)));

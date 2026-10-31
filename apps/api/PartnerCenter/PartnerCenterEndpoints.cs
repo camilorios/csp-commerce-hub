@@ -15,7 +15,7 @@ public sealed record SubscriptionDto(
     Guid Id, string PartnerCenterSubscriptionId, string? OfferId, string? OfferName, string? FriendlyName, string? ProductType,
     int Quantity, string? Status, string? BillingCycle, string? TermDuration, bool AutoRenewEnabled, bool IsTrial,
     DateTimeOffset? CommitmentEndDate, DateTimeOffset? CancellationAllowedUntilDate, DateTimeOffset LastSyncedAt,
-    DateTimeOffset? MissingFromSourceSince);
+    DateTimeOffset? MissingFromSourceSince, int? MinQuantity = null, int? MaxQuantity = null);
 
 /// <summary>A purchasable combination for building a catalog item: SKU + availability + term + billing cycle.</summary>
 public sealed record ProductOfferDto(
@@ -155,13 +155,25 @@ public static class PartnerCenterEndpoints
             return Results.NotFound();
         }
 
-        var items = await db.CustomerSubscriptions.AsNoTracking()
+        var subs = await db.CustomerSubscriptions.AsNoTracking()
             .Where(s => s.OrganizationId == id)
             .OrderBy(s => s.OfferName).ThenBy(s => s.PartnerCenterSubscriptionId)
-            .Select(s => new SubscriptionDto(s.Id, s.PartnerCenterSubscriptionId, s.OfferId, s.OfferName, s.FriendlyName, s.ProductType,
-                s.Quantity, s.Status, s.BillingCycle, s.TermDuration, s.AutoRenewEnabled, s.IsTrial, s.CommitmentEndDate,
-                s.CancellationAllowedUntilDate, s.LastSyncedAt, s.MissingFromSourceSince))
             .ToListAsync(ct);
+        // Quantity limits come from the catalog item mapped to the exact offer, so the portal can validate as the
+        // customer types instead of letting the API reject absurd quantities later (Diagnóstico P0-03).
+        var productIds = subs.Select(s => s.OfferId?.Split(':')[0]).Where(p => p is not null).Distinct().ToList();
+        var catalog = (await db.CatalogItems.AsNoTracking().Where(i => productIds.Contains(i.PartnerCenterProductId)).ToListAsync(ct))
+            .ToLookup(i => (i.PartnerCenterProductId, i.PartnerCenterSkuId));
+        var items = subs.Select(s =>
+        {
+            var parts = s.OfferId?.Split(':') ?? [];
+            var item = parts.Length >= 2
+                ? Billing.Rebilling.ResolveItem(catalog[(parts[0], parts[1])].ToList(), parts.Length > 2 ? parts[2] : null, s.TermDuration, s.BillingCycle)
+                : null;
+            return new SubscriptionDto(s.Id, s.PartnerCenterSubscriptionId, s.OfferId, s.OfferName, s.FriendlyName, s.ProductType,
+                s.Quantity, s.Status, s.BillingCycle, s.TermDuration, s.AutoRenewEnabled, s.IsTrial, s.CommitmentEndDate,
+                s.CancellationAllowedUntilDate, s.LastSyncedAt, s.MissingFromSourceSince, item?.MinQuantity, item?.MaxQuantity);
+        }).ToList();
         return Results.Ok(items);
     }
 

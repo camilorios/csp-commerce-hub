@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { notifyCartChanged } from "../../../components/AppShell";
 import { PlanCard } from "../../../components/PlanCard";
+import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { QuoteButton } from "../../../components/QuoteButton";
 import { ensureDraft } from "../../../lib/api";
 import { categoriesWithItems, emptyFilters, filterCatalog, toneFor, type SortKey } from "../../../lib/marketplace";
@@ -105,13 +106,13 @@ function Product({ item, cats, variant, onAdded }: {
   item: CatalogItem; cats: Category[]; variant: "plan" | "featured" | "addon"; onAdded: (text: string, ok: boolean) => void;
 }) {
   const { api, organizationId } = useSession();
-  const [qty, setQty] = useState(item.minQuantity);
+  const [qty, setQty] = useState<number | null>(item.minQuantity);
   const [busy, setBusy] = useState(false);
   const index = cats.findIndex((c) => c.id === item.categoryId);
   const category = cats[index];
-  const clamp = (n: number) => Math.min(item.maxQuantity, Math.max(item.minQuantity, n || item.minQuantity));
 
   async function add() {
+    if (qty === null) return;
     setBusy(true);
     try {
       const draft = await ensureDraft(api, organizationId!);
@@ -135,12 +136,8 @@ function Product({ item, cats, variant, onAdded }: {
         <QuoteButton subject={`Cotización: ${item.name}`} source={`catalog:${item.sku}`} label="Solicitar cotización →" />
       ) : (
       <div className="buy">
-        <div className="stepper" role="group" aria-label={`Cantidad de ${item.name}`}>
-          <button type="button" aria-label="Menos" onClick={() => setQty(clamp(qty - 1))} disabled={qty <= item.minQuantity}>−</button>
-          <input inputMode="numeric" value={qty} aria-label="Cantidad" onChange={(e) => setQty(clamp(Number(e.target.value)))} />
-          <button type="button" aria-label="Más" onClick={() => setQty(clamp(qty + 1))} disabled={qty >= item.maxQuantity}>+</button>
-        </div>
-        <button className={variant === "addon" ? "outline" : "primary"} disabled={busy} onClick={add}>
+        <QuantityInput value={qty ?? item.minQuantity} min={item.minQuantity} max={item.maxQuantity} label={`Cantidad de ${item.name}`} onChange={setQty} />
+        <button className={variant === "addon" ? "outline" : "primary"} disabled={busy || qty === null} onClick={add}>
           {busy ? "Agregando…" : variant === "addon" ? "Agregar al plan →" : "Agregar"}
         </button>
       </div>

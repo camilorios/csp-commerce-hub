@@ -182,6 +182,9 @@ export interface Subscription {
   cancellationAllowedUntilDate: string | null;
   lastSyncedAt: string;
   missingFromSourceSince: string | null;
+  /** Limits of the catalog item mapped to this offer; null when the offer is not in the catalog. */
+  minQuantity: number | null;
+  maxQuantity: number | null;
 }
 
 export type SyncKind = "Customers" | "Subscriptions" | "Products";

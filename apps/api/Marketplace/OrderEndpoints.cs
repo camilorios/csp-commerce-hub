@@ -23,6 +23,9 @@ public sealed record OrderDto(
 
 /// <summary>New item (catalogItemId + quantity), quantity change (subscriptionId + newQuantity) or cancellation (subscriptionId + cancel).</summary>
 public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity, bool Cancel = false);
+/// <summary>New quantity for a line still in the cart (new subscriptions only).</summary>
+public sealed record UpdateOrderLineRequest(int Quantity);
+
 public sealed record OrderActionRequest(Guid ConcurrencyStamp, string? Reason);
 
 public static class OrderEndpoints
@@ -36,6 +39,7 @@ public static class OrderEndpoints
         g.MapGet("/{orderId:guid}", GetAsync).WithName("GetOrder");
         g.MapPost("/{orderId:guid}/lines", AddLineAsync);
         g.MapDelete("/{orderId:guid}/lines/{lineId:guid}", RemoveLineAsync);
+        g.MapPatch("/{orderId:guid}/lines/{lineId:guid}", UpdateLineAsync);
         g.MapPost("/{orderId:guid}/submit", SubmitAsync);
         g.MapPost("/{orderId:guid}/customer-approval", CustomerApproveAsync);
         g.MapPost("/{orderId:guid}/partner-approval", PartnerApproveAsync).RequireAuthorization(Policies.ManageOrganizations);
@@ -316,6 +320,40 @@ public static class OrderEndpoints
         order.TotalUsd = order.Lines.Where(l => l != line && !l.IsDeleted).Sum(l => l.LineTotalUsd);
         await db.SaveChangesAsync(ct);
         return Results.Ok(ToDto(await LoadAsync(db, organizationId, orderId, ct) ?? order));
+    }
+
+    /// <summary>Changes the quantity of a new-subscription line in the caller's cart (Diagnóstico UX-04).</summary>
+    private static async Task<IResult> UpdateLineAsync(
+        Guid organizationId, Guid orderId, Guid lineId, UpdateOrderLineRequest request, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        if (await MemberRoleAsync(db, organizationId, user, ct) is null)
+        {
+            return Results.NotFound();
+        }
+        var order = await LoadAsync(db, organizationId, orderId, ct);
+        var line = order?.Lines.FirstOrDefault(l => l.Id == lineId && !l.IsDeleted);
+        if (order is null || line is null || IsOtherUsersDraft(order, user))
+        {
+            return Results.NotFound();
+        }
+        if (order.Status != OrderStatus.Draft)
+        {
+            return Conflict("Only draft orders can be edited.");
+        }
+        if (line.Kind != OrderLineKind.NewSubscription)
+        {
+            return Invalid("quantity", "Only new purchases can change quantity in the cart; remove the line and request the change again.");
+        }
+        var item = await db.CatalogItems.AsNoTracking().SingleAsync(i => i.Id == line.CatalogItemId, ct);
+        if (request.Quantity < item.MinQuantity || request.Quantity > item.MaxQuantity)
+        {
+            return Invalid("quantity", $"Quantity must be between {item.MinQuantity} and {item.MaxQuantity}.");
+        }
+        line.Quantity = request.Quantity;
+        line.LineTotalUsd = line.UnitPriceUsd * request.Quantity;
+        order.TotalUsd = order.Lines.Where(l => !l.IsDeleted).Sum(l => l.LineTotalUsd);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ToDto(order));
     }
 
     /// <summary>Runs a workflow transition with optimistic concurrency, mapping rule violations to 409.</summary>

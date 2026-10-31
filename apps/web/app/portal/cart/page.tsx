@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { notifyCartChanged } from "../../../components/AppShell";
 import { CartSummary } from "../../../components/CartSummary";
+import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { formatUsd, lineKindLabel } from "../../../lib/format";
 import { roleIn } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
@@ -71,6 +72,10 @@ export default function CartPage() {
                   <div className="muted small">{lineKindLabel[l.kind]}{l.kind === "QuantityChange" && ` · de ${l.previousQuantity} a ${l.quantity} licencias`}{l.kind === "NewSubscription" && ` · ${l.quantity} licencias`}{l.kind === "Cancellation" && " · se cancela la suscripción"}</div>
                 </div>
                 <div className="cart-line-end">
+                  {l.kind === "NewSubscription" && (
+                    <LineQuantity quantity={l.quantity} disabled={busy}
+                      onSave={(q) => run(() => api.updateLineQuantity(order, l.id, q), "Cantidad actualizada.")} />
+                  )}
                   <strong>{formatUsd(l.lineTotalUsd)}</strong>
                   <button className="link" disabled={busy} onClick={() => run(() => api.removeLine(order, l.id), "Producto quitado.")}>Quitar</button>
                 </div>
@@ -96,5 +101,16 @@ export default function CartPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** Quantity of a cart line, saved when the user confirms a valid new value. */
+function LineQuantity({ quantity, disabled, onSave }: { quantity: number; disabled: boolean; onSave: (quantity: number) => void }) {
+  const [value, setValue] = useState<number | null>(quantity);
+  return (
+    <div className="line-quantity">
+      <QuantityInput value={value ?? quantity} min={1} max={10_000} label="Cantidad" onChange={setValue} disabled={disabled} />
+      {value !== null && value !== quantity && <button className="link" disabled={disabled} onClick={() => onSave(value)}>Guardar</button>}
+    </div>
   );
 }

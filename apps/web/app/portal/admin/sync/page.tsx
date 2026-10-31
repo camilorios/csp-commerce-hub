@@ -46,7 +46,7 @@ export default function SyncAdminPage() {
       <div className="grid">
         {kinds.map((k) => (
           <div key={k.kind} className="card">
-            <h2 style={{ marginTop: 0 }}>{k.label}</h2>
+            <h2 className="mt-0">{k.label}</h2>
             <p className="muted">{k.help}</p>
             <button className="primary" disabled={busy} onClick={() => start(k.kind, k.label)}>Sincronizar</button>
           </div>

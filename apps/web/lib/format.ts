@@ -1,9 +1,16 @@
 import type { OrderStatus, OrganizationRole } from "./types";
 
-// Guatemala locale and time zone; the platform operates in USD.
-const LOCALE = "es-GT";
-const usd = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", minimumFractionDigits: 2 });
-const date = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "America/Guatemala" });
+// Regional settings come from PortalConfig (PORTAL_LOCALE, PORTAL_TIMEZONE); Guatemala until configured.
+let LOCALE = "es-GT";
+let usd = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+let date = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "America/Guatemala" });
+
+/** Applies the portal's locale and time zone to every formatter (called once from Providers). */
+export function configureFormatting(locale: string, timeZone: string) {
+  LOCALE = locale;
+  usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+  date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone });
+}
 
 export const formatUsd = (value: number) => usd.format(value);
 /** Optional local-currency amount (only when the platform is configured with one). */

@@ -1,0 +1,68 @@
+/*
+ * Design tokens (Diagnóstico 5.2). Components use these instead of raw numbers and colors, so spacing, radii,
+ * typography and theme stay consistent and the brand color can change per partner.
+ */
+:root {
+  /* Spacing: 4/8/12/16/24/32/48 */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-6: 1.5rem;
+  --sp-8: 2rem;
+  --sp-12: 3rem;
+
+  /* Radii */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.1);
+  --shadow-2: 0 4px 8px -2px rgb(16 24 40 / 0.1), 0 2px 4px -2px rgb(16 24 40 / 0.06);
+  --shadow-3: 0 12px 24px -4px rgb(16 24 40 / 0.14), 0 4px 8px -4px rgb(16 24 40 / 0.08);
+
+  /* Typography: 1.2 scale on a 16px base */
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.2rem;
+  --fs-xl: 1.44rem;
+  --fs-2xl: 1.728rem;
+  --fs-3xl: 2.074rem;
+
+  /* Layout */
+  --header-h: 7rem; /* top bar plus customer tabs; every sticky offset derives from it */
+
+  /* Brand scale derived from the configurable brand color */
+  --brand-contrast: #ffffff;
+  --brand-50: color-mix(in srgb, var(--brand) 6%, white);
+  --brand-100: color-mix(in srgb, var(--brand) 12%, white);
+  --brand-200: color-mix(in srgb, var(--brand) 25%, white);
+  --brand-500: var(--brand);
+  --brand-700: color-mix(in srgb, var(--brand) 80%, black);
+  --brand-900: color-mix(in srgb, var(--brand) 55%, black);
+
+  /* Commercial accent for ribbons ("Más vendido"); --danger is only for errors */
+  --accent: #c2410c;
+  --accent-contrast: #ffffff;
+
+  /* Product families */
+  --kind-m365: #c43e1c;
+  --kind-azure: #0067b8;
+  --kind-software: #5c2d91;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --brand-50: color-mix(in srgb, var(--brand) 14%, #0f1115);
+    --brand-100: color-mix(in srgb, var(--brand) 22%, #0f1115);
+    --accent: #fb923c;
+    --accent-contrast: #1a0f05;
+    --kind-m365: #f07150;
+    --kind-azure: #4ea8ff;
+    --kind-software: #b48ae6;
+  }
+}

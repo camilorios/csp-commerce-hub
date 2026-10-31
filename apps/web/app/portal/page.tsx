@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpCircle, Layers, ListChecks, Receipt, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { useSession } from "../../lib/session";
 import { useLoader } from "../../lib/useLoader";
@@ -39,12 +40,12 @@ export default function CustomerHome() {
       <h1>Hola{me.name ? `, ${me.name}` : ""}</h1>
       <p className="muted">Este es el portal de autoservicio de <strong>{current?.name}</strong>. Desde aquí compras licencias, ajustas las que tienes y consultas tu facturación.</p>
       <div className="tiles">
-        <Link className="tile" href="/portal/catalog"><span className="tile-icon kind-m365" aria-hidden="true">+</span><strong>Comprar</strong><span>Explora el marketplace de Microsoft 365, Azure y software.</span></Link>
-        <Link className="tile" href="/portal/solutions"><span className="tile-icon kind-azure" aria-hidden="true">?</span><strong>¿Qué licencia necesito?</strong><span>Elige un caso de uso y te recomendamos las licencias y el servicio de implementación.</span></Link>
-        <Link className="tile" href="/portal/subscriptions"><span className="tile-icon kind-azure" aria-hidden="true">{subs.data ? active : "…"}</span><strong>Mis suscripciones</strong><span>Sube o baja licencias, o cancela dentro de la ventana permitida.</span></Link>
-        <Link className="tile" href="/portal/cart"><span className="tile-icon kind-software" aria-hidden="true">{orders.data ? inCart : "…"}</span><strong>Carrito</strong><span>Revisa los productos y cambios antes de enviarlos.</span></Link>
-        <Link className="tile" href="/portal/orders"><span className="tile-icon" aria-hidden="true">{orders.data ? pending : "…"}</span><strong>Pedidos en curso</strong><span>Sigue el estado de tus compras y aprueba las de tu equipo.</span></Link>
-        <Link className="tile" href="/portal/statements"><span className="tile-icon" aria-hidden="true">$</span><strong>Facturación</strong><span>Consulta tus estados de cuenta mensuales en USD.</span></Link>
+        <Link className="tile" href="/portal/catalog"><span className="tile-icon kind-m365" aria-hidden="true"><ShoppingCart size={20} /></span><strong>Comprar</strong><span>Explora el marketplace de Microsoft 365, Azure y software.</span></Link>
+        <Link className="tile" href="/portal/solutions"><span className="tile-icon kind-azure" aria-hidden="true"><HelpCircle size={20} /></span><strong>¿Qué licencia necesito?</strong><span>Elige un caso de uso y te recomendamos las licencias y el servicio de implementación.</span></Link>
+        <Link className="tile" href="/portal/subscriptions"><span className="tile-icon kind-azure" aria-hidden="true"><Layers size={20} /></span><strong>Mis suscripciones <span className="count-pill">{subs.data ? active : "…"}</span></strong><span>Sube o baja licencias, o cancela dentro de la ventana permitida.</span></Link>
+        <Link className="tile" href="/portal/cart"><span className="tile-icon kind-software" aria-hidden="true"><ShoppingCart size={20} /></span><strong>Carrito <span className="count-pill">{orders.data ? inCart : "…"}</span></strong><span>Revisa los productos y cambios antes de enviarlos.</span></Link>
+        <Link className="tile" href="/portal/orders"><span className="tile-icon" aria-hidden="true"><ListChecks size={20} /></span><strong>Pedidos en curso <span className="count-pill">{orders.data ? pending : "…"}</span></strong><span>Sigue el estado de tus compras y aprueba las de tu equipo.</span></Link>
+        <Link className="tile" href="/portal/statements"><span className="tile-icon" aria-hidden="true"><Receipt size={20} /></span><strong>Facturación</strong><span>Consulta tus estados de cuenta mensuales en USD.</span></Link>
       </div>
       {(orders.error || subs.error) && <p className="alert" role="alert">{orders.error ?? subs.error}</p>}
       <h2>¿Cómo funciona?</h2>

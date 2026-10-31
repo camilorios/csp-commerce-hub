@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { UseCaseIcon } from "../../../components/solutions/UseCaseIcon";
 import { useCatalog } from "../../../lib/queries";
 import { useSession } from "../../../lib/session";
 import { useCases } from "../../../lib/useCases";
@@ -23,7 +24,7 @@ export default function SolutionsPage() {
       <div className="usecase-grid">
         {useCases.map((u) => (
           <Link key={u.id} className="usecase-card" href={`/portal/solutions/${u.id}`}>
-            <span className="usecase-icon" aria-hidden="true">{u.icon}</span>
+            <span className="usecase-icon" aria-hidden="true"><UseCaseIcon id={u.id} /></span>
             <strong>{u.title}</strong>
             <span className="muted small">{u.summary}</span>
             <span className="link-text">Ver recomendación →</span>

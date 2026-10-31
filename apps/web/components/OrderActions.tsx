@@ -58,10 +58,10 @@ export function OrderActions({ api, me, order, onChange }: Props) {
       </div>
       {rejecting && (
         <form
-          className="actions" style={{ marginTop: "0.75rem" }}
+          className="actions mt-3"
           onSubmit={(e) => { e.preventDefault(); void run(() => api.reject(order, reason)); }}
         >
-          <label style={{ flex: "1 1 20rem" }}>
+          <label className="grow-wide">
             Motivo del rechazo
             <textarea required minLength={10} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby="reject-hint" />
           </label>

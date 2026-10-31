@@ -20,7 +20,6 @@ export interface UseCaseTier {
 export interface UseCase {
   id: string;
   title: string;
-  icon: string;
   summary: string;
   outcomes: string[];
   tiers: UseCaseTier[];
@@ -39,7 +38,6 @@ export const useCases: UseCase[] = [
   {
     id: "device-management",
     title: "Gestión de dispositivos Windows, Android y Apple",
-    icon: "💻",
     summary: "Administra y protege laptops, celulares y tabletas de la empresa o del empleado desde una sola consola.",
     outcomes: ["Inventario y políticas para Windows, macOS, iOS y Android", "Cifrado, PIN y borrado remoto", "Aplicaciones corporativas separadas de las personales", "Acceso condicional: solo equipos que cumplen entran a los datos"],
     tiers: [
@@ -54,7 +52,6 @@ export const useCases: UseCase[] = [
   {
     id: "zero-touch",
     title: "Despliegue automático de equipos sin intervención de TI",
-    icon: "🚀",
     summary: "El equipo llega de fábrica a casa del colaborador y se configura solo al iniciar sesión (Windows Autopilot).",
     outcomes: ["Equipos listos con apps y políticas al primer inicio de sesión", "Restablecimiento remoto para reasignar equipos", "Asistencia remota y elevación de privilegios controlada (Intune Suite)", "Menos horas de TI por cada equipo nuevo"],
     tiers: [
@@ -70,7 +67,6 @@ export const useCases: UseCase[] = [
   {
     id: "threat-protection",
     title: "Protección avanzada contra ciberataques",
-    icon: "🛡️",
     summary: "Detecta y responde a ransomware, phishing y robo de identidades en correo, equipos e identidades.",
     outcomes: ["Antiphishing y análisis de adjuntos y enlaces", "EDR: detección y respuesta en endpoints", "Protección de identidades y acceso basado en riesgo", "Investigación y respuesta automatizada"],
     tiers: [
@@ -89,7 +85,6 @@ export const useCases: UseCase[] = [
   {
     id: "secure-identity",
     title: "Identidad segura y acceso Zero Trust",
-    icon: "🔐",
     summary: "Inicio de sesión único, MFA y acceso condicional para que solo las personas y equipos correctos entren.",
     outcomes: ["MFA y acceso sin contraseña", "Acceso condicional por usuario, equipo y ubicación", "Inicio de sesión único a apps SaaS", "Revisiones de acceso y detección de riesgo (P2)"],
     tiers: [
@@ -105,7 +100,6 @@ export const useCases: UseCase[] = [
   {
     id: "collaboration",
     title: "Correo, Teams y trabajo colaborativo",
-    icon: "💬",
     summary: "Correo profesional, reuniones, chat y archivos compartidos con Office en todos los dispositivos.",
     outcomes: ["Correo con dominio propio (Exchange)", "Teams para chat, reuniones y llamadas", "OneDrive y SharePoint para archivos", "Apps de Office de escritorio (Standard y superiores)"],
     tiers: [
@@ -123,7 +117,6 @@ export const useCases: UseCase[] = [
   {
     id: "compliance",
     title: "Cumplimiento y protección de la información",
-    icon: "📁",
     summary: "Clasifica, protege y conserva la información sensible para cumplir regulaciones y auditorías.",
     outcomes: ["Prevención de pérdida de datos (DLP)", "Etiquetas de confidencialidad y cifrado", "Retención y archivo de correo", "eDiscovery y gestión de riesgo interno (E5)"],
     tiers: [
@@ -138,7 +131,6 @@ export const useCases: UseCase[] = [
   {
     id: "copilot",
     title: "Productividad con IA (Microsoft 365 Copilot)",
-    icon: "✨",
     summary: "Copilot en Word, Excel, PowerPoint, Outlook y Teams sobre los datos de tu empresa.",
     outcomes: ["Resúmenes de reuniones y correos", "Borradores de documentos y presentaciones", "Análisis de datos en Excel", "Respuestas basadas en los archivos de la organización"],
     tiers: [
@@ -156,7 +148,6 @@ export const useCases: UseCase[] = [
   {
     id: "frontline",
     title: "Trabajadores de primera línea",
-    icon: "🧑‍🏭",
     summary: "Comunicación, turnos y tareas para personal de tienda, planta o campo en dispositivos compartidos.",
     outcomes: ["Teams, turnos y tareas", "Correo y apps web", "Dispositivos compartidos administrados", "Costo por usuario reducido"],
     tiers: [
@@ -170,7 +161,6 @@ export const useCases: UseCase[] = [
   {
     id: "teams-phone",
     title: "Telefonía en Teams",
-    icon: "📞",
     summary: "Reemplaza la central telefónica: números, llamadas y conferencias desde Teams.",
     outcomes: ["Números telefónicos en Teams", "Operadora automática y colas de llamadas", "Audioconferencias con número de acceso", "Llamadas desde PC, celular o teléfono IP"],
     tiers: [
@@ -186,7 +176,6 @@ export const useCases: UseCase[] = [
   {
     id: "analytics",
     title: "Analítica y reportes de negocio",
-    icon: "📊",
     summary: "Tableros e informes interactivos compartidos con Power BI.",
     outcomes: ["Tableros conectados a tus datos", "Compartir informes dentro de la empresa", "Actualización automática de datos", "Modelos grandes y IA (Premium por usuario)"],
     tiers: [

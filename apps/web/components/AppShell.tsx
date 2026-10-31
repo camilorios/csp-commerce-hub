@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { customerNavigation, isConsolePath, partnerNavigation } from "../lib/navigation";
+import { LogOut, ShoppingCart, User } from "lucide-react";
 import { useCartCount } from "../lib/queries";
+import { Menu } from "./ui/Menu";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 
@@ -12,7 +14,7 @@ function CartBadge() {
   const count = useCartCount();
   return (
     <Link href="/portal/cart" className="cart-link" aria-label={`Carrito, ${count} productos`}>
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.2 6l.6 3h12.4l-1.6 6H8.3L5.6 3H2V1h5.2l.6 3H22l-3 10H8l-.4-2" /></svg>
+      <ShoppingCart size={20} aria-hidden="true" />
       Carrito{count > 0 && <span className="count">{count}</span>}
     </Link>
   );
@@ -46,8 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             )}
             {!inConsole && current && <CartBadge />}
-            <details className="user-menu">
-              <summary>{me.name ?? "Mi cuenta"}</summary>
+            <Menu label={<><User size={16} aria-hidden="true" /> {me.name ?? "Mi cuenta"}</>}>
               <div className="user-menu-panel">
                 {me.organizations.length > 1 && (
                   <label>
@@ -59,9 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
                 {current && <p className="muted">Cliente: <strong>{current.name}</strong><br />Rol: {current.role === "CustomerAdmin" ? "Administrador" : "Usuario"}</p>}
                 {me.isPartnerStaff && <p className="muted">Equipo del partner: {me.partnerRoles.join(", ")}</p>}
-                <button onClick={signOut}>Cerrar sesión</button>
+                <button onClick={signOut}><LogOut size={16} aria-hidden="true" /> Cerrar sesión</button>
               </div>
-            </details>
+            </Menu>
           </div>
         </div>
         {!inConsole && customerNav.length > 0 && (

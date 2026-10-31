@@ -1,4 +1,4 @@
-/** Runtime configuration served by /api/config, so one image works in every environment. */
+/** Runtime configuration read from the environment on the server, so one image works in every environment. */
 export interface PortalConfig {
   apiBaseUrl: string;
   entra: {
@@ -9,9 +9,40 @@ export interface PortalConfig {
   brand: {
     name: string;
     primaryColor: string;
+    /** Text color for content on the brand color, chosen for WCAG AA contrast (Diagnóstico 5.1-5, A11Y-05). */
+    onPrimaryColor: string;
     supportEmail: string | null;
   };
+  /** Regional settings for numbers and dates (Diagnóstico 4.5): the business is multi-country. */
+  locale: string;
+  timeZone: string;
 }
+
+/** WCAG relative luminance of a #rrggbb color. */
+export function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** White or near-black text, whichever contrasts more with the brand color. */
+export function readableTextOn(hex: string): string {
+  return contrastRatio(hex, "#ffffff") >= contrastRatio(hex, "#111111") ? "#ffffff" : "#111111";
+}
+
+const isValidTimeZone = (tz: string) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export function isAuthConfigured(config: PortalConfig): boolean {
   return Boolean(config.apiBaseUrl && config.entra.clientId && config.entra.tenantId && config.entra.apiScope);
@@ -33,7 +64,10 @@ export function readConfigFromEnv(env: Record<string, string | undefined>): Port
       name: env.PORTAL_BRAND_NAME || "CSP Commerce Hub",
       // Only accept a plain hex color; the value ends up in a CSS custom property.
       primaryColor: HEX_COLOR.test(color) ? color : "#0f62fe",
+      onPrimaryColor: readableTextOn(HEX_COLOR.test(color) ? color : "#0f62fe"),
       supportEmail: env.PORTAL_SUPPORT_EMAIL || null,
     },
+    locale: /^[a-z]{2}(-[A-Z]{2})?$/.test(env.PORTAL_LOCALE ?? "") ? env.PORTAL_LOCALE! : "es-GT",
+    timeZone: env.PORTAL_TIMEZONE && isValidTimeZone(env.PORTAL_TIMEZONE) ? env.PORTAL_TIMEZONE : "America/Guatemala",
   };
 }

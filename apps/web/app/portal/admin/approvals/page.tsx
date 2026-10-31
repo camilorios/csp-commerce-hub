@@ -20,8 +20,8 @@ export default function ApprovalsPage() {
       {queue.loading && <p className="muted" role="status">Cargando…</p>}
       {queue.data?.length === 0 && <p className="muted">No hay pedidos pendientes.</p>}
       {queue.data?.map((o) => (
-        <article key={o.id} className="card" style={{ marginBottom: "1rem" }}>
-          <h2 style={{ marginTop: 0 }}>{o.number}</h2>
+        <article key={o.id} className="card mb-4">
+          <h2 className="mt-0">{o.number}</h2>
           <p>
             Enviado {formatDate(o.submittedAt)} · {o.lines.length} líneas · {formatUsd(o.totalUsd)}{o.localCurrency && ` · ${formatLocal(o.totalLocal, o.localCurrency)}`}
           </p>

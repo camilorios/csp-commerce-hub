@@ -122,7 +122,7 @@ export function BulkImport({ categories, items, onCreated }: { categories: Categ
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `Add-on · ${c.name}` : c.name}</option>)}
               </select>
             </label>
-            <label>Margen para todos (%)<input type="number" min="0" max="300" step="0.5" value={defaults.margin} onChange={(e) => setDefaults({ ...defaults, margin: e.target.value })} style={{ width: "7rem" }} /></label>
+            <label>Margen para todos (%)<input type="number" min="0" max="300" step="0.5" value={defaults.margin} onChange={(e) => setDefaults({ ...defaults, margin: e.target.value })} className="w-28" /></label>
             <button type="button" onClick={applyDefaults}>Aplicar a todas las filas</button>
           </div>
           <div className="table-wrap">
@@ -151,8 +151,8 @@ export function BulkImport({ categories, items, onCreated }: { categories: Categ
                         {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `Add-on · ${c.name}` : c.name}</option>)}
                       </select>
                     </td>
-                    <td className="num"><input aria-label="Costo USD" type="number" min="0" step="0.01" value={r.cost} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { cost: e.target.value })} style={{ width: "6rem" }} /></td>
-                    <td className="num"><input aria-label="Margen" type="number" min="0" max="300" step="0.5" value={r.margin} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { margin: e.target.value })} style={{ width: "5rem" }} /></td>
+                    <td className="num"><input aria-label="Costo USD" type="number" min="0" step="0.01" value={r.cost} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { cost: e.target.value })} className="w-24" /></td>
+                    <td className="num"><input aria-label="Margen" type="number" min="0" max="300" step="0.5" value={r.margin} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { margin: e.target.value })} className="w-20" /></td>
                     <td className="num">{r.cost !== "" ? formatUsd(listPrice(Number(r.cost), Number(r.margin) || 0, null)) : "—"}</td>
                     <td>
                       {r.state === "loading" && <span className="muted small">Consultando ofertas…</span>}

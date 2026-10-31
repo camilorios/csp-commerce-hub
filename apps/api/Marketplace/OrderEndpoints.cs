@@ -29,6 +29,7 @@ public static class OrderEndpoints
         var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders").WithTags("Orders");
         g.MapGet("/", ListAsync);
         g.MapPost("/", CreateDraftAsync);
+        g.MapPost("/draft", CreateDraftAsync);
         g.MapGet("/{orderId:guid}", GetAsync).WithName("GetOrder");
         g.MapPost("/{orderId:guid}/lines", AddLineAsync);
         g.MapDelete("/{orderId:guid}/lines/{lineId:guid}", RemoveLineAsync);
@@ -73,13 +74,18 @@ public static class OrderEndpoints
     private static Task<Order?> LoadAsync(AppDbContext db, Guid organizationId, Guid orderId, CancellationToken ct) =>
         db.Orders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct);
 
-    private static async Task<IResult> ListAsync(Guid organizationId, AppDbContext db, OrderStatus? status = null, CancellationToken ct = default)
+    private static async Task<IResult> ListAsync(Guid organizationId, AppDbContext db, ICurrentUser user, OrderStatus? status = null, CancellationToken ct = default)
     {
         if (!await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
         {
             return Results.NotFound();
         }
         var query = db.Orders.AsNoTracking().Include(o => o.Lines).Where(o => o.OrganizationId == organizationId);
+        // A draft is a personal cart: customers only see their own; submitted orders are visible to the organization.
+        if (!user.IsPartnerStaff)
+        {
+            query = query.Where(o => o.Status != OrderStatus.Draft || o.CreatedBy == user.ObjectId);
+        }
         if (status is { } s)
         {
             query = query.Where(o => o.Status == s);
@@ -91,6 +97,10 @@ public static class OrderEndpoints
     private static async Task<IResult> GetAsync(Guid organizationId, Guid orderId, AppDbContext db, CancellationToken ct) =>
         await LoadAsync(db, organizationId, orderId, ct) is { } order ? Results.Ok(ToDto(order)) : Results.NotFound();
 
+    /// <summary>
+    /// Returns the caller's cart (their single draft in this organization), creating it if needed. Idempotent: a unique
+    /// partial index allows one draft per user and organization, so concurrent calls converge on the same draft.
+    /// </summary>
     private static async Task<IResult> CreateDraftAsync(Guid organizationId, AppDbContext db, ICurrentUser user, TimeProvider clock, CancellationToken ct)
     {
         // Only members of the organization can open purchase requests; partner staff review them.
@@ -98,15 +108,40 @@ public static class OrderEndpoints
         {
             return await db.Organizations.AnyAsync(o => o.Id == organizationId, ct) ? Results.Forbid() : Results.NotFound();
         }
+        if (await FindDraftAsync(db, organizationId, user, ct) is { } existing)
+        {
+            return Results.Ok(ToDto(existing));
+        }
         var order = new Order
         {
             OrganizationId = organizationId,
             Number = $"ORD-{clock.GetUtcNow():yyyyMMdd}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4))}",
         };
         db.Orders.Add(order);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Another request created the draft first: return that one.
+            db.ChangeTracker.Clear();
+            if (await FindDraftAsync(db, organizationId, user, ct) is { } winner)
+            {
+                return Results.Ok(ToDto(winner));
+            }
+            throw;
+        }
         return Results.CreatedAtRoute("GetOrder", new { organizationId, orderId = order.Id }, ToDto(order));
     }
+
+    private static Task<Order?> FindDraftAsync(AppDbContext db, Guid organizationId, ICurrentUser user, CancellationToken ct) =>
+        db.Orders.Include(o => o.Lines)
+            .FirstOrDefaultAsync(o => o.OrganizationId == organizationId && o.Status == OrderStatus.Draft && o.CreatedBy == user.ObjectId, ct);
+
+    /// <summary>Only the user who owns a draft can change or submit it.</summary>
+    private static bool IsOtherUsersDraft(Order order, ICurrentUser user) =>
+        order.Status == OrderStatus.Draft && order.CreatedBy != user.ObjectId;
 
     private static async Task<IResult> AddLineAsync(
         Guid organizationId, Guid orderId, AddOrderLineRequest request, AppDbContext db, ICurrentUser user, PricingService pricing,
@@ -117,7 +152,7 @@ public static class OrderEndpoints
             return Results.NotFound();
         }
         var order = await LoadAsync(db, organizationId, orderId, ct);
-        if (order is null)
+        if (order is null || IsOtherUsersDraft(order, user))
         {
             return Results.NotFound();
         }
@@ -254,7 +289,7 @@ public static class OrderEndpoints
         }
         var order = await LoadAsync(db, organizationId, orderId, ct);
         var line = order?.Lines.FirstOrDefault(l => l.Id == lineId && !l.IsDeleted);
-        if (order is null || line is null)
+        if (order is null || line is null || IsOtherUsersDraft(order, user))
         {
             return Results.NotFound();
         }
@@ -295,7 +330,7 @@ public static class OrderEndpoints
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
-        if (order is null)
+        if (order is null || IsOtherUsersDraft(order, user))
         {
             return Results.NotFound();
         }

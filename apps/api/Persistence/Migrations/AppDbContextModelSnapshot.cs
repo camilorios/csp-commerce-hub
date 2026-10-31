@@ -727,6 +727,11 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.HasIndex("Number")
                         .IsUnique();
 
+                    b.HasIndex("OrganizationId", "CreatedBy")
+                        .IsUnique()
+                        .HasDatabaseName("IX_orders_one_draft_per_user")
+                        .HasFilter("\"Status\" = 'Draft' AND NOT \"IsDeleted\"");
+
                     b.HasIndex("OrganizationId", "Status");
 
                     b.ToTable("orders", (string)null);

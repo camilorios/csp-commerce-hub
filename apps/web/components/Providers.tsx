@@ -2,7 +2,9 @@
 
 import { EventType, PublicClientApplication, type AuthenticationResult } from "@azure/msal-browser";
 import { MsalProvider } from "@azure/msal-react";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { isAuthConfigured, type PortalConfig } from "../lib/config";
 
 const ConfigContext = createContext<PortalConfig | null>(null);
@@ -35,12 +37,18 @@ export function describeAuthError(e: unknown): string {
   return String(e);
 }
 
-async function bootstrap(): Promise<State> {
-  const response = await fetch("/api/config", { cache: "no-store" });
-  if (!response.ok) return { kind: "error", message: "No se pudo cargar la configuración del portal." };
-  const config = (await response.json()) as PortalConfig;
-  document.documentElement.style.setProperty("--brand", config.brand.primaryColor);
-  document.title = config.brand.name;
+/** Shared data cache (Diagnóstico 4.2): queries are deduplicated across pages; only reads are retried. */
+export function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
+      mutations: { retry: false },
+    },
+  });
+}
+
+// The configuration comes from the server-rendered layout (Diagnóstico 4.1): no /api/config round trip before paint.
+async function bootstrap(config: PortalConfig): Promise<State> {
   if (!isAuthConfigured(config)) return { kind: "unconfigured", config };
 
   const msal = new PublicClientApplication({
@@ -75,24 +83,46 @@ async function bootstrap(): Promise<State> {
   return { kind: "ready", config, msal };
 }
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({ children, config }: { children: ReactNode; config: PortalConfig }) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [queryClient] = useState(createQueryClient);
+  const router = useRouter();
 
-  useEffect(() => {
-    bootstrap().then(setState, (e) => {
+  const start = useCallback(() => {
+    bootstrap(config).then(setState, (e) => {
       console.error("Sign-in initialization failed", e);
       setState({ kind: "error", message: `No se pudo inicializar el inicio de sesión: ${describeAuthError(e)}`, retry: true });
     });
-  }, []);
+  }, [config]);
 
+  useEffect(start, [start]);
+
+  function retry() {
+    clearMsalInteraction();
+    setState({ kind: "loading" });
+    router.replace("/portal");
+    start();
+  }
+
+  return <QueryClientProvider client={queryClient}>{render()}</QueryClientProvider>;
+
+  function render() {
   switch (state.kind) {
     case "loading":
-      return <p className="center muted" role="status">Cargando…</p>;
+      return (
+        <div className="app-skeleton" role="status" aria-label="Cargando el portal">
+          <div className="topbar"><div className="topbar-row"><span className="brand"><span className="brand-mark" aria-hidden="true" />{config.brand.name}</span></div></div>
+          <main className="content">
+            <div className="skeleton skeleton-title" />
+            <div className="skeleton-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton skeleton-card" />)}</div>
+          </main>
+        </div>
+      );
     case "error":
       return (
         <main className="center">
           <p className="alert" role="alert">{state.message}</p>
-          {state.retry && <button className="primary" onClick={() => { clearMsalInteraction(); window.location.href = `${window.location.origin}/portal`; }}>Reintentar</button>}
+          {state.retry && <button className="primary" onClick={retry}>Reintentar</button>}
         </main>
       );
     case "unconfigured":
@@ -113,5 +143,6 @@ export function Providers({ children }: { children: ReactNode }) {
           <MsalProvider instance={state.msal}>{children}</MsalProvider>
         </ConfigContext.Provider>
       );
+  }
   }
 }

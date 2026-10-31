@@ -2,19 +2,20 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { notifyCartChanged } from "../../../components/AppShell";
 import { ensureDraft } from "../../../lib/api";
 import { formatDate, termLabel } from "../../../lib/format";
 import { useSession } from "../../../lib/session";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import type { Refundable, Subscription } from "../../../lib/types";
-import { errorMessage, useLoader } from "../../../lib/useLoader";
+import { useCartCache, useSubscriptions } from "../../../lib/queries";
+import { errorMessage } from "../../../lib/useLoader";
 
 const canReduce = (s: Subscription) => s.cancellationAllowedUntilDate !== null && new Date(s.cancellationAllowedUntilDate) > new Date();
 
 export default function SubscriptionsPage() {
-  const { api, organizationId } = useSession();
-  const subs = useLoader(organizationId ? () => api.subscriptions(organizationId) : null, [api, organizationId]);
+  const { organizationId } = useSession();
+  const subs = useSubscriptions();
+  const cart = useCartCache();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [search, setSearch] = useState("");
 
@@ -43,7 +44,7 @@ export default function SubscriptionsPage() {
       {subs.data?.length === 0 && <div className="empty card"><h2>Aún no tienes suscripciones</h2><p className="muted">Compra en el <Link href="/portal/catalog">marketplace</Link>.</p></div>}
 
       <div className="sub-grid">
-        {active.map((s) => <SubscriptionCard key={s.id} sub={s} onResult={(ok, text) => { setMessage({ ok, text }); if (ok) notifyCartChanged(); }} />)}
+        {active.map((s) => <SubscriptionCard key={s.id} sub={s} onResult={(ok, text) => { setMessage({ ok, text }); if (ok) void cart.invalidate(); }} />)}
       </div>
       {inactive.length > 0 && (
         <>

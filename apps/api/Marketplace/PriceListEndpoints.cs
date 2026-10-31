@@ -159,8 +159,7 @@ public static class PriceListEndpoints
         List<PriceListEntry> entries;
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim().ToLower();
-            entries = await query.Where(e => e.SkuTitle.ToLower().Contains(term) || e.ProductTitle.ToLower().Contains(term))
+            entries = await query.WhereAnyContains(db, search, e => e.SkuTitle, e => e.ProductTitle)
                 .OrderBy(e => e.SkuTitle).Take(300).ToListAsync(ct);
         }
         else

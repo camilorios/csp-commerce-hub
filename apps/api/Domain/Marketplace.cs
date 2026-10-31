@@ -267,11 +267,14 @@ public class Order : Entity
         Status = OrderStatus.Approved;
     }
 
+    public const int MinRejectionReasonLength = 10;
+
     public void Reject(Guid actor, bool byPartner, string reason, DateTimeOffset now)
     {
-        if (string.IsNullOrWhiteSpace(reason))
+        // The customer sees the reason, so it has to say something (Diagnóstico BE-12).
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < MinRejectionReasonLength)
         {
-            throw new OrderWorkflowException("A rejection reason is required.");
+            throw new OrderWorkflowException($"A rejection reason of at least {MinRejectionReasonLength} characters is required.");
         }
         Require(byPartner ? OrderStatus.PendingPartnerReview : OrderStatus.PendingCustomerApproval);
         if (byPartner)

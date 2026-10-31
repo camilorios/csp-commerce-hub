@@ -12,3 +12,10 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 - **UX-04**: la cantidad de las compras nuevas se puede editar en el carrito (`PATCH /orders/{id}/lines/{lineId}`).
 - **P0-04**: la API rechaza con 422 (`code: below-cost`) un precio de lista fijo o un precio de cliente por debajo del costo. Solo un PlatformAdmin puede autorizarlo, con `allowBelowCost` y una justificación (mínimo 10 caracteres) que se guarda en el precio y queda en la auditoría. `GET /marketplace/admin/below-cost` lista los "precios en pérdida", y `apply-costs` informa cuántos dejó por debajo del nuevo costo. La consola muestra el aviso, el panel y el flujo de autorización.
 - **P0-05**: la API falla cerrado si falta el claim `tid`. `IsHomeTenant` y `IsPartnerStaff` son falsos, y la transformación de claims quita los roles de partner a cualquier identidad autenticada que no sea del tenant propio, incluida una sin `tid`. El `TestAuthHandler` de las pruebas emite siempre `tid`, igual que Entra ID.
+- **BE-02**: búsquedas sin distinguir mayúsculas con `ILIKE` en PostgreSQL e índices GIN `pg_trgm` en catálogo, organizaciones, lista de precios y productos. `%` y `_` se escapan. La extensión se permite en `azure.extensions` (Bicep).
+- **BE-04**: el directorio de tenants clientes se recarga en segundo plano cada 5 minutos y al terminar una sincronización de clientes. La validación del token solo lee un `ImmutableHashSet`, sin bloqueo ni consultas.
+- **BE-05**: la cola del partner (`GET /api/v1/orders`) se pagina por cursor y filtra por organización y fechas. Los pedidos de una organización aceptan `before` y `pageSize`.
+- **BE-06**: se eliminó el endpoint de muestra `/api/v1/catalog`.
+- **BE-07**: las migraciones al arrancar solo corren en Development; los entornos desplegados migran con el job `--migrate-only` (`databaseLeastPrivilege` activo por defecto).
+- **BE-11**: limpieza del comentario XML duplicado.
+- **BE-12**: el motivo de rechazo exige al menos 10 caracteres y el portal lo indica.

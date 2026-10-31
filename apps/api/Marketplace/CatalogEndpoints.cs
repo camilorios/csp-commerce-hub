@@ -130,8 +130,7 @@ public static class CatalogEndpoints
         }
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim().ToLower();
-            query = query.Where(i => i.Name.ToLower().Contains(term) || i.Sku.ToLower().Contains(term));
+            query = query.WhereAnyContains(db, search, i => i.Name, i => i.Sku);
         }
 
         var total = await query.CountAsync(ct);

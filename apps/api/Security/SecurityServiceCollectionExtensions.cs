@@ -38,7 +38,10 @@ public static class SecurityServiceCollectionExtensions
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer();
-        services.AddSingleton<ICustomerTenantDirectory, CustomerTenantDirectory>();
+        services.AddSingleton<CustomerTenantDirectory>();
+        services.AddSingleton<ICustomerTenantDirectory>(sp => sp.GetRequiredService<CustomerTenantDirectory>());
+        services.AddSingleton<CustomerTenantDirectoryRefresher>();
+        services.AddHostedService(sp => sp.GetRequiredService<CustomerTenantDirectoryRefresher>());
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, PartnerRoleClaimsTransformation>();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<Microsoft.Extensions.Options.IOptions<EntraIdOptions>, ICustomerTenantDirectory>((jwt, entra, customers) =>

@@ -103,7 +103,21 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     reject: (o: Order, reason: string) => action(o, "reject", reason),
     cancel: (o: Order) => action(o, "cancel"),
     subscriptions: (organizationId: string) => request<Subscription[]>("GET", `${org(organizationId)}/subscriptions`),
-    partnerQueue: () => request<Order[]>("GET", "/api/v1/orders?status=PendingPartnerReview"),
+    /** Partner review queue, oldest first; follow nextCursor for more (the API pages it). */
+    partnerQueuePage: (cursor?: string) =>
+      request<{ items: Order[]; nextCursor: string | null }>("GET", `/api/v1/orders?${new URLSearchParams({ status: "PendingPartnerReview", pageSize: "100", ...(cursor ? { cursor } : {}) })}`),
+    partnerQueue: async () => {
+      const all: Order[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 20; i++) {
+        const page = await request<{ items: Order[]; nextCursor: string | null }>("GET",
+          `/api/v1/orders?${new URLSearchParams({ status: "PendingPartnerReview", pageSize: "100", ...(cursor ? { cursor } : {}) })}`);
+        all.push(...page.items);
+        if (!page.nextCursor) break;
+        cursor = page.nextCursor;
+      }
+      return all;
+    },
     organizations: (search: string, page = 1) =>
       request<PagedResult<OrganizationSummary>>("GET", `/api/v1/organizations?${new URLSearchParams({ search, page: String(page), pageSize: "25" })}`),
     members: (organizationId: string) => request<Member[]>("GET", `${org(organizationId)}/members`),

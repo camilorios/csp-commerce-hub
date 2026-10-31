@@ -63,9 +63,10 @@ export function OrderActions({ api, me, order, onChange }: Props) {
         >
           <label style={{ flex: "1 1 20rem" }}>
             Motivo del rechazo
-            <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <textarea required minLength={10} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby="reject-hint" />
           </label>
-          <button type="submit" className="danger" disabled={busy || reason.trim().length === 0}>Confirmar rechazo</button>
+          <span id="reject-hint" className="muted small">El cliente verá este motivo (mínimo 10 caracteres).</span>
+          <button type="submit" className="danger" disabled={busy || reason.trim().length < 10}>Confirmar rechazo</button>
           <button type="button" onClick={() => setRejecting(false)}>Volver</button>
         </form>
       )}

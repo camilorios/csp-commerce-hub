@@ -75,8 +75,8 @@ param budgetAmount int = 100
 @description('First day of the current month; budgets must start on a month boundary')
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
-@description('Least-privilege database access (Codex review H11): a dedicated identity is the PostgreSQL Entra admin and runs migrations from a job; the API only gets DML. On by default for prod. Existing dev databases keep the API as admin until migrated in a maintenance window (see docs/operations/RUNBOOK.md).')
-param databaseLeastPrivilege bool = environment == 'prod'
+@description('Least-privilege database access (Codex review H11): a dedicated identity is the PostgreSQL Entra admin and runs migrations from a job; the API only gets DML. On by default everywhere: the API only migrates on startup in local Development (Diagnóstico BE-07).')
+param databaseLeastPrivilege bool = true
 
 var prefix = 'cspch-${environment}'
 var pcAllowlist = empty(partnerCenterSubscriptionTenantIds) ? [] : split(partnerCenterSubscriptionTenantIds, ',')
@@ -247,6 +247,16 @@ resource postgresAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallR
   }
 }
 
+// Extensions the migrations may create (pg_trgm backs the ILIKE search indexes, Diagnóstico BE-02).
+resource postgresExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
+  parent: postgres
+  name: 'azure.extensions'
+  properties: {
+    value: 'PG_TRGM'
+    source: 'user-override'
+  }
+}
+
 resource postgresDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   parent: postgres
   name: 'cspch'
@@ -264,7 +274,7 @@ module postgresAdmin 'modules/postgres-admin.bicep' = {
     principalName: databaseLeastPrivilege ? dbAdminIdentity!.name : apiIdentity.name
     tenantId: subscription().tenantId
   }
-  dependsOn: [postgresAllowAzure, postgresDb]
+  dependsOn: [postgresAllowAzure, postgresDb, postgresExtensions]
 }
 
 resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {

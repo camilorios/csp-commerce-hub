@@ -235,8 +235,7 @@ public static class PartnerCenterEndpoints
         }
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim().ToLower();
-            query = query.Where(p => p.Title != null && p.Title.ToLower().Contains(term));
+            query = query.WhereAnyContains(db, search, p => p.Title);
         }
 
         var total = await query.CountAsync(ct);

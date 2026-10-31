@@ -32,13 +32,13 @@ public static class OrganizationEndpoints
     {
         var group = app.MapGroup("/api/v1/organizations").WithTags("Organizations");
 
-        group.MapGet("/", ListAsync);
-        group.MapGet("/{id:guid}", GetAsync).WithName("GetOrganization");
-        group.MapPost("/", CreateAsync).RequireAuthorization(Policies.ManageOrganizations);
-        group.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Policies.ManageOrganizations);
+        group.MapGet("/", ListAsync).Produces<PagedResult<OrganizationDto>>();
+        group.MapGet("/{id:guid}", GetAsync).Produces<OrganizationDto>().WithName("GetOrganization");
+        group.MapPost("/", CreateAsync).Produces<OrganizationDto>().RequireAuthorization(Policies.ManageOrganizations);
+        group.MapPut("/{id:guid}", UpdateAsync).Produces<OrganizationDto>().RequireAuthorization(Policies.ManageOrganizations);
         group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(Policies.PlatformAdmin);
-        group.MapPost("/{id:guid}/members", AddMemberAsync).RequireAuthorization(Policies.ManageOrganizations);
-        group.MapGet("/{id:guid}/members", ListMembersAsync).RequireAuthorization(Policies.ManageOrganizations);
+        group.MapPost("/{id:guid}/members", AddMemberAsync).Produces<MemberDto>().RequireAuthorization(Policies.ManageOrganizations);
+        group.MapGet("/{id:guid}/members", ListMembersAsync).Produces<List<MemberDto>>().RequireAuthorization(Policies.ManageOrganizations);
 
         return app;
     }

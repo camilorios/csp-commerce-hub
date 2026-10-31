@@ -26,10 +26,10 @@ public static class MeEndpoints
     /// <summary>The caller's identity and memberships, used by the UI to build navigation. Authorization is still enforced per endpoint.</summary>
     public static IEndpointRouteBuilder MapMeEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/v1/me", MeAsync).WithTags("Identity");
+        app.MapGet("/api/v1/me", MeAsync).Produces<MeDto>().WithTags("Identity");
 
         var requests = app.MapGroup("/api/v1/access-requests").WithTags("Identity").RequireAuthorization(Policies.ManageOrganizations);
-        requests.MapGet("/", ListRequestsAsync);
+        requests.MapGet("/", ListRequestsAsync).Produces<List<AccessRequestDto>>();
         requests.MapPost("/{id:guid}/approve", ApproveAsync);
         requests.MapPost("/{id:guid}/reject", RejectAsync);
         return app;

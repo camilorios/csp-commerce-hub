@@ -100,18 +100,18 @@ public static class BillingEndpoints
     public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder app)
     {
         var finance = app.MapGroup("/api/v1/billing").WithTags("Billing");
-        finance.MapGet("/invoices", ListInvoicesAsync).RequireAuthorization(Policies.PartnerStaff);
-        finance.MapPost("/invoices", RegisterInvoiceAsync).RequireAuthorization(Policies.ManageFinance);
-        finance.MapPost("/invoices/{id:guid}/ingest", IngestAsync).RequireAuthorization(Policies.ManageFinance);
-        finance.MapGet("/invoices/{id:guid}/reconciliation", ReconciliationAsync).RequireAuthorization(Policies.PartnerStaff);
-        finance.MapPost("/invoices/{id:guid}/statements", GenerateAsync).RequireAuthorization(Policies.ManageFinance);
-        finance.MapGet("/invoices/{id:guid}/profitability", ProfitabilityAsync).RequireAuthorization(Policies.PartnerStaff);
-        finance.MapGet("/invoices/{id:guid}/erp-export", ErpExportAsync).RequireAuthorization(Policies.ManageFinance);
-        finance.MapGet("/statements/{id:guid}", GetStatementAsync);
-        finance.MapPost("/statements/{id:guid}/adjustments", AdjustAsync).RequireAuthorization(Policies.ManageFinance);
-        finance.MapPost("/statements/{id:guid}/approve", ApproveAsync).RequireAuthorization(Policies.ManageFinance);
-        finance.MapPost("/statements/{id:guid}/issue", IssueAsync).RequireAuthorization(Policies.ManageFinance);
-        app.MapGet("/api/v1/organizations/{organizationId:guid}/statements", CustomerStatementsAsync).WithTags("Billing");
+        finance.MapGet("/invoices", ListInvoicesAsync).Produces<List<PartnerInvoiceDto>>().RequireAuthorization(Policies.PartnerStaff);
+        finance.MapPost("/invoices", RegisterInvoiceAsync).Produces<PartnerInvoiceDto>().RequireAuthorization(Policies.ManageFinance);
+        finance.MapPost("/invoices/{id:guid}/ingest", IngestAsync).Produces<PartnerInvoiceDto>().RequireAuthorization(Policies.ManageFinance);
+        finance.MapGet("/invoices/{id:guid}/reconciliation", ReconciliationAsync).Produces<ReconciliationSummaryDto>().RequireAuthorization(Policies.PartnerStaff);
+        finance.MapPost("/invoices/{id:guid}/statements", GenerateAsync).Produces<StatementGenerationResult>().RequireAuthorization(Policies.ManageFinance);
+        finance.MapGet("/invoices/{id:guid}/profitability", ProfitabilityAsync).Produces<List<ProfitabilityRow>>().RequireAuthorization(Policies.PartnerStaff);
+        finance.MapGet("/invoices/{id:guid}/erp-export", ErpExportAsync).Produces<List<ErpStatementExport>>().RequireAuthorization(Policies.ManageFinance);
+        finance.MapGet("/statements/{id:guid}", GetStatementAsync).Produces<StatementDto>();
+        finance.MapPost("/statements/{id:guid}/adjustments", AdjustAsync).Produces<StatementDto>().RequireAuthorization(Policies.ManageFinance);
+        finance.MapPost("/statements/{id:guid}/approve", ApproveAsync).Produces<StatementDto>().RequireAuthorization(Policies.ManageFinance);
+        finance.MapPost("/statements/{id:guid}/issue", IssueAsync).Produces<StatementDto>().RequireAuthorization(Policies.ManageFinance);
+        app.MapGet("/api/v1/organizations/{organizationId:guid}/statements", CustomerStatementsAsync).Produces<List<StatementDto>>().WithTags("Billing");
         return app;
     }
 

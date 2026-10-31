@@ -1,38 +1,22 @@
+// API data types are generated from the API's OpenAPI contract (apps/api/openapi/v1.json → lib/api-schema.ts,
+// `npm run api:types`), so they cannot drift from the backend (Diagnóstico BE-09). Only portal-specific types are
+// written by hand here.
+import type { components } from "./api-schema";
+
+type S = components["schemas"];
+
 // Mirrors the API contracts (apps/api). Enums are serialized as strings.
 
-export type OrganizationRole = "CustomerUser" | "CustomerAdmin";
+export type OrganizationRole = S["OrganizationRole"];
 export type PartnerRole = "PlatformAdmin" | "PartnerOperator" | "FinanceAnalyst";
 
-export interface MyOrganization {
-  id: string;
-  name: string;
-  role: OrganizationRole;
-}
+export type MyOrganization = S["MyOrganizationDto"];
 
-export type AccessRequestStatus = "Pending" | "Approved" | "Rejected";
+export type AccessRequestStatus = S["AccessRequestStatus"];
 
-export interface AccessRequest {
-  id: string;
-  organizationId: string;
-  organizationName: string;
-  userObjectId: string;
-  tenantId: string;
-  displayName: string | null;
-  userPrincipalName: string | null;
-  status: AccessRequestStatus;
-  createdAt: string;
-}
+export type AccessRequest = S["AccessRequestDto"];
 
-export interface Me {
-  objectId: string | null;
-  name: string | null;
-  tenantId: string | null;
-  isHomeTenant: boolean;
-  accessRequest: { id: string; organizationName: string; status: AccessRequestStatus } | null;
-  isPartnerStaff: boolean;
-  partnerRoles: PartnerRole[];
-  organizations: MyOrganization[];
-}
+export type Me = S["MeDto"];
 
 export interface PagedResult<T> {
   items: T[];
@@ -41,25 +25,13 @@ export interface PagedResult<T> {
   totalCount: number;
 }
 
-export interface PriceQuote {
-  unitPriceUsd: number;
-  localCurrency: string | null;
-  unitPriceLocal: number | null;
-  exchangeRate: number | null;
-  exchangeRateDate: string | null;
-}
+export type PriceQuote = S["PriceQuote"];
 
-export type CatalogItemKind = "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software" | "ManagedService";
+export type CatalogItemKind = S["CatalogItemKind"];
 
-export interface Category {
-  id: string;
-  name: string;
-  slug: string;
-  sortOrder: number;
-  group: CategoryGroup;
-}
+export type Category = S["CategoryDto"];
 
-export type CategoryGroup = "Plan" | "AddOn";
+export type CategoryGroup = S["CategoryGroup"];
 
 /** Merchandising fields shared by the customer and admin views of an item. */
 export interface Merchandising {
@@ -71,243 +43,50 @@ export interface Merchandising {
   isQuoteOnly: boolean;
 }
 
-export interface CatalogItem extends Merchandising {
-  id: string;
-  sku: string;
-  name: string;
-  description: string | null;
-  categoryId: string;
-  kind: CatalogItemKind;
-  termDuration: string | null;
-  billingCycle: string | null;
-  minQuantity: number;
-  maxQuantity: number;
-  price: PriceQuote | null;
-}
+export type CatalogItem = S["CatalogItemDto"];
 
-export type OrderStatus =
-  | "Draft"
-  | "PendingCustomerApproval"
-  | "PendingPartnerReview"
-  | "Approved"
-  | "Rejected"
-  | "Cancelled"
-  | "Provisioning"
-  | "Provisioned"
-  | "ProvisioningFailed";
+export type OrderStatus = S["OrderStatus"];
 
-export type OrderLineKind = "NewSubscription" | "QuantityChange" | "Cancellation";
+export type OrderLineKind = S["OrderLineKind"];
 
-/** Licenses a customer can still remove: recent additions inside their own refundable window. */
-export interface Refundable {
-  currentQuantity: number;
-  reducibleQuantity: number;
-  windows: { quantity: number; allowedUntil: string }[];
-}
+export type Refundable = S["RefundableDto"];
 
-export type ProvisioningStatus = "Pending" | "InProgress" | "Succeeded" | "Accepted" | "DryRunCompleted" | "Failed" | "NeedsReconciliation";
+export type ProvisioningStatus = S["ProvisioningStatus"];
 
-export interface ProvisioningOperation {
-  id: string;
-  orderLineId: string;
-  kind: OrderLineKind;
-  mode: "DryRun" | "Live";
-  status: ProvisioningStatus;
-  attempts: number;
-  partnerCenterOrderId: string | null;
-  partnerCenterSubscriptionId: string | null;
-  requestPayload: string | null;
-  error: string | null;
-  createdAt: string;
-  completedAt: string | null;
-}
+export type ProvisioningOperation = S["ProvisioningOperationDto"];
 
-export interface OrderLine {
-  id: string;
-  kind: OrderLineKind;
-  catalogItemId: string;
-  targetSubscriptionId: string | null;
-  quantity: number;
-  previousQuantity: number | null;
-  unitPriceUsd: number;
-  lineTotalUsd: number;
-  /** Snapshot of the catalog item when the line was added or submitted. */
-  itemName: string | null;
-  sku: string | null;
-  termDuration: string | null;
-  billingCycle: string | null;
-}
+export type OrderLine = S["OrderLineDto"];
 
 export type BillingCycleCode = "monthly" | "annual" | "triennial" | "none";
 
-export interface Order {
-  id: string;
-  organizationId: string;
-  number: string;
-  status: OrderStatus;
-  lines: OrderLine[];
-  totalUsd: number;
-  localCurrency: string | null;
-  totalLocal: number | null;
-  exchangeRateUsed: number | null;
-  exchangeRateDate: string | null;
-  createdAt: string;
-  createdBy: string | null;
-  submittedAt: string | null;
-  submittedBy: string | null;
-  customerApprovedBy: string | null;
-  partnerReviewedBy: string | null;
-  rejectionReason: string | null;
-  concurrencyStamp: string;
-  /** Totals per billing cycle: charges of different cycles are never summed into one figure. */
-  totalsByCycle: { billingCycle: BillingCycleCode; totalUsd: number }[];
-  /** Monthly-equivalent estimate across cycles (one-time charges excluded). */
-  estimatedMonthlyUsd: number;
-}
+export type Order = S["OrderDto"];
 
-export interface Subscription {
-  id: string;
-  partnerCenterSubscriptionId: string;
-  offerId: string | null;
-  offerName: string | null;
-  friendlyName: string | null;
-  productType: string | null;
-  quantity: number;
-  status: string | null;
-  billingCycle: string | null;
-  termDuration: string | null;
-  autoRenewEnabled: boolean;
-  isTrial: boolean;
-  commitmentEndDate: string | null;
-  cancellationAllowedUntilDate: string | null;
-  lastSyncedAt: string;
-  missingFromSourceSince: string | null;
-  /** Limits of the catalog item mapped to this offer; null when the offer is not in the catalog. */
-  minQuantity: number | null;
-  maxQuantity: number | null;
-}
+export type Subscription = S["SubscriptionDto"];
 
-export type SyncKind = "Customers" | "Subscriptions" | "Products";
-export type SyncStatus = "Pending" | "Running" | "Succeeded" | "CompletedWithErrors" | "Failed";
+export type SyncKind = S["SyncKind"];
+export type SyncStatus = S["SyncStatus"];
 
-export interface SyncRun {
-  id: string;
-  kind: SyncKind;
-  status: SyncStatus;
-  createdAt: string;
-  startedAt: string | null;
-  completedAt: string | null;
-  itemsRead: number;
-  itemsCreated: number;
-  itemsUpdated: number;
-  itemsFailed: number;
-  error: string | null;
-}
+export type SyncRun = S["SyncRunDto"];
 
-export interface OrganizationSummary {
-  id: string;
-  name: string;
-  countryCode: string;
-  partnerCenterTenantId: string | null;
-  status: "Active" | "Suspended";
-  concurrencyStamp: string;
-  createdAt: string;
-}
+export type OrganizationSummary = S["OrganizationDto"];
 
-export interface Member {
-  id: string;
-  userObjectId: string;
-  role: OrganizationRole;
-}
+export type Member = S["MemberDto"];
 
-export interface CatalogItemAdmin extends Merchandising {
-  id: string;
-  sku: string;
-  name: string;
-  description: string | null;
-  categoryId: string;
-  kind: CatalogItemKind;
-  termDuration: string | null;
-  billingCycle: string | null;
-  minQuantity: number;
-  maxQuantity: number;
-  costUsd: number;
-  defaultMarginPercent: number;
-  isPublished: boolean;
-  partnerCenterProductId: string | null;
-  partnerCenterSkuId: string | null;
-  partnerCenterAvailabilityId: string | null;
-  concurrencyStamp: string;
-  listPrice: PriceQuote;
-  fixedListPriceUsd: number | null;
-  publishToAllCustomers: boolean;
-  audience: { organizationId: string; name: string }[];
-}
+export type CatalogItemAdmin = S["CatalogItemAdminDto"];
 
-export interface PriceListSummary {
-  market: string;
-  currency: string;
-  rows: number;
-  products: number;
-  importedAt: string;
-}
+export type PriceListSummary = S["PriceListSummaryDto"];
 
-export interface PriceListOffer {
-  productId: string;
-  skuId: string;
-  productTitle: string;
-  skuTitle: string;
-  termDuration: string | null;
-  billingCycle: string | null;
-  segment: string | null;
-  costUsd: number;
-  erpPriceUsd: number | null;
-  suggestedCategorySlug: string | null;
-  isAddOn: boolean;
-  isRecommended: boolean;
-  catalogItemId: string | null;
-}
+export type PriceListOffer = S["PriceListOfferDto"];
 
-export interface ApplyCostsResult {
-  updated: number;
-  unchanged: number;
-  notInPriceList: number;
-  /** Prices that are now below the new cost. */
-  belowCost: number;
-}
+export type ApplyCostsResult = S["ApplyCostsResultDto"];
 
-export type QuoteStatus = "New" | "InProgress" | "Won" | "Lost";
+export type QuoteStatus = S["QuoteStatus"];
 
-export interface QuoteRequest {
-  id: string;
-  organizationId: string;
-  organizationName: string;
-  subject: string;
-  details: string | null;
-  userCount: number | null;
-  source: string | null;
-  status: QuoteStatus;
-  requestedByName: string | null;
-  createdAt: string;
-}
+export type QuoteRequest = S["QuoteRequestDto"];
 
-export interface BelowCostPrice {
-  catalogItemId: string;
-  itemName: string;
-  costUsd: number;
-  priceUsd: number;
-  organizationId: string | null;
-  organizationName: string | null;
-  justification: string | null;
-}
+export type BelowCostPrice = S["BelowCostPriceDto"];
 
-export interface CustomerPriceRow {
-  organizationId: string;
-  organizationName: string;
-  marginPercent: number | null;
-  fixedUnitPriceUsd: number | null;
-  price: PriceQuote;
-}
+export type CustomerPriceRow = S["CustomerPriceDto"];
 
 export interface UpsertCatalogItem {
   sku: string;
@@ -340,108 +119,26 @@ export interface UpsertCatalogItem {
   audienceOrganizationIds?: string[];
 }
 
-export interface PartnerCenterProduct {
-  productId: string;
-  country: string;
-  targetView: string;
-  title: string | null;
-  productType: string | null;
-  publisherName: string | null;
-}
+export type PartnerCenterProduct = S["ProductDto"];
 
-export interface ProductOffer {
-  skuId: string;
-  skuTitle: string | null;
-  minimumQuantity: number;
-  maximumQuantity: number;
-  isTrial: boolean;
-  availabilityId: string;
-  catalogItemId: string | null;
-  termDuration: string | null;
-  billingCycle: string | null;
-  termDescription: string | null;
-}
+export type ProductOffer = S["ProductOfferDto"];
 
-export type InvoiceIngestStatus = "NotIngested" | "Ingesting" | "Ingested" | "Failed";
-export type StatementStatus = "Draft" | "Approved" | "Issued" | "Voided";
+export type InvoiceIngestStatus = S["InvoiceIngestStatus"];
+export type StatementStatus = S["StatementStatus"];
 
-export interface PartnerInvoice {
-  id: string;
-  invoiceNumber: string;
-  ingestStatus: InvoiceIngestStatus;
-  lineCount: number;
-  totalCharges: number;
-  currency: string | null;
-  ingestedAt: string | null;
-  error: string | null;
-  createdAt: string;
-}
+export type PartnerInvoice = S["PartnerInvoiceDto"];
 
-export interface ReconciliationSummary {
-  lines: number;
-  subtotal: number;
-  tax: number;
-  total: number;
-  statementsCost: number;
-  variance: number;
-  byChargeType: { chargeType: string; lines: number; subtotal: number }[];
-  unassignedCustomers: { customerTenantId: string; customerName: string | null; lines: number; subtotal: number }[];
-}
+export type ReconciliationSummary = S["ReconciliationSummaryDto"];
 
-export interface ProfitabilityRow {
-  organizationId: string;
-  organizationName: string;
-  statementId: string | null;
-  status: StatementStatus | null;
-  cost: number;
-  revenue: number;
-  margin: number;
-  marginPercent: number | null;
-  unmappedLines: number;
-}
+export type ProfitabilityRow = S["ProfitabilityRow"];
 
-export interface StatementLine {
-  id: string;
-  kind: "Charge" | "Adjustment";
-  category: StatementLineCategory;
-  description: string;
-  subscriptionId: string | null;
-  quantity: number;
-  revenue: number;
-  cost: number | null;
-  pricingBasis: string | null;
-  chargeStartDate: string | null;
-  chargeEndDate: string | null;
-}
+export type StatementLine = S["StatementLineDto"];
 
-export interface Statement {
-  id: string;
-  number: string;
-  organizationId: string;
-  microsoftInvoiceNumber: string;
-  status: StatementStatus;
-  currency: string;
-  revenue: number;
-  cost: number | null;
-  margin: number | null;
-  unmappedLines: number | null;
-  fiscalAuthorizationNumber: string | null;
-  concurrencyStamp: string;
-  lines: StatementLine[];
-  periodStart: string | null;
-  periodEnd: string | null;
-  totals: { licenses: number; azureConsumption: number; adjustments: number } | null;
-  issuedAt: string | null;
-}
+export type Statement = S["StatementDto"];
 
-export type StatementLineCategory = "License" | "AzureConsumption" | "Adjustment";
+export type StatementLineCategory = S["StatementLineCategory"];
 
-export interface GenerationResult {
-  created: number;
-  rebuilt: number;
-  skippedNotDraft: number;
-  unassignedLines: number;
-}
+export type GenerationResult = S["StatementGenerationResult"];
 
 export interface ProblemDetails {
   title?: string;

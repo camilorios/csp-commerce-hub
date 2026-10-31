@@ -61,8 +61,8 @@ public static class ProvisioningEndpoints
     {
         var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders/{orderId:guid}").WithTags("Provisioning");
         g.MapPost("/provision", ProvisionAsync).RequireAuthorization(Policies.PlatformAdmin);
-        g.MapGet("/provisioning", ListAsync);
-        g.MapPost("/provisioning/{operationId:guid}/reconcile", ReconcileAsync).RequireAuthorization(Policies.PlatformAdmin);
+        g.MapGet("/provisioning", ListAsync).Produces<List<ProvisioningOperationDto>>();
+        g.MapPost("/provisioning/{operationId:guid}/reconcile", ReconcileAsync).Produces<ProvisioningOperationDto>().RequireAuthorization(Policies.PlatformAdmin);
         return app;
     }
 

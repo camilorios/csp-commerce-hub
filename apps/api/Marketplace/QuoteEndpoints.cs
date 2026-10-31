@@ -21,12 +21,12 @@ public static class QuoteEndpoints
     public static IEndpointRouteBuilder MapQuoteEndpoints(this IEndpointRouteBuilder app)
     {
         var org = app.MapGroup("/api/v1/organizations/{organizationId:guid}/quote-requests").WithTags("Quotes");
-        org.MapPost("/", CreateAsync);
-        org.MapGet("/", ListForOrganizationAsync);
+        org.MapPost("/", CreateAsync).Produces<QuoteRequestDto>();
+        org.MapGet("/", ListForOrganizationAsync).Produces<List<QuoteRequestDto>>();
 
         var all = app.MapGroup("/api/v1/quote-requests").WithTags("Quotes");
-        all.MapGet("/", ListAllAsync).RequireAuthorization(Policies.PartnerStaff);
-        all.MapPost("/{id:guid}/status", UpdateStatusAsync).RequireAuthorization(Policies.ManageOrganizations);
+        all.MapGet("/", ListAllAsync).Produces<List<QuoteRequestDto>>().RequireAuthorization(Policies.PartnerStaff);
+        all.MapPost("/{id:guid}/status", UpdateStatusAsync).Produces<QuoteRequestDto>().RequireAuthorization(Policies.ManageOrganizations);
         return app;
     }
 

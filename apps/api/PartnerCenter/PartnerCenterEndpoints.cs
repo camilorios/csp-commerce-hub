@@ -68,15 +68,15 @@ public static class PartnerCenterEndpoints
     {
         var sync = app.MapGroup("/api/v1/partner-center/sync").WithTags("Partner Center")
             .RequireAuthorization(Policies.ManageOrganizations);
-        sync.MapPost("/{kind}", StartSyncAsync);
-        sync.MapGet("/runs/{id:guid}", GetRunAsync).WithName("GetSyncRun");
-        sync.MapGet("/runs", ListRunsAsync);
+        sync.MapPost("/{kind}", StartSyncAsync).Produces<SyncRunDto>();
+        sync.MapGet("/runs/{id:guid}", GetRunAsync).Produces<SyncRunDto>().WithName("GetSyncRun");
+        sync.MapGet("/runs", ListRunsAsync).Produces<List<SyncRunDto>>();
 
-        app.MapGet("/api/v1/organizations/{id:guid}/subscriptions", ListSubscriptionsAsync).WithTags("Subscriptions");
-        app.MapGet("/api/v1/organizations/{id:guid}/subscriptions/{subscriptionId:guid}/refundable", RefundableAsync).WithTags("Subscriptions");
-        app.MapGet("/api/v1/partner-center/products", ListProductsAsync).WithTags("Partner Center")
+        app.MapGet("/api/v1/organizations/{id:guid}/subscriptions", ListSubscriptionsAsync).Produces<List<SubscriptionDto>>().WithTags("Subscriptions");
+        app.MapGet("/api/v1/organizations/{id:guid}/subscriptions/{subscriptionId:guid}/refundable", RefundableAsync).Produces<RefundableDto>().WithTags("Subscriptions");
+        app.MapGet("/api/v1/partner-center/products", ListProductsAsync).Produces<PagedResult<ProductDto>>().WithTags("Partner Center")
             .RequireAuthorization(Policies.PartnerStaff);
-        app.MapGet("/api/v1/partner-center/products/{productId}/offers", ListProductOffersAsync).WithTags("Partner Center")
+        app.MapGet("/api/v1/partner-center/products/{productId}/offers", ListProductOffersAsync).Produces<List<ProductOfferDto>>().WithTags("Partner Center")
             .RequireAuthorization(Policies.ManageCatalog);
         return app;
     }

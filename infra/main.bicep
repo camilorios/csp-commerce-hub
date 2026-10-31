@@ -255,6 +255,8 @@ resource postgresExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configura
     value: 'PG_TRGM'
     source: 'user-override'
   }
+  // PostgreSQL accepts one operation at a time (ServerIsBusy): serialize with the other server writes.
+  dependsOn: [postgresDb, postgresAllowAzure]
 }
 
 resource postgresDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {

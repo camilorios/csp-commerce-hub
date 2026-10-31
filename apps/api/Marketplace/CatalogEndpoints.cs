@@ -62,23 +62,23 @@ public static class CatalogEndpoints
     public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
     {
         var mkt = app.MapGroup("/api/v1/marketplace").WithTags("Marketplace");
-        mkt.MapGet("/categories", ListCategoriesAsync);
-        mkt.MapPost("/categories", CreateCategoryAsync).RequireAuthorization(Policies.ManageCatalog);
-        mkt.MapGet("/items", ListItemsAsync);
-        mkt.MapGet("/admin/items", ListAdminItemsAsync).RequireAuthorization(Policies.PartnerStaff);
-        mkt.MapPost("/admin/items", CreateItemAsync).RequireAuthorization(Policies.ManageCatalog);
-        mkt.MapPut("/admin/items/{id:guid}", UpdateItemAsync).RequireAuthorization(Policies.ManageCatalog);
-        mkt.MapGet("/admin/items/{id:guid}/prices", ListCustomerPricesAsync).RequireAuthorization(Policies.PartnerStaff);
-        mkt.MapGet("/admin/below-cost", ListBelowCostAsync).RequireAuthorization(Policies.PartnerStaff);
+        mkt.MapGet("/categories", ListCategoriesAsync).Produces<List<CategoryDto>>();
+        mkt.MapPost("/categories", CreateCategoryAsync).Produces<CategoryDto>().RequireAuthorization(Policies.ManageCatalog);
+        mkt.MapGet("/items", ListItemsAsync).Produces<PagedResult<CatalogItemDto>>();
+        mkt.MapGet("/admin/items", ListAdminItemsAsync).Produces<List<CatalogItemAdminDto>>().RequireAuthorization(Policies.PartnerStaff);
+        mkt.MapPost("/admin/items", CreateItemAsync).Produces<CatalogItemAdminDto>().RequireAuthorization(Policies.ManageCatalog);
+        mkt.MapPut("/admin/items/{id:guid}", UpdateItemAsync).Produces<CatalogItemAdminDto>().RequireAuthorization(Policies.ManageCatalog);
+        mkt.MapGet("/admin/items/{id:guid}/prices", ListCustomerPricesAsync).Produces<List<CustomerPriceDto>>().RequireAuthorization(Policies.PartnerStaff);
+        mkt.MapGet("/admin/below-cost", ListBelowCostAsync).Produces<List<BelowCostPriceDto>>().RequireAuthorization(Policies.PartnerStaff);
 
-        app.MapPut("/api/v1/organizations/{organizationId:guid}/prices/{itemId:guid}", SetCustomerPriceAsync)
+        app.MapPut("/api/v1/organizations/{organizationId:guid}/prices/{itemId:guid}", SetCustomerPriceAsync).Produces<PriceQuote>()
             .WithTags("Marketplace").RequireAuthorization(Policies.ManageCatalog);
         app.MapDelete("/api/v1/organizations/{organizationId:guid}/prices/{itemId:guid}", DeleteCustomerPriceAsync)
             .WithTags("Marketplace").RequireAuthorization(Policies.ManageCatalog);
 
         var fx = app.MapGroup("/api/v1/finance/exchange-rates").WithTags("Finance");
-        fx.MapGet("/current", CurrentRateAsync);
-        fx.MapPost("/", CreateRateAsync).RequireAuthorization(Policies.ManageFinance);
+        fx.MapGet("/current", CurrentRateAsync).Produces<ExchangeRateDto>();
+        fx.MapPost("/", CreateRateAsync).Produces<ExchangeRateDto>().RequireAuthorization(Policies.ManageFinance);
         return app;
     }
 

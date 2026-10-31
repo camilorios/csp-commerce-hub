@@ -19,3 +19,4 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 - **BE-07**: las migraciones al arrancar solo corren en Development; los entornos desplegados migran con el job `--migrate-only` (`databaseLeastPrivilege` activo por defecto).
 - **BE-11**: limpieza del comentario XML duplicado.
 - **BE-12**: el motivo de rechazo exige al menos 10 caracteres y el portal lo indica.
+- **BE-09**: la API publica OpenAPI (`AddOpenApi`), navegable con Scalar en Development. Cada endpoint declara su tipo de respuesta y los números son estrictos en JSON. El contrato se guarda en `apps/api/openapi/v1.json`, y una prueba falla si se desincroniza (`UPDATE_OPENAPI=1` para regenerarlo). El portal genera `lib/api-schema.ts` con `openapi-typescript` (`npm run api:types`) y `types.ts` pasa de ~440 a ~150 líneas, con alias a los tipos generados. El CI verifica que el cliente generado esté al día.

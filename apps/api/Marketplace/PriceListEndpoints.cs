@@ -86,11 +86,11 @@ public static class PriceListEndpoints
     public static IEndpointRouteBuilder MapPriceListEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/marketplace/admin/price-list").WithTags("Marketplace");
-        g.MapPost("/", UploadAsync).RequireAuthorization(Policies.ManageCatalog).DisableAntiforgery()
+        g.MapPost("/", UploadAsync).Produces<PriceListSummaryDto>().RequireAuthorization(Policies.ManageCatalog).DisableAntiforgery()
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxUploadBytes));
-        g.MapGet("/", SummaryAsync).RequireAuthorization(Policies.PartnerStaff);
-        g.MapGet("/offers", OffersAsync).RequireAuthorization(Policies.PartnerStaff);
-        g.MapPost("/apply-costs", ApplyCostsAsync).RequireAuthorization(Policies.ManageCatalog);
+        g.MapGet("/", SummaryAsync).Produces<PriceListSummaryDto>().RequireAuthorization(Policies.PartnerStaff);
+        g.MapGet("/offers", OffersAsync).Produces<List<PriceListOfferDto>>().RequireAuthorization(Policies.PartnerStaff);
+        g.MapPost("/apply-costs", ApplyCostsAsync).Produces<ApplyCostsResultDto>().RequireAuthorization(Policies.ManageCatalog);
         return app;
     }
 

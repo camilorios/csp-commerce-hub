@@ -36,21 +36,21 @@ public static class OrderEndpoints
     public static IEndpointRouteBuilder MapOrderEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders").WithTags("Orders");
-        g.MapGet("/", ListAsync);
-        g.MapPost("/", CreateDraftAsync);
-        g.MapPost("/draft", CreateDraftAsync);
-        g.MapGet("/{orderId:guid}", GetAsync).WithName("GetOrder");
-        g.MapPost("/{orderId:guid}/lines", AddLineAsync);
-        g.MapDelete("/{orderId:guid}/lines/{lineId:guid}", RemoveLineAsync);
-        g.MapPatch("/{orderId:guid}/lines/{lineId:guid}", UpdateLineAsync);
-        g.MapPost("/{orderId:guid}/submit", SubmitAsync);
-        g.MapPost("/{orderId:guid}/customer-approval", CustomerApproveAsync);
-        g.MapPost("/{orderId:guid}/partner-approval", PartnerApproveAsync).RequireAuthorization(Policies.ManageOrganizations);
-        g.MapPost("/{orderId:guid}/reject", RejectAsync);
-        g.MapPost("/{orderId:guid}/cancel", CancelAsync);
+        g.MapGet("/", ListAsync).Produces<List<OrderDto>>();
+        g.MapPost("/", CreateDraftAsync).Produces<OrderDto>();
+        g.MapPost("/draft", CreateDraftAsync).Produces<OrderDto>();
+        g.MapGet("/{orderId:guid}", GetAsync).Produces<OrderDto>().WithName("GetOrder");
+        g.MapPost("/{orderId:guid}/lines", AddLineAsync).Produces<OrderDto>();
+        g.MapDelete("/{orderId:guid}/lines/{lineId:guid}", RemoveLineAsync).Produces<OrderDto>();
+        g.MapPatch("/{orderId:guid}/lines/{lineId:guid}", UpdateLineAsync).Produces<OrderDto>();
+        g.MapPost("/{orderId:guid}/submit", SubmitAsync).Produces<OrderDto>();
+        g.MapPost("/{orderId:guid}/customer-approval", CustomerApproveAsync).Produces<OrderDto>();
+        g.MapPost("/{orderId:guid}/partner-approval", PartnerApproveAsync).Produces<OrderDto>().RequireAuthorization(Policies.ManageOrganizations);
+        g.MapPost("/{orderId:guid}/reject", RejectAsync).Produces<OrderDto>();
+        g.MapPost("/{orderId:guid}/cancel", CancelAsync).Produces<OrderDto>();
 
         // Partner review queue across all organizations.
-        app.MapGet("/api/v1/orders", ListAllAsync).WithTags("Orders").RequireAuthorization(Policies.PartnerStaff);
+        app.MapGet("/api/v1/orders", ListAllAsync).Produces<OrderPage>().WithTags("Orders").RequireAuthorization(Policies.PartnerStaff);
         return app;
     }
 

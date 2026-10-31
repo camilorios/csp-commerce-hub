@@ -79,8 +79,10 @@ public sealed class PartnerRoleClaimsTransformation(IOptions<EntraIdOptions> opt
         var home = options.Value.TenantId;
         foreach (var identity in principal.Identities)
         {
+            // Fail closed (Diagnóstico P0-05): roles only count for authenticated identities of the home tenant; one
+            // without a tid claim (e.g. a future scheme) never keeps partner roles.
             var tid = identity.FindFirst(HttpCurrentUser.TenantIdClaim)?.Value;
-            if (tid is not null && !string.Equals(tid, home, StringComparison.OrdinalIgnoreCase))
+            if (identity.IsAuthenticated && !string.Equals(tid, home, StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var role in identity.FindAll(identity.RoleClaimType).ToList())
                 {

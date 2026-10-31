@@ -21,7 +21,7 @@ export function CartSummary({ order }: { order: Pick<Order, "totalsByCycle" | "e
       {totals.length === 0 && <p className="muted small">Sin cargos todavía.</p>}
       {totals.map((t) => (
         <p key={t.billingCycle} className="summary-total">
-          <span>{cycleChargeLabel[t.billingCycle] ?? t.billingCycle}</span>
+          <span>{cycleChargeLabel[t.billingCycle as BillingCycleCode] ?? t.billingCycle}</span>
           <strong>{formatUsd(t.totalUsd)}</strong>
         </p>
       ))}

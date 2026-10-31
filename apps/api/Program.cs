@@ -1,3 +1,4 @@
+using Scalar.AspNetCore;
 using System.Text.Json.Serialization;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using CspCommerce.Api.Billing;
@@ -19,7 +20,15 @@ if (!builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddProblemDetails();
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    // Numbers travel as JSON numbers only, so the OpenAPI contract (and the generated client) types them exactly.
+    o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict;
+});
+// OpenAPI description of every endpoint (Diagnóstico BE-09): served and browsable (Scalar) only in Development; the
+// committed copy in apps/api/openapi/v1.json is what the portal's TypeScript client is generated from.
+builder.Services.AddOpenApi();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddPartnerCenter();
@@ -96,6 +105,12 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "csp-
 // Readiness: dependencies (database) reachable.
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") })
     .AllowAnonymous();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi().AllowAnonymous();
+    app.MapScalarApiReference().AllowAnonymous();
+}
 
 app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();

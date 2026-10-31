@@ -6,6 +6,7 @@ import { notifyCartChanged } from "../../../components/AppShell";
 import { ensureDraft } from "../../../lib/api";
 import { formatDate, termLabel } from "../../../lib/format";
 import { useSession } from "../../../lib/session";
+import { QuantityInput } from "../../../components/ui/QuantityInput";
 import type { Refundable, Subscription } from "../../../lib/types";
 import { errorMessage, useLoader } from "../../../lib/useLoader";
 
@@ -63,7 +64,9 @@ export default function SubscriptionsPage() {
 
 function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok: boolean, text: string) => void }) {
   const { api, organizationId } = useSession();
-  const [qty, setQty] = useState(sub.quantity);
+  const [qtyInput, setQty] = useState<number | null>(sub.quantity);
+  const qty = qtyInput ?? sub.quantity;
+  const invalid = qtyInput === null;
   const [busy, setBusy] = useState(false);
   const [refundable, setRefundable] = useState<Refundable | null>(null);
   const [checking, setChecking] = useState(false);
@@ -108,11 +111,7 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
           <span className="big">{sub.quantity}</span>
           <span className="muted"> licencias</span>
         </div>
-        <div className="stepper" role="group" aria-label="Nueva cantidad">
-          <button type="button" aria-label="Menos" onClick={() => setQty(Math.max(1, qty - 1))}>−</button>
-          <input inputMode="numeric" value={qty} aria-label="Nueva cantidad" onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))} />
-          <button type="button" aria-label="Más" onClick={() => setQty(qty + 1)}>+</button>
-        </div>
+        <QuantityInput value={qty} min={sub.minQuantity ?? 1} max={sub.maxQuantity ?? 10_000} label="Nueva cantidad" onChange={setQty} />
       </div>
       <p className="muted small">
         Fin del compromiso: {formatDate(sub.commitmentEndDate)}
@@ -132,7 +131,7 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
       )}
       {blocked && <p className="alert small">{refundable ? `No puedes bajar de ${minimum} licencias.` : "Fuera de la ventana de Microsoft solo puedes subir licencias, salvo las agregadas recientemente."}</p>}
       <div className="actions">
-        <button className="primary" disabled={busy || qty === sub.quantity || blocked}
+        <button className="primary" disabled={busy || invalid || qty === sub.quantity || blocked}
           onClick={() => run((d) => api.requestQuantityChange(d, sub.id, qty), `Cambio a ${qty} licencias agregado al carrito.`)}>
           {qty > sub.quantity ? `Subir a ${qty}` : qty < sub.quantity ? `Bajar a ${qty}` : "Cambiar licencias"}
         </button>

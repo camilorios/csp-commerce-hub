@@ -370,3 +370,9 @@ tr[aria-current="true"] td { background: color-mix(in srgb, var(--brand) 8%, tra
 }
 .cycle-totals { display: flex; flex-direction: column; gap: 0.25rem; }
 .summary-total.estimate { border-top: 1px dashed var(--border); padding-top: 0.5rem; font-size: 0.95rem; }
+
+/* --- QuantityInput --- */
+.quantity-input { display: inline-flex; flex-direction: column; gap: 0.25rem; }
+.stepper.invalid { border-color: var(--danger); }
+.field-error { color: var(--danger); font-size: 0.8rem; margin: 0; }
+.line-quantity { display: flex; gap: 0.5rem; align-items: flex-start; }

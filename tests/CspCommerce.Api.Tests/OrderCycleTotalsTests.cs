@@ -65,4 +65,57 @@ public sealed class OrderCycleTotalsTests : IDisposable
         var line = reloaded!.Lines.Single(l => l.CatalogItemId == monthly);
         Assert.Equal(("Plan M", "M", "P1M", "monthly"), (line.ItemName, line.Sku, line.TermDuration, line.BillingCycle));
     }
+
+    [Fact]
+    public async Task CartLineQuantity_CanBeEdited_WithinTheItemLimits_AndSubscriptionsExposeThem()
+    {
+        var org = await _factory.SeedOrganizationAsync("Cantidades " + Guid.NewGuid(), (_admin.ObjectId, OrganizationRole.CustomerAdmin));
+        var itemId = await _factory.WithDbAsync(async db =>
+        {
+            var o = await db.Organizations.FindAsync(org.Id);
+            var item = new CatalogItem
+            {
+                Sku = "Q-" + Guid.NewGuid().ToString("N")[..6],
+                Name = "Plan Q",
+                Category = new ProductCategory { Name = "Q", Slug = "q-" + Guid.NewGuid().ToString("N")[..6] },
+                TermDuration = "P1Y",
+                BillingCycle = "monthly",
+                CostUsd = 5m,
+                FixedListPriceUsd = 6m,
+                IsPublished = true,
+                MinQuantity = 5,
+                MaxQuantity = 300,
+                PartnerCenterProductId = "PRODQ",
+                PartnerCenterSkuId = "0001",
+                PartnerCenterAvailabilityId = "AVQ",
+            };
+            db.CatalogItems.Add(item);
+            db.CustomerSubscriptions.Add(new CustomerSubscription
+            {
+                OrganizationId = org.Id,
+                PartnerCenterSubscriptionId = "sub-q",
+                OfferId = "PRODQ:0001:AVQ",
+                Quantity = 10,
+                Status = "active",
+                TermDuration = "P1Y",
+                BillingCycle = "monthly",
+            });
+            await db.SaveChangesAsync();
+            return item.Id;
+        });
+        var client = _factory.CreateClientAs(_admin);
+        var draft = (await (await client.PostAsync($"/api/v1/organizations/{org.Id}/orders/draft", null)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
+        var added = (await (await client.PostAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{draft.Id}/lines", new AddOrderLineRequest(itemId, 5, null, null), Json))
+            .Content.ReadFromJsonAsync<OrderDto>(Json))!;
+        var lineId = added.Lines.Single().Id;
+
+        var ok = await client.PatchAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{draft.Id}/lines/{lineId}", new UpdateOrderLineRequest(12), Json);
+        var tooMany = await client.PatchAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{draft.Id}/lines/{lineId}", new UpdateOrderLineRequest(999), Json);
+        var subs = await client.GetFromJsonAsync<List<CspCommerce.Api.PartnerCenter.SubscriptionDto>>($"/api/v1/organizations/{org.Id}/subscriptions", Json);
+
+        var updated = (await ok.Content.ReadFromJsonAsync<OrderDto>(Json))!;
+        Assert.Equal((12, 72m), (updated.Lines.Single().Quantity, updated.Lines.Single().LineTotalUsd));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, tooMany.StatusCode);
+        Assert.Equal((5, 300), (subs!.Single().MinQuantity, subs.Single().MaxQuantity));
+    }
 }

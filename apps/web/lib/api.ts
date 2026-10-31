@@ -79,6 +79,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     orders: (organizationId: string, status?: OrderStatus) =>
       request<Order[]>("GET", `${org(organizationId)}/orders${status ? `?status=${status}` : ""}`),
     order: (organizationId: string, orderId: string) => request<Order>("GET", `${org(organizationId)}/orders/${orderId}`),
+    updateLineQuantity: (o: Pick<Order, "id" | "organizationId">, lineId: string, quantity: number) =>
+      request<Order>("PATCH", `${org(o.organizationId)}/orders/${o.id}/lines/${lineId}`, { quantity }),
     myDraft: (organizationId: string) => request<Order>("POST", `${org(organizationId)}/orders/draft`),
     addItem: (o: Pick<Order, "id" | "organizationId">, catalogItemId: string, quantity: number) =>
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { catalogItemId, quantity }),

@@ -23,6 +23,7 @@ public sealed class SyncWorker(
     SyncQueue queue,
     IServiceScopeFactory scopes,
     TimeProvider clock,
+    Security.CustomerTenantDirectoryRefresher tenantDirectory,
     ILogger<SyncWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,6 +39,14 @@ public sealed class SyncWorker(
                 logger.LogError(ex, "Sync run {RunId} crashed", runId);
             }
         }
+    }
+
+    /// <summary>New customer tenants can sign in as soon as their sync finishes.</summary>
+    private async Task<SyncCounts> SyncCustomersAndRefreshDirectoryAsync(PartnerCenterSyncService sync, AppDbContext db, string correlationId, CancellationToken ct)
+    {
+        var counts = await sync.SyncCustomersAsync(db, correlationId, ct);
+        tenantDirectory.RequestRefresh();
+        return counts;
     }
 
     private async Task ProcessAsync(Guid runId, CancellationToken ct)
@@ -67,7 +76,7 @@ public sealed class SyncWorker(
             {
                 counts = run.Kind switch
                 {
-                    SyncKind.Customers => await sync.SyncCustomersAsync(db, correlationId, ct),
+                    SyncKind.Customers => await SyncCustomersAndRefreshDirectoryAsync(sync, db, correlationId, ct),
                     SyncKind.Subscriptions => await sync.SyncSubscriptionsAsync(db, correlationId, ct),
                     SyncKind.Products => await sync.SyncProductsAsync(db, correlationId, ct),
                     _ => throw new InvalidOperationException($"Unknown sync kind {run.Kind}"),

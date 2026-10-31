@@ -121,7 +121,9 @@ public static class DatabaseServiceCollectionExtensions
     /// <summary>Applies pending migrations when <c>Database:MigrateOnStartup</c> is set (dev only; production uses the migration job).</summary>
     public static async Task MigrateIfConfiguredAsync(this WebApplication app)
     {
-        if (!app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+        // Only for local development: deployed environments migrate from the --migrate-only job, so replicas never race
+        // to apply migrations (Diagnóstico BE-07).
+        if (!app.Configuration.GetValue<bool>("Database:MigrateOnStartup") || !app.Environment.IsDevelopment())
         {
             return;
         }

@@ -12,6 +12,9 @@ public sealed record OrderLineDto(
     Guid Id, OrderLineKind Kind, Guid CatalogItemId, Guid? TargetSubscriptionId, int Quantity, int? PreviousQuantity,
     decimal UnitPriceUsd, decimal LineTotalUsd, string? ItemName, string? Sku, string? TermDuration, string? BillingCycle);
 
+/// <summary>A page of orders and the cursor of the next page (null on the last page).</summary>
+public sealed record OrderPage(IReadOnlyList<OrderDto> Items, string? NextCursor);
+
 /// <summary>Total of the lines charged on one billing cycle (monthly, annual, triennial or one-time).</summary>
 public sealed record CycleTotalDto(string BillingCycle, decimal TotalUsd);
 
@@ -51,14 +54,40 @@ public static class OrderEndpoints
         return app;
     }
 
-    private static async Task<IResult> ListAllAsync(AppDbContext db, OrderStatus status = OrderStatus.PendingPartnerReview, CancellationToken ct = default)
+    public const int MaxPageSize = 200;
+
+    /// <summary>
+    /// Partner review queue across organizations, oldest first, paginated by cursor (Diagnóstico BE-05) so no order
+    /// drops out of view as volume grows. Order numbers start with the creation date and are unique, which makes them a
+    /// stable, provider-independent cursor. Optional filters: organization and creation date range.
+    /// </summary>
+    private static async Task<IResult> ListAllAsync(
+        AppDbContext db, OrderStatus status = OrderStatus.PendingPartnerReview, Guid? organizationId = null, DateOnly? from = null,
+        DateOnly? to = null, string? cursor = null, int pageSize = 50, CancellationToken ct = default)
     {
-        var orders = await db.Orders.AsNoTracking().Include(o => o.Lines)
-            .Where(o => o.Status == status)
-            .OrderBy(o => o.Number) // numbers start with the creation date; avoids provider-specific DateTimeOffset ordering
-            .Take(200)
-            .ToListAsync(ct);
-        return Results.Ok(orders.Select(ToDto));
+        var query = db.Orders.AsNoTracking().Include(o => o.Lines).Where(o => o.Status == status);
+        if (organizationId is { } org)
+        {
+            query = query.Where(o => o.OrganizationId == org);
+        }
+        if (from is { } f)
+        {
+            var key = $"ORD-{f:yyyyMMdd}";
+            query = query.Where(o => string.Compare(o.Number, key) >= 0);
+        }
+        if (to is { } t)
+        {
+            var key = $"ORD-{t.AddDays(1):yyyyMMdd}";
+            query = query.Where(o => string.Compare(o.Number, key) < 0);
+        }
+        if (!string.IsNullOrEmpty(cursor))
+        {
+            query = query.Where(o => string.Compare(o.Number, cursor) > 0);
+        }
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        var orders = await query.OrderBy(o => o.Number).Take(pageSize + 1).ToListAsync(ct);
+        var next = orders.Count > pageSize ? orders[pageSize - 1].Number : null;
+        return Results.Ok(new OrderPage(orders.Take(pageSize).Select(ToDto).ToList(), next));
     }
 
     private static OrderDto ToDto(Order o)
@@ -92,7 +121,8 @@ public static class OrderEndpoints
     private static Task<Order?> LoadAsync(AppDbContext db, Guid organizationId, Guid orderId, CancellationToken ct) =>
         db.Orders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct);
 
-    private static async Task<IResult> ListAsync(Guid organizationId, AppDbContext db, ICurrentUser user, OrderStatus? status = null, CancellationToken ct = default)
+    private static async Task<IResult> ListAsync(
+        Guid organizationId, AppDbContext db, ICurrentUser user, OrderStatus? status = null, string? before = null, int pageSize = 100, CancellationToken ct = default)
     {
         if (!await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
         {
@@ -108,7 +138,12 @@ public static class OrderEndpoints
         {
             query = query.Where(o => o.Status == s);
         }
-        var orders = await query.OrderByDescending(o => o.Number).Take(100).ToListAsync(ct);
+        if (!string.IsNullOrEmpty(before))
+        {
+            query = query.Where(o => string.Compare(o.Number, before) < 0);
+        }
+        // Newest first; pass the last number as "before" to read older orders (Diagnóstico BE-05).
+        var orders = await query.OrderByDescending(o => o.Number).Take(Math.Clamp(pageSize, 1, MaxPageSize)).ToListAsync(ct);
         return Results.Ok(orders.Select(ToDto));
     }
 
@@ -287,8 +322,7 @@ public static class OrderEndpoints
         return Results.Ok(ToDto(order));
     }
 
-    /// <summary>Partner Center offer IDs are "{productId}:{skuId}:{availabilityId}".</summary>
-    /// <summary>Catalog item of a subscription's exact offer: product, SKU and availability or term/billing cycle.</summary>
+    /// <summary>Catalog item of a subscription's exact offer (offer IDs are "{productId}:{skuId}:{availabilityId}"): product, SKU and availability or term/billing cycle.</summary>
     private static async Task<CatalogItem?> FindCatalogItemForSubscriptionAsync(AppDbContext db, CustomerSubscription sub, CancellationToken ct)
     {
         var parts = sub.OfferId?.Split(':') ?? [];

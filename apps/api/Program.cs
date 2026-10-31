@@ -97,15 +97,6 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "csp-
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") })
     .AllowAnonymous();
 
-app.MapGet("/api/v1/catalog", () => Results.Ok(new
-{
-    mode = "sample",
-    products = new[] {
-        new { id = "sample-m365", name = "Microsoft 365 (sample)", purchasable = false },
-        new { id = "sample-azure", name = "Azure (sample)", purchasable = false }
-    }
-}));
-
 app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
 app.MapCatalogEndpoints();

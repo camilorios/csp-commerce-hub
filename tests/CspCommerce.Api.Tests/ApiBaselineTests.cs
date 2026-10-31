@@ -19,23 +19,9 @@ public class ApiBaselineTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Catalog_IsSampleModeAndNeverPurchasable()
+    public async Task Api_RequiresAuthentication()
     {
-        var response = await _client.GetAsync("/api/v1/catalog");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("sample", body.RootElement.GetProperty("mode").GetString());
-        var products = body.RootElement.GetProperty("products").EnumerateArray().ToList();
-        Assert.NotEmpty(products);
-        // Safety invariant: no purchase action may be exposed until provisioning safeguards exist.
-        Assert.All(products, p => Assert.False(p.GetProperty("purchasable").GetBoolean()));
-    }
-
-    [Fact]
-    public async Task Catalog_RequiresAuthentication()
-    {
-        var response = await factory.CreateClient().GetAsync("/api/v1/catalog");
+        var response = await factory.CreateClient().GetAsync("/api/v1/marketplace/categories");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Security.Claims;
 using CspCommerce.Api.Persistence;
 using Microsoft.AspNetCore.Authentication;
@@ -15,33 +16,54 @@ public interface ICustomerTenantDirectory
     bool IsCustomerTenant(Guid tenantId);
 }
 
-public sealed class CustomerTenantDirectory(IServiceScopeFactory scopes, TimeProvider clock) : ICustomerTenantDirectory
+/// <summary>
+/// Customer tenants allowed to sign in, refreshed in the background (Diagnóstico BE-04): token validation only reads an
+/// immutable snapshot, so no request ever blocks on the database or on a lock.
+/// </summary>
+public sealed class CustomerTenantDirectory : ICustomerTenantDirectory
 {
-    private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
-    private readonly Lock _gate = new();
-    private HashSet<Guid> _tenants = [];
-    private DateTimeOffset _loadedAt = DateTimeOffset.MinValue;
+    private ImmutableHashSet<Guid> _tenants = [];
 
-    public bool IsCustomerTenant(Guid tenantId)
+    public bool IsCustomerTenant(Guid tenantId) => Volatile.Read(ref _tenants).Contains(tenantId);
+
+    public void Replace(IEnumerable<Guid> tenants) => Volatile.Write(ref _tenants, tenants.ToImmutableHashSet());
+
+    public async Task RefreshAsync(AppDbContext db, CancellationToken ct) =>
+        Replace(await db.Organizations.AsNoTracking()
+            .Where(o => o.PartnerCenterTenantId != null)
+            .Select(o => o.PartnerCenterTenantId!.Value)
+            .ToListAsync(ct));
+}
+
+/// <summary>Loads the customer tenant directory at startup and every few minutes; a customer sync also triggers it.</summary>
+public sealed class CustomerTenantDirectoryRefresher(
+    CustomerTenantDirectory directory, IServiceScopeFactory scopes, TimeProvider clock, ILogger<CustomerTenantDirectoryRefresher> logger)
+    : BackgroundService
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
+    private readonly SemaphoreSlim _wake = new(0);
+
+    /// <summary>Asks for an immediate refresh, e.g. after a customer sync.</summary>
+    public void RequestRefresh() => _wake.Release();
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (clock.GetUtcNow() - _loadedAt > Ttl)
+        while (!stoppingToken.IsCancellationRequested)
         {
-            lock (_gate)
+            try
             {
-                if (clock.GetUtcNow() - _loadedAt > Ttl)
-                {
-                    using var scope = scopes.CreateScope();
-                    var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
-                    using var db = new AppDbContext(options, new SystemActor(), clock);
-                    _tenants = db.Organizations.AsNoTracking()
-                        .Where(o => o.PartnerCenterTenantId != null)
-                        .Select(o => o.PartnerCenterTenantId!.Value)
-                        .ToHashSet();
-                    _loadedAt = clock.GetUtcNow();
-                }
+                using var scope = scopes.CreateScope();
+                var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
+                await using var db = new AppDbContext(options, new SystemActor("tenant-directory"), clock);
+                await directory.RefreshAsync(db, stoppingToken);
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Keep the previous snapshot; the next tick retries.
+                logger.LogError(ex, "Refreshing the customer tenant directory failed");
+            }
+            await _wake.WaitAsync(Interval, stoppingToken);
         }
-        return _tenants.Contains(tenantId);
     }
 }
 

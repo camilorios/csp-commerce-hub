@@ -58,7 +58,7 @@ public static class OrganizationEndpoints
             // Also matches a pasted Partner Center tenant ID.
             query = Guid.TryParse(term, out var tenantId)
                 ? query.Where(o => o.PartnerCenterTenantId == tenantId || o.Id == tenantId)
-                : query.Where(o => o.Name.ToLower().Contains(term));
+                : query.WhereAnyContains(db, search, o => o.Name);
         }
         var total = await query.CountAsync(ct);
         var items = await query

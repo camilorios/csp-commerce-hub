@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { BulkImport } from "../../../../components/BulkImport";
+import { BelowCostApproval, belowCostReady, noBelowCost, type BelowCostDecision } from "../../../../components/BelowCostApproval";
 import { PlanCard } from "../../../../components/PlanCard";
 import { PriceListBuilder } from "../../../../components/PriceListBuilder";
 import {
@@ -73,6 +74,7 @@ export default function CatalogAdminPage() {
 
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
 
+      <BelowCostPanel version={all.length} />
       {categories.data && cats.length === 0 && <CategorySetup onDone={categories.reload} />}
       {categories.data && !cats.some((c) => c.slug === managedServicesTemplate.category.slug) && (
         <ManagedServicesSetup categories={cats} onDone={(n) => { categories.reload(); items.reload(); setStatus("draft"); setMessage({ ok: true, text: `Categoría "Servicios administrados" y ${n} planes creados como borradores. Edítalos y publícalos.` }); }} />
@@ -301,6 +303,10 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
     publishToAll: item.publishToAllCustomers,
   });
   const isService = item.kind === "ManagedService";
+  const { me } = useSession();
+  const isPlatformAdmin = me.partnerRoles.includes("PlatformAdmin");
+  const [belowCost, setBelowCost] = useState<BelowCostDecision>(item.fixedListPriceUsd !== null && item.fixedListPriceUsd < item.costUsd
+    ? { allow: true, justification: "" } : noBelowCost);
   const [audience, setAudience] = useState(item.audience);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -319,6 +325,8 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
     setError(null);
     try {
       const saved = await api.updateItem(item.id, {
+        allowBelowCost: belowCost.allow,
+        justification: belowCost.allow ? belowCost.justification.trim() : null,
         ...withPublication(item, form.isPublished),
         name: form.name.trim(),
         description: form.description.trim() || null,
@@ -386,6 +394,7 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
               {form.pricing === "margin"
                 ? <label>Margen (%)<input type="number" min="0" max="300" step="0.5" value={form.marginPercent} onChange={(e) => set("marginPercent", e.target.value)} /></label>
                 : <label>Precio al cliente (USD)<input type="number" min="0.01" step="0.01" value={form.fixedPrice} onChange={(e) => set("fixedPrice", e.target.value)} /></label>}
+              <BelowCostApproval priceUsd={price} costUsd={cost} isPlatformAdmin={isPlatformAdmin} value={belowCost} onChange={setBelowCost} />
               <dl className="money">
                 <div><dt>Precio cliente</dt><dd><strong>{formatUsd(price)}</strong></dd></div>
                 <div><dt>Ganancia / licencia</dt><dd>{formatUsd(price - cost)}</dd></div>
@@ -405,7 +414,7 @@ function ItemEditor({ item, categories, onClose, onSaved }: {
 
             {error && <p className="alert" role="alert">{error}</p>}
             <div className="actions">
-              <button type="submit" className="primary" disabled={busy || form.name.trim().length < 2}>{busy ? "Guardando…" : "Guardar"}</button>
+              <button type="submit" className="primary" disabled={busy || form.name.trim().length < 2 || !belowCostReady(price, cost, belowCost)}>{busy ? "Guardando…" : "Guardar"}</button>
               <button type="button" onClick={onClose}>Cancelar</button>
             </div>
 
@@ -483,6 +492,10 @@ function CustomerPrices({ item, cost }: { item: CatalogItemAdmin; cost: number }
   const [mode, setMode] = useState<"margin" | "fixed">("margin");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { me } = useSession();
+  const isPlatformAdmin = me.partnerRoles.includes("PlatformAdmin");
+  const [belowCost, setBelowCost] = useState<BelowCostDecision>(noBelowCost);
+  const candidate = value === "" ? cost : listPrice(cost, Number(value), mode === "fixed" ? Number(value) : null);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -529,9 +542,13 @@ function CustomerPrices({ item, cost }: { item: CatalogItemAdmin; cost: number }
           </select>
           <input type="number" min="0" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Valor" style={{ width: "7rem" }} />
           {value !== "" && <span className="muted small">= {formatUsd(listPrice(cost, Number(value), mode === "fixed" ? Number(value) : null))}</span>}
-          <button type="button" disabled={value === ""} onClick={() => run(async () => {
-            await api.setCustomerPrice(org.id, item.id, mode === "margin" ? { marginPercent: Number(value), fixedUnitPriceUsd: null } : { marginPercent: null, fixedUnitPriceUsd: Number(value) });
-            setOrg(null); setValue("");
+          <BelowCostApproval priceUsd={candidate} costUsd={cost} isPlatformAdmin={isPlatformAdmin} value={belowCost} onChange={setBelowCost} />
+          <button type="button" disabled={value === "" || !belowCostReady(candidate, cost, belowCost)} onClick={() => run(async () => {
+            const approval = { allowBelowCost: belowCost.allow, justification: belowCost.allow ? belowCost.justification.trim() : null };
+            await api.setCustomerPrice(org.id, item.id, mode === "margin"
+              ? { marginPercent: Number(value), fixedUnitPriceUsd: null, ...approval }
+              : { marginPercent: null, fixedUnitPriceUsd: Number(value), ...approval });
+            setOrg(null); setValue(""); setBelowCost(noBelowCost);
           })}>Aplicar</button>
         </div>
       )}
@@ -653,5 +670,34 @@ function NewItemWizard({ categories, onCreated }: { categories: Category[]; onCr
       )}
       {error && <p className="alert" role="alert">{error}</p>}
     </ol>
+  );
+}
+
+/** Prices that no longer cover the cost, e.g. after a new price list (Diagnóstico P0-04). */
+function BelowCostPanel({ version }: { version: number }) {
+  const { api } = useSession();
+  const rows = useLoader(() => api.belowCost(), [api, version]);
+  if (!rows.data || rows.data.length === 0) return null;
+  return (
+    <section className="card below-cost-panel" aria-labelledby="below-cost-title">
+      <h2 id="below-cost-title">Precios en pérdida ({rows.data.length})</h2>
+      <p className="muted small">Estos precios quedan por debajo de tu costo. Revísalos o deja una justificación autorizada.</p>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Producto</th><th scope="col">Cliente</th><th scope="col" className="num">Costo</th><th scope="col" className="num">Precio</th><th scope="col">Justificación</th></tr></thead>
+          <tbody>
+            {rows.data.map((r) => (
+              <tr key={`${r.catalogItemId}-${r.organizationId ?? "lista"}`}>
+                <td>{r.itemName}</td>
+                <td>{r.organizationName ?? "Precio de lista"}</td>
+                <td className="num">{formatUsd(r.costUsd)}</td>
+                <td className="num bad">{formatUsd(r.priceUsd)}</td>
+                <td>{r.justification ?? <span className="badge bad">Sin autorizar</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

@@ -144,6 +144,10 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<string>("BelowCostJustification")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("BestFor")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -314,6 +318,10 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("BelowCostJustification")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<Guid>("CatalogItemId")
                         .HasColumnType("uuid");

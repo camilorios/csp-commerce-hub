@@ -15,7 +15,8 @@ public sealed record PriceListOfferDto(
     string ProductId, string SkuId, string ProductTitle, string SkuTitle, string? TermDuration, string? BillingCycle, string? Segment,
     decimal CostUsd, decimal? ErpPriceUsd, string? SuggestedCategorySlug, bool IsAddOn, bool IsRecommended, Guid? CatalogItemId);
 
-public sealed record ApplyCostsResultDto(int Updated, int Unchanged, int NotInPriceList);
+/// <param name="BelowCost">Items or customer prices whose fixed price is now below the new cost (see GET /admin/below-cost).</param>
+public sealed record ApplyCostsResultDto(int Updated, int Unchanged, int NotInPriceList, int BelowCost = 0);
 
 /// <summary>
 /// Imports the Partner Center NCE license-based price list (CSV or the zip Partner Center downloads) and uses it to
@@ -218,7 +219,13 @@ public static class PriceListEndpoints
             }
         }
         await db.SaveChangesAsync(ct);
-        return Results.Ok(new ApplyCostsResultDto(updated, unchanged, missing));
+
+        // New costs can leave fixed prices underwater: report how many so the partner reviews them.
+        var items = await db.CatalogItems.AsNoTracking().ToDictionaryAsync(i => i.Id, ct);
+        var belowCost = items.Values.Count(i => Pricing.UnitPriceUsd(i, null) < i.CostUsd)
+            + (await db.CustomerPrices.AsNoTracking().ToListAsync(ct))
+                .Count(p => items.TryGetValue(p.CatalogItemId, out var i) && Pricing.UnitPriceUsd(i, p) < i.CostUsd);
+        return Results.Ok(new ApplyCostsResultDto(updated, unchanged, missing, belowCost));
     }
 
     public static string? BillingCycleFrom(string? billingPlan) => billingPlan?.Trim().ToLowerInvariant() switch

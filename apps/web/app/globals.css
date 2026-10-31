@@ -376,3 +376,9 @@ tr[aria-current="true"] td { background: color-mix(in srgb, var(--brand) 8%, tra
 .stepper.invalid { border-color: var(--danger); }
 .field-error { color: var(--danger); font-size: 0.8rem; margin: 0; }
 .line-quantity { display: flex; gap: 0.5rem; align-items: flex-start; }
+
+/* --- Below-cost guard --- */
+.below-cost { display: flex; flex-direction: column; gap: 0.5rem; }
+.below-cost-panel { border-left: 4px solid var(--danger); margin: 1rem 0; }
+.below-cost-panel h2 { margin-top: 0; }
+td.bad { color: var(--danger); font-weight: 700; }

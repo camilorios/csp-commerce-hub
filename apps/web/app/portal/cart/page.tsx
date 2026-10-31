@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { notifyCartChanged } from "../../../components/AppShell";
 import { CartSummary } from "../../../components/CartSummary";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { formatUsd, lineKindLabel } from "../../../lib/format";
 import { roleIn } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
 import type { Order } from "../../../lib/types";
-import { errorMessage, useLoader } from "../../../lib/useLoader";
+import { useCartCache, useDraft } from "../../../lib/queries";
+import { errorMessage } from "../../../lib/useLoader";
 
 export default function CartPage() {
   const { api, me, organizationId } = useSession();
-  const draft = useLoader(organizationId ? () => api.orders(organizationId, "Draft").then((d) => d[0] ?? null) : null, [api, organizationId]);
+  const draft = useDraft();
+  const cart = useCartCache();
   // Local result of the last action, tagged with its organization so switching organization never shows it.
   const [updated, setUpdated] = useState<{ organizationId: string; order: Order } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -31,7 +32,7 @@ export default function CartPage() {
       const result = await fn();
       setUpdated({ organizationId: result.organizationId, order: result });
       setMessage({ ok: true, text: ok });
-      notifyCartChanged();
+      cart.set(result);
     } catch (e) {
       setMessage({ ok: false, text: errorMessage(e) });
     } finally {

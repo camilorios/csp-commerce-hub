@@ -2,31 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { customerNavigation, isConsolePath, partnerNavigation } from "../lib/navigation";
+import { useCartCount } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 
-/** Broadcast after something is added to the cart so the header badge refreshes. */
-export const CART_CHANGED = "cspch:cart-changed";
-export const notifyCartChanged = () => window.dispatchEvent(new Event(CART_CHANGED));
-
 function CartBadge() {
-  const { api, organizationId } = useSession();
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    if (!organizationId) return;
-    let cancelled = false;
-    const load = () => api.orders(organizationId, "Draft").then(
-      (drafts) => { if (!cancelled) setCount(drafts[0]?.lines.length ?? 0); },
-      () => { /* badge is best effort */ },
-    );
-    void load();
-    window.addEventListener(CART_CHANGED, load);
-    return () => { cancelled = true; window.removeEventListener(CART_CHANGED, load); };
-  }, [api, organizationId]);
-
+  const count = useCartCount();
   return (
     <Link href="/portal/cart" className="cart-link" aria-label={`Carrito, ${count} productos`}>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.2 6l.6 3h12.4l-1.6 6H8.3L5.6 3H2V1h5.2l.6 3H22l-3 10H8l-.4-2" /></svg>

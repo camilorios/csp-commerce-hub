@@ -1,26 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { notifyCartChanged } from "../../../components/AppShell";
+import { Suspense, useState } from "react";
 import { PlanCard } from "../../../components/PlanCard";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { QuoteButton } from "../../../components/QuoteButton";
-import { ensureDraft } from "../../../lib/api";
 import { categoriesWithItems, emptyFilters, filterCatalog, toneFor, type SortKey } from "../../../lib/marketplace";
 import { useSession } from "../../../lib/session";
 import type { CatalogItem, Category } from "../../../lib/types";
-import { errorMessage, useLoader } from "../../../lib/useLoader";
+import { useAddToCart, useCatalog, useCategories } from "../../../lib/queries";
+import { useDebouncedUrlParam, useUrlParam } from "../../../lib/useUrlState";
+import Loading from "../loading";
+import { errorMessage } from "../../../lib/useLoader";
 
 type Toast = { ok: boolean; text: string } | null;
 
 export default function MarketplacePage() {
-  const { api, organizationId } = useSession();
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<SortKey>("price-asc");
+  // useSearchParams needs a Suspense boundary for static rendering.
+  return <Suspense fallback={<Loading />}><Marketplace /></Suspense>;
+}
+
+function Marketplace() {
+  const { organizationId } = useSession();
+  // Search, sort and category live in the URL: /portal/catalog?q=e5&cat=enterprise&sort=price-asc (Diagnóstico 4.3).
+  const [search, setSearch] = useDebouncedUrlParam("q");
+  const [sortParam, setSort] = useUrlParam("sort", "price-asc");
+  const sort = sortParam as SortKey;
   const [toast, setToast] = useState<Toast>(null);
-  const categories = useLoader(() => api.categories(), [api]);
-  const items = useLoader(organizationId ? () => api.allCatalog(organizationId) : null, [api, organizationId]);
+  const categories = useCategories();
+  const items = useCatalog();
 
   if (!organizationId) return <p className="alert" role="alert">Selecciona una organización para ver el marketplace.</p>;
 
@@ -30,7 +38,7 @@ export default function MarketplacePage() {
   const plans = all.filter((i) => groupOf.get(i.categoryId) !== "AddOn");
   const addOns = all.filter((i) => groupOf.get(i.categoryId) === "AddOn");
   const featured = plans.filter((i) => i.isFeatured);
-  const onAdded = (text: string, ok: boolean) => { setToast({ ok, text }); if (ok) notifyCartChanged(); };
+  const onAdded = (text: string, ok: boolean) => setToast({ ok, text });
 
   return (
     <>
@@ -70,19 +78,22 @@ export default function MarketplacePage() {
         </section>
       )}
 
-      {plans.length > 0 && <Section title="Planes" subtitle={`${plans.length} planes`} items={plans} cats={cats} group="Plan" onAdded={onAdded} />}
+      {plans.length > 0 && <Section title="Planes" subtitle={`${plans.length} planes`} items={plans} cats={cats} group="Plan" param="cat" onAdded={onAdded} />}
       {addOns.length > 0 && (
-        <Section title="Add-ons · amplía cualquier plan" subtitle={`${addOns.length} complementos para mejorar capacidades específicas`} items={addOns} cats={cats} group="AddOn" onAdded={onAdded} />
+        <Section title="Add-ons · amplía cualquier plan" subtitle={`${addOns.length} complementos para mejorar capacidades específicas`} items={addOns} cats={cats} group="AddOn" param="addon" onAdded={onAdded} />
       )}
     </>
   );
 }
 
-function Section({ title, subtitle, items, cats, group, onAdded }: {
-  title: string; subtitle: string; items: CatalogItem[]; cats: Category[]; group: Category["group"]; onAdded: (text: string, ok: boolean) => void;
+function Section({ title, subtitle, items, cats, group, param, onAdded }: {
+  title: string; subtitle: string; items: CatalogItem[]; cats: Category[]; group: Category["group"]; param: string;
+  onAdded: (text: string, ok: boolean) => void;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [slug, setSlug] = useUrlParam(param);
   const tabs = categoriesWithItems(cats, items, group);
+  const selected = tabs.find((c) => c.slug === slug)?.id ?? null;
+  const setSelected = (id: string | null) => setSlug(tabs.find((c) => c.id === id)?.slug ?? "");
   const visible = selected ? items.filter((i) => i.categoryId === selected) : items;
 
   return (
@@ -105,23 +116,19 @@ function Section({ title, subtitle, items, cats, group, onAdded }: {
 function Product({ item, cats, variant, onAdded }: {
   item: CatalogItem; cats: Category[]; variant: "plan" | "featured" | "addon"; onAdded: (text: string, ok: boolean) => void;
 }) {
-  const { api, organizationId } = useSession();
   const [qty, setQty] = useState<number | null>(item.minQuantity);
-  const [busy, setBusy] = useState(false);
+  const addToCart = useAddToCart();
+  const busy = addToCart.isPending;
   const index = cats.findIndex((c) => c.id === item.categoryId);
   const category = cats[index];
 
   async function add() {
     if (qty === null) return;
-    setBusy(true);
     try {
-      const draft = await ensureDraft(api, organizationId!);
-      await api.addItem(draft, item.id, qty);
+      await addToCart.mutateAsync({ itemId: item.id, quantity: qty });
       onAdded(`Agregaste ${qty} × ${item.name} al carrito.`, true);
     } catch (e) {
       onAdded(errorMessage(e), false);
-    } finally {
-      setBusy(false);
     }
   }
 

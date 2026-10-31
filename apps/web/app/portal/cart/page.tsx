@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { notifyCartChanged } from "../../../components/AppShell";
+import { CartSummary } from "../../../components/CartSummary";
 import { formatUsd, lineKindLabel } from "../../../lib/format";
 import { roleIn } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
@@ -12,7 +13,6 @@ import { errorMessage, useLoader } from "../../../lib/useLoader";
 export default function CartPage() {
   const { api, me, organizationId } = useSession();
   const draft = useLoader(organizationId ? () => api.orders(organizationId, "Draft").then((d) => d[0] ?? null) : null, [api, organizationId]);
-  const catalog = useLoader(organizationId ? () => api.allCatalog(organizationId) : null, [api, organizationId]);
   // Local result of the last action, tagged with its organization so switching organization never shows it.
   const [updated, setUpdated] = useState<{ organizationId: string; order: Order } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -21,7 +21,6 @@ export default function CartPage() {
   if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
 
   const order = (updated?.organizationId === organizationId ? updated.order : null) ?? draft.data;
-  const names = new Map(catalog.data?.map((i) => [i.id, i.name]) ?? []);
   const isAdmin = roleIn(me, organizationId) === "CustomerAdmin";
 
   async function run(fn: () => Promise<Order>, ok: string) {
@@ -68,7 +67,7 @@ export default function CartPage() {
             {order.lines.map((l) => (
               <div key={l.id} className="cart-line">
                 <div>
-                  <strong>{names.get(l.catalogItemId) ?? "Producto"}</strong>
+                  <strong>{l.itemName ?? "Producto"}</strong>
                   <div className="muted small">{lineKindLabel[l.kind]}{l.kind === "QuantityChange" && ` · de ${l.previousQuantity} a ${l.quantity} licencias`}{l.kind === "NewSubscription" && ` · ${l.quantity} licencias`}{l.kind === "Cancellation" && " · se cancela la suscripción"}</div>
                 </div>
                 <div className="cart-line-end">
@@ -80,7 +79,7 @@ export default function CartPage() {
           </div>
           <aside className="card summary">
             <h2>Resumen</h2>
-            <p className="summary-total"><span>Total por periodo</span><strong>{formatUsd(order.totalUsd)}</strong></p>
+            <CartSummary order={order} />
             <p className="muted small">Los precios se confirman al enviar. Las reducciones y cancelaciones solo aplican dentro de la ventana de Microsoft (normalmente 7 días).</p>
             <button className="primary block" disabled={busy || order.lines.length === 0} onClick={() => run(() => api.submit(order), isAdmin ? "Pedido enviado a tu proveedor." : "Pedido enviado. Un administrador de tu empresa debe aprobarlo.")}>
               Enviar pedido

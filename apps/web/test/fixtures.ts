@@ -27,10 +27,12 @@ export const finance: Me = {
 export function order(overrides: Partial<Order> = {}): Order {
   return {
     id: "order-1", organizationId: ORG, number: "ORD-20261019-ABCDEF12", status: "Draft",
-    lines: [{ id: "line-1", kind: "NewSubscription", catalogItemId: "item-1", targetSubscriptionId: null, quantity: 2, previousQuantity: null, unitPriceUsd: 7.2, lineTotalUsd: 14.4 }],
+    lines: [{ id: "line-1", kind: "NewSubscription", catalogItemId: "item-1", targetSubscriptionId: null, quantity: 2, previousQuantity: null, unitPriceUsd: 7.2, lineTotalUsd: 14.4,
+      itemName: "Microsoft 365 Business Basic", sku: "M365-BB", termDuration: "P1M", billingCycle: "monthly" }],
     totalUsd: 14.4, localCurrency: null, totalLocal: null, exchangeRateUsed: null, exchangeRateDate: null,
     createdAt: "2026-10-19T12:00:00Z", createdBy: USER, submittedAt: null, submittedBy: null,
     customerApprovedBy: null, partnerReviewedBy: null, rejectionReason: null, concurrencyStamp: "stamp-1",
+    totalsByCycle: [{ billingCycle: "monthly", totalUsd: 14.4 }], estimatedMonthlyUsd: 14.4,
     ...overrides,
   };
 }

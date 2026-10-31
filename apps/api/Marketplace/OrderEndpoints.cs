@@ -10,13 +10,16 @@ namespace CspCommerce.Api.Marketplace;
 
 public sealed record OrderLineDto(
     Guid Id, OrderLineKind Kind, Guid CatalogItemId, Guid? TargetSubscriptionId, int Quantity, int? PreviousQuantity,
-    decimal UnitPriceUsd, decimal LineTotalUsd);
+    decimal UnitPriceUsd, decimal LineTotalUsd, string? ItemName, string? Sku, string? TermDuration, string? BillingCycle);
+
+/// <summary>Total of the lines charged on one billing cycle (monthly, annual, triennial or one-time).</summary>
+public sealed record CycleTotalDto(string BillingCycle, decimal TotalUsd);
 
 public sealed record OrderDto(
     Guid Id, Guid OrganizationId, string Number, OrderStatus Status, IReadOnlyList<OrderLineDto> Lines,
     decimal TotalUsd, string? LocalCurrency, decimal? TotalLocal, decimal? ExchangeRateUsed, DateOnly? ExchangeRateDate,
     DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
-    string? RejectionReason, Guid ConcurrencyStamp);
+    string? RejectionReason, Guid ConcurrencyStamp, IReadOnlyList<CycleTotalDto> TotalsByCycle, decimal EstimatedMonthlyUsd);
 
 /// <summary>New item (catalogItemId + quantity), quantity change (subscriptionId + newQuantity) or cancellation (subscriptionId + cancel).</summary>
 public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity, bool Cancel = false);
@@ -54,12 +57,23 @@ public static class OrderEndpoints
         return Results.Ok(orders.Select(ToDto));
     }
 
-    private static OrderDto ToDto(Order o) => new(
-        o.Id, o.OrganizationId, o.Number, o.Status,
-        o.Lines.Where(l => !l.IsDeleted).OrderBy(l => l.CreatedAt).Select(l => new OrderLineDto(
-            l.Id, l.Kind, l.CatalogItemId, l.TargetSubscriptionId, l.Quantity, l.PreviousQuantity, l.UnitPriceUsd, l.LineTotalUsd)).ToList(),
-        o.TotalUsd, o.LocalCurrency, o.TotalLocal, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
-        o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp);
+    private static OrderDto ToDto(Order o)
+    {
+        var lines = o.Lines.Where(l => !l.IsDeleted).ToList();
+        var byCycle = lines.GroupBy(l => BillingCycles.Normalize(l.BillingCycle))
+            .Select(g => new CycleTotalDto(g.Key, g.Sum(l => l.LineTotalUsd)))
+            .OrderBy(t => BillingCycles.Months(t.BillingCycle) ?? int.MaxValue).ToList();
+        // A monthly equivalent is labelled as an estimate in the portal; one-time charges are excluded.
+        var monthly = decimal.Round(byCycle.Where(t => BillingCycles.Months(t.BillingCycle) is not null)
+            .Sum(t => t.TotalUsd / BillingCycles.Months(t.BillingCycle)!.Value), 2, MidpointRounding.AwayFromZero);
+        return new(
+            o.Id, o.OrganizationId, o.Number, o.Status,
+            lines.OrderBy(l => l.CreatedAt).Select(l => new OrderLineDto(
+                l.Id, l.Kind, l.CatalogItemId, l.TargetSubscriptionId, l.Quantity, l.PreviousQuantity, l.UnitPriceUsd, l.LineTotalUsd,
+                l.ItemName, l.Sku, l.TermDuration, l.BillingCycle)).ToList(),
+            o.TotalUsd, o.LocalCurrency, o.TotalLocal, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
+            o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp, byCycle, monthly);
+    }
 
     private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
 
@@ -262,6 +276,7 @@ public static class OrderEndpoints
         }
 
         line.OrderId = order.Id;
+        line.SnapshotItem(await db.CatalogItems.AsNoTracking().SingleAsync(i => i.Id == line.CatalogItemId, ct));
         db.OrderLines.Add(line); // explicit Add: a preset Guid key would otherwise be treated as an existing row
         order.TotalUsd = order.Lines.Where(l => !l.IsDeleted).Sum(l => l.LineTotalUsd);
         await db.SaveChangesAsync(ct);
@@ -350,6 +365,7 @@ public static class OrderEndpoints
                     return Conflict("An item in this order is no longer available.");
                 }
                 line.UnitPriceUsd = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
+                line.SnapshotItem(item);
                 line.LineTotalUsd = line.UnitPriceUsd * (line.Quantity - (line.PreviousQuantity ?? 0));
             }
             order.TotalUsd = lines.Sum(l => l.LineTotalUsd);

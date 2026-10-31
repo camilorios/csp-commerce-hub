@@ -16,7 +16,6 @@ export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { api, me, organizationId } = useSession();
   const loaded = useLoader(organizationId ? () => api.order(organizationId, id) : null, [api, organizationId, id]);
-  const catalog = useLoader(organizationId ? () => api.catalog(organizationId) : null, [api, organizationId]);
   // Local copy after an action; otherwise the loaded order.
   const [updated, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +24,6 @@ export default function OrderDetailPage() {
   if (loaded.error) return <p className="alert" role="alert">{loaded.error}</p>;
   if (!order) return <p className="muted" role="status">Cargando pedido…</p>;
 
-  const names = new Map(catalog.data?.items.map((i) => [i.id, i.name]) ?? []);
   const editable = availableActions(order, me).includes("edit");
 
   async function remove(lineId: string) {
@@ -73,12 +71,12 @@ export default function OrderDetailPage() {
             <tbody>
               {order.lines.map((l) => (
                 <tr key={l.id}>
-                  <td>{names.get(l.catalogItemId) ?? l.catalogItemId}</td>
+                  <td>{l.itemName ?? l.catalogItemId}</td>
                   <td>{lineKindLabel[l.kind]}</td>
                   <td className="num">{l.previousQuantity != null ? `${l.previousQuantity} → ${l.quantity}` : l.quantity}</td>
                   <td className="num">{formatUsd(l.unitPriceUsd)}</td>
                   <td className="num">{formatUsd(l.lineTotalUsd)}</td>
-                  {editable && <td><button onClick={() => remove(l.id)} aria-label={`Quitar línea ${names.get(l.catalogItemId) ?? ""}`}>Quitar</button></td>}
+                  {editable && <td><button onClick={() => remove(l.id)} aria-label={`Quitar línea ${l.itemName ?? ""}`}>Quitar</button></td>}
                 </tr>
               ))}
             </tbody>

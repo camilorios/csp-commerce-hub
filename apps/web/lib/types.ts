@@ -131,7 +131,14 @@ export interface OrderLine {
   previousQuantity: number | null;
   unitPriceUsd: number;
   lineTotalUsd: number;
+  /** Snapshot of the catalog item when the line was added or submitted. */
+  itemName: string | null;
+  sku: string | null;
+  termDuration: string | null;
+  billingCycle: string | null;
 }
+
+export type BillingCycleCode = "monthly" | "annual" | "triennial" | "none";
 
 export interface Order {
   id: string;
@@ -152,6 +159,10 @@ export interface Order {
   partnerReviewedBy: string | null;
   rejectionReason: string | null;
   concurrencyStamp: string;
+  /** Totals per billing cycle: charges of different cycles are never summed into one figure. */
+  totalsByCycle: { billingCycle: BillingCycleCode; totalUsd: number }[];
+  /** Monthly-equivalent estimate across cycles (one-time charges excluded). */
+  estimatedMonthlyUsd: number;
 }
 
 export interface Subscription {

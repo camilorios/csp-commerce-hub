@@ -309,10 +309,52 @@ public class OrderLine : Entity
     /// <summary>Quantity changes: quantity at request time, for the price delta.</summary>
     public int? PreviousQuantity { get; set; }
 
+    /// <summary>Price per unit for one billing period of <see cref="BillingCycle"/> (a month, a year or three years).</summary>
     public decimal UnitPriceUsd { get; set; }
 
-    /// <summary>Monthly-equivalent charge delta for this line; negative for reductions.</summary>
+    /// <summary>Charge delta for one billing period of this line's cycle; negative for reductions.</summary>
     public decimal LineTotalUsd { get; set; }
+
+    // Snapshot of the catalog item when the line was added (refreshed at submission): an order must stay readable and
+    // immutable even if the item is renamed or unpublished later (Diagnóstico BE-01).
+    public string? ItemName { get; set; }
+    public string? Sku { get; set; }
+    public string? TermDuration { get; set; }
+    public string? BillingCycle { get; set; }
+
+    public void SnapshotItem(CatalogItem item)
+    {
+        ItemName = item.Name;
+        Sku = item.Sku;
+        TermDuration = item.TermDuration;
+        BillingCycle = item.BillingCycle;
+    }
+}
+
+/// <summary>Billing cycles as charged: totals of different cycles are never added together (Diagnóstico P0-02).</summary>
+public static class BillingCycles
+{
+    public const string Monthly = "monthly";
+    public const string Annual = "annual";
+    public const string Triennial = "triennial";
+    public const string OneTime = "none";
+
+    public static string Normalize(string? cycle) => cycle?.Trim().ToLowerInvariant() switch
+    {
+        "monthly" => Monthly,
+        "annual" => Annual,
+        "triennial" => Triennial,
+        _ => OneTime,
+    };
+
+    /// <summary>Months covered by one charge of the cycle; null for one-time charges.</summary>
+    public static int? Months(string cycle) => cycle switch
+    {
+        Monthly => 1,
+        Annual => 12,
+        Triennial => 36,
+        _ => null,
+    };
 }
 
 public enum ProvisioningMode

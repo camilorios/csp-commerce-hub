@@ -272,6 +272,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(32);
             b.Property(x => x.UnitPriceUsd).HasPrecision(18, 4);
             b.Property(x => x.LineTotalUsd).HasPrecision(18, 4);
+            b.Property(x => x.ItemName).HasMaxLength(200);
+            b.Property(x => x.Sku).HasMaxLength(64);
+            b.Property(x => x.TermDuration).HasMaxLength(16);
+            b.Property(x => x.BillingCycle).HasMaxLength(16);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<CustomerSubscription>().WithMany().HasForeignKey(x => x.TargetSubscriptionId).OnDelete(DeleteBehavior.Restrict);

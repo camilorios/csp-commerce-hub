@@ -368,3 +368,5 @@ tr[aria-current="true"] td { background: color-mix(in srgb, var(--brand) 8%, tra
   .invoice { border: none; padding: 0; }
   .table-wrap { overflow: visible; border: none; }
 }
+.cycle-totals { display: flex; flex-direction: column; gap: 0.25rem; }
+.summary-total.estimate { border-top: 1px dashed var(--border); padding-top: 0.5rem; font-size: 0.95rem; }

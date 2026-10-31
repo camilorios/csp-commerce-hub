@@ -79,7 +79,7 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     orders: (organizationId: string, status?: OrderStatus) =>
       request<Order[]>("GET", `${org(organizationId)}/orders${status ? `?status=${status}` : ""}`),
     order: (organizationId: string, orderId: string) => request<Order>("GET", `${org(organizationId)}/orders/${orderId}`),
-    createOrder: (organizationId: string) => request<Order>("POST", `${org(organizationId)}/orders`),
+    myDraft: (organizationId: string) => request<Order>("POST", `${org(organizationId)}/orders/draft`),
     addItem: (o: Pick<Order, "id" | "organizationId">, catalogItemId: string, quantity: number) =>
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { catalogItemId, quantity }),
     requestQuantityChange: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string, newQuantity: number) =>
@@ -160,7 +160,7 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
 export type Api = ReturnType<typeof createApi>;
 
 /** Returns the draft order for the organization, creating one if none exists. */
+/** The caller's own cart: the API returns their draft or creates it (idempotent, one per user and organization). */
 export async function ensureDraft(api: Api, organizationId: string): Promise<Order> {
-  const drafts = await api.orders(organizationId, "Draft");
-  return drafts[0] ?? (await api.createOrder(organizationId));
+  return api.myDraft(organizationId);
 }

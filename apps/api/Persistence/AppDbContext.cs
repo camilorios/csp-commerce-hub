@@ -254,6 +254,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.Number).IsUnique();
             b.HasIndex(x => new { x.OrganizationId, x.Status });
+            // One cart per user and organization (Diagnóstico P0-01): concurrent "get or create draft" calls converge.
+            b.HasIndex(x => new { x.OrganizationId, x.CreatedBy }).IsUnique()
+                .HasFilter("\"Status\" = 'Draft' AND NOT \"IsDeleted\"")
+                .HasDatabaseName("IX_orders_one_draft_per_user");
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&

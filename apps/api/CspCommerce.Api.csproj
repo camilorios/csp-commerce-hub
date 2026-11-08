@@ -12,7 +12,7 @@
   <!-- UX-13: 6.2.x is the last MIT release; 6.5+ is AGPL-3.0-only. Do not upgrade without a license review (Dependabot ignores it). -->
   <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.4" />
   <PackageReference Include="Scalar.AspNetCore" Version="2.18.7" />
-  <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+  <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
 </ItemGroup><ItemGroup>
   <!-- Liberation Sans (SIL OFL 1.1, see Billing/Fonts/OFL.txt) embedded for the statement PDF. -->
   <EmbeddedResource Include="Billing/Fonts/*.ttf" LogicalName="CspCommerce.Api.Billing.Fonts.%(Filename)%(Extension)" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { Dialog } from "./Dialog";
 
@@ -12,6 +13,7 @@ export function ConfirmDialog({ title, open, confirmLabel, danger = false, ackno
   onConfirm: () => void; onClose: () => void; children: ReactNode;
 }) {
   const [accepted, setAccepted] = useState(false);
+  const t = useTranslations("common");
   return (
     <Dialog title={title} open={open} onClose={() => { setAccepted(false); onClose(); }} variant="center">
       <div className="confirm-body">
@@ -23,7 +25,7 @@ export function ConfirmDialog({ title, open, confirmLabel, danger = false, ackno
         )}
         <div className="actions">
           <button className={danger ? "danger" : "primary"} disabled={busy || (!!acknowledge && !accepted)} onClick={onConfirm}>{confirmLabel}</button>
-          <button type="button" onClick={() => { setAccepted(false); onClose(); }}>Volver</button>
+          <button type="button" onClick={() => { setAccepted(false); onClose(); }}>{t("back")}</button>
         </div>
       </div>
     </Dialog>

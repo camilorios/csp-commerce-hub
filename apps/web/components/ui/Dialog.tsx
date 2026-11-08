@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 
 /**
@@ -12,6 +13,7 @@ export function Dialog({ title, open, onClose, dirty = false, variant = "drawer"
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
+  const t = useTranslations("common");
 
   useEffect(() => {
     const dialog = ref.current;
@@ -28,7 +30,7 @@ export function Dialog({ title, open, onClose, dirty = false, variant = "drawer"
   }, [open]);
 
   function requestClose() {
-    if (dirty && !window.confirm("¿Descartar los cambios sin guardar?")) return;
+    if (dirty && !window.confirm(t("discardChanges"))) return;
     onClose();
   }
 
@@ -44,7 +46,7 @@ export function Dialog({ title, open, onClose, dirty = false, variant = "drawer"
         <div className="dialog-body">
           <header className="dialog-head">
             <h2 id="dialog-title">{title}</h2>
-            <button type="button" className="icon-button" aria-label="Cerrar" onClick={requestClose}><X size={18} aria-hidden="true" /></button>
+            <button type="button" className="icon-button" aria-label={t("close")} onClick={requestClose}><X size={18} aria-hidden="true" /></button>
           </header>
           {children}
         </div>

@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
+import { renderHook } from "../test/intl";
 import { describe, expect, it } from "vitest";
 import { useLoader } from "./useLoader";
 

@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { render } from "../test/intl";
 import { describe, expect, it } from "vitest";
 import { order } from "../test/fixtures";
 import { CartSummary } from "./CartSummary";

@@ -1,14 +1,17 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
-/** Error for a typed quantity, or null when it is a whole number within [min, max]. */
-export function quantityError(text: string, min: number, max: number): string | null {
-  if (text.trim() === "") return "Indica una cantidad.";
-  if (!/^\d+$/.test(text.trim())) return "Usa solo números enteros.";
+export type QuantityError = { key: "required" | "wholeNumbers" } | { key: "min"; min: number } | { key: "max"; max: number };
+
+/** Error (a message of the `quantity` namespace) for a typed quantity, or null for a whole number within [min, max]. */
+export function quantityError(text: string, min: number, max: number): QuantityError | null {
+  if (text.trim() === "") return { key: "required" };
+  if (!/^\d+$/.test(text.trim())) return { key: "wholeNumbers" };
   const n = Number(text);
-  if (n < min) return `La cantidad mínima es ${min}.`;
-  if (n > max) return `La cantidad máxima es ${max.toLocaleString("es")}.`;
+  if (n < min) return { key: "min", min };
+  if (n > max) return { key: "max", max };
   return null;
 }
 
@@ -28,6 +31,8 @@ export function QuantityInput({ value, onChange, min = 1, max = 10_000, label, d
   const [text, setText] = useState(String(value));
   const [lastValue, setLastValue] = useState(value);
   const errorId = useId();
+  const t = useTranslations("quantity");
+  const common = useTranslations("common");
 
   // Follow external changes (e.g. after saving) without clobbering what the user is typing.
   if (value !== lastValue) {
@@ -54,7 +59,7 @@ export function QuantityInput({ value, onChange, min = 1, max = 10_000, label, d
   return (
     <div className="quantity-input">
       <div className={`stepper ${error ? "invalid" : ""}`} role="group" aria-label={label}>
-        <button type="button" aria-label="Menos" disabled={disabled || (error === null && Number(text) <= min)} onClick={() => step(-1)}>−</button>
+        <button type="button" aria-label={common("less")} disabled={disabled || (error === null && Number(text) <= min)} onClick={() => step(-1)}>−</button>
         <input
           inputMode="numeric"
           aria-label={label}
@@ -66,9 +71,9 @@ export function QuantityInput({ value, onChange, min = 1, max = 10_000, label, d
           onBlur={commit}
           onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
         />
-        <button type="button" aria-label="Más" disabled={disabled || (error === null && Number(text) >= max)} onClick={() => step(1)}>+</button>
+        <button type="button" aria-label={common("more")} disabled={disabled || (error === null && Number(text) >= max)} onClick={() => step(1)}>+</button>
       </div>
-      {error && <p id={errorId} className="field-error" role="alert">{error}</p>}
+      {error && <p id={errorId} className="field-error" role="alert">{t(error.key, error)}</p>}
     </div>
   );
 }

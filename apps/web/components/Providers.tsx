@@ -3,6 +3,7 @@
 import { EventType, PublicClientApplication, type AuthenticationResult } from "@azure/msal-browser";
 import { MsalProvider } from "@azure/msal-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { DevAuthProvider, MsalAuthBridge, usePortalAuth } from "../lib/auth";
@@ -21,7 +22,7 @@ export function usePortalConfig(): PortalConfig {
 
 type State =
   | { kind: "loading" }
-  | { kind: "error"; message: string; retry?: boolean }
+  | { kind: "error"; reason: "redirectFailed" | "initFailed"; detail: unknown; retry?: boolean }
   | { kind: "unconfigured"; config: PortalConfig }
   | { kind: "ready"; config: PortalConfig; msal: PublicClientApplication }
   | { kind: "simulated"; config: PortalConfig };
@@ -33,11 +34,12 @@ function clearMsalInteraction() {
   }
 }
 
-export function describeAuthError(e: unknown): string {
+/** First line of an MSAL error with its code; `unknown` (already translated) when the error says nothing. */
+export function describeAuthError(e: unknown, unknown = "?"): string {
   if (e && typeof e === "object") {
     const { errorCode, errorMessage, message } = e as { errorCode?: string; errorMessage?: string; message?: string };
     const text = (errorMessage || message || "").split("\n")[0].trim();
-    return [errorCode, text].filter(Boolean).join(" — ") || "error desconocido";
+    return [errorCode, text].filter(Boolean).join(" — ") || unknown;
   }
   return String(e);
 }
@@ -53,8 +55,8 @@ export function createQueryClient() {
 }
 
 // The configuration comes from the server-rendered layout (Diagnóstico 4.1): no /api/config round trip before paint.
-async function bootstrap(config: PortalConfig): Promise<State> {
-  configureFormatting(config.locale, config.timeZone);
+async function bootstrap(config: PortalConfig, locale: string): Promise<State> {
+  configureFormatting(locale, config.timeZone);
   if (!isAuthConfigured(config)) return { kind: "unconfigured", config };
   // Development/E2E only: the server already refused this mode on a production build (lib/config.ts).
   if (isSimulatedAuth(config)) return { kind: "simulated", config };
@@ -79,7 +81,7 @@ async function bootstrap(config: PortalConfig): Promise<State> {
     console.error("Sign-in redirect failed", e);
     history.replaceState(null, "", window.location.pathname);
     clearMsalInteraction();
-    return { kind: "error", message: `No se pudo completar el inicio de sesión: ${describeAuthError(e)}`, retry: true };
+    return { kind: "error", reason: "redirectFailed", detail: e, retry: true };
   }
   const account = redirect?.account ?? msal.getAllAccounts()[0];
   if (account) msal.setActiveAccount(account);
@@ -99,13 +101,20 @@ export function Providers({ children, config }: { children: ReactNode; config: P
   const [state, setState] = useState<State>({ kind: "loading" });
   const [queryClient] = useState(createQueryClient);
   const router = useRouter();
+  const t = useTranslations();
+  const locale = useLocale();
 
   const start = useCallback(() => {
-    bootstrap(config).then(setState, (e) => {
+    bootstrap(config, locale).then(setState, (e) => {
       console.error("Sign-in initialization failed", e);
-      setState({ kind: "error", message: `No se pudo inicializar el inicio de sesión: ${describeAuthError(e)}`, retry: true });
+      setState({ kind: "error", reason: "initFailed", detail: e, retry: true });
     });
+    // The language can change later without re-running the sign-in bootstrap (formatting follows it below).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config]);
+
+  // Legacy formatters of lib/format.ts follow the active language too (screens move to useFormat()).
+  useEffect(() => configureFormatting(locale, config.timeZone), [locale, config.timeZone]);
 
   useEffect(start, [start]);
 
@@ -122,7 +131,7 @@ export function Providers({ children, config }: { children: ReactNode; config: P
   switch (state.kind) {
     case "loading":
       return (
-        <div className="app-skeleton" role="status" aria-label="Cargando el portal">
+        <div className="app-skeleton" role="status" aria-label={t("common.loadingPortal")}>
           <div className="topbar"><div className="topbar-row"><span className="brand"><span className="brand-mark" aria-hidden="true" />{config.brand.name}</span></div></div>
           <main className="content">
             <div className="skeleton skeleton-title" />
@@ -133,8 +142,8 @@ export function Providers({ children, config }: { children: ReactNode; config: P
     case "error":
       return (
         <main className="center">
-          <p className="alert" role="alert">{state.message}</p>
-          {state.retry && <button className="primary" onClick={retry}>Reintentar</button>}
+          <p className="alert" role="alert">{t(`auth.${state.reason}`, { detail: describeAuthError(state.detail, t("errors.unknownAuth")) })}</p>
+          {state.retry && <button className="primary" onClick={retry}>{t("common.retry")}</button>}
         </main>
       );
     case "unconfigured":
@@ -143,8 +152,8 @@ export function Providers({ children, config }: { children: ReactNode; config: P
           <main className="center card narrow">
             <h1>{state.config.brand.name}</h1>
             <p role="alert">
-              El inicio de sesión con Microsoft Entra ID no está configurado. Define <code>PORTAL_API_BASE_URL</code>,{" "}
-              <code>PORTAL_ENTRA_CLIENT_ID</code>, <code>PORTAL_ENTRA_TENANT_ID</code> y <code>PORTAL_ENTRA_API_SCOPE</code>.
+              {t("auth.unconfiguredBefore")} <code>PORTAL_API_BASE_URL</code>,{" "}
+              <code>PORTAL_ENTRA_CLIENT_ID</code>, <code>PORTAL_ENTRA_TENANT_ID</code> {t("auth.and")} <code>PORTAL_ENTRA_API_SCOPE</code>.
             </p>
           </main>
         </ConfigContext.Provider>

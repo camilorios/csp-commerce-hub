@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { usePortalConfig } from "../components/Providers";
 import { createApi, type Api } from "./api";
 import { usePortalAuth } from "./auth";
@@ -40,7 +41,8 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
   const { getToken } = auth;
   const config = usePortalConfig();
   const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"profile" | null>(null);
+  const t = useTranslations("errors");
   const [organizationId, setOrg] = useState<string | null>(null);
   const [profileVersion, setProfileVersion] = useState(0);
 
@@ -54,7 +56,7 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
       const stored = readStoredOrg();
       const valid = profile.organizations.find((o) => o.id === stored) ?? profile.organizations[0];
       setOrg(valid?.id ?? null);
-    }, () => !cancelled && setError("No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal."));
+    }, () => !cancelled && setError("profile"));
     return () => { cancelled = true; };
   }, [api, profileVersion]);
 
@@ -71,7 +73,7 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
 
   const signOut = auth.signOut;
 
-  if (!me) return <>{fallback(error)}</>;
+  if (!me) return <>{fallback(error ? t(error) : null)}</>;
   return (
     <SessionContext.Provider value={{ api, me, organizationId, setOrganizationId, refreshMe, signOut }}>
       {children}

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 
 // Static security headers. The Content-Security-Policy is set per request in `proxy.ts`, with a nonce
 // and the exact API origin read at runtime (Diagnóstico 8, CSP).
@@ -24,4 +25,7 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// next-intl without i18n routing (Diagnóstico UX-12): the request config picks the language per request; no middleware.
+const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
+
+export default withNextIntl(nextConfig);

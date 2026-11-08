@@ -1,6 +1,7 @@
 "use client";
 
 import { FlaskConical } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { DEV_SIGN_IN_ID, useDevSignIn, type DevUser } from "../lib/auth";
@@ -10,9 +11,11 @@ import { usePortalConfig } from "./Providers";
 export function DevSignIn({ next = "/portal" }: { next?: string }) {
   const config = usePortalConfig();
   const choose = useDevSignIn();
+  const t = useTranslations("auth.dev");
+  const common = useTranslations("common");
   const router = useRouter();
   const [users, setUsers] = useState<DevUser[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [selected, setSelected] = useState("");
 
   useEffect(() => {
@@ -23,7 +26,7 @@ export function DevSignIn({ next = "/portal" }: { next?: string }) {
         if (cancelled) return;
         setUsers(list);
         setSelected((s) => s || list[0]?.key || "");
-      }, () => !cancelled && setError("No se pudo obtener la lista de usuarios de prueba. ¿La API corre con Auth:Mode=Dev?"));
+      }, () => !cancelled && setError(true));
     return () => { cancelled = true; };
   }, [config.apiBaseUrl]);
 
@@ -39,24 +42,25 @@ export function DevSignIn({ next = "/portal" }: { next?: string }) {
 
   return (
     <form className="dev-sign-in card" onSubmit={submit} aria-labelledby="dev-sign-in-title">
-      <h2 id="dev-sign-in-title"><FlaskConical size={18} aria-hidden="true" /> Inicio de sesión simulado</h2>
-      <p className="muted small">Solo para desarrollo y pruebas: elige con qué usuario de prueba entrar.</p>
-      {error && <p className="alert" role="alert">{error}</p>}
-      <label htmlFor={DEV_SIGN_IN_ID}>Usuario de prueba</label>
+      <h2 id="dev-sign-in-title"><FlaskConical size={18} aria-hidden="true" /> {t("title")}</h2>
+      <p className="muted small">{t("hint")}</p>
+      {error && <p className="alert" role="alert">{t("usersFailed")}</p>}
+      <label htmlFor={DEV_SIGN_IN_ID}>{t("user")}</label>
       <select id={DEV_SIGN_IN_ID} value={selected} onChange={(e) => setSelected(e.target.value)} disabled={!users}>
-        {!users && <option value="">Cargando…</option>}
+        {!users && <option value="">{common("loading")}</option>}
         {users?.map((u) => <option key={u.key} value={u.key}>{u.name} — {u.description}</option>)}
       </select>
-      <button className="primary" type="submit" disabled={!users || !selected}>Entrar</button>
+      <button className="primary" type="submit" disabled={!users || !selected}>{t("enter")}</button>
     </form>
   );
 }
 
 /** Always-visible notice while the simulated sign-in is active. */
 export function DevModeBanner({ userLabel }: { userLabel: string | null }) {
+  const t = useTranslations("auth.dev");
   return (
     <p className="dev-banner">
-      <FlaskConical size={14} aria-hidden="true" /> Modo de desarrollo: inicio de sesión simulado{userLabel ? ` como ${userLabel}` : ""}. No usar en producción.
+      <FlaskConical size={14} aria-hidden="true" /> {t("banner", { user: userLabel ?? "none" })}
     </p>
   );
 }

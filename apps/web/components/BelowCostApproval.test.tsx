@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { render } from "../test/intl";
 import { describe, expect, it } from "vitest";
 import { BelowCostApproval, belowCostReady, noBelowCost } from "./BelowCostApproval";
 

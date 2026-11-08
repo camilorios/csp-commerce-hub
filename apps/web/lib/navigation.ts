@@ -1,22 +1,26 @@
+import type { Messages } from "../i18n/messages";
 import type { Me } from "./types";
 import { isFinance, isPartnerManager } from "./permissions";
 
+/** Destinations; `label` and `description` are message keys in the `nav` namespace (Diagnóstico UX-12). */
 export interface NavItem {
   href: string;
-  label: string;
-  description?: string;
+  label: NavKey;
+  description?: NavKey;
 }
+
+export type NavKey = keyof Messages["nav"];
 
 /** Customer self-service portal: what a customer's users see for their own organization. */
 export function customerNavigation(me: Me): NavItem[] {
   if (me.organizations.length === 0) return [];
   return [
-    { href: "/portal", label: "Inicio" },
-    { href: "/portal/catalog", label: "Marketplace" },
-    { href: "/portal/solutions", label: "Soluciones" },
-    { href: "/portal/subscriptions", label: "Mis suscripciones" },
-    { href: "/portal/orders", label: "Pedidos" },
-    { href: "/portal/statements", label: "Facturación" },
+    { href: "/portal", label: "home" },
+    { href: "/portal/catalog", label: "marketplace" },
+    { href: "/portal/solutions", label: "solutions" },
+    { href: "/portal/subscriptions", label: "subscriptions" },
+    { href: "/portal/orders", label: "orders" },
+    { href: "/portal/statements", label: "billing" },
   ];
 }
 
@@ -24,19 +28,19 @@ export function customerNavigation(me: Me): NavItem[] {
 export function partnerNavigation(me: Me): NavItem[] {
   const items: NavItem[] = [];
   if (!me.isPartnerStaff) return items;
-  items.push({ href: "/portal/admin", label: "Resumen", description: "Guía de prueba y estado general" });
+  items.push({ href: "/portal/admin", label: "summary", description: "summaryDescription" });
   if (isPartnerManager(me)) {
     items.push(
-      { href: "/portal/admin/approvals", label: "Aprobaciones", description: "Pedidos de clientes por revisar" },
-      { href: "/portal/admin/quotes", label: "Cotizaciones", description: "Servicios profesionales solicitados" },
-      { href: "/portal/admin/organizations", label: "Clientes y accesos", description: "Clientes CSP, usuarios y solicitudes" },
-      { href: "/portal/admin/catalog", label: "Catálogo y precios", description: "Productos del marketplace" },
-      { href: "/portal/admin/use-cases", label: "Soluciones", description: "Recomendaciones de licencias por caso de uso" },
-      { href: "/portal/admin/sync", label: "Partner Center", description: "Sincronización con Microsoft" },
+      { href: "/portal/admin/approvals", label: "approvals", description: "approvalsDescription" },
+      { href: "/portal/admin/quotes", label: "quotes", description: "quotesDescription" },
+      { href: "/portal/admin/organizations", label: "organizations", description: "organizationsDescription" },
+      { href: "/portal/admin/catalog", label: "catalog", description: "catalogDescription" },
+      { href: "/portal/admin/use-cases", label: "useCases", description: "useCasesDescription" },
+      { href: "/portal/admin/sync", label: "sync", description: "syncDescription" },
     );
   }
   if (isFinance(me)) {
-    items.push({ href: "/portal/admin/billing", label: "Facturación", description: "Conciliación, rentabilidad y estados de cuenta" });
+    items.push({ href: "/portal/admin/billing", label: "billing", description: "billingDescription" });
   }
   return items;
 }

@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import { render } from "../../test/intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customerAdmin, customerUser, order, USER } from "../../test/fixtures";
 import type { CatalogItem, Me, Subscription } from "../../lib/types";

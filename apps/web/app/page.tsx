@@ -1,9 +1,10 @@
 "use client";
 
-import { useIsAuthenticated, useMsal } from "@azure/msal-react";
 import { BadgeCheck, Layers, Receipt, ShieldCheck, ShoppingCart, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { DevSignIn } from "../components/DevSignIn";
 import { usePortalConfig } from "../components/Providers";
+import { usePortalAuth } from "../lib/auth";
 
 const benefits = [
   { icon: ShoppingCart, title: "Compra en minutos", text: "Microsoft 365, Azure y complementos con precios en USD para tu empresa." },
@@ -15,8 +16,8 @@ const benefits = [
 /** Landing page: the customer's first impression (Diagnóstico 5.1-7). */
 export default function Home() {
   const config = usePortalConfig();
-  const { instance } = useMsal();
-  const signedIn = useIsAuthenticated();
+  const auth = usePortalAuth();
+  const signedIn = auth.signedIn;
 
   return (
     <main className="landing">
@@ -27,8 +28,10 @@ export default function Home() {
         <div className="actions">
           {signedIn ? (
             <Link className="button primary" href="/portal">Ir al portal</Link>
+          ) : auth.simulated ? (
+            <DevSignIn />
           ) : (
-            <button className="primary" onClick={() => instance.loginRedirect({ scopes: [config.entra.apiScope] })}>
+            <button className="primary" onClick={auth.signIn}>
               Iniciar sesión con Microsoft
             </button>
           )}

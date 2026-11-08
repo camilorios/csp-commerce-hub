@@ -43,6 +43,7 @@ public static class MeEndpoints
             .OrderBy(x => x.Name)
             .ToListAsync(ct);
         var roles = Security.PartnerRoles.All.Where(http.User.IsInRole).ToList();
+        await RememberEmailAsync(http, user, db, ct);
 
         // Self-service onboarding: a customer-tenant user with no membership gets a pending request for their own
         // tenant's organization, which the partner approves. Nothing is granted automatically.
@@ -103,7 +104,13 @@ public static class MeEndpoints
         }
         if (!await db.OrganizationMemberships.AnyAsync(m => m.OrganizationId == org.Id && m.UserObjectId == request.UserObjectId, ct))
         {
-            db.OrganizationMemberships.Add(new OrganizationMembership { OrganizationId = org.Id, UserObjectId = request.UserObjectId, Role = decision.Role });
+            db.OrganizationMemberships.Add(new OrganizationMembership
+            {
+                OrganizationId = org.Id,
+                UserObjectId = request.UserObjectId,
+                Role = decision.Role,
+                Email = NotificationAddress(request.UserPrincipalName),
+            });
         }
         request.Status = AccessRequestStatus.Approved;
         request.DecidedBy = user.ObjectId;
@@ -127,6 +134,41 @@ public static class MeEndpoints
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
+
+    /// <summary>
+    /// Keeps each membership's notification address current with the account the user signs in with (Diagnóstico
+    /// BE-10). Only memberships of organizations the caller can see, and only when the address changed.
+    /// </summary>
+    private static async Task RememberEmailAsync(HttpContext http, ICurrentUser user, AppDbContext db, CancellationToken ct)
+    {
+        var email = NotificationAddress(http.User.FindFirst("email")?.Value) ?? NotificationAddress(http.User.FindFirst(UserPrincipalNameClaim)?.Value);
+        if (email is null || user.ObjectId is not { } oid)
+        {
+            return;
+        }
+        var stale = await db.OrganizationMemberships
+            .Where(m => m.UserObjectId == oid && (m.Email == null || m.Email != email) && db.Organizations.Any(o => o.Id == m.OrganizationId))
+            .ToListAsync(ct);
+        if (stale.Count == 0)
+        {
+            return;
+        }
+        stale.ForEach(m => m.Email = email);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent sign-in or an admin edit won; the next sign-in refreshes the address.
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>A plausible mailbox address, or null.</summary>
+    internal static string? NotificationAddress(string? value) =>
+        value?.Trim() is { Length: > 3 and <= OrganizationMembership.EmailMaxLength } v && v.IndexOf('@') is > 0 and var at && at < v.Length - 1 && !v.Contains(' ')
+            ? v : null;
 
     private static string? Clip(string? value, int max) => value is { Length: var l } && l > max ? value[..max] : value;
 }

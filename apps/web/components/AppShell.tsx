@@ -10,12 +10,16 @@ import { Menu } from "./ui/Menu";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 
-function CartBadge() {
+export function CartBadge() {
   const count = useCartCount();
   return (
-    <Link href="/portal/cart" className="cart-link" aria-label={`Carrito, ${count} productos`}>
+    // The accessible name starts with the visible text ("Carrito 2") and the rest is visually hidden, so voice control
+    // users can say what they see (WCAG 2.5.3, axe label-content-name-mismatch, Diagnóstico 4.6).
+    <Link href="/portal/cart" className="cart-link">
       <ShoppingCart size={20} aria-hidden="true" />
-      Carrito{count > 0 && <span className="count">{count}</span>}
+      Carrito{" "}
+      {count > 0 && <span className="count">{count}</span>}{" "}
+      <span className="sr-only">{count === 0 ? "vacío" : count === 1 ? "producto" : "productos"}</span>
     </Link>
   );
 }

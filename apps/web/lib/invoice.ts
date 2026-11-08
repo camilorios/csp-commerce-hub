@@ -1,12 +1,11 @@
 import type { Statement, StatementLine, StatementLineCategory } from "./types";
 
-const month = new Intl.DateTimeFormat("es", { month: "long", year: "numeric", timeZone: "UTC" });
-
-/** "Septiembre 2026" from the statement's billing period (falls back to its number). */
-export function invoiceMonth(s: Pick<Statement, "periodStart" | "number">): string {
-  if (!s.periodStart) return s.number;
-  const text = month.format(new Date(s.periodStart));
-  return text.charAt(0).toUpperCase() + text.slice(1);
+/**
+ * "Septiembre de 2026" / "September 2026" from the statement's billing period (falls back to its number). `month` is
+ * `useFormat().month`, so the name follows the active language.
+ */
+export function invoiceMonth(s: Pick<Statement, "periodStart" | "number">, month: (iso: string) => string): string {
+  return s.periodStart ? month(s.periodStart) : s.number;
 }
 
 export interface InvoiceRow {

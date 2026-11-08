@@ -15,7 +15,7 @@ describe("orderTimeline", () => {
 
   it("shows where a rejection happened and why", () => {
     const steps = orderTimeline(order({ status: "Rejected", submittedAt: "2026-10-30T10:00:00Z", rejectionReason: "Sin presupuesto este mes" }));
-    expect(steps[1]).toMatchObject({ state: "failed", detail: "Rechazado: Sin presupuesto este mes" });
+    expect(steps[1]).toMatchObject({ state: "failed", detail: { kind: "rejected", reason: "Sin presupuesto este mes" } });
   });
 });
 

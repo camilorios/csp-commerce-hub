@@ -1,15 +1,16 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useErrorMessage, useFormat, useLabels } from "../../../../lib/i18n";
 import { useMemo, useState } from "react";
 import { BulkImport } from "../../../../components/BulkImport";
 import { PriceListBuilder } from "../../../../components/PriceListBuilder";
 import { effectiveMargin, managedServicesTemplate, withPublication } from "../../../../lib/catalogAdmin";
-import { formatUsd, termLabel } from "../../../../lib/format";
 import { toneFor } from "../../../../lib/marketplace";
 import { isPartnerManager } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import type { CatalogItemAdmin } from "../../../../lib/types";
-import { errorMessage, useLoader } from "../../../../lib/useLoader";
+import { useLoader } from "../../../../lib/useLoader";
 import { CategoryChips, CategorySetup, ManagedServicesSetup, CategoryForm } from "../../../../components/catalog-admin/Categories";
 import { ItemEditor } from "../../../../components/catalog-admin/ItemEditor";
 import { NewItemWizard } from "../../../../components/catalog-admin/NewItemWizard";
@@ -31,8 +32,14 @@ export default function CatalogAdminPage() {
 
   const cats = useMemo(() => categories.data ?? [], [categories.data]);
   const catIndex = useMemo(() => new Map(cats.map((c, i) => [c.id, { cat: c, index: i }])), [cats]);
+  const t = useTranslations("catalogAdmin");
+  const common = useTranslations("common");
+  const price = useTranslations("price");
+  const format = useFormat();
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
 
-  if (!manager) return <p className="alert" role="alert">Esta sección es solo para operadores del partner.</p>;
+  if (!manager) return <p className="alert" role="alert">{common("partnerOnly")}</p>;
 
   const all = items.data ?? [];
   const term = search.trim().toLowerCase();
@@ -46,7 +53,7 @@ export default function CatalogAdminPage() {
     setMessage(null);
     try {
       await api.updateItem(item.id, withPublication(item, !item.isPublished));
-      setMessage({ ok: true, text: item.isPublished ? `"${item.name}" ya no se muestra a los clientes.` : `"${item.name}" publicado en el marketplace.` });
+      setMessage({ ok: true, text: item.isPublished ? t("unpublished", { name: item.name }) : t("publishedMessage", { name: item.name }) });
       items.reload();
     } catch (e) {
       setMessage({ ok: false, text: errorMessage(e) });
@@ -57,19 +64,19 @@ export default function CatalogAdminPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>Catálogo y precios</h1>
-          <p className="muted">Lo que publiques aquí es lo que cada cliente ve en su marketplace. Los clientes nunca ven tu costo ni tu margen.</p>
+          <h1>{t("title")}</h1>
+          <p className="muted">{t("lead")}</p>
         </div>
         <label className="search">
-          <span className="sr-only">Buscar en el catálogo</span>
-          <input type="search" placeholder="Buscar producto o SKU…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <span className="sr-only">{t("searchLabel")}</span>
+          <input type="search" placeholder={t("searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
       </div>
 
       <ol className="howto">
-        <li><strong>Sube</strong> la lista de precios de Partner Center y elige las licencias más vendidas (abajo).</li>
-        <li><strong>Edita</strong> nombre, características, costo y margen o precio fijo.</li>
-        <li><strong>Publica</strong> para todos los clientes o solo para algunos, con precios especiales por cliente.</li>
+        {(["upload", "edit", "publish"] as const).map((k) => (
+          <li key={k}>{t.rich(`howto.${k}`, { strong: (chunks) => <strong>{chunks}</strong> })}</li>
+        ))}
       </ol>
 
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
@@ -77,19 +84,19 @@ export default function CatalogAdminPage() {
       <BelowCostPanel version={all.length} />
       {categories.data && cats.length === 0 && <CategorySetup onDone={categories.reload} />}
       {categories.data && !cats.some((c) => c.slug === managedServicesTemplate.category.slug) && (
-        <ManagedServicesSetup categories={cats} onDone={(n) => { categories.reload(); items.reload(); setStatus("draft"); setMessage({ ok: true, text: `Categoría "Servicios administrados" y ${n} planes creados como borradores. Edítalos y publícalos.` }); }} />
+        <ManagedServicesSetup categories={cats} onDone={(n) => { categories.reload(); items.reload(); setStatus("draft"); setMessage({ ok: true, text: t("managedCreated", { count: n }) }); }} />
       )}
 
       <CategoryChips categories={cats} items={all} selected={categoryId} onSelect={setCategoryId} />
-      <div className="segmented" role="group" aria-label="Estado">
-        {([["all", "Todos", all.length], ["published", "Publicados", count((i) => i.isPublished)], ["draft", "Borradores", count((i) => !i.isPublished)]] as const).map(([k, label, n]) => (
-          <button key={k} aria-pressed={status === k} onClick={() => setStatus(k)}>{label} ({n})</button>
+      <div className="segmented" role="group" aria-label={t("status")}>
+        {([["all", all.length], ["published", count((i) => i.isPublished)], ["draft", count((i) => !i.isPublished)]] as const).map(([k, n]) => (
+          <button key={k} aria-pressed={status === k} onClick={() => setStatus(k)}>{t(`filter.${k}`, { count: n })}</button>
         ))}
       </div>
 
       {items.error && <p className="alert" role="alert">{items.error}</p>}
-      {items.loading && <p className="muted" role="status">Cargando catálogo…</p>}
-      {items.data && visible.length === 0 && <div className="empty card"><p className="muted">{all.length === 0 ? "El catálogo está vacío. Importa productos desde Partner Center abajo." : "No hay productos con estos filtros."}</p></div>}
+      {items.loading && <p className="muted" role="status">{t("loading")}</p>}
+      {items.data && visible.length === 0 && <div className="empty card"><p className="muted">{all.length === 0 ? t("empty") : t("noMatches")}</p></div>}
 
       <div className="admin-grid">
         {visible.map((i) => {
@@ -98,26 +105,26 @@ export default function CatalogAdminPage() {
           return (
             <article key={i.id} className={`admin-card ${toneFor(c?.cat.slug, c?.index)}`}>
               <div className="plan-tags">
-                {c?.cat.group === "AddOn" && <span className="tag">Add-on</span>}
-                <span className="tag tone">{c?.cat.name ?? "Sin categoría"}</span>
+                {c?.cat.group === "AddOn" && <span className="tag">{price("addOn")}</span>}
+                <span className="tag tone">{c?.cat.name ?? t("noCategory")}</span>
                 {i.badge && <span className="ribbon">{i.badge}</span>}
-                {i.isFeatured && <span className="tag">★ Destacado</span>}
+                {i.isFeatured && <span className="tag">{t("featured")}</span>}
               </div>
               <h3>{i.name}</h3>
-              <p className="muted small">{termLabel(i.termDuration, i.billingCycle)} · <code>{i.sku}</code></p>
+              <p className="muted small">{labels.termAndCycle(i.termDuration, i.billingCycle)} · <code>{i.sku}</code></p>
               <dl className="money">
-                <div><dt>Costo</dt><dd>{formatUsd(i.costUsd)}</dd></div>
-                <div><dt>{i.fixedListPriceUsd !== null ? "Precio fijo" : "Margen"}</dt><dd>{i.fixedListPriceUsd !== null ? formatUsd(i.fixedListPriceUsd) : `${i.defaultMarginPercent} %`}</dd></div>
-                <div><dt>Precio cliente</dt><dd><strong>{formatUsd(i.listPrice.unitPriceUsd)}</strong></dd></div>
+                <div><dt>{t("cost")}</dt><dd>{format.usd(i.costUsd)}</dd></div>
+                <div><dt>{i.fixedListPriceUsd !== null ? t("fixedPrice") : t("margin")}</dt><dd>{i.fixedListPriceUsd !== null ? format.usd(i.fixedListPriceUsd) : t("percent", { value: i.defaultMarginPercent })}</dd></div>
+                <div><dt>{t("customerPrice")}</dt><dd><strong>{format.usd(i.listPrice.unitPriceUsd)}</strong></dd></div>
               </dl>
-              {margin !== null && margin < 0 && <p className="alert small">Precio por debajo del costo ({margin} %).</p>}
+              {margin !== null && margin < 0 && <p className="alert small">{t("belowCost", { margin })}</p>}
               <p className="small">
-                <span className={`badge ${i.isPublished ? "ok" : ""}`}>{i.isPublished ? "Publicado" : "Borrador"}</span>{" "}
-                <span className="muted">{i.publishToAllCustomers ? "Todos los clientes" : `${i.audience.length} cliente${i.audience.length === 1 ? "" : "s"}`}</span>
+                <span className={`badge ${i.isPublished ? "ok" : ""}`}>{i.isPublished ? t("published") : t("draft")}</span>{" "}
+                <span className="muted">{i.publishToAllCustomers ? t("allCustomers") : t("customerCount", { count: i.audience.length })}</span>
               </p>
               <div className="actions">
-                <button className="primary" onClick={() => setEditing(i)}>Editar</button>
-                <button onClick={() => togglePublish(i)}>{i.isPublished ? "Despublicar" : "Publicar"}</button>
+                <button className="primary" onClick={() => setEditing(i)}>{t("edit")}</button>
+                <button onClick={() => togglePublish(i)}>{i.isPublished ? t("unpublish") : t("publish")}</button>
               </div>
             </article>
           );
@@ -125,19 +132,19 @@ export default function CatalogAdminPage() {
       </div>
 
       <details className="card add-panel" open={items.data?.length === 0}>
-        <summary><strong>Construir el catálogo desde la lista de precios de Partner Center</strong> <span className="muted">· recomendado</span></summary>
+        <summary><strong>{t("buildFromPriceList")}</strong> <span className="muted">{t("recommended")}</span></summary>
         <PriceListBuilder categories={cats} onCategoriesChanged={categories.reload} onChanged={(text) => { setMessage({ ok: true, text }); items.reload(); }} />
       </details>
       <details className="card add-panel">
-        <summary><strong>+ Importar varios productos (costo manual)</strong></summary>
-        <BulkImport categories={cats} items={all} onCreated={(n) => { setMessage({ ok: true, text: `${n} borrador${n === 1 ? "" : "es"} creado${n === 1 ? "" : "s"}. Edítalos y publícalos.` }); setStatus("draft"); items.reload(); }} />
+        <summary><strong>{t("bulkImport")}</strong></summary>
+        <BulkImport categories={cats} items={all} onCreated={(n) => { setMessage({ ok: true, text: t("draftsCreated", { count: n }) }); setStatus("draft"); items.reload(); }} />
       </details>
       <details className="card add-panel">
-        <summary><strong>+ Agregar un producto desde Partner Center</strong></summary>
-        <NewItemWizard categories={cats} onCreated={(created) => { setMessage({ ok: true, text: `"${created.name}" creado. Complétalo y publícalo.` }); items.reload(); setEditing(created); }} />
+        <summary><strong>{t("addFromPartnerCenter")}</strong></summary>
+        <NewItemWizard categories={cats} onCreated={(created) => { setMessage({ ok: true, text: t("created", { name: created.name }) }); items.reload(); setEditing(created); }} />
       </details>
       <details className="card add-panel">
-        <summary><strong>Categorías</strong> <span className="muted">({cats.length})</span></summary>
+        <summary><strong>{t("categories")}</strong> <span className="muted">({cats.length})</span></summary>
         <CategoryForm categories={cats} onCreated={categories.reload} />
       </details>
 
@@ -146,7 +153,7 @@ export default function CatalogAdminPage() {
           item={editing}
           categories={cats}
           onClose={() => setEditing(null)}
-          onSaved={(saved) => { setEditing(null); setMessage({ ok: true, text: `"${saved.name}" guardado.` }); items.reload(); }}
+          onSaved={(saved) => { setEditing(null); setMessage({ ok: true, text: t("saved", { name: saved.name }) }); items.reload(); }}
         />
       )}
     </>

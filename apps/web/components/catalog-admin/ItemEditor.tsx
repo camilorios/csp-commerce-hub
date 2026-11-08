@@ -1,15 +1,16 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useErrorMessage, useFormat } from "../../lib/i18n";
 import { useState } from "react";
 import { Dialog } from "../ui/Dialog";
 import { BelowCostApproval, belowCostReady, noBelowCost, type BelowCostDecision } from "../BelowCostApproval";
 import { PlanCard } from "../PlanCard";
 import { effectiveMargin, listPrice, withPublication } from "../../lib/catalogAdmin";
-import { formatUsd } from "../../lib/format";
 import { toneFor } from "../../lib/marketplace";
 import { useSession } from "../../lib/session";
 import type { CatalogItemAdmin, Category, OrganizationSummary } from "../../lib/types";
-import { errorMessage, useLoader } from "../../lib/useLoader";
+import { useLoader } from "../../lib/useLoader";
 
 
 export function ItemEditor({ item, categories, onClose, onSaved }: {
@@ -43,6 +44,10 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
   const dirty = JSON.stringify(form) !== initialForm || audience !== item.audience;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const t = useTranslations("itemEditor");
+  const card = useTranslations("productCard");
+  const format = useFormat();
+  const errorMessage = useErrorMessage();
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const cost = Number(form.costUsd) || 0;
@@ -84,81 +89,81 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
   }
 
   return (
-    <Dialog title="Editar producto" open onClose={onClose} dirty={dirty}>
+    <Dialog title={t("title")} open onClose={onClose} dirty={dirty}>
         <div className="editor">
           <form className="editor-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <fieldset>
-              <legend>Cómo se muestra</legend>
-              <label>Nombre visible<input value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={200} /></label>
+              <legend>{t("display")}</legend>
+              <label>{t("name")}<input value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={200} /></label>
               <label>
-                Categoría
+                {t("category")}
                 <select value={form.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
                   {(["Plan", "AddOn"] as const).map((g) => (
-                    <optgroup key={g} label={g === "Plan" ? "Planes" : "Add-ons"}>
+                    <optgroup key={g} label={g === "Plan" ? t("plans") : t("addOns")}>
                       {categories.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </optgroup>
                   ))}
                 </select>
               </label>
               <div className="row">
-                <label>Etiqueta<input value={form.badge} onChange={(e) => set("badge", e.target.value)} maxLength={30} placeholder="Más vendido" /></label>
-                <label className="check"><input type="checkbox" checked={form.isFeatured} onChange={(e) => set("isFeatured", e.target.checked)} /> Destacar en “Más populares”</label>
+                <label>{t("badge")}<input value={form.badge} onChange={(e) => set("badge", e.target.value)} maxLength={30} placeholder={t("badgePlaceholder")} /></label>
+                <label className="check"><input type="checkbox" checked={form.isFeatured} onChange={(e) => set("isFeatured", e.target.checked)} /> {t("feature")}</label>
               </div>
-              <label>Ideal para<input value={form.bestFor} onChange={(e) => set("bestFor", e.target.value)} maxLength={200} placeholder="Pymes de hasta 300 usuarios" /></label>
-              <label>Características (una por línea, máx. 10)<textarea rows={5} value={form.highlights} onChange={(e) => set("highlights", e.target.value)} placeholder={"Teams, Exchange y SharePoint\n1 TB de OneDrive\nApps de escritorio"} /></label>
-              <label>Descripción<textarea rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
+              <label>{t("bestFor")}<input value={form.bestFor} onChange={(e) => set("bestFor", e.target.value)} maxLength={200} placeholder={t("bestForPlaceholder")} /></label>
+              <label>{t("highlights")}<textarea rows={5} value={form.highlights} onChange={(e) => set("highlights", e.target.value)} placeholder={t("highlightsPlaceholder")} /></label>
+              <label>{t("description")}<textarea rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
             </fieldset>
 
             <fieldset>
-              <legend>Precio</legend>
+              <legend>{t("price")}</legend>
               {isService && (
-                <label className="check"><input type="checkbox" checked={form.isQuoteOnly} onChange={(e) => set("isQuoteOnly", e.target.checked)} /> Precio a medida: el cliente solicita cotización en lugar de comprar</label>
+                <label className="check"><input type="checkbox" checked={form.isQuoteOnly} onChange={(e) => set("isQuoteOnly", e.target.checked)} /> {t("quoteOnly")}</label>
               )}
-              <label>{isService ? "Costo de entrega (USD por usuario)" : "Costo partner (USD por licencia)"}<input type="number" min="0" step="0.01" value={form.costUsd} onChange={(e) => set("costUsd", e.target.value)} /></label>
-              <div className="segmented" role="radiogroup" aria-label="Cómo calcular el precio">
-                <button type="button" aria-pressed={form.pricing === "margin"} onClick={() => set("pricing", "margin")}>Margen sobre costo</button>
-                <button type="button" aria-pressed={form.pricing === "fixed"} onClick={() => set("pricing", "fixed")}>Precio fijo</button>
+              <label>{isService ? t("deliveryCost") : t("partnerCost")}<input type="number" min="0" step="0.01" value={form.costUsd} onChange={(e) => set("costUsd", e.target.value)} /></label>
+              <div className="segmented" role="radiogroup" aria-label={t("howToPrice")}>
+                <button type="button" aria-pressed={form.pricing === "margin"} onClick={() => set("pricing", "margin")}>{t("marginOnCost")}</button>
+                <button type="button" aria-pressed={form.pricing === "fixed"} onClick={() => set("pricing", "fixed")}>{t("fixedPrice")}</button>
               </div>
               {form.pricing === "margin"
-                ? <label>Margen (%)<input type="number" min="0" max="300" step="0.5" value={form.marginPercent} onChange={(e) => set("marginPercent", e.target.value)} /></label>
-                : <label>Precio al cliente (USD)<input type="number" min="0.01" step="0.01" value={form.fixedPrice} onChange={(e) => set("fixedPrice", e.target.value)} /></label>}
+                ? <label>{t("marginPercent")}<input type="number" min="0" max="300" step="0.5" value={form.marginPercent} onChange={(e) => set("marginPercent", e.target.value)} /></label>
+                : <label>{t("customerPriceUsd")}<input type="number" min="0.01" step="0.01" value={form.fixedPrice} onChange={(e) => set("fixedPrice", e.target.value)} /></label>}
               <BelowCostApproval priceUsd={price} costUsd={cost} isPlatformAdmin={isPlatformAdmin} value={belowCost} onChange={setBelowCost} />
               <dl className="money">
-                <div><dt>Precio cliente</dt><dd><strong>{formatUsd(price)}</strong></dd></div>
-                <div><dt>Ganancia / licencia</dt><dd>{formatUsd(price - cost)}</dd></div>
-                <div><dt>Margen real</dt><dd className={margin !== null && margin < 0 ? "bad" : ""}>{margin === null ? "—" : `${margin} %`}</dd></div>
+                <div><dt>{t("customerPrice")}</dt><dd><strong>{format.usd(price)}</strong></dd></div>
+                <div><dt>{t("profit")}</dt><dd>{format.usd(price - cost)}</dd></div>
+                <div><dt>{t("realMargin")}</dt><dd className={margin !== null && margin < 0 ? "bad" : ""}>{margin === null ? "—" : t("percent", { value: margin })}</dd></div>
               </dl>
             </fieldset>
 
             <fieldset>
-              <legend>Publicación</legend>
-              <label className="check"><input type="checkbox" checked={form.isPublished} onChange={(e) => set("isPublished", e.target.checked)} /> Publicado en el marketplace</label>
-              <div className="segmented" role="radiogroup" aria-label="Quién lo ve">
-                <button type="button" aria-pressed={form.publishToAll} onClick={() => set("publishToAll", true)}>Todos los clientes</button>
-                <button type="button" aria-pressed={!form.publishToAll} onClick={() => set("publishToAll", false)}>Clientes seleccionados</button>
+              <legend>{t("publication")}</legend>
+              <label className="check"><input type="checkbox" checked={form.isPublished} onChange={(e) => set("isPublished", e.target.checked)} /> {t("published")}</label>
+              <div className="segmented" role="radiogroup" aria-label={t("whoSees")}>
+                <button type="button" aria-pressed={form.publishToAll} onClick={() => set("publishToAll", true)}>{t("allCustomers")}</button>
+                <button type="button" aria-pressed={!form.publishToAll} onClick={() => set("publishToAll", false)}>{t("selectedCustomers")}</button>
               </div>
               {!form.publishToAll && <AudiencePicker audience={audience} onChange={setAudience} />}
             </fieldset>
 
             {error && <p className="alert" role="alert">{error}</p>}
             <div className="actions">
-              <button type="submit" className="primary" disabled={busy || form.name.trim().length < 2 || !belowCostReady(price, cost, belowCost)}>{busy ? "Guardando…" : "Guardar"}</button>
-              <button type="button" onClick={onClose}>Cancelar</button>
+              <button type="submit" className="primary" disabled={busy || form.name.trim().length < 2 || !belowCostReady(price, cost, belowCost)}>{busy ? t("saving") : t("save")}</button>
+              <button type="button" onClick={onClose}>{t("cancel")}</button>
             </div>
 
             <CustomerPrices item={item} cost={cost} />
           </form>
 
-          <aside className="preview" aria-label="Vista previa">
-            <p className="eyebrow">Así lo verá el cliente</p>
+          <aside className="preview" aria-label={t("preview")}>
+            <p className="eyebrow">{t("previewTitle")}</p>
             <PlanCard
-              data={{ name: form.name || "Nombre del producto", description: form.description || null, kind: item.kind, termDuration: item.termDuration,
+              data={{ name: form.name || t("namePlaceholder"), description: form.description || null, kind: item.kind, termDuration: item.termDuration,
                 billingCycle: item.billingCycle, priceUsd: price, badge: form.badge || null, bestFor: form.bestFor || null, highlights, isFeatured: form.isFeatured, isQuoteOnly: isService && form.isQuoteOnly }}
               categoryName={category?.name}
               tone={tone}
               variant={category?.group === "AddOn" ? "addon" : form.isFeatured ? "featured" : "plan"}
             >
-              <button className={category?.group === "AddOn" ? "outline" : "primary"} disabled>{category?.group === "AddOn" ? "Agregar al plan →" : "Agregar"}</button>
+              <button className={category?.group === "AddOn" ? "outline" : "primary"} disabled>{category?.group === "AddOn" ? card("addToPlan") : card("add")}</button>
             </PlanCard>
           </aside>
         </div>
@@ -171,6 +176,7 @@ export function useOrgSearch() {
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<OrganizationSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const errorMessage = useErrorMessage();
   async function find() {
     setError(null);
     try {
@@ -184,24 +190,25 @@ export function useOrgSearch() {
 
 export function AudiencePicker({ audience, onChange }: { audience: CatalogItemAdmin["audience"]; onChange: (a: CatalogItemAdmin["audience"]) => void }) {
   const s = useOrgSearch();
+  const t = useTranslations("itemEditor");
   return (
     <div className="stack">
       <div className="chips">
-        {audience.length === 0 && <span className="muted small">Ningún cliente seleccionado todavía.</span>}
+        {audience.length === 0 && <span className="muted small">{t("noAudience")}</span>}
         {audience.map((a) => (
           <span key={a.organizationId} className="chip selected">
-            {a.name} <button type="button" className="link" aria-label={`Quitar ${a.name}`} onClick={() => onChange(audience.filter((x) => x.organizationId !== a.organizationId))}>×</button>
+            {a.name} <button type="button" className="link" aria-label={t("removeName", { name: a.name })} onClick={() => onChange(audience.filter((x) => x.organizationId !== a.organizationId))}>×</button>
           </span>
         ))}
       </div>
       <div className="actions">
-        <label>Buscar cliente<input value={s.term} onChange={(e) => s.setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void s.find(); } }} placeholder="Nombre del cliente" /></label>
-        <button type="button" onClick={s.find} disabled={s.term.trim().length < 2}>Buscar</button>
+        <label>{t("searchCustomer")}<input value={s.term} onChange={(e) => s.setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void s.find(); } }} placeholder={t("customerName")} /></label>
+        <button type="button" onClick={s.find} disabled={s.term.trim().length < 2}>{t("search")}</button>
       </div>
       {s.error && <p className="alert small">{s.error}</p>}
       {s.results && (
         <div className="chips">
-          {s.results.length === 0 && <span className="muted small">Sin resultados.</span>}
+          {s.results.length === 0 && <span className="muted small">{t("noResults")}</span>}
           {s.results.filter((o) => !audience.some((a) => a.organizationId === o.id)).map((o) => (
             <button type="button" key={o.id} className="chip" onClick={() => onChange([...audience, { organizationId: o.id, name: o.name }])}>+ {o.name}</button>
           ))}
@@ -223,6 +230,9 @@ export function CustomerPrices({ item, cost }: { item: CatalogItemAdmin; cost: n
   const isPlatformAdmin = me.partnerRoles.includes("PlatformAdmin");
   const [belowCost, setBelowCost] = useState<BelowCostDecision>(noBelowCost);
   const candidate = value === "" ? cost : listPrice(cost, Number(value), mode === "fixed" ? Number(value) : null);
+  const t = useTranslations("itemEditor");
+  const format = useFormat();
+  const errorMessage = useErrorMessage();
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -236,17 +246,17 @@ export function CustomerPrices({ item, cost }: { item: CatalogItemAdmin; cost: n
 
   return (
     <fieldset>
-      <legend>Precios especiales por cliente</legend>
-      <p className="muted small">Sustituyen el precio de lista solo para ese cliente.</p>
-      {prices.data?.length === 0 && <p className="muted small">Ningún cliente tiene precio especial.</p>}
+      <legend>{t("customerPrices")}</legend>
+      <p className="muted small">{t("customerPricesHint")}</p>
+      {prices.data?.length === 0 && <p className="muted small">{t("noCustomerPrices")}</p>}
       {prices.data && prices.data.length > 0 && (
         <ul className="plain">
           {prices.data.map((p) => (
             <li key={p.organizationId} className="cart-line">
-              <span><strong>{p.organizationName}</strong><br /><span className="muted small">{p.fixedUnitPriceUsd !== null ? "Precio fijo" : `Margen ${p.marginPercent} %`}</span></span>
+              <span><strong>{p.organizationName}</strong><br /><span className="muted small">{p.fixedUnitPriceUsd !== null ? t("fixedPrice") : t("marginValue", { value: p.marginPercent ?? 0 })}</span></span>
               <span className="cart-line-end">
-                <strong>{formatUsd(p.price.unitPriceUsd)}</strong>
-                <button type="button" className="link" onClick={() => run(() => api.deleteCustomerPrice(p.organizationId, item.id))}>Quitar</button>
+                <strong>{format.usd(p.price.unitPriceUsd)}</strong>
+                <button type="button" className="link" onClick={() => run(() => api.deleteCustomerPrice(p.organizationId, item.id))}>{t("remove")}</button>
               </span>
             </li>
           ))}
@@ -255,20 +265,20 @@ export function CustomerPrices({ item, cost }: { item: CatalogItemAdmin; cost: n
       {!org ? (
         <>
           <div className="actions">
-            <label>Cliente<input value={s.term} onChange={(e) => s.setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void s.find(); } }} placeholder="Buscar cliente" /></label>
-            <button type="button" onClick={s.find} disabled={s.term.trim().length < 2}>Buscar</button>
+            <label>{t("customer")}<input value={s.term} onChange={(e) => s.setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void s.find(); } }} placeholder={t("searchCustomer")} /></label>
+            <button type="button" onClick={s.find} disabled={s.term.trim().length < 2}>{t("search")}</button>
           </div>
           {s.results && <div className="chips">{s.results.map((o) => <button type="button" key={o.id} className="chip" onClick={() => setOrg(o)}>{o.name}</button>)}</div>}
         </>
       ) : (
         <div className="actions">
-          <span className="chip selected">{org.name} <button type="button" className="link" onClick={() => setOrg(null)} aria-label="Cambiar cliente">×</button></span>
-          <select value={mode} onChange={(e) => setMode(e.target.value as "margin" | "fixed")} aria-label="Tipo de precio">
-            <option value="margin">Margen %</option>
-            <option value="fixed">Precio fijo USD</option>
+          <span className="chip selected">{org.name} <button type="button" className="link" onClick={() => setOrg(null)} aria-label={t("changeCustomer")}>×</button></span>
+          <select value={mode} onChange={(e) => setMode(e.target.value as "margin" | "fixed")} aria-label={t("priceType")}>
+            <option value="margin">{t("marginOption")}</option>
+            <option value="fixed">{t("fixedOption")}</option>
           </select>
-          <input type="number" min="0" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Valor" className="w-28" />
-          {value !== "" && <span className="muted small">= {formatUsd(listPrice(cost, Number(value), mode === "fixed" ? Number(value) : null))}</span>}
+          <input type="number" min="0" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} aria-label={t("value")} className="w-28" />
+          {value !== "" && <span className="muted small">= {format.usd(listPrice(cost, Number(value), mode === "fixed" ? Number(value) : null))}</span>}
           <BelowCostApproval priceUsd={candidate} costUsd={cost} isPlatformAdmin={isPlatformAdmin} value={belowCost} onChange={setBelowCost} />
           <button type="button" disabled={value === "" || !belowCostReady(candidate, cost, belowCost)} onClick={() => run(async () => {
             const approval = { allowBelowCost: belowCost.allow, justification: belowCost.allow ? belowCost.justification.trim() : null };
@@ -276,7 +286,7 @@ export function CustomerPrices({ item, cost }: { item: CatalogItemAdmin; cost: n
               ? { marginPercent: Number(value), fixedUnitPriceUsd: null, ...approval }
               : { marginPercent: null, fixedUnitPriceUsd: Number(value), ...approval });
             setOrg(null); setValue(""); setBelowCost(noBelowCost);
-          })}>Aplicar</button>
+          })}>{t("apply")}</button>
         </div>
       )}
       {error && <p className="alert small">{error}</p>}

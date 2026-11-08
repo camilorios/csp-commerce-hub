@@ -1,16 +1,16 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { formatDate, formatUsd } from "../../../../lib/format";
+import { useErrorMessage, useFormat } from "../../../../lib/i18n";
 import { isFinance } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import type { PartnerInvoice, Statement } from "../../../../lib/types";
-import { errorMessage, useLoader } from "../../../../lib/useLoader";
+import { useLoader } from "../../../../lib/useLoader";
 
 type Message = { ok: boolean; text: string } | null;
 
-const ingestLabel = { NotIngested: "Sin ingerir", Ingesting: "Ingiriendo…", Ingested: "Ingerida", Failed: "Error" } as const;
-const statementLabel = { Draft: "Borrador", Approved: "Aprobado", Issued: "Emitido (FEL)", Voided: "Anulado" } as const;
+// Labels are messages `billing.ingest.<status>` and `billing.statementStatus.<status>`.
 
 export default function BillingPage() {
   const { api, me } = useSession();
@@ -19,8 +19,11 @@ export default function BillingPage() {
   const [number, setNumber] = useState("");
   const [selected, setSelected] = useState<PartnerInvoice | null>(null);
   const [message, setMessage] = useState<Message>(null);
+  const t = useTranslations("billing");
+  const format = useFormat();
+  const errorMessage = useErrorMessage();
 
-  if (!allowed) return <p className="alert" role="alert">Esta sección es solo para Finanzas.</p>;
+  if (!allowed) return <p className="alert" role="alert">{t("financeOnly")}</p>;
 
   async function act(fn: () => Promise<unknown>, ok: string) {
     setMessage(null);
@@ -35,18 +38,15 @@ export default function BillingPage() {
 
   return (
     <>
-      <h1>Facturación</h1>
-      <p className="muted">
-        Re-facturación a clientes a partir de la conciliación facturada de Microsoft (ADR 0003). Un estado de cuenta
-        aprobado <strong>no es una factura fiscal</strong>: se emite como FEL solo a través de un certificador autorizado por la SAT.
-      </p>
-      <form className="actions" onSubmit={(e) => { e.preventDefault(); void act(() => api.registerInvoice(number), "Factura registrada."); setNumber(""); }}>
+      <h1>{t("title")}</h1>
+      <p className="muted">{t.rich("lead", { strong: (c) => <strong>{c}</strong> })}</p>
+      <form className="actions" onSubmit={(e) => { e.preventDefault(); void act(() => api.registerInvoice(number), t("registered")); setNumber(""); }}>
         <label>
-          Número de factura de Microsoft (Partner Center)
+          {t("invoiceNumber")}
           <input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="G016907411" />
         </label>
-        <button type="submit" disabled={number.trim().length < 4}>Registrar factura</button>
-        <button type="button" onClick={invoices.reload}>Actualizar</button>
+        <button type="submit" disabled={number.trim().length < 4}>{t("register")}</button>
+        <button type="button" onClick={invoices.reload}>{t("refresh")}</button>
       </form>
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
       {invoices.error && <p className="alert" role="alert">{invoices.error}</p>}
@@ -54,19 +54,19 @@ export default function BillingPage() {
         <div className="table-wrap mt-4">
           <table>
             <thead>
-              <tr><th scope="col">Factura</th><th scope="col">Estado</th><th scope="col" className="num">Líneas</th><th scope="col" className="num">Total</th><th scope="col">Ingerida</th><th scope="col"><span className="sr-only">Acciones</span></th></tr>
+              <tr><th scope="col">{t("colInvoice")}</th><th scope="col">{t("colStatus")}</th><th scope="col" className="num">{t("colLines")}</th><th scope="col" className="num">{t("colTotal")}</th><th scope="col">{t("colIngested")}</th><th scope="col"><span className="sr-only">{t("colActions")}</span></th></tr>
             </thead>
             <tbody>
               {invoices.data.map((i) => (
                 <tr key={i.id}>
                   <td><strong>{i.invoiceNumber}</strong>{i.error && <div className="alert">{i.error}</div>}</td>
-                  <td><span className={`badge ${i.ingestStatus === "Ingested" ? "ok" : i.ingestStatus === "Failed" ? "bad" : "warn"}`}>{ingestLabel[i.ingestStatus]}</span></td>
+                  <td><span className={`badge ${i.ingestStatus === "Ingested" ? "ok" : i.ingestStatus === "Failed" ? "bad" : "warn"}`}>{t(`ingest.${i.ingestStatus}`)}</span></td>
                   <td className="num">{i.lineCount}</td>
-                  <td className="num">{formatUsd(i.totalCharges)}</td>
-                  <td>{formatDate(i.ingestedAt)}</td>
+                  <td className="num">{format.usd(i.totalCharges)}</td>
+                  <td>{format.date(i.ingestedAt)}</td>
                   <td className="actions">
-                    <button disabled={i.ingestStatus === "Ingesting"} onClick={() => act(() => api.ingestInvoice(i.id), "Ingesta iniciada. Actualiza en unos minutos.")}>Ingerir</button>
-                    <button disabled={i.ingestStatus !== "Ingested"} onClick={() => setSelected(i)}>Abrir</button>
+                    <button disabled={i.ingestStatus === "Ingesting"} onClick={() => act(() => api.ingestInvoice(i.id), t("ingestStarted"))}>{t("ingest.action")}</button>
+                    <button disabled={i.ingestStatus !== "Ingested"} onClick={() => setSelected(i)}>{t("open")}</button>
                   </td>
                 </tr>
               ))}
@@ -85,12 +85,15 @@ function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
   const rows = useLoader(() => api.profitability(invoice.id), [api, invoice.id]);
   const [statementId, setStatementId] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
+  const t = useTranslations("billing");
+  const format = useFormat();
+  const errorMessage = useErrorMessage();
 
   async function generate() {
     setMessage(null);
     try {
       const r = await api.generateStatements(invoice.id);
-      setMessage({ ok: true, text: `Borradores: ${r.created} nuevos, ${r.rebuilt} recalculados, ${r.skippedNotDraft} ya aprobados sin cambios.` });
+      setMessage({ ok: true, text: t("generated", { created: r.created, rebuilt: r.rebuilt, skipped: r.skippedNotDraft }) });
       rows.reload();
       summary.reload();
     } catch (e) {
@@ -114,46 +117,46 @@ function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
 
   return (
     <section aria-labelledby="invoice-title" className="mt-6">
-      <h2 id="invoice-title">Factura {invoice.invoiceNumber}</h2>
+      <h2 id="invoice-title">{t("invoiceTitle", { number: invoice.invoiceNumber })}</h2>
       {summary.data && (
         <div className="grid">
-          <div className="card kpi"><strong>{formatUsd(summary.data.total)}</strong> total Microsoft ({summary.data.lines} líneas)</div>
-          <div className="card kpi"><strong>{formatUsd(summary.data.statementsCost)}</strong> costo en estados de cuenta</div>
-          <div className="card kpi"><strong>{formatUsd(summary.data.variance)}</strong> costo aún sin estado de cuenta</div>
-          <div className="card kpi"><strong>{summary.data.unassignedCustomers.length}</strong> clientes sin organización</div>
+          <div className="card kpi">{t.rich("kpiTotal", { amount: format.usd(summary.data.total), lines: summary.data.lines, strong: (c) => <strong>{c}</strong> })}</div>
+          <div className="card kpi">{t.rich("kpiStatementsCost", { amount: format.usd(summary.data.statementsCost), strong: (c) => <strong>{c}</strong> })}</div>
+          <div className="card kpi">{t.rich("kpiVariance", { amount: format.usd(summary.data.variance), strong: (c) => <strong>{c}</strong> })}</div>
+          <div className="card kpi">{t.rich("kpiUnassigned", { n: summary.data.unassignedCustomers.length, strong: (c) => <strong>{c}</strong> })}</div>
         </div>
       )}
       {summary.data && summary.data.unassignedCustomers.length > 0 && (
         <details className="mt-3">
-          <summary>Clientes en la factura sin organización sincronizada</summary>
-          <ul>{summary.data.unassignedCustomers.map((u) => <li key={u.customerTenantId}>{u.customerName} <code>{u.customerTenantId}</code> · {formatUsd(u.subtotal)}</li>)}</ul>
+          <summary>{t("unassignedSummary")}</summary>
+          <ul>{summary.data.unassignedCustomers.map((u) => <li key={u.customerTenantId}>{u.customerName} <code>{u.customerTenantId}</code> · {format.usd(u.subtotal)}</li>)}</ul>
         </details>
       )}
       <div className="actions my-4">
-        <button className="primary" onClick={generate}>Generar / recalcular borradores</button>
-        <button onClick={downloadErp}>Exportar a ERP (aprobados)</button>
+        <button className="primary" onClick={generate}>{t("generate")}</button>
+        <button onClick={downloadErp}>{t("exportErp")}</button>
       </div>
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
       {rows.data && rows.data.length > 0 && (
         <div className="table-wrap">
           <table>
             <caption className="muted cell-button">
-              Rentabilidad: costo {formatUsd(totals!.cost)} · ingreso {formatUsd(totals!.revenue)} · margen {formatUsd(totals!.revenue - totals!.cost)}
+              {t("profitability", { cost: format.usd(totals!.cost), revenue: format.usd(totals!.revenue), margin: format.usd(totals!.revenue - totals!.cost) })}
             </caption>
             <thead>
-              <tr><th scope="col">Cliente</th><th scope="col">Estado</th><th scope="col" className="num">Costo</th><th scope="col" className="num">Ingreso</th><th scope="col" className="num">Margen</th><th scope="col" className="num">%</th><th scope="col" className="num">Sin mapeo</th><th scope="col"><span className="sr-only">Acción</span></th></tr>
+              <tr><th scope="col">{t("colCustomer")}</th><th scope="col">{t("colStatus")}</th><th scope="col" className="num">{t("colCost")}</th><th scope="col" className="num">{t("colRevenue")}</th><th scope="col" className="num">{t("colMargin")}</th><th scope="col" className="num">%</th><th scope="col" className="num">{t("colUnmapped")}</th><th scope="col"><span className="sr-only">{t("colAction")}</span></th></tr>
             </thead>
             <tbody>
               {rows.data.map((r) => (
                 <tr key={r.organizationId}>
                   <td>{r.organizationName}</td>
-                  <td>{r.status && <span className={`badge ${r.status === "Draft" ? "warn" : "ok"}`}>{statementLabel[r.status]}</span>}</td>
-                  <td className="num">{formatUsd(r.cost)}</td>
-                  <td className="num">{formatUsd(r.revenue)}</td>
-                  <td className="num">{formatUsd(r.margin)}</td>
+                  <td>{r.status && <span className={`badge ${r.status === "Draft" ? "warn" : "ok"}`}>{t(`statementStatus.${r.status}`)}</span>}</td>
+                  <td className="num">{format.usd(r.cost)}</td>
+                  <td className="num">{format.usd(r.revenue)}</td>
+                  <td className="num">{format.usd(r.margin)}</td>
                   <td className="num">{r.marginPercent ?? "—"}</td>
                   <td className="num">{r.unmappedLines > 0 ? <span className="badge warn">{r.unmappedLines}</span> : 0}</td>
-                  <td>{r.statementId && <button onClick={() => setStatementId(r.statementId)}>Ver</button>}</td>
+                  <td>{r.statementId && <button onClick={() => setStatementId(r.statementId)}>{t("view")}</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -173,8 +176,12 @@ function StatementPanel({ statementId, onChanged }: { statementId: string; onCha
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState<Message>(null);
   const statement = updated ?? loaded.data;
+  const t = useTranslations("billing");
+  const common = useTranslations("common");
+  const format = useFormat();
+  const errorMessage = useErrorMessage();
 
-  if (!statement) return loaded.error ? <p className="alert">{loaded.error}</p> : <p className="muted" role="status">Cargando…</p>;
+  if (!statement) return loaded.error ? <p className="alert">{loaded.error}</p> : <p className="muted" role="status">{common("loading")}</p>;
 
   async function run(fn: () => Promise<Statement>, ok: string) {
     setMessage(null);
@@ -189,19 +196,19 @@ function StatementPanel({ statementId, onChanged }: { statementId: string; onCha
 
   return (
     <section className="card mt-6" aria-labelledby="statement-title">
-      <h3 id="statement-title" className="mt-0">Estado de cuenta {statement.number} · {statementLabel[statement.status]}</h3>
-      <p>Ingreso {formatUsd(statement.revenue)} · Costo {formatUsd(statement.cost ?? 0)} · Margen {formatUsd(statement.margin ?? 0)}</p>
+      <h3 id="statement-title" className="mt-0">{t("statementTitle", { number: statement.number, status: t(`statementStatus.${statement.status}`) })}</h3>
+      <p>{t("statementTotals", { revenue: format.usd(statement.revenue), cost: format.usd(statement.cost ?? 0), margin: format.usd(statement.margin ?? 0) })}</p>
       <div className="table-wrap">
         <table>
-          <thead><tr><th scope="col">Concepto</th><th scope="col">Periodo</th><th scope="col" className="num">Cantidad</th><th scope="col" className="num">Costo</th><th scope="col" className="num">Ingreso</th><th scope="col">Base de precio</th></tr></thead>
+          <thead><tr><th scope="col">{t("colConcept")}</th><th scope="col">{t("colPeriod")}</th><th scope="col" className="num">{t("colQuantity")}</th><th scope="col" className="num">{t("colCost")}</th><th scope="col" className="num">{t("colRevenue")}</th><th scope="col">{t("colPricingBasis")}</th></tr></thead>
           <tbody>
             {statement.lines.map((l) => (
               <tr key={l.id}>
                 <td>{l.description}</td>
-                <td>{formatDate(l.chargeStartDate)} – {formatDate(l.chargeEndDate)}</td>
+                <td>{format.date(l.chargeStartDate)} – {format.date(l.chargeEndDate)}</td>
                 <td className="num">{l.quantity}</td>
-                <td className="num">{l.cost == null ? "—" : formatUsd(l.cost)}</td>
-                <td className="num">{formatUsd(l.revenue)}</td>
+                <td className="num">{l.cost == null ? "—" : format.usd(l.cost)}</td>
+                <td className="num">{format.usd(l.revenue)}</td>
                 <td>{l.pricingBasis}</td>
               </tr>
             ))}
@@ -210,20 +217,20 @@ function StatementPanel({ statementId, onChanged }: { statementId: string; onCha
       </div>
       {statement.status === "Draft" && (
         <>
-          <form className="actions mt-4" onSubmit={(e) => { e.preventDefault(); void run(() => api.addAdjustment(statement.id, description, Number(amount)), "Ajuste añadido."); setDescription(""); setAmount(""); }}>
-            <label>Ajuste (descripción)<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-            <label>Monto USD (negativo = descuento)<input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
-            <button type="submit" disabled={description.trim().length < 3 || !Number(amount)}>Añadir ajuste</button>
+          <form className="actions mt-4" onSubmit={(e) => { e.preventDefault(); void run(() => api.addAdjustment(statement.id, description, Number(amount)), t("adjustmentAdded")); setDescription(""); setAmount(""); }}>
+            <label>{t("adjustmentDescription")}<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+            <label>{t("adjustmentAmount")}<input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <button type="submit" disabled={description.trim().length < 3 || !Number(amount)}>{t("addAdjustment")}</button>
           </form>
           <div className="actions mt-3">
-            <button className="primary" onClick={() => run(() => api.approveStatement(statement), "Estado de cuenta aprobado.")}>Aprobar</button>
+            <button className="primary" onClick={() => run(() => api.approveStatement(statement), t("approved"))}>{t("approve")}</button>
           </div>
         </>
       )}
       {statement.status === "Approved" && (
         <div className="actions mt-3">
-          <button onClick={() => run(() => api.issueStatement(statement), "Emitido como FEL.")}>Emitir FEL</button>
-          <span className="muted">Requiere un certificador FEL configurado.</span>
+          <button onClick={() => run(() => api.issueStatement(statement), t("issued"))}>{t("issue")}</button>
+          <span className="muted">{t("issueRequires")}</span>
         </div>
       )}
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>

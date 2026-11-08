@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { categoriesWithItems, commitmentText, countBy, emptyFilters, filterCatalog, priceUnit, splitPrice, toneFor } from "./marketplace";
+import { labels } from "../test/intl";
+import { categoriesWithItems, countBy, emptyFilters, filterCatalog, splitPrice, toneFor } from "./marketplace";
 import type { CatalogItem } from "./types";
 
 const item = (id: string, name: string, price: number | null, overrides: Partial<CatalogItem> = {}): CatalogItem => ({
@@ -43,10 +44,16 @@ describe("marketplace", () => {
 
   it("counts and labels", () => {
     expect(countBy(items, (i) => i.categoryId)).toEqual({ "cat-a": 2, "cat-b": 1 });
-    expect(priceUnit(items[0])).toBe("por licencia / mes");
-    expect(priceUnit({ kind: "Microsoft365License", billingCycle: "annual" })).toBe("por licencia / año");
-    expect(priceUnit(items[2])).toBe("/ mes");
-    expect(commitmentText("P1M")).toBe("Compromiso mensual");
-    expect(commitmentText(null)).toBe("Sin compromiso");
+    // Price units and commitments come from the message catalogs (useLabels, Diagnóstico UX-12).
+    const es = labels("es");
+    expect(es.priceUnit(items[0])).toBe("por licencia / mes");
+    expect(es.priceUnit({ kind: "Microsoft365License", billingCycle: "annual" })).toBe("por licencia / año");
+    expect(es.priceUnit(items[2])).toBe("/ mes");
+    expect(es.commitment("P1M")).toBe("Compromiso mensual");
+    expect(es.commitment(null)).toBe("Sin compromiso");
+    const en = labels("en");
+    expect(en.priceUnit({ kind: "Microsoft365License", billingCycle: "annual" })).toBe(en.priceUnit({ kind: "Software", billingCycle: "annual" }));
+    expect(en.priceUnit(items[2])).not.toBe(es.priceUnit(items[2]));
+    expect(en.commitment("P1M")).not.toBe("Compromiso mensual");
   });
 });

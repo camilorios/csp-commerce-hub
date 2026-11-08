@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ORG, order } from "../test/fixtures";
-import { ApiError, createApi, ensureDraft } from "./api";
+import { ApiError, apiErrorKey, createApi, ensureDraft } from "./api";
 
 function fakeFetch(responses: Array<{ status: number; body?: unknown; headers?: Record<string, string> }>) {
   const calls: Array<{ url: string; init: RequestInit }> = [];
@@ -37,7 +37,7 @@ describe("api client", () => {
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ concurrencyStamp: "stamp-1", reason: "Sin presupuesto" });
   });
 
-  it("maps problem details to Spanish user messages", async () => {
+  it("keeps the problem details and correlation ID of a failed call", async () => {
     const { impl } = fakeFetch([
       { status: 400, body: { title: "One or more validation errors occurred.", errors: { quantity: ["Quantity must be between 1 and 300."] } } },
       { status: 403, body: { title: "Forbidden" }, headers: { "X-Correlation-ID": "corr-1" } },
@@ -48,8 +48,9 @@ describe("api client", () => {
     const forbidden = (await api.me().catch((e: unknown) => e)) as ApiError;
 
     expect(validation).toBeInstanceOf(ApiError);
-    expect(validation.userMessage).toBe("Quantity must be between 1 and 300.");
-    expect(forbidden.userMessage).toBe("No tienes permiso para realizar esta acción.");
+    // Shown in the active language by useErrorMessage (lib/i18n): details as sent, a generic message per status.
+    expect(validation.problem?.errors).toEqual({ quantity: ["Quantity must be between 1 and 300."] });
+    expect(apiErrorKey(forbidden.status)).toBe("forbidden");
     expect(forbidden.correlationId).toBe("corr-1");
   });
 

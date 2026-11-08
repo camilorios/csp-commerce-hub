@@ -1,12 +1,11 @@
-import { formatUsd } from "../lib/format";
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useFormat } from "../lib/i18n";
 import type { BillingCycleCode, Order } from "../lib/types";
 
-export const cycleChargeLabel: Record<BillingCycleCode, string> = {
-  monthly: "Cargo mensual",
-  annual: "Cargo anual (al aprovisionar)",
-  triennial: "Cargo trienal (al aprovisionar)",
-  none: "Cargo único",
-};
+const cycles: BillingCycleCode[] = ["monthly", "annual", "triennial", "none"];
+const isCycle = (value: string): value is BillingCycleCode => (cycles as string[]).includes(value);
 
 /**
  * Totals of a cart by billing cycle. Charges of different cycles are never added into one number (Diagnóstico P0-02):
@@ -16,24 +15,26 @@ export function CartSummary({ order }: { order: Pick<Order, "totalsByCycle" | "e
   const totals = order.totalsByCycle ?? [];
   const mixed = totals.length > 1;
   const hasChange = order.lines.some((l) => l.kind !== "NewSubscription");
+  const t = useTranslations("cartSummary");
+  const format = useFormat();
   return (
     <div className="cycle-totals">
-      {totals.length === 0 && <p className="muted small">Sin cargos todavía.</p>}
-      {totals.map((t) => (
-        <p key={t.billingCycle} className="summary-total">
-          <span>{cycleChargeLabel[t.billingCycle as BillingCycleCode] ?? t.billingCycle}</span>
-          <strong>{formatUsd(t.totalUsd)}</strong>
+      {totals.length === 0 && <p className="muted small">{t("noCharges")}</p>}
+      {totals.map((total) => (
+        <p key={total.billingCycle} className="summary-total">
+          <span>{isCycle(total.billingCycle) ? t(`charge.${total.billingCycle}`) : total.billingCycle}</span>
+          <strong>{format.usd(total.totalUsd)}</strong>
         </p>
       ))}
       {mixed && (
         <p className="summary-total estimate">
-          <span>Estimado mensual equivalente <span className="muted small">(estimado)</span></span>
-          <strong>{formatUsd(order.estimatedMonthlyUsd)}</strong>
+          <span>{t("monthlyEquivalent")} <span className="muted small">{t("estimated")}</span></span>
+          <strong>{format.usd(order.estimatedMonthlyUsd)}</strong>
         </p>
       )}
       {hasChange && (
         <p className="muted small">
-          Los cambios de licencias se cobran prorrateados por los días que faltan del periodo; el importe mostrado es el de un periodo completo.
+          {t("prorationNote")}
         </p>
       )}
     </div>

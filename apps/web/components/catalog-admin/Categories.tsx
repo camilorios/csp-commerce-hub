@@ -1,21 +1,23 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useErrorMessage } from "../../lib/i18n";
 import { useState } from "react";
 import { managedServiceItem, managedServicesTemplate, recommendedCategories, slugify } from "../../lib/catalogAdmin";
 import { useSession } from "../../lib/session";
 import type { Category, CategoryGroup } from "../../lib/types";
-import { errorMessage } from "../../lib/useLoader";
 
 type Message = { ok: boolean; text: string } | null;
 
 export function CategoryChips({ categories, items, selected, onSelect }: {
   categories: Category[]; items: { categoryId: string }[]; selected: string | null; onSelect: (id: string | null) => void;
 }) {
-  const groups: [CategoryGroup, string][] = [["Plan", "Planes"], ["AddOn", "Add-ons"]];
+  const t = useTranslations("categories");
+  const groups: [CategoryGroup, string][] = [["Plan", t("plans")], ["AddOn", t("addOns")]];
   return (
     <div className="chip-rows">
-      <div className="chips" role="group" aria-label="Categorías">
-        <button className="chip" aria-pressed={selected === null} onClick={() => onSelect(null)}>Todo ({items.length})</button>
+      <div className="chips" role="group" aria-label={t("label")}>
+        <button className="chip" aria-pressed={selected === null} onClick={() => onSelect(null)}>{t("all", { count: items.length })}</button>
       </div>
       {groups.map(([group, label]) => {
         const list = categories.filter((c) => c.group === group);
@@ -39,6 +41,8 @@ export function CategorySetup({ onDone }: { onDone: () => void }) {
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const t = useTranslations("categories");
+  const errorMessage = useErrorMessage();
 
   async function create() {
     setBusy(true);
@@ -55,9 +59,9 @@ export function CategorySetup({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="card setup">
-      <h2>Empieza por las categorías</h2>
-      <p className="muted">Crea las familias de Microsoft 365 (Business, Enterprise, Frontline, Office 365, Education…) y los grupos de add-ons (Seguridad, Cumplimiento, Comunicaciones, IA, Dispositivos) en un clic.</p>
-      <button className="primary" disabled={busy} onClick={create}>{busy ? "Creando…" : "Crear categorías recomendadas"}</button>
+      <h2>{t("setupTitle")}</h2>
+      <p className="muted">{t("setupText")}</p>
+      <button className="primary" disabled={busy} onClick={create}>{busy ? t("creating") : t("createRecommended")}</button>
       {error && <p className="alert" role="alert">{error}</p>}
     </div>
   );
@@ -67,6 +71,8 @@ export function ManagedServicesSetup({ categories, onDone }: { categories: Categ
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const t = useTranslations("categories");
+  const errorMessage = useErrorMessage();
 
   async function create() {
     setBusy(true);
@@ -86,9 +92,9 @@ export function ManagedServicesSetup({ categories, onDone }: { categories: Categ
 
   return (
     <div className="card setup">
-      <h2>Servicios administrados</h2>
-      <p className="muted">Crea la categoría y tres planes de ejemplo (Essential $49, Professional $79 y Enterprise a medida) como borradores, listos para editar antes de publicar. Son servicios tuyos: no se envían a Partner Center.</p>
-      <button className="primary" disabled={busy} onClick={create}>{busy ? "Creando…" : "Crear servicios administrados"}</button>
+      <h2>{t("managedTitle")}</h2>
+      <p className="muted">{t("managedText")}</p>
+      <button className="primary" disabled={busy} onClick={create}>{busy ? t("creating") : t("createManaged")}</button>
       {error && <p className="alert" role="alert">{error}</p>}
     </div>
   );
@@ -100,12 +106,15 @@ export function CategoryForm({ categories, onCreated }: { categories: Category[]
   const [group, setGroup] = useState<CategoryGroup>("Plan");
   const [message, setMessage] = useState<Message>(null);
   const missing = recommendedCategories.filter((r) => !categories.some((c) => c.slug === r.slug));
+  const t = useTranslations("categories");
+  const price = useTranslations("price");
+  const errorMessage = useErrorMessage();
 
   async function create(n: string, slug: string, g: CategoryGroup) {
     setMessage(null);
     try {
       await api.createCategory(n, slug, categories.length, g);
-      setMessage({ ok: true, text: `Categoría "${n}" creada.` });
+      setMessage({ ok: true, text: t("created", { name: n }) });
       setName("");
       onCreated();
     } catch (e) {
@@ -116,19 +125,19 @@ export function CategoryForm({ categories, onCreated }: { categories: Category[]
   return (
     <div className="stack">
       <form className="actions" onSubmit={(e) => { e.preventDefault(); void create(name.trim(), slugify(name), group); }}>
-        <label>Nombre<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Frontline" /></label>
+        <label>{t("name")}<input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("namePlaceholder")} /></label>
         <label>
-          Tipo
+          {t("type")}
           <select value={group} onChange={(e) => setGroup(e.target.value as CategoryGroup)}>
-            <option value="Plan">Plan</option>
-            <option value="AddOn">Add-on</option>
+            <option value="Plan">{t("plan")}</option>
+            <option value="AddOn">{price("addOn")}</option>
           </select>
         </label>
-        <button type="submit" disabled={name.trim().length < 2}>Crear categoría</button>
+        <button type="submit" disabled={name.trim().length < 2}>{t("create")}</button>
       </form>
       {missing.length > 0 && (
         <p className="muted small">
-          Sugeridas:{" "}
+          {t("suggested")}{" "}
           {missing.map((r) => <button key={r.slug} className="chip small" onClick={() => create(r.name, r.slug, r.group)}>+ {r.name}</button>)}
         </p>
       )}

@@ -3,12 +3,11 @@
 import { EventType, PublicClientApplication, type AuthenticationResult } from "@azure/msal-browser";
 import { MsalProvider } from "@azure/msal-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { DevAuthProvider, MsalAuthBridge, usePortalAuth } from "../lib/auth";
 import { isAuthConfigured, isSimulatedAuth, type PortalConfig } from "../lib/config";
-import { configureFormatting } from "../lib/format";
 import { DevModeBanner } from "./DevSignIn";
 import { ToastProvider } from "./ui/Toast";
 
@@ -55,8 +54,7 @@ export function createQueryClient() {
 }
 
 // The configuration comes from the server-rendered layout (Diagnóstico 4.1): no /api/config round trip before paint.
-async function bootstrap(config: PortalConfig, locale: string): Promise<State> {
-  configureFormatting(locale, config.timeZone);
+async function bootstrap(config: PortalConfig): Promise<State> {
   if (!isAuthConfigured(config)) return { kind: "unconfigured", config };
   // Development/E2E only: the server already refused this mode on a production build (lib/config.ts).
   if (isSimulatedAuth(config)) return { kind: "simulated", config };
@@ -102,19 +100,14 @@ export function Providers({ children, config }: { children: ReactNode; config: P
   const [queryClient] = useState(createQueryClient);
   const router = useRouter();
   const t = useTranslations();
-  const locale = useLocale();
 
   const start = useCallback(() => {
-    bootstrap(config, locale).then(setState, (e) => {
+    bootstrap(config).then(setState, (e) => {
       console.error("Sign-in initialization failed", e);
       setState({ kind: "error", reason: "initFailed", detail: e, retry: true });
     });
-    // The language can change later without re-running the sign-in bootstrap (formatting follows it below).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The language can change later without re-running the sign-in bootstrap (formatting follows next-intl).
   }, [config]);
-
-  // Legacy formatters of lib/format.ts follow the active language too (screens move to useFormat()).
-  useEffect(() => configureFormatting(locale, config.timeZone), [locale, config.timeZone]);
 
   useEffect(start, [start]);
 

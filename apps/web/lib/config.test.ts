@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { customerUser, finance, operator } from "../test/fixtures";
 import { isAuthConfigured, readAuthMode, readConfigFromEnv } from "./config";
-import { formatLocal, formatUsd } from "./format";
+import { formatter } from "../test/intl";
 import { customerNavigation, isConsolePath, partnerNavigation } from "./navigation";
 
 describe("runtime config", () => {
@@ -61,10 +61,13 @@ describe("navigation and formatting", () => {
     expect(isConsolePath("/portal/catalog")).toBe(false);
   });
 
-  it("formats USD and an optional local currency", () => {
-    expect(formatUsd(7.2)).toMatch(/7\.20/);
-    expect(formatLocal(55.5, "GTQ")).toMatch(/55\.50/);
-    expect(formatLocal(null, "GTQ")).toBe("—");
-    expect(formatLocal(10, null)).toBe("—");
+  it("formats USD and an optional local currency in the active language", () => {
+    for (const language of ["es", "en"] as const) {
+      const format = formatter(language);
+      expect(format.usd(7.2)).toMatch(/7\.20/);
+      expect(format.local(55.5, "GTQ")).toMatch(/55\.50/);
+      expect(format.local(null, "GTQ")).toBe("—");
+      expect(format.local(10, null)).toBe("—");
+    }
   });
 });

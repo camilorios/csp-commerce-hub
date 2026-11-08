@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarClock, CheckCircle2, HelpCircle, ListChecks, Receipt, ShoppingCart, Sparkles } from "lucide-react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { AccessRequestPanel } from "../../components/AccessRequestPanel";
@@ -8,7 +9,7 @@ import { usePortalConfig } from "../../components/Providers";
 import { StatusBadge } from "../../components/StatusBadge";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { awaitingMyApproval, isActive, latestStatement, monthlyEstimate, recentOrders, recommendations, upcomingRenewals } from "../../lib/dashboard";
-import { formatDate, formatUsd } from "../../lib/format";
+import { useFormat } from "../../lib/i18n";
 import { invoiceMonth } from "../../lib/invoice";
 import { useCatalog, useSubscriptions } from "../../lib/queries";
 import { useSession } from "../../lib/session";
@@ -19,15 +20,16 @@ import { useLoader } from "../../lib/useLoader";
 export default function CustomerHome() {
   const { api, me, refreshMe } = useSession();
   const config = usePortalConfig();
+  const t = useTranslations("dashboard");
 
   if (me.organizations.length === 0) {
     return (
       <>
-        <h1>Hola{me.name ? `, ${me.name}` : ""}</h1>
+        <h1>{me.name ? t("helloName", { name: me.name }) : t("hello")}</h1>
         {me.isPartnerStaff ? (
           <div className="card">
-            <h2>Eres parte del equipo del partner</h2>
-            <p>Tu cuenta no está asociada a ningún cliente, así que no tienes portal de autoservicio. Administra la plataforma desde la <Link href="/portal/admin">Consola del partner</Link>.</p>
+            <h2>{t("partnerTitle")}</h2>
+            <p>{t.rich("partnerText", { console: (chunks) => <Link href="/portal/admin">{chunks}</Link> })}</p>
           </div>
         ) : (
           <AccessRequestPanel me={me} api={api} supportEmail={config.brand.supportEmail} onSent={refreshMe} />
@@ -41,6 +43,9 @@ export default function CustomerHome() {
 function Dashboard() {
   const { api, me, organizationId } = useSession();
   const [now] = useState(() => new Date());
+  const t = useTranslations("dashboard");
+  const common = useTranslations("common");
+  const format = useFormat();
   const orders = useLoader(organizationId ? () => api.orders(organizationId) : null, [api, organizationId]);
   const statements = useLoader(organizationId ? () => api.customerStatements(organizationId) : null, [api, organizationId]);
   const subs = useSubscriptions();
@@ -61,119 +66,121 @@ function Dashboard() {
     <>
       <div className="page-head">
         <div>
-          <h1>Hola{me.name ? `, ${me.name}` : ""}</h1>
-          <p className="muted">Resumen de <strong>{current?.name}</strong>: costos, renovaciones y pedidos.</p>
+          <h1>{me.name ? t("helloName", { name: me.name }) : t("hello")}</h1>
+          <p className="muted">{t.rich("summary", { org: current?.name ?? "", strong: (chunks) => <strong>{chunks}</strong> })}</p>
         </div>
         <div className="actions">
-          <Link className="button primary" href="/portal/catalog"><ShoppingCart size={16} aria-hidden="true" /> Comprar</Link>
-          <Link className="button" href="/portal/solutions"><HelpCircle size={16} aria-hidden="true" /> ¿Qué licencia necesito?</Link>
+          <Link className="button primary" href="/portal/catalog"><ShoppingCart size={16} aria-hidden="true" /> {t("buy")}</Link>
+          <Link className="button" href="/portal/solutions"><HelpCircle size={16} aria-hidden="true" /> {t("whichLicense")}</Link>
         </div>
       </div>
       {errors.length > 0 && <p className="alert" role="alert">{errors[0]}</p>}
 
-      <section className="dash-kpis" aria-label="Resumen">
+      <section className="dash-kpis" aria-label={t("kpisLabel")}>
         <div className="card kpi">
-          <span className="eyebrow">Estimado mensual</span>
-          {estimate ? <strong>{formatUsd(estimate.totalUsd)}</strong> : <span className="skeleton skeleton-line" aria-hidden="true" />}
+          <span className="eyebrow">{t("monthlyEstimate")}</span>
+          {estimate ? <strong>{format.usd(estimate.totalUsd)}</strong> : <span className="skeleton skeleton-line" aria-hidden="true" />}
           <span className="muted small">
-            {estimate ? `${activeCount} ${activeCount === 1 ? "suscripción activa" : "suscripciones activas"}` : "Cargando…"}
-            {estimate && estimate.unpriced > 0 && ` · ${estimate.unpriced} sin precio en el catálogo`}
+            {estimate ? t("activeSubscriptions", { count: activeCount }) : common("loading")}
+            {estimate && estimate.unpriced > 0 && t("unpriced", { count: estimate.unpriced })}
           </span>
         </div>
         <Link className="card kpi" href="/portal/statements">
-          <span className="eyebrow">Última factura</span>
+          <span className="eyebrow">{t("lastInvoice")}</span>
           {statements.loading ? <span className="skeleton skeleton-line" aria-hidden="true" />
-            : <strong>{lastInvoice ? formatUsd(lastInvoice.revenue) : "—"}</strong>}
-          <span className="muted small">{statements.loading ? "Cargando…" : lastInvoice ? invoiceMonth(lastInvoice) : "Aún no hay facturas"}</span>
+            : <strong>{lastInvoice ? format.usd(lastInvoice.revenue) : "—"}</strong>}
+          <span className="muted small">{statements.loading ? common("loading") : lastInvoice ? invoiceMonth(lastInvoice, format.month) : t("noInvoices")}</span>
         </Link>
         <div className="card kpi">
-          <span className="eyebrow">Renovaciones en 30 días</span>
+          <span className="eyebrow">{t("renewalsKpi")}</span>
           {renewals ? <strong>{renewals.length}</strong> : <span className="skeleton skeleton-line" aria-hidden="true" />}
-          <span className="muted small">{renewals?.[0] ? `La próxima: ${formatDate(renewals[0].subscription.commitmentEndDate)}` : renewals ? "Ninguna próxima" : "Cargando…"}</span>
+          <span className="muted small">{renewals?.[0] ? t("nextRenewal", { date: format.date(renewals[0].subscription.commitmentEndDate) }) : renewals ? t("noneSoon") : common("loading")}</span>
         </div>
         {isAdmin && (
           <div className="card kpi">
-            <span className="eyebrow">Esperan tu aprobación</span>
+            <span className="eyebrow">{t("awaitingApproval")}</span>
             {toApprove ? <strong>{toApprove.length}</strong> : <span className="skeleton skeleton-line" aria-hidden="true" />}
-            <span className="muted small">{toApprove ? (toApprove.length === 1 ? "pedido de tu equipo" : "pedidos de tu equipo") : "Cargando…"}</span>
+            <span className="muted small">{toApprove ? t("teamOrders", { count: toApprove.length }) : common("loading")}</span>
           </div>
         )}
       </section>
 
       {isAdmin && (
         <section className="dash-section" aria-labelledby="dash-approvals">
-          <h2 id="dash-approvals" className="section-title">Esperan tu aprobación</h2>
+          <h2 id="dash-approvals" className="section-title">{t("awaitingApproval")}</h2>
           {!toApprove ? <SkeletonRows /> : toApprove.length === 0 ? (
-            <EmptyState icon={CheckCircle2} title="Nada pendiente">Cuando alguien de tu equipo envíe un pedido, aparecerá aquí para que lo apruebes.</EmptyState>
-          ) : <OrderList orders={toApprove} action="Revisar y aprobar" />}
+            <EmptyState icon={CheckCircle2} title={t("nothingPendingTitle")}>{t("nothingPendingText")}</EmptyState>
+          ) : <OrderList orders={toApprove} action="review" />}
         </section>
       )}
 
       <section className="dash-section" aria-labelledby="dash-renewals">
-        <h2 id="dash-renewals" className="section-title">Próximas renovaciones · 30 días</h2>
+        <h2 id="dash-renewals" className="section-title">{t("renewalsTitle")}</h2>
         {!renewals ? <SkeletonRows /> : renewals.length === 0 ? (
-          <EmptyState icon={CalendarClock} title="Sin renovaciones próximas">Ninguna suscripción termina su compromiso en los próximos 30 días.</EmptyState>
+          <EmptyState icon={CalendarClock} title={t("noRenewalsTitle")}>{t("noRenewalsText")}</EmptyState>
         ) : (
           <ul className="dash-list">
             {renewals.map(({ subscription: s, daysLeft }) => (
               <li key={s.id}>
                 <div>
                   <strong>{s.friendlyName ?? s.offerName}</strong>
-                  <span className="muted small"> · {s.quantity} {s.quantity === 1 ? "licencia" : "licencias"}</span>
+                  <span className="muted small"> · {t("licenses", { count: s.quantity })}</span>
                 </div>
                 <div className="dash-meta">
-                  <span>{formatDate(s.commitmentEndDate)}</span>
-                  <span className={`badge ${daysLeft <= 7 ? "warn" : ""}`}>{daysLeft === 0 ? "Hoy" : daysLeft === 1 ? "Mañana" : `En ${daysLeft} días`}</span>
-                  <span className="muted small">{s.autoRenewEnabled ? "Se renueva sola" : "No se renueva"}</span>
+                  <span>{format.date(s.commitmentEndDate)}</span>
+                  <span className={`badge ${daysLeft <= 7 ? "warn" : ""}`}>{t("inDays", { days: daysLeft })}</span>
+                  <span className="muted small">{s.autoRenewEnabled ? t("autoRenew") : t("noAutoRenew")}</span>
                 </div>
               </li>
             ))}
           </ul>
         )}
-        {renewals && renewals.length > 0 && <p className="small"><Link href="/portal/subscriptions">Ajustar licencias antes de renovar →</Link></p>}
+        {renewals && renewals.length > 0 && <p className="small"><Link href="/portal/subscriptions">{t("adjustBeforeRenewal")}</Link></p>}
       </section>
 
       <section className="dash-section" aria-labelledby="dash-orders">
-        <h2 id="dash-orders" className="section-title">Pedidos recientes</h2>
+        <h2 id="dash-orders" className="section-title">{t("recentOrders")}</h2>
         {!recent ? <SkeletonRows /> : recent.length === 0 ? (
-          <EmptyState icon={ListChecks} title="Aún no hay pedidos">Explora el <Link href="/portal/catalog">marketplace</Link> y envía tu primer pedido.</EmptyState>
+          <EmptyState icon={ListChecks} title={t("noOrdersTitle")}>{t.rich("noOrdersText", { link: (chunks) => <Link href="/portal/catalog">{chunks}</Link> })}</EmptyState>
         ) : <OrderList orders={recent} />}
-        {recent && recent.length > 0 && <p className="small"><Link href="/portal/orders">Ver todos los pedidos →</Link></p>}
+        {recent && recent.length > 0 && <p className="small"><Link href="/portal/orders">{t("allOrders")}</Link></p>}
       </section>
 
       {suggestions && suggestions.length > 0 && (
         <section className="dash-section" aria-labelledby="dash-recs">
-          <h2 id="dash-recs" className="section-title">Recomendado para ti</h2>
+          <h2 id="dash-recs" className="section-title">{t("recommended")}</h2>
           <div className="dash-recs">
             {suggestions.map((r) => (
               <article key={r.id} className="card">
                 <h3><Sparkles size={18} aria-hidden="true" /> {r.title}</h3>
-                <p className="muted">{r.reason}</p>
-                <Link href={`/portal/catalog/${encodeURIComponent(r.item.sku)}`}>Ver {r.item.name} →</Link>
+                <p className="muted">{t(`reason.${r.id}`, { n: r.licenses, plan: r.plan })}</p>
+                <Link href={`/portal/catalog/${encodeURIComponent(r.item.sku)}`}>{t("seeItem", { name: r.item.name })}</Link>
               </article>
             ))}
           </div>
         </section>
       )}
 
-      <p className="muted small"><Receipt size={14} aria-hidden="true" /> El estimado mensual reparte los cargos anuales y trienales por mes; tu factura puede variar por prorrateos y consumo de Azure.</p>
+      <p className="muted small"><Receipt size={14} aria-hidden="true" /> {t("estimateNote")}</p>
     </>
   );
 }
 
-function OrderList({ orders, action = "Ver" }: { orders: Order[]; action?: string }) {
+function OrderList({ orders, action = "view" }: { orders: Order[]; action?: "view" | "review" }) {
+  const t = useTranslations("dashboard");
+  const format = useFormat();
   return (
     <ul className="dash-list">
       {orders.map((o) => (
         <li key={o.id}>
           <div>
             <Link href={`/portal/orders/${o.id}`}><strong>{o.number}</strong></Link>
-            <span className="muted small"> · {o.lines.length} {o.lines.length === 1 ? "línea" : "líneas"} · {formatDate(o.submittedAt ?? o.createdAt)}</span>
+            <span className="muted small"> · {t("lines", { count: o.lines.length })} · {format.date(o.submittedAt ?? o.createdAt)}</span>
           </div>
           <div className="dash-meta">
             <StatusBadge status={o.status} />
-            <span>{formatUsd(o.totalUsd)}</span>
-            <Link href={`/portal/orders/${o.id}`} aria-label={`${action} el pedido ${o.number}`}>{action} →</Link>
+            <span>{format.usd(o.totalUsd)}</span>
+            <Link href={`/portal/orders/${o.id}`} aria-label={t(`${action}OrderLabel`, { number: o.number })}>{t(`${action}Order`)}</Link>
           </div>
         </li>
       ))}
@@ -182,8 +189,9 @@ function OrderList({ orders, action = "Ver" }: { orders: Order[]; action?: strin
 }
 
 function SkeletonRows() {
+  const common = useTranslations("common");
   return (
-    <div role="status" aria-label="Cargando">
+    <div role="status" aria-label={common("loadingShort")}>
       {[0, 1].map((i) => <div key={i} className="skeleton skeleton-row" />)}
     </div>
   );

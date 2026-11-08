@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { UseCaseDetail } from "../../../../components/solutions/UseCaseDetail";
@@ -12,12 +13,14 @@ export default function UseCasePage() {
   const items = useCatalog();
   const useCases = useUseCases();
   const useCase = useCases.data?.find((u) => u.slug === useCaseId);
+  const t = useTranslations("solutions");
+  const common = useTranslations("common");
 
-  if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
-  if (useCases.loading) return <p className="muted" role="status">Cargando…</p>;
+  if (!organizationId) return <p className="alert" role="alert">{common("selectOrganization")}</p>;
+  if (useCases.loading) return <p className="muted" role="status">{common("loading")}</p>;
   if (useCases.error) return <p className="alert" role="alert">{useCases.error}</p>;
   if (!useCase) {
-    return <p className="alert" role="alert">Ese caso de uso no existe. <Link href="/portal/solutions">Ver todos</Link></p>;
+    return <p className="alert" role="alert">{t("notFound")} <Link href="/portal/solutions">{t("seeAll")}</Link></p>;
   }
   return (
     <>

@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import baseMessages from "../messages/es.json";
-import { ApiError } from "./api";
 import { useErrorMessage } from "./i18n";
 
 export interface Loaded<T> {
@@ -10,16 +8,6 @@ export interface Loaded<T> {
   error: string | null;
   loading: boolean;
   reload: () => void;
-}
-
-/**
- * Message in the base language (Spanish): API errors are translated; the portal's own validation errors (plain Error)
- * keep their text. Components use `useErrorMessage()` from lib/i18n, which follows the active language.
- */
-export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return e.userMessage;
-  if (e instanceof Error && e.name === "Error" && e.message) return e.message;
-  return baseMessages.errors.unexpected;
 }
 
 const sameDeps = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));

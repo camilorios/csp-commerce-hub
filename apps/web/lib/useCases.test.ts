@@ -1,3 +1,4 @@
+import { translator } from "../test/intl";
 import { describe, expect, it } from "vitest";
 import type { CatalogItem, UseCase, UseCaseAdmin } from "./types";
 import { draftErrors, emptyDraft, quoteDetails, resolveItem, tierFor, toDraft, toRequest, unlinkedCount } from "./useCases";
@@ -34,7 +35,8 @@ describe("use cases from the API", () => {
   });
 
   it("summarizes the recommendation for the quote", () => {
-    const text = quoteDetails(devices, tierFor(devices, 500), 500, "Tenemos 3 sedes");
+    const es = translator("es");
+    const text = quoteDetails(devices, tierFor(devices, 500), 500, "Tenemos 3 sedes", (key, values) => es(`solutions.quoteDetails.${key}`, values));
     expect(text).toContain("Usuarios: 500 (Más de 300 usuarios)");
     expect(text).toContain("Licencias recomendadas: Microsoft 365 E3 o Microsoft 365 E5");
     expect(text).toContain("Complementos: Intune Suite");
@@ -68,8 +70,11 @@ describe("use case editor", () => {
     d.tiers[0].items[0].role = "AddOn";
     d.tiers[0].items[0].partnerCenterProductId = "CFQ7";
     const errors = draftErrors(d);
-    expect(errors).toContain("El identificador usa minúsculas, números y guiones.");
-    expect(errors).toContain("Rango 1: necesita al menos una licencia base.");
-    expect(errors).toContain("Rango 1: indica producto y SKU de Partner Center juntos.");
+    expect(errors).toContainEqual({ key: "slug" });
+    expect(errors).toContainEqual({ key: "tierBase", tier: 1 });
+    expect(errors).toContainEqual({ key: "tierPartnerCenter", tier: 1 });
+    const es = translator("es");
+    expect(es("useCaseEditor.errors.tierBase", { tier: 1 })).toBe("Rango 1: necesita al menos una licencia base.");
+    expect(translator("en")("useCaseEditor.errors.tierPartnerCenter", { tier: 2 })).toBe("Tier 2: enter the Partner Center product and SKU together.");
   });
 });

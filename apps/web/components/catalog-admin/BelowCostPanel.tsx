@@ -1,6 +1,7 @@
 "use client";
 
-import { formatUsd } from "../../lib/format";
+import { useTranslations } from "next-intl";
+import { useFormat } from "../../lib/i18n";
 import { useSession } from "../../lib/session";
 import { useLoader } from "../../lib/useLoader";
 
@@ -9,22 +10,24 @@ import { useLoader } from "../../lib/useLoader";
 export function BelowCostPanel({ version }: { version: number }) {
   const { api } = useSession();
   const rows = useLoader(() => api.belowCost(), [api, version]);
+  const t = useTranslations("belowCost");
+  const format = useFormat();
   if (!rows.data || rows.data.length === 0) return null;
   return (
     <section className="card below-cost-panel" aria-labelledby="below-cost-title">
-      <h2 id="below-cost-title">Precios en pérdida ({rows.data.length})</h2>
-      <p className="muted small">Estos precios quedan por debajo de tu costo. Revísalos o deja una justificación autorizada.</p>
+      <h2 id="below-cost-title">{t("panelTitle", { count: rows.data.length })}</h2>
+      <p className="muted small">{t("panelHint")}</p>
       <div className="table-wrap">
         <table>
-          <thead><tr><th scope="col">Producto</th><th scope="col">Cliente</th><th scope="col" className="num">Costo</th><th scope="col" className="num">Precio</th><th scope="col">Justificación</th></tr></thead>
+          <thead><tr><th scope="col">{t("product")}</th><th scope="col">{t("customer")}</th><th scope="col" className="num">{t("cost")}</th><th scope="col" className="num">{t("price")}</th><th scope="col">{t("justification")}</th></tr></thead>
           <tbody>
             {rows.data.map((r) => (
               <tr key={`${r.catalogItemId}-${r.organizationId ?? "lista"}`}>
                 <td>{r.itemName}</td>
-                <td>{r.organizationName ?? "Precio de lista"}</td>
-                <td className="num">{formatUsd(r.costUsd)}</td>
-                <td className="num bad">{formatUsd(r.priceUsd)}</td>
-                <td>{r.justification ?? <span className="badge bad">Sin autorizar</span>}</td>
+                <td>{r.organizationName ?? t("listPrice")}</td>
+                <td className="num">{format.usd(r.costUsd)}</td>
+                <td className="num bad">{format.usd(r.priceUsd)}</td>
+                <td>{r.justification ?? <span className="badge bad">{t("unauthorized")}</span>}</td>
               </tr>
             ))}
           </tbody>

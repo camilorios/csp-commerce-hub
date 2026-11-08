@@ -1,10 +1,11 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useErrorMessage, useLabels } from "../../lib/i18n";
 import { useState } from "react";
-import { buildItemFromOffer, offerLabel, suggestSku, type ItemDraft } from "../../lib/catalogAdmin";
+import { buildItemFromOffer, suggestSku, type ItemDraft } from "../../lib/catalogAdmin";
 import { useSession } from "../../lib/session";
 import type { CatalogItemAdmin, Category, PartnerCenterProduct, ProductOffer } from "../../lib/types";
-import { errorMessage } from "../../lib/useLoader";
 
 
 export function NewItemWizard({ categories, onCreated }: { categories: Category[]; onCreated: (item: CatalogItemAdmin) => void }) {
@@ -17,6 +18,10 @@ export function NewItemWizard({ categories, onCreated }: { categories: Category[
   const [draft, setDraft] = useState<ItemDraft>({ categoryId: "", name: "", sku: "", costUsd: "", marginPercent: "15", publish: false });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const t = useTranslations("newItem");
+  const price = useTranslations("price");
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
 
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
     setBusy(true);
@@ -65,34 +70,34 @@ export function NewItemWizard({ categories, onCreated }: { categories: Category[
       <li>
         <form className="actions" role="search" onSubmit={(e) => { e.preventDefault(); void findProducts(); }}>
           <label>
-            1. Busca el producto sincronizado
-            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Business Basic" />
+            {t("step1")}
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchPlaceholder")} />
           </label>
-          <button type="submit" disabled={busy || search.trim().length < 2}>Buscar</button>
+          <button type="submit" disabled={busy || search.trim().length < 2}>{t("search")}</button>
         </form>
-        {products?.length === 0 && <p className="muted">Sin resultados. ¿Sincronizaste el catálogo en Partner Center?</p>}
+        {products?.length === 0 && <p className="muted">{t("noResults")}</p>}
         {products && products.length > 0 && !product && (
           <div className="chips">
             {products.map((p) => <button key={`${p.productId}-${p.targetView}`} className="chip" onClick={() => chooseProduct(p)} disabled={busy}>{p.title}</button>)}
           </div>
         )}
-        {product && <p>Producto: <strong>{product.title}</strong> <code>{product.productId}</code> <button className="link" onClick={() => { setProduct(null); setOffers(null); setOffer(null); }}>Cambiar</button></p>}
+        {product && <p>{t("product")} <strong>{product.title}</strong> <code>{product.productId}</code> <button className="link" onClick={() => { setProduct(null); setOffers(null); setOffer(null); }}>{t("change")}</button></p>}
       </li>
       {product && (
         <li>
-          {busy && !offers && <p className="muted" role="status">Consultando SKUs en Partner Center…</p>}
-          {offers?.length === 0 && <p className="muted">No hay ofertas comprables para este producto.</p>}
+          {busy && !offers && <p className="muted" role="status">{t("loadingOffers")}</p>}
+          {offers?.length === 0 && <p className="muted">{t("noOffers")}</p>}
           {offers && offers.length > 0 && (
             <label>
-              2. Elige la oferta (SKU, plazo y facturación)
+              {t("step2")}
               <select value={offer ? `${offer.availabilityId}|${offer.termDuration}|${offer.billingCycle}` : ""}
                 onChange={(e) => {
                   const o = offers.find((x) => `${x.availabilityId}|${x.termDuration}|${x.billingCycle}` === e.target.value);
                   if (o) chooseOffer(o);
                 }}>
-                <option value="">Selecciona…</option>
+                <option value="">{t("select")}</option>
                 {offers.map((o) => (
-                  <option key={`${o.availabilityId}|${o.termDuration}|${o.billingCycle}`} value={`${o.availabilityId}|${o.termDuration}|${o.billingCycle}`}>{offerLabel(o)}</option>
+                  <option key={`${o.availabilityId}|${o.termDuration}|${o.billingCycle}`} value={`${o.availabilityId}|${o.termDuration}|${o.billingCycle}`}>{labels.offer(o)}</option>
                 ))}
               </select>
             </label>
@@ -102,19 +107,19 @@ export function NewItemWizard({ categories, onCreated }: { categories: Category[
       {offer && (
         <li>
           <form className="grid" onSubmit={(e) => { e.preventDefault(); void create(); }}>
-            <label>3. Nombre visible<input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+            <label>{t("step3")}<input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
             <label>
-              Categoría
+              {t("category")}
               <select value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
-                <option value="">Selecciona…</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `Add-on · ${c.name}` : c.name}</option>)}
+                <option value="">{t("select")}</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `${price("addOn")} · ${c.name}` : c.name}</option>)}
               </select>
             </label>
-            <label>Costo partner (USD)<input type="number" min="0" step="0.01" value={draft.costUsd} onChange={(e) => setDraft({ ...draft, costUsd: e.target.value })} /></label>
-            <label>Margen (%)<input type="number" min="0" max="300" step="0.5" value={draft.marginPercent} onChange={(e) => setDraft({ ...draft, marginPercent: e.target.value })} /></label>
-            <label>SKU interno<input value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value })} /></label>
-            <p className="muted small">Se crea como borrador; después lo editas y publicas. Cantidad {offer.minimumQuantity}–{offer.maximumQuantity}.</p>
-            <div><button type="submit" className="primary" disabled={busy || !canCreate}>Crear producto</button></div>
+            <label>{t("cost")}<input type="number" min="0" step="0.01" value={draft.costUsd} onChange={(e) => setDraft({ ...draft, costUsd: e.target.value })} /></label>
+            <label>{t("margin")}<input type="number" min="0" max="300" step="0.5" value={draft.marginPercent} onChange={(e) => setDraft({ ...draft, marginPercent: e.target.value })} /></label>
+            <label>{t("internalSku")}<input value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value })} /></label>
+            <p className="muted small">{t("draftHint", { min: offer.minimumQuantity, max: offer.maximumQuantity })}</p>
+            <div><button type="submit" className="primary" disabled={busy || !canCreate}>{t("create")}</button></div>
           </form>
         </li>
       )}

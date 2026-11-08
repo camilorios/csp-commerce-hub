@@ -1,5 +1,6 @@
+import { labels } from "../test/intl";
 import { describe, expect, it } from "vitest";
-import { buildItemFromOffer, isGuid, kindFor, offerLabel, slugify, suggestSku, withPublication, listPrice, effectiveMargin, importableOffers, matchOffer, offerIdentity } from "./catalogAdmin";
+import { buildItemFromOffer, isGuid, kindFor, slugify, suggestSku, withPublication, listPrice, effectiveMargin, importableOffers, matchOffer, offerIdentity } from "./catalogAdmin";
 import type { CatalogItemAdmin, ProductOffer } from "./types";
 
 const offer: ProductOffer = {
@@ -15,7 +16,8 @@ describe("catalog admin helpers", () => {
   });
 
   it("labels offers and suggests unique internal SKUs", () => {
-    expect(offerLabel(offer)).toBe("Microsoft 365 Business Basic · anual · pago mensual");
+    expect(labels("es").offer(offer)).toBe("Microsoft 365 Business Basic · anual · pago mensual");
+    expect(labels("en").offer({ ...offer, isTrial: true })).toBe("Microsoft 365 Business Basic · annual · billed monthly · trial");
     expect(suggestSku("CFQ7TTC0LH18", offer)).toBe("CFQ7TTC0LH18-0001-P1Y-MONTHLY");
   });
 

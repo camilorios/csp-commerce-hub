@@ -1,6 +1,7 @@
 "use client";
 
-import { formatUsd } from "../lib/format";
+import { useTranslations } from "next-intl";
+import { useFormat } from "../lib/i18n";
 
 export interface BelowCostDecision {
   allow: boolean;
@@ -16,27 +17,29 @@ export const noBelowCost: BelowCostDecision = { allow: false, justification: "" 
 export function BelowCostApproval({ priceUsd, costUsd, isPlatformAdmin, value, onChange }: {
   priceUsd: number; costUsd: number; isPlatformAdmin: boolean; value: BelowCostDecision; onChange: (v: BelowCostDecision) => void;
 }) {
+  const t = useTranslations("belowCost");
+  const format = useFormat();
   if (priceUsd >= costUsd) return null;
   return (
-    <div className="below-cost" role="group" aria-label="Precio por debajo del costo">
+    <div className="below-cost" role="group" aria-label={t("label")}>
       <p className="alert small">
-        El precio ({formatUsd(priceUsd)}) queda por debajo de tu costo ({formatUsd(costUsd)}): venderías con pérdida.
+        {t("warning", { price: format.usd(priceUsd), cost: format.usd(costUsd) })}
       </p>
       {isPlatformAdmin ? (
         <>
           <label className="check">
             <input type="checkbox" checked={value.allow} onChange={(e) => onChange({ ...value, allow: e.target.checked })} />
-            Autorizo vender por debajo del costo
+            {t("authorize")}
           </label>
           {value.allow && (
             <label>
-              Justificación (queda en la auditoría)
-              <textarea rows={2} value={value.justification} onChange={(e) => onChange({ ...value, justification: e.target.value })} placeholder="Ej.: promoción de lanzamiento acordada con el cliente" />
+              {t("justificationLabel")}
+              <textarea rows={2} value={value.justification} onChange={(e) => onChange({ ...value, justification: e.target.value })} placeholder={t("justificationPlaceholder")} />
             </label>
           )}
         </>
       ) : (
-        <p className="muted small">Solo un PlatformAdmin puede autorizar un precio por debajo del costo.</p>
+        <p className="muted small">{t("adminOnly")}</p>
       )}
     </div>
   );

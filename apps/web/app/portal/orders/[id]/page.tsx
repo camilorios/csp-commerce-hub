@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { OrderTimeline } from "../../../../components/OrderTimeline";
 import { useParams } from "next/navigation";
@@ -7,11 +8,11 @@ import { useState } from "react";
 import { OrderActions } from "../../../../components/OrderActions";
 import { ProvisioningPanel } from "../../../../components/ProvisioningPanel";
 import { StatusBadge } from "../../../../components/StatusBadge";
-import { formatDate, formatLocal, formatUsd, lineKindLabel } from "../../../../lib/format";
+import { useErrorMessage, useFormat, useLabels } from "../../../../lib/i18n";
 import { availableActions } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import type { Order } from "../../../../lib/types";
-import { errorMessage, useLoader } from "../../../../lib/useLoader";
+import { useLoader } from "../../../../lib/useLoader";
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,9 +22,13 @@ export default function OrderDetailPage() {
   const [updated, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const order = updated?.id === id ? updated : loaded.data;
+  const t = useTranslations("orders");
+  const format = useFormat();
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
 
   if (loaded.error) return <p className="alert" role="alert">{loaded.error}</p>;
-  if (!order) return <p className="muted" role="status">Cargando pedido…</p>;
+  if (!order) return <p className="muted" role="status">{t("loadingOne")}</p>;
 
   const editable = availableActions(order, me).includes("edit");
 
@@ -38,47 +43,47 @@ export default function OrderDetailPage() {
 
   return (
     <>
-      <p><Link href="/portal/orders">← Pedidos</Link></p>
-      <h1>Pedido {order.number} <StatusBadge status={order.status} /></h1>
+      <p><Link href="/portal/orders">{t("back")}</Link></p>
+      <h1>{t("orderNumber", { number: order.number })} <StatusBadge status={order.status} /></h1>
       <OrderTimeline order={order} />
       <dl className="grid">
-        <div className="card"><dt className="muted">Creado</dt><dd>{formatDate(order.createdAt)}</dd></div>
-        <div className="card"><dt className="muted">Enviado</dt><dd>{formatDate(order.submittedAt)}</dd></div>
-        <div className="card"><dt className="muted">Total USD</dt><dd>{formatUsd(order.totalUsd)}</dd></div>
+        <div className="card"><dt className="muted">{t("created")}</dt><dd>{format.date(order.createdAt)}</dd></div>
+        <div className="card"><dt className="muted">{t("submitted")}</dt><dd>{format.date(order.submittedAt)}</dd></div>
+        <div className="card"><dt className="muted">{t("totalUsd")}</dt><dd>{format.usd(order.totalUsd)}</dd></div>
         {order.localCurrency && (
           <div className="card">
-            <dt className="muted">Total {order.localCurrency}</dt>
-            <dd>{formatLocal(order.totalLocal, order.localCurrency)}<div className="muted">Tipo de cambio {order.exchangeRateUsed} ({order.exchangeRateDate})</div></dd>
+            <dt className="muted">{t("totalIn", { currency: order.localCurrency })}</dt>
+            <dd>{format.local(order.totalLocal, order.localCurrency)}<div className="muted">{t("exchangeRate", { rate: order.exchangeRateUsed ?? "", date: order.exchangeRateDate ?? "" })}</div></dd>
           </div>
         )}
       </dl>
-      {order.rejectionReason && <p className="alert">Motivo del rechazo: {order.rejectionReason}</p>}
+      {order.rejectionReason && <p className="alert">{t("rejectionReason", { reason: order.rejectionReason })}</p>}
 
-      <h2>Líneas</h2>
+      <h2>{t("lines")}</h2>
       {order.lines.length === 0 ? (
-        <p className="muted">El pedido está vacío. Añade productos desde el <Link href="/portal/catalog">catálogo</Link>.</p>
+        <p className="muted">{t.rich("emptyOrder", { link: (chunks) => <Link href="/portal/catalog">{chunks}</Link> })}</p>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th scope="col">Producto</th>
-                <th scope="col">Tipo</th>
-                <th scope="col" className="num">Cantidad</th>
-                <th scope="col" className="num">Precio unitario</th>
-                <th scope="col" className="num">Total</th>
-                {editable && <th scope="col"><span className="sr-only">Acción</span></th>}
+                <th scope="col">{t("product")}</th>
+                <th scope="col">{t("type")}</th>
+                <th scope="col" className="num">{t("quantity")}</th>
+                <th scope="col" className="num">{t("unitPrice")}</th>
+                <th scope="col" className="num">{t("total")}</th>
+                {editable && <th scope="col"><span className="sr-only">{t("action")}</span></th>}
               </tr>
             </thead>
             <tbody>
               {order.lines.map((l) => (
                 <tr key={l.id}>
                   <td>{l.itemName ?? l.catalogItemId}</td>
-                  <td>{lineKindLabel[l.kind]}</td>
+                  <td>{labels.lineKind(l.kind)}</td>
                   <td className="num">{l.previousQuantity != null ? `${l.previousQuantity} → ${l.quantity}` : l.quantity}</td>
-                  <td className="num">{formatUsd(l.unitPriceUsd)}</td>
-                  <td className="num">{formatUsd(l.lineTotalUsd)}</td>
-                  {editable && <td><button onClick={() => remove(l.id)} aria-label={`Quitar línea ${l.itemName ?? ""}`}>Quitar</button></td>}
+                  <td className="num">{format.usd(l.unitPriceUsd)}</td>
+                  <td className="num">{format.usd(l.lineTotalUsd)}</td>
+                  {editable && <td><button onClick={() => remove(l.id)} aria-label={t("removeLineLabel", { name: l.itemName ?? "" })}>{t("remove")}</button></td>}
                 </tr>
               ))}
             </tbody>
@@ -86,7 +91,7 @@ export default function OrderDetailPage() {
         </div>
       )}
       {error && <p className="alert" role="alert">{error}</p>}
-      <h2>Acciones</h2>
+      <h2>{t("actions")}</h2>
       <OrderActions api={api} me={me} order={order} onChange={setOrder} />
       <ProvisioningPanel api={api} me={me} order={order} onOrderChange={setOrder} />
     </>

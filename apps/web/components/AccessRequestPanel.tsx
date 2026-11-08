@@ -1,10 +1,12 @@
 "use client";
 
 import { CheckCircle2, Clock, KeyRound, Mail, XCircle } from "lucide-react";
+import { createTranslator, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, type Api } from "../lib/api";
 import type { Me } from "../lib/types";
-import { errorMessage } from "../lib/useLoader";
+import { useErrorMessage } from "../lib/i18n";
+import { catalogs } from "../i18n/messages";
 import { CopyButton } from "./ui/CopyButton";
 
 export const COMPANY_MIN = 2;
@@ -13,31 +15,44 @@ export const MESSAGE_MAX = 1000;
 
 type MyAccessRequest = NonNullable<Me["accessRequest"]>;
 
+/** Texts of the request and its validation: messages `accessRequest.text.<key>` (the request itself always in Spanish, see `providerRequestText`). */
+export type RequestTextKey = "title" | "company" | "name" | "userId" | "tenantId" | "message" | "subject" | "subjectCompany"
+  | "companyRequired" | "companyTooLong" | "messageTooLong";
+export type RequestText = (key: RequestTextKey, values?: Record<string, string | number>) => string;
+
+/**
+ * The request text the user sends or copies to the provider (body and subject of the mail) is always written in
+ * Spanish, the provider's working language, whatever language the portal is shown in; the UI around it, including
+ * the validation messages, stays in the active language.
+ */
+const spanishText = createTranslator({ locale: "es", messages: catalogs.es, namespace: "accessRequest.text" });
+export const providerRequestText: RequestText = (key, values) => spanishText(key, values);
+
 /** Text the provider needs to give access: who is asking, for which company, and the IDs to add the membership. */
-export function accessRequestText(me: Pick<Me, "name" | "objectId" | "tenantId">, company: string, message: string): string {
+export function accessRequestText(me: Pick<Me, "name" | "objectId" | "tenantId">, company: string, message: string, text: RequestText): string {
   return [
-    `Solicitud de acceso al portal de autoservicio`,
-    `Empresa: ${company.trim()}`,
-    me.name ? `Nombre: ${me.name}` : null,
-    `ID de usuario: ${me.objectId ?? "—"}`,
-    me.tenantId ? `ID de tenant de Microsoft: ${me.tenantId}` : null,
-    message.trim() ? `Mensaje: ${message.trim()}` : null,
+    text("title"),
+    text("company", { company: company.trim() }),
+    me.name ? text("name", { name: me.name }) : null,
+    text("userId", { id: me.objectId ?? "—" }),
+    me.tenantId ? text("tenantId", { id: me.tenantId }) : null,
+    message.trim() ? text("message", { message: message.trim() }) : null,
   ].filter(Boolean).join("\n");
 }
 
 /** Mail link to the provider's support address with the request already written. */
-export function accessRequestMailto(supportEmail: string, company: string, body: string): string {
-  const subject = company.trim() ? `Solicitud de acceso: ${company.trim()}` : "Solicitud de acceso";
+export function accessRequestMailto(supportEmail: string, company: string, body: string, text: RequestText): string {
+  const subject = company.trim() ? text("subjectCompany", { company: company.trim() }) : text("subject");
   return `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 /** Client-side checks mirroring `POST /me/access-request` (the API validates again). */
-export function validateAccessRequest(company: string, message: string): { companyName?: string; message?: string } {
+export function validateAccessRequest(company: string, message: string, text: RequestText): { companyName?: string; message?: string } {
   const errors: { companyName?: string; message?: string } = {};
   const name = company.trim();
-  if (name.length < COMPANY_MIN) errors.companyName = "Escribe el nombre de tu empresa.";
-  else if (name.length > COMPANY_MAX) errors.companyName = `El nombre de la empresa admite hasta ${COMPANY_MAX} caracteres.`;
-  if (message.trim().length > MESSAGE_MAX) errors.message = `El mensaje admite hasta ${MESSAGE_MAX} caracteres.`;
+  if (name.length < COMPANY_MIN) errors.companyName = text("companyRequired");
+  else if (name.length > COMPANY_MAX) errors.companyName = text("companyTooLong", { max: COMPANY_MAX });
+  if (message.trim().length > MESSAGE_MAX) errors.message = text("messageTooLong", { max: MESSAGE_MAX });
   return errors;
 }
 
@@ -78,6 +93,7 @@ export function AccessRequestPanel({ me, api, supportEmail, onSent }: {
   const [editing, setEditing] = useState(false);
   const [justSent, setJustSent] = useState(false);
   const statusRef = useRef<HTMLHeadingElement>(null);
+  const t = useTranslations("accessRequest");
 
   useEffect(() => {
     if (justSent) statusRef.current?.focus();
@@ -99,22 +115,22 @@ export function AccessRequestPanel({ me, api, supportEmail, onSent }: {
       {pending && request && (
         <section className="card" aria-labelledby="access-status">
           <h2 id="access-status" ref={statusRef} tabIndex={-1}>
-            {justSent ? <CheckCircle2 size={20} aria-hidden="true" /> : <Clock size={20} aria-hidden="true" />} Solicitud enviada
+            {justSent ? <CheckCircle2 size={20} aria-hidden="true" /> : <Clock size={20} aria-hidden="true" />} {t("sentTitle")}
           </h2>
-          {justSent && <p className="notice" role="status">Enviamos tu solicitud a tu proveedor. Te avisará cuando la apruebe.</p>}
-          <p>Pediste acceso a <strong>{request.organizationName}</strong>. <span className="badge warn">Pendiente</span></p>
-          {request.message && <p className="muted">Tu mensaje: {request.message}</p>}
-          <p className="muted">Tu proveedor debe aprobarla. Cuando te avise, vuelve a iniciar sesión para entrar al portal.</p>
+          {justSent && <p className="notice" role="status">{t("sentNotice")}</p>}
+          <p>{t.rich("pendingText", { organization: request.organizationName, strong: (c) => <strong>{c}</strong> })} <span className="badge warn">{t("pending")}</span></p>
+          {request.message && <p className="muted">{t("yourMessage", { message: request.message })}</p>}
+          <p className="muted">{t("pendingHelp")}</p>
           {!editing && (
-            <div><button type="button" onClick={() => { setEditing(true); setJustSent(false); }}>Corregir la solicitud</button></div>
+            <div><button type="button" onClick={() => { setEditing(true); setJustSent(false); }}>{t("correct")}</button></div>
           )}
         </section>
       )}
       {rejected && request && (
         <section className="card" aria-labelledby="access-status">
-          <h2 id="access-status"><XCircle size={20} aria-hidden="true" /> Solicitud rechazada</h2>
-          <p>Tu solicitud de acceso a <strong>{request.organizationName}</strong> fue rechazada. <span className="badge bad">Rechazada</span></p>
-          <p className="muted">Si crees que es un error, revisa los datos y vuelve a enviarla con el formulario de abajo.</p>
+          <h2 id="access-status"><XCircle size={20} aria-hidden="true" /> {t("rejectedTitle")}</h2>
+          <p>{t.rich("rejectedText", { organization: request.organizationName, strong: (c) => <strong>{c}</strong> })} <span className="badge bad">{t("rejected")}</span></p>
+          <p className="muted">{t("rejectedHelp")}</p>
         </section>
       )}
       {showForm && (
@@ -122,11 +138,11 @@ export function AccessRequestPanel({ me, api, supportEmail, onSent }: {
           onCancel={pending ? () => setEditing(false) : undefined} />
       )}
       <section className="card" aria-labelledby="my-id">
-        <h2 id="my-id"><KeyRound size={20} aria-hidden="true" /> Tu ID de usuario</h2>
-        <p className="muted">Tu proveedor lo usa para darte acceso a tu empresa.</p>
+        <h2 id="my-id"><KeyRound size={20} aria-hidden="true" /> {t("myId")}</h2>
+        <p className="muted">{t("myIdHelp")}</p>
         <div className="copy-row">
           <code>{me.objectId ?? "—"}</code>
-          {me.objectId && <CopyButton value={me.objectId} label="Copiar ID" />}
+          {me.objectId && <CopyButton value={me.objectId} label={t("copyId")} />}
         </div>
       </section>
     </div>
@@ -155,8 +171,11 @@ function RequestForm({ me, api, supportEmail, request, onSent, onCancel }: {
   const [serverErrors, setServerErrors] = useState<{ companyName?: string; message?: string } | null>(null);
   const [state, setState] = useState<SendState>({ kind: "idle" });
   const sending = state.kind === "sending";
+  const t = useTranslations("accessRequest");
+  const errorMessage = useErrorMessage();
+  const requestText: RequestText = (key, values) => t(`text.${key}`, values);
 
-  const local = validateAccessRequest(company, message);
+  const local = validateAccessRequest(company, message, requestText);
   const companyError = (touched ? local.companyName : undefined) ?? serverErrors?.companyName;
   const messageError = (touched ? local.message : undefined) ?? serverErrors?.message;
   const resend = request?.status === "Rejected";
@@ -167,7 +186,7 @@ function RequestForm({ me, api, supportEmail, request, onSent, onCancel }: {
     if (sending) return;
     setTouched(true);
     setServerErrors(null);
-    const errors = validateAccessRequest(company, message);
+    const errors = validateAccessRequest(company, message, requestText);
     if (errors.companyName) { companyRef.current?.focus(); return; }
     if (errors.message) { messageRef.current?.focus(); return; }
     setState({ kind: "sending" });
@@ -188,17 +207,17 @@ function RequestForm({ me, api, supportEmail, request, onSent, onCancel }: {
     }
   }
 
-  const text = accessRequestText(me, company, message);
+  const text = accessRequestText(me, company, message, providerRequestText);
 
   return (
     <section className="card" aria-labelledby="request-access">
-      <h2 id="request-access">{correcting ? "Corregir la solicitud" : resend ? "Volver a solicitar acceso" : "Solicitar acceso"}</h2>
+      <h2 id="request-access">{correcting ? t("correct") : resend ? t("requestAgain") : t("request")}</h2>
       {!correcting && (
-        <p className="muted">Tu cuenta aún no está asociada a ninguna empresa de este portal. Indica a qué empresa perteneces y le enviaremos la solicitud a tu proveedor.</p>
+        <p className="muted">{t("lead")}</p>
       )}
       <form className="quote-form" onSubmit={submit} noValidate aria-busy={sending || undefined}>
         <label htmlFor={companyId}>
-          Nombre de la empresa
+          {t("companyLabel")}
           <input id={companyId} ref={companyRef} value={company} maxLength={COMPANY_MAX} required aria-required="true"
           aria-invalid={companyError ? true : undefined} aria-describedby={companyError ? companyErrorId : undefined}
           onChange={(e) => { setCompany(e.target.value); setServerErrors((s) => s && { ...s, companyName: undefined }); }}
@@ -206,38 +225,38 @@ function RequestForm({ me, api, supportEmail, request, onSent, onCancel }: {
         </label>
         {companyError && <p id={companyErrorId} className="field-error">{companyError}</p>}
         <label htmlFor={messageId}>
-          Mensaje (opcional)
+          {t("messageLabel")}
           <textarea id={messageId} ref={messageRef} value={message} maxLength={MESSAGE_MAX} rows={3}
           aria-invalid={messageError ? true : undefined} aria-describedby={messageError ? messageErrorId : undefined}
           onChange={(e) => { setMessage(e.target.value); setServerErrors((s) => s && { ...s, message: undefined }); }}
-          placeholder="Por ejemplo: soy del área de TI y necesito comprar licencias." readOnly={sending} />
+          placeholder={t("messagePlaceholder")} readOnly={sending} />
         </label>
         {messageError && <p id={messageErrorId} className="field-error">{messageError}</p>}
         {state.kind === "error" && (
           <p className="alert" role="alert">
-            No pudimos enviar tu solicitud. {state.text}
-            {supportEmail ? " También puedes escribir a tu proveedor por correo." : ""}
+            {t("sendFailed", { error: state.text })}
+            {supportEmail ? ` ${t("orByMail")}` : ""}
           </p>
         )}
         <div className="actions">
           <button type="submit" className="primary" aria-disabled={sending || undefined}>
-            {sending ? "Enviando…" : correcting ? "Guardar cambios" : resend ? "Volver a enviar la solicitud" : "Enviar solicitud"}
+            {sending ? t("sending") : correcting ? t("saveChanges") : resend ? t("resend") : t("send")}
           </button>
-          {onCancel && <button type="button" onClick={onCancel} disabled={sending}>Cancelar</button>}
+          {onCancel && <button type="button" onClick={onCancel} disabled={sending}>{t("cancel")}</button>}
         </div>
-        <p role="status" className="sr-only">{sending ? "Enviando tu solicitud…" : ""}</p>
+        <p role="status" className="sr-only">{sending ? t("sendingStatus") : ""}</p>
       </form>
       <details className="access-alt">
-        <summary>¿Prefieres escribirle a tu proveedor?</summary>
-        <p className="muted small">La solicitud incluye tu ID de usuario y de tenant, que tu proveedor necesita para darte acceso.</p>
-        <pre className="request-text">{text}</pre>
+        <summary>{t("byMail")}</summary>
+        <p className="muted small">{t("byMailHelp")}</p>
+        <pre className="request-text" lang="es">{text}</pre>
         <div className="copy-row">
           {supportEmail && (
-            <a className="button" href={accessRequestMailto(supportEmail, company, text)}>
-              <Mail size={16} aria-hidden="true" /> Escribir a {supportEmail}
+            <a className="button" href={accessRequestMailto(supportEmail, company, text, providerRequestText)}>
+              <Mail size={16} aria-hidden="true" /> {t("writeTo", { email: supportEmail })}
             </a>
           )}
-          <CopyButton value={text} label="Copiar solicitud" />
+          <CopyButton value={text} label={t("copyRequest")} />
         </div>
       </details>
     </section>

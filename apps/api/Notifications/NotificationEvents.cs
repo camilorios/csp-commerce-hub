@@ -15,29 +15,52 @@ public enum NotificationAudience
 /// <summary>A domain event worth telling someone about. Stored in the outbox in the same transaction as the change.</summary>
 public interface INotificationEvent
 {
-    Guid OrganizationId { get; }
+    /// <summary>The organization the event belongs to; null only for an access request without organization (partner-only).</summary>
+    Guid? OrganizationId { get; }
 }
 
 /// <summary>A customer user submitted an order that a customer administrator must approve.</summary>
-public sealed record OrderNeedsCustomerApproval(Guid OrganizationId, Guid OrderId, string OrderNumber, decimal TotalUsd, Guid? SubmittedBy) : INotificationEvent;
+public sealed record OrderNeedsCustomerApproval(Guid OrganizationId, Guid OrderId, string OrderNumber, decimal TotalUsd, Guid? SubmittedBy) : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
 
 /// <summary>An order reached partner review (submitted by a customer admin, or approved by one).</summary>
-public sealed record OrderSubmitted(Guid OrganizationId, Guid OrderId, string OrderNumber, decimal TotalUsd) : INotificationEvent;
+public sealed record OrderSubmitted(Guid OrganizationId, Guid OrderId, string OrderNumber, decimal TotalUsd) : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
 
 /// <summary>The partner approved an order.</summary>
-public sealed record OrderApproved(Guid OrganizationId, Guid OrderId, string OrderNumber, Guid? SubmittedBy) : INotificationEvent;
+public sealed record OrderApproved(Guid OrganizationId, Guid OrderId, string OrderNumber, Guid? SubmittedBy) : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
 
 /// <summary>An order was rejected by a customer administrator or by the partner, with its reason.</summary>
-public sealed record OrderRejected(Guid OrganizationId, Guid OrderId, string OrderNumber, string? Reason, bool ByPartner, Guid? SubmittedBy) : INotificationEvent;
+public sealed record OrderRejected(Guid OrganizationId, Guid OrderId, string OrderNumber, string? Reason, bool ByPartner, Guid? SubmittedBy) : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
 
 /// <summary>Provisioning in Partner Center finished, successfully or not.</summary>
-public sealed record OrderProvisioningFinished(Guid OrganizationId, Guid OrderId, string OrderNumber, bool Succeeded, Guid? SubmittedBy) : INotificationEvent;
+public sealed record OrderProvisioningFinished(Guid OrganizationId, Guid OrderId, string OrderNumber, bool Succeeded, Guid? SubmittedBy) : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
 
-/// <summary>A user of a customer tenant without membership asked for access.</summary>
-public sealed record AccessRequested(Guid OrganizationId, Guid AccessRequestId, string? DisplayName, string? UserPrincipalName) : INotificationEvent;
+/// <summary>
+/// A user without membership asked for access: automatically for their own tenant's organization, or through the form,
+/// possibly with no organization yet (then only the partner can see it, ADR 0004 / RLS).
+/// </summary>
+public sealed record AccessRequested(Guid? OrganizationId, Guid AccessRequestId, string? DisplayName, string? UserPrincipalName,
+    string? RequestedCompanyName = null, string? Message = null) : INotificationEvent;
 
 /// <summary>A monthly statement was issued (certified) to the customer.</summary>
-public sealed record StatementIssued(Guid OrganizationId, Guid StatementId, string StatementNumber, decimal TotalUsd) : INotificationEvent;
+public sealed record StatementIssued(Guid OrganizationId, Guid StatementId, string StatementNumber, decimal TotalUsd) : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
 
 public enum OutboxStatus
 {
@@ -58,7 +81,8 @@ public class OutboxMessage
     public Guid Id { get; set; } = Guid.NewGuid();
     public required string Type { get; set; }
     public required string Payload { get; set; }
-    public Guid OrganizationId { get; set; }
+    /// <summary>Null only for a partner-side event without organization (an access request from the form).</summary>
+    public Guid? OrganizationId { get; set; }
     public string? CorrelationId { get; set; }
     public long OccurredAtMs { get; set; }
     public OutboxStatus Status { get; set; } = OutboxStatus.Pending;
@@ -129,10 +153,11 @@ public static class NotificationEventTypes
                 events.Add(evt);
             }
         }
-        foreach (var entry in changes.Entries<AccessRequest>().Where(e => e.State == EntityState.Added && e.Entity.Status == AccessRequestStatus.Pending))
+        // New requests, and decided ones the user opens again from the form.
+        foreach (var entry in changes.Entries<AccessRequest>().Where(e => StatusChanged(e, r => r.Status) == AccessRequestStatus.Pending))
         {
             var r = entry.Entity;
-            events.Add(new AccessRequested(r.OrganizationId, r.Id, r.DisplayName, r.UserPrincipalName));
+            events.Add(new AccessRequested(r.OrganizationId, r.Id, r.DisplayName, r.UserPrincipalName, r.RequestedCompanyName, r.Message));
         }
         foreach (var entry in changes.Entries<CustomerStatement>())
         {

@@ -54,8 +54,16 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<Guid>("OrganizationId")
+                    b.Property<string>("Message")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("RequestedCompanyName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -84,7 +92,7 @@ namespace CspCommerce.Api.Persistence.Migrations
 
                     b.HasIndex("Status");
 
-                    b.HasIndex("UserObjectId", "OrganizationId")
+                    b.HasIndex("UserObjectId", "TenantId")
                         .IsUnique();
 
                     b.ToTable("access_requests", (string)null);
@@ -1928,7 +1936,7 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<long>("OccurredAtMs")
                         .HasColumnType("bigint");
 
-                    b.Property<Guid>("OrganizationId")
+                    b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Payload")
@@ -1983,8 +1991,7 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.HasOne("CspCommerce.Api.Domain.Organization", null)
                         .WithMany()
                         .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("CspCommerce.Api.Domain.CatalogItem", b =>

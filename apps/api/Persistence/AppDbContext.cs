@@ -325,8 +325,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.DisplayName).HasMaxLength(200);
             b.Property(x => x.UserPrincipalName).HasMaxLength(256);
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.RequestedCompanyName).HasMaxLength(AccessRequest.CompanyNameMaxLength);
+            b.Property(x => x.Message).HasMaxLength(AccessRequest.MessageMaxLength);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
-            b.HasIndex(x => new { x.UserObjectId, x.OrganizationId }).IsUnique();
+            // One request per user and tenant (the organization may still be unknown), so the form is idempotent.
+            b.HasIndex(x => new { x.UserObjectId, x.TenantId }).IsUnique();
+            b.HasIndex(x => x.OrganizationId);
             b.HasIndex(x => x.Status);
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             // Users see their own requests; partner staff see all.

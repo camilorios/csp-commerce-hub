@@ -19,7 +19,7 @@ test("facturación: cargar la conciliación de Partner Center sin permiso de Gra
 
   const row = page.getByRole("row").filter({ hasText: "G016907411" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Actualizar" }).click();
+    await page.getByRole("button", { name: "Actualizar", exact: true }).click();
     await expect(row.getByText("Ingerida", { exact: true })).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
   await expect(row.getByText("Archivo cargado: nce-billed-invoice-recon-G016907411.csv")).toBeVisible();

@@ -1118,7 +1118,7 @@
       "next": "Próximo intento: {date}",
       "runNow": "Importar ahora",
       "starting": "Iniciando…",
-      "refresh": "Actualizar",
+      "refresh": "Actualizar historial",
       "started": "Importación iniciada. Actualiza en unos minutos.",
       "runsCaption": "Ejecuciones de la importación",
       "colStarted": "Inicio",

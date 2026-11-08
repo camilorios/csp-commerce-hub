@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { customerNavigation, isConsolePath, partnerNavigation } from "../lib/navigation";
-import { LogOut, ShoppingCart, User } from "lucide-react";
+import { ChevronDown, LogOut, ShoppingCart, User } from "lucide-react";
 import { useCartCount } from "../lib/queries";
 import { useLabels } from "../lib/i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Menu } from "./ui/Menu";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
+import { Wordmark } from "./Wordmark";
 
 export function CartBadge() {
   const count = useCartCount();
@@ -21,7 +22,7 @@ export function CartBadge() {
     // users can say what they see (WCAG 2.5.3, axe label-content-name-mismatch, Diagnóstico 4.6).
     <Link href="/portal/cart" className="cart-link">
       <ShoppingCart size={20} aria-hidden="true" />
-      {t("cart")}{" "}
+      <span className="cart-text">{t("cart")}</span>{" "}
       {count > 0 && <span className="count">{count}</span>}{" "}
       <span className="sr-only">{t("cartState", { count })}</span>
     </Link>
@@ -40,6 +41,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const partnerNav = partnerNavigation(me);
   const current = me.organizations.find((o) => o.id === organizationId);
   const hasBoth = customerNav.length > 0 && partnerNav.length > 0;
+  // Console sections on small screens: one compact disclosure instead of a row of tabs (brand refresh).
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const sectionsId = useId();
+  const currentSection = [...partnerNav].sort((a, b) => b.href.length - a.href.length)
+    .find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ?? partnerNav[0];
+  // Customer tabs scroll sideways on phones: keep the current one in view.
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = tabs.current;
+    const active = nav?.querySelector<HTMLElement>("[aria-current='page']");
+    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollLeft = Math.max(0, active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2);
+  }, [pathname]);
 
   return (
     <>
@@ -47,8 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <div className="topbar-row">
           <Link className="brand" href={inConsole ? "/portal/admin" : "/portal"}>
-            <span className="brand-mark" aria-hidden="true" />
-            {config.brand.name}
+            <Wordmark brand={config.brand} />
             <span className="area-tag">{inConsole ? t("partnerConsole") : t("selfService")}</span>
           </Link>
           <div className="topbar-actions">
@@ -60,7 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
             <LanguageSwitcher />
             {!inConsole && current && <CartBadge />}
-            <Menu label={<><User size={16} aria-hidden="true" /> {me.name ?? t("myAccount")}</>}>
+            <Menu label={<><User size={16} aria-hidden="true" /> <span className="menu-name">{me.name ?? t("myAccount")}</span></>}>
               <div className="user-menu-panel">
                 {me.organizations.length > 1 && (
                   <label>
@@ -78,7 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         {!inConsole && customerNav.length > 0 && (
-          <nav className="tabs" aria-label={t("selfService")}>
+          <nav className="tabs" aria-label={t("selfService")} ref={tabs}>
             {customerNav.map((item) => (
               <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}>{nav(item.label)}</Link>
             ))}
@@ -87,13 +100,23 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       {inConsole ? (
         <div className="console">
-          <nav className="sidebar" aria-label={t("partnerConsole")}>
-            {partnerNav.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}>
-                <strong>{nav(item.label)}</strong>
-                {item.description && <span>{nav(item.description)}</span>}
-              </Link>
-            ))}
+          <nav className="sidebar" aria-label={t("partnerConsole")} data-open={sectionsOpen}>
+            {currentSection && (
+              <button type="button" className="sidebar-toggle" aria-expanded={sectionsOpen} aria-controls={sectionsId}
+                onClick={() => setSectionsOpen(!sectionsOpen)}>
+                <span><span className="eyebrow">{t("consoleSections")}</span> <strong>{nav(currentSection.label)}</strong></span>
+                <ChevronDown size={18} aria-hidden="true" />
+              </button>
+            )}
+            <div className="sidebar-list" id={sectionsId}>
+              {partnerNav.map((item) => (
+                <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}
+                  onClick={() => setSectionsOpen(false)}>
+                  <strong>{nav(item.label)}</strong>
+                  {item.description && <span>{nav(item.description)}</span>}
+                </Link>
+              ))}
+            </div>
           </nav>
           <main id="main" className="content">{children}</main>
         </div>

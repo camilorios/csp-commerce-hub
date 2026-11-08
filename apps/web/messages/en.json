@@ -75,7 +75,8 @@
     "partnerTeam": "Partner team: {roles}",
     "signOut": "Sign out",
     "cart": "Cart",
-    "cartState": "{count, plural, =0 {empty} one {item} other {items}}"
+    "cartState": "{count, plural, =0 {empty} one {item} other {items}}",
+    "consoleSections": "Section"
   },
   "nav": {
     "home": "Home",

@@ -17,7 +17,7 @@ sequenceDiagram
   A-->>B: datos filtrados por tenant y rol
 ```
 
-- **Configuración en tiempo de ejecución** (`/api/config`): la misma imagen sirve en cualquier entorno. Variables: `PORTAL_API_BASE_URL`, `PORTAL_ENTRA_CLIENT_ID`, `PORTAL_ENTRA_TENANT_ID`, `PORTAL_ENTRA_API_SCOPE`, `PORTAL_BRAND_NAME`, `PORTAL_BRAND_PRIMARY_COLOR` (solo hex) y `PORTAL_SUPPORT_EMAIL`. Si falta la configuración de Entra, el portal muestra un aviso en lugar de fallar.
+- **Configuración en tiempo de ejecución** (`/api/config`): la misma imagen sirve en cualquier entorno. Variables: `PORTAL_API_BASE_URL`, `PORTAL_ENTRA_CLIENT_ID`, `PORTAL_ENTRA_TENANT_ID`, `PORTAL_ENTRA_API_SCOPE`, `PORTAL_BRAND_NAME`, `PORTAL_BRAND_PRIMARY_COLOR` (solo hex; por defecto el azul Tigo `#00377B`), `PORTAL_BRAND_LOGO_PATH` (ruta local de una imagen servida por el portal, p. ej. `/brand/logo.svg`; sin ella se muestra el wordmark de texto) y `PORTAL_SUPPORT_EMAIL`. Los colores del sistema de diseño están en `apps/web/app/styles/tokens.css` (paleta Tigo Business, escala `--brand-50…900` y tokens semánticos). Si falta la configuración de Entra, el portal muestra un aviso en lugar de fallar.
 - **Autenticación**: MSAL Browser y MSAL React, flujo de código con PKCE, tokens en `sessionStorage` y renovación silenciosa (redirect si hace falta interacción).
 - **Autorización**: `/api/v1/me` devuelve los roles del partner y las membresías del usuario. La navegación y los botones se derivan de esos datos (`lib/navigation.ts`, `lib/permissions.ts`), que **replican las reglas del API**. El API sigue siendo la autoridad y vuelve a validar cada acción.
 - **White-label**: nombre y color de marca por entorno. El color se aplica como variable CSS `--brand`.

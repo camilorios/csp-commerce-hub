@@ -1,7 +1,9 @@
 "use client";
 
+import { ReceiptText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { EmptyState } from "../../../components/ui/EmptyState";
 import { StatementPdfButton } from "../../../components/statements/StatementPdfButton";
 import { useFormat } from "../../../lib/i18n";
 import { invoiceMonth, sectionRows } from "../../../lib/invoice";
@@ -51,10 +53,7 @@ export default function StatementsPage() {
       {statements.error && <p className="alert" role="alert">{statements.error}</p>}
       {statements.loading && <p className="muted" role="status">{common("loading")}</p>}
       {statements.data?.length === 0 && (
-        <div className="empty card">
-          <h2>{t("emptyTitle")}</h2>
-          <p className="muted">{t("emptyText")}</p>
-        </div>
+        <EmptyState icon={ReceiptText} title={t("emptyTitle")}><p className="mt-0">{t("emptyText")}</p></EmptyState>
       )}
 
       {current && <MonthlyInvoice statement={current} customerName={org?.name} />}

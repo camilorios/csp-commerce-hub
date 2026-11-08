@@ -1,10 +1,12 @@
 "use client";
 
+import { ShoppingCart } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { CartSummary } from "../../../components/CartSummary";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
+import { EmptyState } from "../../../components/ui/EmptyState";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { roleIn } from "../../../lib/permissions";
@@ -63,13 +65,12 @@ export default function CartPage() {
 
       {draft.loading && <p className="muted" role="status">{common("loading")}</p>}
       {draft.data === null && !draft.loading && !order && (
-        <div className="empty card">
-          <h2>{t("emptyTitle")}</h2>
-          <p className="muted">{t.rich("emptyText", {
+        <EmptyState icon={ShoppingCart} title={t("emptyTitle")}>
+          <p className="mt-0">{t.rich("emptyText", {
             catalog: (chunks) => <Link href="/portal/catalog">{chunks}</Link>,
             subscriptions: (chunks) => <Link href="/portal/subscriptions">{chunks}</Link>,
           })}</p>
-        </div>
+        </EmptyState>
       )}
 
       {order && order.status === "Draft" && (

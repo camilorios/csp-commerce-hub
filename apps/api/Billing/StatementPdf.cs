@@ -16,7 +16,7 @@ namespace CspCommerce.Api.Billing;
 public sealed class BrandingOptions
 {
     public const string Section = "Branding";
-    public const string DefaultPrimaryColor = "#0f62fe";
+    public const string DefaultPrimaryColor = "#00377B";
 
     public string Name { get; set; } = "CSP Commerce Hub";
 

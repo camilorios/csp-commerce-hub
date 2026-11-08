@@ -1,13 +1,164 @@
 /*
- * Design tokens (Diagnóstico 5.2). Components use these instead of raw numbers and colors, so spacing, radii,
- * typography and theme stay consistent and the brand color can change per partner.
+ * Design tokens (Diagnóstico 5.2; Tigo Business brand refresh). Components use these instead of raw numbers and
+ * colors, so spacing, radii, typography and theme stay consistent and the brand color can still change per partner
+ * (PORTAL_BRAND_PRIMARY_COLOR sets --brand on <html>).
+ *
+ * Three layers:
+ *   1. Palette: the Tigo Business brand manual colors and their 50–900 scales. Never used by components directly.
+ *   2. Brand scale: --brand-50..900 derived from the configurable --brand (default Tigo blue).
+ *   3. Semantic tokens: what components read (--primary, --accent, --surface, --border, --muted, --success…).
+ *
+ * Contrast (WCAG AA, checked for every pair below; ratios against white unless noted):
+ *   --text #0b1b33 17.2:1 · --muted #4a5872 7.2:1 (6.7:1 on --bg) · --primary #00377b 11.5:1 (10.7:1 on --bg)
+ *   --on-primary white on #00377b 11.5:1 · --header-muted #d6e2f2 on #00377b 8.7:1 · cyan #44c8f5 on #00377b 5.9:1
+ *   --accent-text #08739a 5.3:1 (5.0:1 on --accent-soft) · --info #0a6a8f on --info-bg 5.5:1
+ *   --on-highlight #0b1b33 on yellow #ffc20e 10.7:1 · --success 5.4:1, --warning 5.2:1, --danger 6.1:1 on their bg
+ *   --focus-color #0a93c2 3.5:1 (non-text, WCAG 1.4.11) · --input-border #7a879d 3.6:1 (non-text)
+ *   Cyan #44c8f5 (1.9:1) and yellow #ffc20e (1.6:1) never carry text on white: fills, rings and indicators only.
  */
 :root {
+  /* --- 1. Palette (Tigo Business brand manual) --- */
+  /* Tigo blue, Pantone 294 C = 700 */
+  --tigo-blue-50: #eef3fa;
+  --tigo-blue-100: #d6e2f2;
+  --tigo-blue-200: #adc4e4;
+  --tigo-blue-300: #7fa2d1;
+  --tigo-blue-400: #4e7dbb;
+  --tigo-blue-500: #2560a3;
+  --tigo-blue-600: #0d4a91;
+  --tigo-blue-700: #00377b;
+  --tigo-blue-800: #002a5e;
+  --tigo-blue-900: #0b1b33;
+  /* Complementary cyan = 400 */
+  --tigo-cyan-50: #ecf9fe;
+  --tigo-cyan-100: #d2f1fd;
+  --tigo-cyan-200: #a6e4fb;
+  --tigo-cyan-300: #74d5f8;
+  --tigo-cyan-400: #44c8f5;
+  --tigo-cyan-500: #1ab0e3;
+  --tigo-cyan-600: #0a93c2;
+  --tigo-cyan-700: #08739a;
+  --tigo-cyan-800: #075a78;
+  --tigo-cyan-900: #06435a;
+  /* Yellow: small highlights only (badges, indicators), never text on white */
+  --tigo-yellow-50: #fff7db;
+  --tigo-yellow-400: #ffc20e;
+  /* Neutrals with a blue cast */
+  --gray-0: #ffffff;
+  --gray-25: #f8fafd;
+  --gray-50: #f5f7fb;
+  --gray-100: #eef2f8;
+  --gray-200: #dde3ee;
+  --gray-300: #c3ccdb;
+  --gray-500: #7a879d;
+  --gray-600: #4a5872;
+  --gray-900: #0b1b33;
+
+  /* --- 2. Brand scale, derived from the configurable brand color --- */
+  --brand: var(--tigo-blue-700);
+  --brand-contrast: #ffffff;
+  --brand-50: color-mix(in srgb, var(--brand) 7%, white);
+  --brand-100: color-mix(in srgb, var(--brand) 16%, white);
+  --brand-200: color-mix(in srgb, var(--brand) 32%, white);
+  --brand-300: color-mix(in srgb, var(--brand) 50%, white);
+  --brand-400: color-mix(in srgb, var(--brand) 72%, white);
+  --brand-500: var(--brand);
+  --brand-600: color-mix(in srgb, var(--brand) 88%, black);
+  --brand-700: color-mix(in srgb, var(--brand) 78%, black);
+  --brand-800: color-mix(in srgb, var(--brand) 66%, black);
+  --brand-900: color-mix(in srgb, var(--brand) 55%, black);
+  /* Brand-colored text on white or a light brand tint (links, tags, selected items): AA for small text */
+  --brand-text: var(--brand-700);
+
+  /* --- 3. Semantic tokens --- */
+  --primary: var(--brand);
+  --primary-hover: var(--brand-600);
+  --primary-active: var(--brand-700);
+  --on-primary: var(--brand-contrast);
+  --primary-soft: var(--brand-50);
+  --primary-text: var(--brand-text);
+  --link: var(--brand-text);
+  --heading: var(--brand-text);
+
+  --accent: var(--tigo-cyan-400);
+  --accent-strong: var(--tigo-cyan-600);
+  --accent-text: var(--tigo-cyan-700);
+  --accent-soft: var(--tigo-cyan-50);
+  --on-accent: var(--tigo-blue-900);
+
+  --highlight: var(--tigo-yellow-400);
+  --on-highlight: var(--tigo-blue-900);
+
+  --bg: var(--gray-50);
+  --surface: var(--gray-0);
+  --surface-muted: var(--gray-50);
+  --surface-sunken: var(--gray-100);
+  --zebra: var(--gray-25);
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --input-border: var(--gray-500);
+  --text: var(--gray-900);
+  --muted: var(--gray-600);
+
+  --success: #067647;
+  --success-bg: #ecfdf3;
+  --warning: #b54708;
+  --warning-bg: #fffaeb;
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --info: #0a6a8f;
+  --info-bg: #e8f7fd;
+
+  /* Blue header */
+  --header-bg: var(--primary);
+  --header-text: var(--on-primary);
+  --header-muted: color-mix(in srgb, var(--on-primary) 84%, var(--primary));
+  --header-line: color-mix(in srgb, var(--on-primary) 22%, transparent);
+  --header-hover: color-mix(in srgb, var(--on-primary) 10%, transparent);
+
+  /* Focus: cyan, visible on white (3.5:1) and on the blue header (5.9:1) */
+  --focus-color: var(--accent-strong);
+  --focus-halo: color-mix(in srgb, var(--accent) 35%, transparent);
+
+  /* Simulated sign-in banner */
+  --dev-banner-bg: #fef3c7;
+  --dev-banner-text: #713f12;
+  --dev-banner-line: #f59e0b;
+
+  /* Commercial ribbon ("Más vendido"): small yellow highlight with navy text */
+  --ribbon-bg: var(--highlight);
+  --ribbon-text: var(--on-highlight);
+
+  /* Category tones (marketplace tags and accents); text uses a darker mix for AA, see globals.css */
+  --cat-1: var(--tigo-blue-500);
+  --cat-1-bg: var(--tigo-blue-50);
+  --cat-2: #7c3aed;
+  --cat-2-bg: #f3efff;
+  --cat-3: #059669;
+  --cat-3-bg: #ecfdf5;
+  --cat-4: #d97706;
+  --cat-4-bg: #fff7e8;
+  --cat-5: var(--tigo-cyan-700);
+  --cat-5-bg: var(--tigo-cyan-50);
+  --cat-6: #4f46e5;
+  --cat-6-bg: #eef0ff;
+  --cat-7: #dc2626;
+  --cat-7-bg: #fef1f1;
+  --cat-8: #c026d3;
+  --cat-8-bg: #fdf0ff;
+
+  /* Product families */
+  --kind-m365: #c43e1c;
+  --kind-azure: #0067b8;
+  --kind-software: #5c2d91;
+  --on-kind: #ffffff;
+
   /* Spacing: 4/8/12/16/24/32/48 */
   --sp-1: 0.25rem;
   --sp-2: 0.5rem;
   --sp-3: 0.75rem;
   --sp-4: 1rem;
+  --sp-5: 1.25rem;
   --sp-6: 1.5rem;
   --sp-8: 2rem;
   --sp-12: 3rem;
@@ -18,12 +169,12 @@
   --r-lg: 14px;
   --r-pill: 999px;
 
-  /* Elevation */
-  --shadow-1: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.1);
-  --shadow-2: 0 4px 8px -2px rgb(16 24 40 / 0.1), 0 2px 4px -2px rgb(16 24 40 / 0.06);
-  --shadow-3: 0 12px 24px -4px rgb(16 24 40 / 0.14), 0 4px 8px -4px rgb(16 24 40 / 0.08);
+  /* Elevation: soft, blue-tinted */
+  --shadow-1: 0 1px 2px rgb(11 27 51 / 0.05), 0 1px 3px rgb(11 27 51 / 0.06);
+  --shadow-2: 0 6px 16px -6px rgb(11 27 51 / 0.12), 0 2px 4px -2px rgb(11 27 51 / 0.06);
+  --shadow-3: 0 16px 32px -8px rgb(11 27 51 / 0.18), 0 4px 8px -4px rgb(11 27 51 / 0.08);
 
-  /* Typography: 1.2 scale on a 16px base */
+  /* Typography: Inter (self-hosted by next/font) on a 1.2 scale, 16px base */
   --font-sans: var(--font-inter), "Segoe UI", system-ui, -apple-system, sans-serif;
   --fs-xs: 0.75rem;
   --fs-sm: 0.875rem;
@@ -32,40 +183,53 @@
   --fs-xl: 1.44rem;
   --fs-2xl: 1.728rem;
   --fs-3xl: 2.074rem;
+  --fs-4xl: 2.488rem;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --tracking-tight: -0.02em;
+  --tracking-caps: 0.06em;
 
   /* Layout */
+  --container: 80rem; /* header, content and console share one width so edges line up */
   --header-h: 7rem; /* top bar plus customer tabs; every sticky offset derives from it */
-
-  /* Brand scale derived from the configurable brand color */
-  --brand-contrast: #ffffff;
-  --brand-50: color-mix(in srgb, var(--brand) 6%, white);
-  --brand-100: color-mix(in srgb, var(--brand) 12%, white);
-  --brand-200: color-mix(in srgb, var(--brand) 25%, white);
-  --brand-500: var(--brand);
-  --brand-700: color-mix(in srgb, var(--brand) 80%, black);
-  --brand-900: color-mix(in srgb, var(--brand) 55%, black);
-  /* Brand-colored text on a light brand tint (tags, selected items): AA for small text on --brand-50..200 */
-  --brand-text: var(--brand-700);
-
-  /* Commercial accent for ribbons ("Más vendido"); --danger is only for errors */
-  --accent: #c2410c;
-  --accent-contrast: #ffffff;
-
-  /* Product families */
-  --kind-m365: #c43e1c;
-  --kind-azure: #0067b8;
-  --kind-software: #5c2d91;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --brand-50: color-mix(in srgb, var(--brand) 14%, #0f1115);
-    --brand-100: color-mix(in srgb, var(--brand) 22%, #0f1115);
-    --brand-text: color-mix(in srgb, var(--brand) 55%, white);
-    --accent: #fb923c;
-    --accent-contrast: #1a0f05;
+    --brand-50: color-mix(in srgb, var(--brand) 18%, #0a1424);
+    --brand-100: color-mix(in srgb, var(--brand) 28%, #0a1424);
+    --brand-text: color-mix(in srgb, var(--brand) 35%, white);
+    --link: var(--tigo-cyan-300);
+    --heading: #e6ecf5;
+    --accent-text: var(--tigo-cyan-300);
+    --accent-soft: color-mix(in srgb, var(--tigo-cyan-400) 14%, #101e33);
+    --focus-color: var(--tigo-cyan-400);
+
+    --bg: #0a1424;
+    --surface: #101e33;
+    --surface-muted: #0d192b;
+    --surface-sunken: #0a1424;
+    --zebra: #12223a;
+    --border: #24344f;
+    --border-strong: #33476a;
+    --input-border: #5b6d8c;
+    --text: #e6ecf5;
+    --muted: #9dabc2;
+
+    --success: #47cd89;
+    --success-bg: #0f2a1c;
+    --warning: #fdb022;
+    --warning-bg: #2c2110;
+    --danger: #f97066;
+    --danger-bg: #2d1514;
+    --info: var(--tigo-cyan-300);
+    --info-bg: #0b2a3a;
+
     --kind-m365: #f07150;
     --kind-azure: #4ea8ff;
     --kind-software: #b48ae6;
+    --on-kind: #0a1424;
   }
 }

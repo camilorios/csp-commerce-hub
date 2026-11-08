@@ -6,6 +6,7 @@ import Link from "next/link";
 import { DevSignIn } from "../components/DevSignIn";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { usePortalConfig } from "../components/Providers";
+import { Wordmark } from "../components/Wordmark";
 import { usePortalAuth } from "../lib/auth";
 
 const benefits = [
@@ -26,8 +27,10 @@ export default function Home() {
   return (
     <main className="landing">
       <section className="hero">
-        <LanguageSwitcher />
-        <span className="brand big"><span className="brand-mark" aria-hidden="true" />{config.brand.name}</span>
+        <div className="hero-top">
+          <span className="brand big"><Wordmark brand={config.brand} size="lg" /></span>
+          <LanguageSwitcher />
+        </div>
         <h1>{t("title")}</h1>
         <p className="lead">{t("lead")}</p>
         <div className="actions">

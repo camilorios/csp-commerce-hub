@@ -166,6 +166,8 @@ public class IgnoreQueryFiltersArchitectureTests
         ["MeEndpoints.MeAsync"] = "alta de solicitud de acceso",
         // Seeds the default use cases only into a table that never had any (deleted ones count): partner-wide content.
         ["UseCaseSeed.SeedIfEmptyAsync"] = "siembra inicial de casos de uso",
+        // Development-only demo seed (SystemActor): idempotency check that also sees a soft-deleted demo organization.
+        ["DevDataSeeder.SeedAsync"] = "semilla de desarrollo idempotente",
     };
 
     [Fact]

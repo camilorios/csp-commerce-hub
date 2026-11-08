@@ -5,8 +5,10 @@ import { MsalProvider } from "@azure/msal-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { isAuthConfigured, type PortalConfig } from "../lib/config";
+import { DevAuthProvider, MsalAuthBridge, usePortalAuth } from "../lib/auth";
+import { isAuthConfigured, isSimulatedAuth, type PortalConfig } from "../lib/config";
 import { configureFormatting } from "../lib/format";
+import { DevModeBanner } from "./DevSignIn";
 import { ToastProvider } from "./ui/Toast";
 
 const ConfigContext = createContext<PortalConfig | null>(null);
@@ -21,7 +23,8 @@ type State =
   | { kind: "loading" }
   | { kind: "error"; message: string; retry?: boolean }
   | { kind: "unconfigured"; config: PortalConfig }
-  | { kind: "ready"; config: PortalConfig; msal: PublicClientApplication };
+  | { kind: "ready"; config: PortalConfig; msal: PublicClientApplication }
+  | { kind: "simulated"; config: PortalConfig };
 
 /** Removes MSAL's in-progress markers and cached request state from sessionStorage. */
 function clearMsalInteraction() {
@@ -53,6 +56,8 @@ export function createQueryClient() {
 async function bootstrap(config: PortalConfig): Promise<State> {
   configureFormatting(config.locale, config.timeZone);
   if (!isAuthConfigured(config)) return { kind: "unconfigured", config };
+  // Development/E2E only: the server already refused this mode on a production build (lib/config.ts).
+  if (isSimulatedAuth(config)) return { kind: "simulated", config };
 
   const msal = new PublicClientApplication({
     auth: {
@@ -84,6 +89,10 @@ async function bootstrap(config: PortalConfig): Promise<State> {
     }
   });
   return { kind: "ready", config, msal };
+}
+
+function SimulatedAuthBanner() {
+  return <DevModeBanner userLabel={usePortalAuth().userLabel} />;
 }
 
 export function Providers({ children, config }: { children: ReactNode; config: PortalConfig }) {
@@ -143,7 +152,18 @@ export function Providers({ children, config }: { children: ReactNode; config: P
     case "ready":
       return (
         <ConfigContext.Provider value={state.config}>
-          <MsalProvider instance={state.msal}><ToastProvider>{children}</ToastProvider></MsalProvider>
+          <MsalProvider instance={state.msal}>
+            <MsalAuthBridge apiScope={state.config.entra.apiScope}><ToastProvider>{children}</ToastProvider></MsalAuthBridge>
+          </MsalProvider>
+        </ConfigContext.Provider>
+      );
+    case "simulated":
+      return (
+        <ConfigContext.Provider value={state.config}>
+          <DevAuthProvider>
+            <SimulatedAuthBanner />
+            <ToastProvider>{children}</ToastProvider>
+          </DevAuthProvider>
         </ConfigContext.Provider>
       );
   }

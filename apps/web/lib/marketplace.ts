@@ -1,3 +1,4 @@
+import { searchCatalog } from "./search";
 import type { CatalogItem, CatalogItemKind, Category } from "./types";
 
 export const kindInfo: Record<CatalogItemKind, { label: string; short: string; tone: string }> = {
@@ -8,7 +9,8 @@ export const kindInfo: Record<CatalogItemKind, { label: string; short: string; t
   ManagedService: { label: "Servicios administrados", short: "MS", tone: "kind-software" },
 };
 
-export type SortKey = "name" | "price-asc" | "price-desc";
+/** "relevance" orders by how well each item matches the search (best first), then by price. */
+export type SortKey = "relevance" | "name" | "price-asc" | "price-desc";
 
 export interface MarketFilters {
   search: string;
@@ -19,16 +21,18 @@ export interface MarketFilters {
 
 export const emptyFilters: MarketFilters = { search: "", categoryIds: [], kinds: [], sort: "name" };
 
-/** Client-side filtering over the organization's published catalog. */
+/** Client-side filtering over the organization's published catalog; the search is tolerant (lib/search.ts, UX-09). */
 export function filterCatalog(items: CatalogItem[], f: MarketFilters): CatalogItem[] {
-  const term = f.search.trim().toLowerCase();
-  const result = items.filter((i) =>
-    (!term || i.name.toLowerCase().includes(term) || i.sku.toLowerCase().includes(term) || (i.description ?? "").toLowerCase().includes(term)) &&
+  const matches = searchCatalog(items, f.search);
+  const relevance = new Map(matches.map((m) => [m.item.id, m.score]));
+  const result = matches.map((m) => m.item).filter((i) =>
     (f.categoryIds.length === 0 || f.categoryIds.includes(i.categoryId)) &&
     (f.kinds.length === 0 || f.kinds.includes(i.kind)));
   const price = (i: CatalogItem) => i.price?.unitPriceUsd ?? Number.MAX_VALUE;
+  const byPrice = (a: CatalogItem, b: CatalogItem) => price(a) - price(b);
   return result.sort((a, b) =>
-    f.sort === "price-asc" ? price(a) - price(b) : f.sort === "price-desc" ? price(b) - price(a) : a.name.localeCompare(b.name, "es"));
+    f.sort === "relevance" ? relevance.get(a.id)! - relevance.get(b.id)! || byPrice(a, b)
+      : f.sort === "price-asc" ? byPrice(a, b) : f.sort === "price-desc" ? price(b) - price(a) : a.name.localeCompare(b.name, "es"));
 }
 
 export function countBy<T, K extends string>(items: T[], key: (item: T) => K): Record<K, number> {

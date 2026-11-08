@@ -36,6 +36,12 @@ public interface ICurrentUser
     bool IsHomeTenant { get; }
 
     string? CorrelationId { get; }
+
+    /// <summary>
+    /// Background work (sync, reconciliation, provisioning). Explicitly exempt from PostgreSQL Row-Level Security
+    /// (<c>app.is_system</c>), like partner staff; see <see cref="Persistence.RowLevelSecurity"/>.
+    /// </summary>
+    bool IsSystem => false;
 }
 
 public sealed class HttpCurrentUser(IHttpContextAccessor accessor, Microsoft.Extensions.Options.IOptions<EntraIdOptions> entra) : ICurrentUser
@@ -70,5 +76,6 @@ public sealed class SystemActor(string? correlationId = null) : ICurrentUser
     public bool IsPartnerStaff => true;
     public Guid? TenantId => null;
     public bool IsHomeTenant => true;
+    public bool IsSystem => true;
     public string? CorrelationId { get; } = correlationId;
 }

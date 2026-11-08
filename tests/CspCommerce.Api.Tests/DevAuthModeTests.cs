@@ -151,5 +151,15 @@ public sealed class DevAuthModeTests
         Assert.False(await factory.WithDbAsync(db => db.Organizations.IgnoreQueryFilters().AnyAsync(o => o.Id == DevDataSeeder.DemoOrganizationId)));
     }
 
+    [Fact]
+    public async Task PartnerCenterTokenProvider_NeedsCredentials_OnlyWhenATokenIsRequested()
+    {
+        // Local development has no Partner Center credentials: building the client (any cart line) must still work.
+        var provider = new CspCommerce.Api.PartnerCenter.AzureIdentityTokenProvider(
+            Microsoft.Extensions.Options.Options.Create(new CspCommerce.Api.PartnerCenter.PartnerCenterOptions()));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await provider.GetTokenAsync(CancellationToken.None));
+    }
+
     private static string Flatten(Exception e) => e.InnerException is null ? e.Message : $"{e.Message} | {Flatten(e.InnerException)}";
 }

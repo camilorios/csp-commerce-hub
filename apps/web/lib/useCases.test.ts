@@ -1,38 +1,75 @@
 import { describe, expect, it } from "vitest";
-import type { CatalogItem } from "./types";
-import { matchLicense, quoteDetails, tierFor, useCases } from "./useCases";
+import type { CatalogItem, UseCase, UseCaseAdmin } from "./types";
+import { draftErrors, emptyDraft, quoteDetails, resolveItem, tierFor, toDraft, toRequest, unlinkedCount } from "./useCases";
 
-const item = (id: string, name: string, termDuration = "P1Y", billingCycle = "monthly", kind: CatalogItem["kind"] = "Microsoft365License"): CatalogItem => ({
-  id, sku: id, name, description: null, categoryId: "c", kind, termDuration, billingCycle, minQuantity: 1, maxQuantity: 300,
+const item = (id: string, name: string): CatalogItem => ({
+  id, sku: id, name, description: null, categoryId: "c", kind: "Microsoft365License", termDuration: "P1Y", billingCycle: "monthly",
+  minQuantity: 1, maxQuantity: 300,
   price: { unitPriceUsd: 22, localCurrency: null, unitPriceLocal: null, exchangeRate: null, exchangeRateDate: null },
   badge: null, bestFor: null, highlights: [], isFeatured: false, isQuoteOnly: false, productKey: id,
 });
 
-describe("use cases", () => {
-  const devices = useCases.find((u) => u.id === "device-management")!;
+const devices: UseCase = {
+  id: "u1", slug: "device-management", title: "Gestión de dispositivos", summary: "s", outcomes: ["a"], service: "Intune",
+  tiers: [
+    { id: "t1", minUsers: 1, maxUsers: 300, label: "Hasta 300 usuarios",
+      base: [{ id: "i1", licenseName: "Microsoft 365 Business Premium", why: "w", catalogItemIds: ["gone", "bp-m", "bp-y"] }], addOns: [] },
+    { id: "t2", minUsers: 301, maxUsers: null, label: "Más de 300 usuarios",
+      base: [{ id: "i2", licenseName: "Microsoft 365 E3", why: "w", catalogItemIds: [] }, { id: "i3", licenseName: "Microsoft 365 E5", why: "w", catalogItemIds: [] }],
+      addOns: [{ id: "i4", licenseName: "Intune Suite", why: "w", catalogItemIds: [] }] },
+  ],
+};
 
-  it("switches from Business Premium to E3/E5 above 300 users", () => {
-    expect(tierFor(devices, 300).base.map((l) => l.name)).toEqual(["Microsoft 365 Business Premium"]);
-    expect(tierFor(devices, 301).base.map((l) => l.name)).toEqual(["Microsoft 365 E3", "Microsoft 365 E5"]);
-    expect(tierFor(useCases.find((u) => u.id === "zero-touch")!, 50).addOns.map((l) => l.name)).toEqual(["Microsoft Intune Suite"]);
+describe("use cases from the API", () => {
+  it("switches tier at 300 users", () => {
+    expect(tierFor(devices, 300).label).toBe("Hasta 300 usuarios");
+    expect(tierFor(devices, 301).base.map((l) => l.licenseName)).toEqual(["Microsoft 365 E3", "Microsoft 365 E5"]);
   });
 
-  it("matches catalog items preferring annual-monthly and avoiding no-Teams variants", () => {
-    const items = [
-      item("m", "Microsoft 365 E3 (mensual)", "P1M"),
-      item("noteams", "Microsoft 365 E3 (no Teams)"),
-      item("y", "Microsoft 365 E3"),
-      item("svc", "Microsoft 365 E3 rollout", "P1M", "monthly", "ManagedService"),
-    ];
-    expect(matchLicense(items, "Microsoft 365 E3")?.id).toBe("y");
-    expect(matchLicense(items, "Microsoft 365 E3 (no Teams)")?.id).toBe("noteams");
-    expect(matchLicense(items, "Microsoft Intune Suite")).toBeUndefined();
+  it("matches by ID in the API's order, not by name", () => {
+    // A renamed item still matches; a same-named item with another ID does not.
+    const items = [item("bp-y", "Nombre nuevo"), item("bp-m", "Otro"), item("x", "Microsoft 365 Business Premium")];
+    expect(resolveItem(items, devices.tiers[0].base[0])?.id).toBe("bp-m");
+    expect(resolveItem(items, devices.tiers[1].base[0])).toBeUndefined();
   });
 
   it("summarizes the recommendation for the quote", () => {
-    const text = quoteDetails(devices, tierFor(devices, 120), 120, "Tenemos 3 sedes");
-    expect(text).toContain("Usuarios: 120 (Hasta 300 usuarios)");
-    expect(text).toContain("Microsoft 365 Business Premium");
+    const text = quoteDetails(devices, tierFor(devices, 500), 500, "Tenemos 3 sedes");
+    expect(text).toContain("Usuarios: 500 (Más de 300 usuarios)");
+    expect(text).toContain("Licencias recomendadas: Microsoft 365 E3 o Microsoft 365 E5");
+    expect(text).toContain("Complementos: Intune Suite");
     expect(text.endsWith("Tenemos 3 sedes")).toBe(true);
+  });
+});
+
+describe("use case editor", () => {
+  const admin: UseCaseAdmin = {
+    id: "u1", slug: "copilot", title: "Copilot", summary: "Productividad con IA", outcomes: ["Resúmenes", "Borradores"], service: "Piloto", sortOrder: 3,
+    isPublished: true, concurrencyStamp: "stamp",
+    tiers: [{ minUsers: 1, maxUsers: null, label: "Todos", items: [
+      { role: "Base", licenseName: "Microsoft 365 E3", why: "Base", catalogItemId: "c1", catalogItemName: "E3", partnerCenterProductId: null, partnerCenterSkuId: null, matchCount: 1 },
+      { role: "AddOn", licenseName: "Microsoft 365 Copilot", why: "Add-on", catalogItemId: null, catalogItemName: null, partnerCenterProductId: "CFQ7", partnerCenterSkuId: "0001", matchCount: 0 },
+    ] }],
+  };
+
+  it("round-trips an existing use case into the request", () => {
+    const request = toRequest(toDraft(admin), admin.concurrencyStamp);
+    expect(request).toMatchObject({ slug: "copilot", outcomes: ["Resúmenes", "Borradores"], sortOrder: 3, concurrencyStamp: "stamp" });
+    expect(request.tiers![0]).toMatchObject({ minUsers: 1, maxUsers: null });
+    expect(request.tiers![0].items![0]).toMatchObject({ catalogItemId: "c1", partnerCenterProductId: null });
+    expect(request.tiers![0].items![1]).toMatchObject({ catalogItemId: null, partnerCenterProductId: "CFQ7", partnerCenterSkuId: "0001" });
+    expect(draftErrors(toDraft(admin))).toEqual([]);
+    expect(unlinkedCount(admin)).toBe(1);
+  });
+
+  it("explains what is missing before saving", () => {
+    const d = emptyDraft();
+    d.slug = "Mal Slug";
+    d.tiers[0].items[0].role = "AddOn";
+    d.tiers[0].items[0].partnerCenterProductId = "CFQ7";
+    const errors = draftErrors(d);
+    expect(errors).toContain("El identificador usa minúsculas, números y guiones.");
+    expect(errors).toContain("Rango 1: necesita al menos una licencia base.");
+    expect(errors).toContain("Rango 1: indica producto y SKU de Partner Center juntos.");
   });
 });

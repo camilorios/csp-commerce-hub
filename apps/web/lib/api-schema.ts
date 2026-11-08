@@ -1115,6 +1115,196 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/marketplace/use-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    organizationId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UseCaseDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplace/admin/use-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UseCaseAdminDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpsertUseCaseRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UseCaseAdminDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplace/admin/use-cases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpsertUseCaseRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UseCaseAdminDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplace/admin/use-cases/link-by-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UseCaseLinkResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/quote-requests": {
         parameters: {
             query?: never;
@@ -3086,6 +3276,106 @@ export interface components {
             /** @default false */
             allowBelowCost: boolean;
             justification?: null | string;
+        };
+        UpsertUseCaseItem: {
+            role: components["schemas"]["UseCaseItemRole"];
+            licenseName: null | string;
+            why: null | string;
+            /** Format: uuid */
+            catalogItemId?: null | string;
+            partnerCenterProductId?: null | string;
+            partnerCenterSkuId?: null | string;
+        };
+        UpsertUseCaseRequest: {
+            slug: null | string;
+            title: null | string;
+            summary: null | string;
+            outcomes: null | string[];
+            service: null | string;
+            /** Format: int32 */
+            sortOrder: number;
+            isPublished: boolean;
+            tiers: null | components["schemas"]["UpsertUseCaseTier"][];
+            /** Format: uuid */
+            concurrencyStamp?: null | string;
+        };
+        UpsertUseCaseTier: {
+            /** Format: int32 */
+            minUsers: number;
+            /** Format: int32 */
+            maxUsers: null | number;
+            label: null | string;
+            items: null | components["schemas"]["UpsertUseCaseItem"][];
+        };
+        UseCaseAdminDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            summary: string;
+            outcomes: string[];
+            service: string;
+            /** Format: int32 */
+            sortOrder: number;
+            isPublished: boolean;
+            /** Format: uuid */
+            concurrencyStamp: string;
+            tiers: components["schemas"]["UseCaseTierAdminDto"][];
+        };
+        UseCaseDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            summary: string;
+            outcomes: string[];
+            service: string;
+            tiers: components["schemas"]["UseCaseTierDto"][];
+        };
+        UseCaseItemAdminDto: {
+            role: components["schemas"]["UseCaseItemRole"];
+            licenseName: string;
+            why: string;
+            /** Format: uuid */
+            catalogItemId: null | string;
+            catalogItemName: null | string;
+            partnerCenterProductId: null | string;
+            partnerCenterSkuId: null | string;
+            /** Format: int32 */
+            matchCount: number;
+        };
+        UseCaseItemDto: {
+            /** Format: uuid */
+            id: string;
+            licenseName: string;
+            why: string;
+            catalogItemIds: string[];
+        };
+        /** @enum {unknown} */
+        UseCaseItemRole: "Base" | "AddOn";
+        UseCaseLinkResult: {
+            /** Format: int32 */
+            linked: number;
+            unresolved: string[];
+        };
+        UseCaseTierAdminDto: {
+            /** Format: int32 */
+            minUsers: number;
+            /** Format: int32 */
+            maxUsers: null | number;
+            label: string;
+            items: components["schemas"]["UseCaseItemAdminDto"][];
+        };
+        UseCaseTierDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            minUsers: number;
+            /** Format: int32 */
+            maxUsers: null | number;
+            label: string;
+            base: components["schemas"]["UseCaseItemDto"][];
+            addOns: components["schemas"]["UseCaseItemDto"][];
         };
     };
     responses: never;

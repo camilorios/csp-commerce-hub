@@ -145,3 +145,14 @@ export interface ProblemDetails {
   status?: number;
   errors?: Record<string, string[]>;
 }
+
+// Licensing recommendations by use case, served by the API (Diagnóstico 4.4).
+export type UseCase = S["UseCaseDto"];
+export type UseCaseTier = S["UseCaseTierDto"];
+export type UseCaseItem = S["UseCaseItemDto"];
+export type UseCaseItemRole = S["UseCaseItemRole"];
+export type UseCaseAdmin = S["UseCaseAdminDto"];
+export type UseCaseTierAdmin = S["UseCaseTierAdminDto"];
+export type UseCaseItemAdmin = S["UseCaseItemAdminDto"];
+export type UpsertUseCase = S["UpsertUseCaseRequest"];
+export type UseCaseLinkResult = S["UseCaseLinkResult"];

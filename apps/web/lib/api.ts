@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun,
+  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -124,6 +124,13 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     addMember: (organizationId: string, userObjectId: string, role: OrganizationRole) =>
       request<Member>("POST", `${org(organizationId)}/members`, { userObjectId, role }),
     adminItems: () => request<CatalogItemAdmin[]>("GET", "/api/v1/marketplace/admin/items"),
+    useCases: (organizationId: string) =>
+      request<UseCase[]>("GET", `/api/v1/marketplace/use-cases?${new URLSearchParams({ organizationId })}`),
+    adminUseCases: () => request<UseCaseAdmin[]>("GET", "/api/v1/marketplace/admin/use-cases"),
+    createUseCase: (useCase: UpsertUseCase) => request<UseCaseAdmin>("POST", "/api/v1/marketplace/admin/use-cases", useCase),
+    updateUseCase: (id: string, useCase: UpsertUseCase) => request<UseCaseAdmin>("PUT", `/api/v1/marketplace/admin/use-cases/${id}`, useCase),
+    deleteUseCase: (id: string) => request<void>("DELETE", `/api/v1/marketplace/admin/use-cases/${id}`),
+    linkUseCasesByName: () => request<UseCaseLinkResult>("POST", "/api/v1/marketplace/admin/use-cases/link-by-name"),
     createCategory: (name: string, slug: string, sortOrder = 0, group: CategoryGroup = "Plan") =>
       request<Category>("POST", "/api/v1/marketplace/categories", { name, slug, sortOrder, group }),
     priceListSummary: () => request<PriceListSummary>("GET", "/api/v1/marketplace/admin/price-list").catch((e) => {

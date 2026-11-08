@@ -53,6 +53,8 @@ public static class DatabaseServiceCollectionExtensions
         var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
         logger.LogInformation("Applying {Count} pending migrations", pending.Count);
         await db.Database.MigrateAsync();
+        // Default use-case recommendations (Diagnóstico 4.4), only into an empty table.
+        logger.LogInformation("Seeded {Count} use cases", await Marketplace.UseCaseSeed.SeedIfEmptyAsync(db, default));
 
         var role = app.Configuration["Database:ApplicationRole"];
         if (string.IsNullOrWhiteSpace(role))
@@ -134,5 +136,6 @@ public static class DatabaseServiceCollectionExtensions
         var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
         logger.LogInformation("Applying {Count} pending migrations", pending.Count);
         await db.Database.MigrateAsync();
+        await Marketplace.UseCaseSeed.SeedIfEmptyAsync(db, default);
     }
 }

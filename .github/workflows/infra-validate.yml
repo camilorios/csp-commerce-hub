@@ -15,7 +15,7 @@ jobs:
   bicep:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and lint Bicep (Azure CLI bundled Bicep, no Azure login)
         run: |
           az bicep install

@@ -1,6 +1,6 @@
 # Preparación para producción (Sprint 6)
 
-Estado al 2026-10-20. ✅ = hecho y verificado · 🟡 = hecho, pendiente de validar · ❌ = pendiente.
+Estado al 2026-11-07. ✅ = hecho y verificado · 🟡 = hecho, pendiente de validar · ❌ = pendiente.
 
 ## Seguridad
 
@@ -9,11 +9,13 @@ Estado al 2026-10-20. ✅ = hecho y verificado · 🟡 = hecho, pendiente de val
 | Entra ID, RBAC, aislamiento por tenant, multi-tenant estricto | ✅ | ADR 0004/0005, con pruebas y mutaciones de control |
 | Sin secretos (OIDC, identidades administradas, PostgreSQL solo Entra) | ✅ | |
 | Cabeceras de seguridad en el API (CSP `default-src 'none'`, HSTS, nosniff, DENY) | ✅ | prueba automatizada |
-| Cabeceras en el portal (CSP, HSTS, `frame-ancestors 'none'`, Permissions-Policy) | ✅ | verificado en navegador. `script-src 'unsafe-inline'` lo exige Next.js; usar *nonce* en producción |
+| Cabeceras en el portal (CSP, HSTS, `frame-ancestors 'none'`, Permissions-Policy) | ✅ | prueba automatizada. CSP por petición en `proxy.ts`: `script-src` con *nonce* y `'strict-dynamic'`, sin `'unsafe-inline'`; `connect-src` fijado al origen exacto de `PORTAL_API_BASE_URL` (sin comodines). `style-src` mantiene `'unsafe-inline'` por los estilos en línea (color de marca, `next/font`) |
 | Rate limiting por usuario o IP | ✅ | verificado bajo carga: 120/min por IP, el resto 429 |
 | Analizadores de seguridad .NET (`AnalysisModeSecurity=All`) en el build | ✅ | 2 hallazgos corregidos o justificados |
-| Escaneo de imágenes (Trivy) y auditoría de dependencias en CI; Dependabot | ✅ | |
-| CodeQL | ❌ | el repositorio privado requiere GitHub Advanced Security; activarlo si hay licencia |
+| Escaneo de imágenes (Trivy) y auditoría de dependencias en CI; Dependabot | ✅ | Dependabot agrupa minor/patch de npm y NuGet y todas las Actions en un PR por ecosistema, con 7 días de espera (`cooldown`); los majors llegan por separado |
+| Análisis estático (SAST) | ✅ | Semgrep OSS en CI (`p/default`, `p/csharp`, `p/typescript`): falla con hallazgos ERROR y sube el SARIF como artefacto `semgrep-sarif` |
+| CodeQL | ❌ | el repositorio privado requiere GitHub Advanced Security; activarlo si hay licencia (Semgrep cubre el SAST mientras tanto) |
+| Acciones de GitHub fijadas por SHA | ❌ | Semgrep lo reporta como WARNING (`github-actions-mutable-action-tag`); hoy se usan tags `@vN` |
 | App dedicada de mínimo privilegio para Partner Center/Graph | ❌ | hoy se usa la app compartida `45a107f5`, con permisos amplios de Graph |
 | Identidad de despliegue dedicada con alcance solo al RG | ❌ | hoy es la compartida `id-csp-`, con Contributor en la suscripción (SEC-04) |
 | Red privada (PostgreSQL y Key Vault con private endpoints; Container Apps con VNet) | ❌ | **implica recrear el Container Apps Environment**: requiere aprobación y una ventana |

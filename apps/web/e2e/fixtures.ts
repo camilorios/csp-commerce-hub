@@ -6,6 +6,8 @@ export const users = {
   partnerAdmin: { key: "partner-admin", name: "Ana Admin (partner)" },
   customerAdmin: { key: "customer-admin", name: "Carla Cliente (admin)" },
   customerUser: { key: "customer-user", name: "Bruno Comprador" },
+  /** Customer-tenant user without a membership: sees the access request screen (UX-11). */
+  newCustomer: { key: "customer-new", name: "Nora Nueva" },
 } as const;
 
 type User = (typeof users)[keyof typeof users];

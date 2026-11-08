@@ -13,6 +13,10 @@ updates:
     groups:
       nuget-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # UX-13: PDFsharp/MigraDoc 6.2.x is the last MIT release; 6.5+ is AGPL-3.0-only. Upgrade only after a license review.
+      - dependency-name: "PDFsharp*"
+        versions: [">= 6.3.0"]
   - package-ecosystem: npm
     directory: "/apps/web"
     schedule:

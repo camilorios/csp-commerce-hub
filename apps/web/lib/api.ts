@@ -30,7 +30,7 @@ export type TokenProvider = () => Promise<string>;
 type Fetch = typeof fetch;
 
 export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: Fetch = fetch) {
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function send(method: string, path: string, body?: unknown): Promise<Response> {
     const token = await getToken();
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method,
@@ -49,6 +49,11 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       }
       throw new ApiError(response.status, problem, response.headers.get("X-Correlation-ID"));
     }
+    return response;
+  }
+
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await send(method, path, body);
     return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   }
 
@@ -175,6 +180,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     approveStatement: (s: Statement) => request<Statement>("POST", `/api/v1/billing/statements/${s.id}/approve`, { concurrencyStamp: s.concurrencyStamp }),
     issueStatement: (s: Statement) => request<Statement>("POST", `/api/v1/billing/statements/${s.id}/issue`, { concurrencyStamp: s.concurrencyStamp }),
     customerStatements: (organizationId: string) => request<Statement[]>("GET", `${org(organizationId)}/statements`),
+    /** The monthly statement as a server-rendered PDF (UX-13): same access as the detail, never with cost. */
+    statementPdf: async (organizationId: string, statementId: string): Promise<Blob> =>
+      (await send("GET", `${org(organizationId)}/statements/${encodeURIComponent(statementId)}/pdf`)).blob(),
     accessRequests: () => request<AccessRequest[]>("GET", "/api/v1/access-requests"),
     approveAccess: (id: string, role: OrganizationRole) => request<void>("POST", `/api/v1/access-requests/${id}/approve`, { role }),
     rejectAccess: (id: string) => request<void>("POST", `/api/v1/access-requests/${id}/reject`),

@@ -106,6 +106,7 @@ var notificationRecipientsEnv = [for (address, i) in notificationRecipients: { n
 var notificationsTeamsEnabled = !empty(notificationsTeamsWebhookUrl)
 var notificationsEnv = concat([
   { name: 'Notifications__BrandName', value: portalBrandName }
+  { name: 'Branding__Name', value: portalBrandName }
   { name: 'Notifications__Email__Enabled', value: string(notificationsEmailEnabled) }
   { name: 'Notifications__Email__SenderUserId', value: notificationsEmailSender }
   { name: 'Notifications__Teams__Enabled', value: string(notificationsTeamsEnabled) }

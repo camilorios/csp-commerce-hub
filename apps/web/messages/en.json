@@ -234,10 +234,9 @@
     "view": "View",
     "monthlyInvoice": "Monthly invoice",
     "period": "Period {start} – {end}",
-    "issued": "Invoice issued",
+    "issued": "Issued",
     "statement": "Statement",
     "number": "No. {number}",
-    "felAuthorization": "FEL authorization",
     "monthTotal": "Total for the month",
     "section": {
       "License": {
@@ -260,8 +259,7 @@
     "amount": "Amount",
     "licenseCount": "{count, plural, one {# license} other {# licenses}}",
     "amountsIn": "Amounts in {currency}.",
-    "felDocument": "Certified tax document (FEL).",
-    "notFiscal": "This statement is not a tax document; the FEL invoice is issued separately.",
+    "notFiscal": "This statement is not a tax invoice.",
     "generatingPdf": "Generating PDF…",
     "downloadPdf": "Download PDF",
     "pdfFailed": "Couldn't download the PDF: {error}"
@@ -1053,7 +1051,7 @@
     "statementStatus": {
       "Draft": "Draft",
       "Approved": "Approved",
-      "Issued": "Issued (FEL)",
+      "Issued": "Issued",
       "Voided": "Voided"
     },
     "ingestStarted": "Ingestion started. Refresh in a few minutes.",

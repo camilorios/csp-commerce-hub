@@ -1,25 +1,23 @@
 "use client";
 
-import { InteractionStatus } from "@azure/msal-browser";
-import { useIsAuthenticated, useMsal } from "@azure/msal-react";
 import type { ReactNode } from "react";
 import { AppShell } from "../../components/AppShell";
-import { usePortalConfig } from "../../components/Providers";
+import { DevSignIn } from "../../components/DevSignIn";
+import { usePortalAuth } from "../../lib/auth";
 import { SessionProvider } from "../../lib/session";
 
 export default function PortalLayout({ children }: { children: ReactNode }) {
-  const signedIn = useIsAuthenticated();
-  const { instance, inProgress } = useMsal();
-  const config = usePortalConfig();
+  const auth = usePortalAuth();
 
-  if (!signedIn) {
-    if (inProgress !== InteractionStatus.None) return <p className="center muted" role="status">Iniciando sesión…</p>;
+  if (!auth.signedIn) {
+    if (auth.inProgress) return <p className="center muted" role="status">Iniciando sesión…</p>;
     return (
       <main className="center card narrow">
+        <h1 className="sr-only">Iniciar sesión</h1>
         <p>Debes iniciar sesión para continuar.</p>
-        <button className="primary" onClick={() => instance.loginRedirect({ scopes: [config.entra.apiScope] })}>
-          Iniciar sesión con Microsoft
-        </button>
+        {auth.simulated
+          ? <DevSignIn next={typeof window === "undefined" ? "/portal" : window.location.pathname + window.location.search} />
+          : <button className="primary" onClick={auth.signIn}>Iniciar sesión con Microsoft</button>}
       </main>
     );
   }

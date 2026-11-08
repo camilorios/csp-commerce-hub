@@ -23,9 +23,11 @@ function Marketplace() {
   const { organizationId } = useSession();
   // Search, sort, categories and comparison live in the URL: /portal/catalog?q=e5&cat=enterprise&sort=price-asc (Diagnóstico 4.3).
   const [search, setSearch] = useDebouncedUrlParam("q");
-  const [sortParam, setSort] = useUrlParam("sort", "price-asc");
+  // Without an explicit choice, a search orders by relevance and browsing by price (UX-09).
+  const [sortParam, setSort] = useUrlParam("sort");
   const [compareParam, setCompareParam] = useUrlParam("compare");
-  const sort = sortParam as SortKey;
+  const searching = search.trim() !== "";
+  const sort = ((sortParam === "relevance" && !searching) || !sortParam ? (searching ? "relevance" : "price-asc") : sortParam) as SortKey;
   const compare = compareParam ? compareParam.split(",") : [];
   const categories = useCategories();
   const items = useCatalog();
@@ -58,6 +60,7 @@ function Marketplace() {
             <input type="search" placeholder="Buscar productos…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <select aria-label="Ordenar" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            {searching && <option value="relevance">Relevancia</option>}
             <option value="price-asc">Precio: menor a mayor</option>
             <option value="price-desc">Precio: mayor a menor</option>
             <option value="name">Nombre</option>
@@ -72,7 +75,7 @@ function Marketplace() {
         <EmptyState icon={PackageSearch} title="El marketplace está vacío">Tu proveedor aún no ha publicado productos.</EmptyState>
       )}
       {items.data && items.data.length > 0 && groups.length === 0 && (
-        <EmptyState icon={PackageSearch} title="Sin resultados">Prueba con otra búsqueda, por ejemplo “E3”, “Teams” o “Copilot”.</EmptyState>
+        <EmptyState icon={PackageSearch} title="Sin resultados">No encontramos “{search.trim()}”. Prueba con otra búsqueda, por ejemplo “E3”, “Teams”, “correo” o “Copilot”.</EmptyState>
       )}
 
       {featured.length > 0 && (

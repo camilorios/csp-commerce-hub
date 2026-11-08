@@ -1,0 +1,96 @@
+import { render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { customerAdmin, customerUser, order, USER } from "../../test/fixtures";
+import type { CatalogItem, Me, Subscription } from "../../lib/types";
+
+const api = { orders: vi.fn(), customerStatements: vi.fn() };
+const session: { me: Me } = { me: customerAdmin };
+let subscriptions: Subscription[] | null = [];
+let catalog: CatalogItem[] | null = [];
+
+vi.mock("../../lib/session", () => ({ useSession: () => ({ api, me: session.me, organizationId: session.me.organizations[0]?.id ?? null }) }));
+vi.mock("../../components/Providers", () => ({ usePortalConfig: () => ({ brand: { supportEmail: null } }) }));
+vi.mock("../../lib/queries", () => ({
+  useSubscriptions: () => ({ data: subscriptions, error: null, loading: subscriptions === null, reload: () => {} }),
+  useCatalog: () => ({ data: catalog, error: null, loading: catalog === null, reload: () => {} }),
+}));
+
+const { default: CustomerHome } = await import("./page");
+
+const e3: Subscription = {
+  id: "s1", partnerCenterSubscriptionId: "pc-1", offerId: null, offerName: "Microsoft 365 E3", friendlyName: null, productType: null, quantity: 12,
+  status: "active", billingCycle: "monthly", termDuration: "P1Y", autoRenewEnabled: true, isTrial: false,
+  commitmentEndDate: new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString(), cancellationAllowedUntilDate: null,
+  lastSyncedAt: "2026-11-01T00:00:00Z", missingFromSourceSince: null, minQuantity: null, maxQuantity: null, unitPriceUsd: 36,
+};
+const copilot = {
+  id: "c1", sku: "M365-COPILOT", name: "Microsoft 365 Copilot", description: null, categoryId: "cat", kind: "Microsoft365License", termDuration: "P1Y",
+  billingCycle: "monthly", minQuantity: 1, maxQuantity: 300, badge: null, bestFor: null, highlights: [], isFeatured: false, isQuoteOnly: false,
+  productKey: "copilot", price: { unitPriceUsd: 30 },
+} as unknown as CatalogItem;
+
+describe("customer home (UX-10)", () => {
+  beforeEach(() => {
+    session.me = customerAdmin;
+    subscriptions = [e3];
+    catalog = [copilot];
+    api.orders.mockResolvedValue([
+      order({ id: "o1", number: "ORD-1", status: "PendingCustomerApproval", submittedBy: USER, submittedAt: "2026-11-05T00:00:00Z", totalUsd: 432 }),
+      order({ id: "o2", number: "ORD-2", status: "Provisioned", submittedAt: "2026-10-01T00:00:00Z" }),
+    ]);
+    api.customerStatements.mockResolvedValue([]);
+  });
+
+  it("shows the monthly estimate, renewals, my approvals, recent orders and a recommendation", async () => {
+    render(<CustomerHome />);
+
+    const summary = screen.getByRole("region", { name: "Resumen" });
+    expect(within(summary).getByText("Estimado mensual").parentElement).toHaveTextContent("432");
+    expect(within(summary).getByText("Renovaciones en 30 días").parentElement).toHaveTextContent("1");
+
+    const approvals = await screen.findByRole("region", { name: "Esperan tu aprobación" });
+    expect(within(approvals).getByRole("link", { name: "Revisar y aprobar el pedido ORD-1" })).toHaveAttribute("href", "/portal/orders/o1");
+
+    const renewals = screen.getByRole("region", { name: "Próximas renovaciones · 30 días" });
+    expect(within(renewals).getByText("Microsoft 365 E3")).toBeInTheDocument();
+    expect(within(renewals).getByText(/En 1[01] días/)).toBeInTheDocument();
+
+    const recent = screen.getByRole("region", { name: "Pedidos recientes" });
+    expect(within(recent).getAllByRole("listitem")).toHaveLength(2);
+
+    const recs = screen.getByRole("region", { name: "Recomendado para ti" });
+    expect(within(recs).getByText(/Tienes 12 licencias de Microsoft 365 E3/)).toBeInTheDocument();
+    expect(within(recs).getByRole("link", { name: /Microsoft 365 Copilot/ })).toHaveAttribute("href", "/portal/catalog/M365-COPILOT");
+    expect(screen.getByText("Aún no hay facturas")).toBeInTheDocument();
+  });
+
+  it("shows skeletons while loading and empty states when there is nothing yet", async () => {
+    subscriptions = null;
+    api.orders.mockReturnValue(new Promise(() => {}));
+    const { unmount } = render(<CustomerHome />);
+    expect(screen.getAllByRole("status", { name: "Cargando" }).length).toBeGreaterThan(0);
+    unmount();
+
+    subscriptions = [];
+    api.orders.mockResolvedValue([]);
+    render(<CustomerHome />);
+    expect(await screen.findByRole("heading", { name: "Aún no hay pedidos" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nada pendiente" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sin renovaciones próximas" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recomendado para ti" })).not.toBeInTheDocument();
+  });
+
+  it("hides approvals from users who cannot approve", async () => {
+    session.me = customerUser;
+    render(<CustomerHome />);
+    expect(await screen.findByRole("region", { name: "Pedidos recientes" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Esperan tu aprobación" })).not.toBeInTheDocument();
+  });
+
+  it("shows the access request form to a user without an organization", () => {
+    session.me = { ...customerUser, organizations: [] };
+    render(<CustomerHome />);
+    expect(screen.getByRole("heading", { name: "Solicitar acceso" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copiar ID" })).toBeInTheDocument();
+  });
+});

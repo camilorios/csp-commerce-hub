@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { customerUser, finance, operator } from "../test/fixtures";
-import { isAuthConfigured, readConfigFromEnv } from "./config";
+import { isAuthConfigured, readAuthMode, readConfigFromEnv } from "./config";
 import { formatLocal, formatUsd } from "./format";
 import { customerNavigation, isConsolePath, partnerNavigation } from "./navigation";
 
@@ -24,6 +24,26 @@ describe("runtime config", () => {
     expect(config.apiBaseUrl).toBe("https://api.example.test");
     expect(config.brand).toMatchObject({ name: "Acme Cloud", primaryColor: "#123ABC" });
     expect(isAuthConfigured(config)).toBe(true);
+  });
+});
+
+describe("simulated sign-in (PORTAL_AUTH_MODE)", () => {
+  it("defaults to Microsoft Entra ID", () => {
+    expect(readAuthMode({})).toBe("msal");
+    expect(readAuthMode({ PORTAL_AUTH_MODE: "msal", NODE_ENV: "production" })).toBe("msal");
+  });
+
+  it("allows dev and test outside production, needing only the API URL", () => {
+    expect(readAuthMode({ PORTAL_AUTH_MODE: "dev", NODE_ENV: "development" })).toBe("dev");
+    expect(readAuthMode({ PORTAL_AUTH_MODE: "TEST", NODE_ENV: "test" })).toBe("test");
+    const config = readConfigFromEnv({ PORTAL_AUTH_MODE: "dev", NODE_ENV: "development", PORTAL_API_BASE_URL: "http://localhost:5080" });
+    expect(isAuthConfigured(config)).toBe(true);
+  });
+
+  it("refuses the simulated modes on a production server and unknown values", () => {
+    expect(() => readConfigFromEnv({ PORTAL_AUTH_MODE: "dev", NODE_ENV: "production" })).toThrow(/nunca en un servidor de producción/);
+    expect(() => readConfigFromEnv({ PORTAL_AUTH_MODE: "test", NODE_ENV: "production" })).toThrow(/producción/);
+    expect(() => readAuthMode({ PORTAL_AUTH_MODE: "none" })).toThrow(/PORTAL_AUTH_MODE/);
   });
 });
 

@@ -22,7 +22,7 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
       <div className="usecase-head">
         <span className="usecase-icon big" aria-hidden="true"><UseCaseIcon id={useCase.slug} size={36} /></span>
         <div>
-          <h2>{useCase.title}</h2>
+          <h1>{useCase.title}</h1>
           <p className="muted">{useCase.summary}</p>
         </div>
       </div>
@@ -30,7 +30,7 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
       <div className="usecase-layout">
         <div className="stack">
           <div className="card">
-            <h3>¿Cuántos usuarios tiene tu empresa?</h3>
+            <h2>¿Cuántos usuarios tiene tu empresa?</h2>
             <div className="actions">
               <input type="range" min="1" max="1000" value={users} onChange={(e) => setUsers(Number(e.target.value))} aria-label="Usuarios" className="grow" />
               <input type="number" min="1" value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} aria-label="Número de usuarios" className="w-24" />
@@ -46,13 +46,13 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
 
           <div aria-live="polite">{toast && <p className={toast.ok ? "notice" : "alert"}>{toast.text} {toast.ok && <Link href="/portal/cart">Ver carrito →</Link>}</p>}</div>
 
-          <h3>Licencia base {tier.base.length > 1 && <span className="muted small">(elige una)</span>}</h3>
+          <h2>Licencia base {tier.base.length > 1 && <span className="muted small">(elige una)</span>}</h2>
           <div className="rec-list">
             {tier.base.map((l, i) => <Recommendation key={l.id} license={l} items={items} loading={loading} users={users} primary={i === 0} onResult={setToast} />)}
           </div>
           {tier.addOns.length > 0 && (
             <>
-              <h3>Complementos recomendados</h3>
+              <h2>Complementos recomendados</h2>
               <div className="rec-list">
                 {tier.addOns.map((l) => <Recommendation key={l.id} license={l} items={items} loading={loading} users={users} onResult={setToast} />)}
               </div>
@@ -61,9 +61,9 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
         </div>
 
         <aside className="card usecase-aside">
-          <h3>Lo que obtienes</h3>
+          <h2>Lo que obtienes</h2>
           <ul className="highlights">{useCase.outcomes.map((o) => <li key={o}>{o}</li>)}</ul>
-          <h3>Servicio profesional</h3>
+          <h2>Servicio profesional</h2>
           <p className="muted small">{useCase.service}</p>
           <QuoteButton
             key={`${useCase.slug}-${tier.id}`}

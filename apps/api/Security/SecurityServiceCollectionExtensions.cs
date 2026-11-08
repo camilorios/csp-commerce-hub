@@ -74,9 +74,14 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
 
         var permitPerMinute = configuration.GetValue("RateLimiting:PermitPerMinute", 120);
+        var accessRequestsPerHour = configuration.GetValue("RateLimiting:AccessRequestPerHour", 5);
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // The access request form notifies the partner: a few sends per user and hour (on top of the global limit).
+            o.AddPolicy(RateLimitPolicies.AccessRequest, ctx => RateLimitPartition.GetFixedWindowLimiter(
+                ctx.User.FindFirst(HttpCurrentUser.ObjectIdClaim)?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = accessRequestsPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
             {
                 // Partition by authenticated user, falling back to client IP.
@@ -94,4 +99,10 @@ public static class SecurityServiceCollectionExtensions
 
         return services;
     }
+}
+
+/// <summary>Named rate limiting policies for endpoints that need a tighter limit than the global one.</summary>
+public static class RateLimitPolicies
+{
+    public const string AccessRequest = "access-request";
 }

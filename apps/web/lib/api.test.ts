@@ -72,4 +72,22 @@ describe("api client", () => {
     expect(impl).toHaveBeenCalledWith(`https://api.example.test/api/v1/organizations/${ORG}/statements/st-1/pdf`, expect.objectContaining({ method: "GET" }));
     expect(await blob.text()).toBe("%PDF-1.7");
   });
+  it("sends the access request form and approves into a chosen organization", async () => {
+    const { impl, calls } = fakeFetch([
+      { status: 201, body: { id: "r-1", organizationName: "Fabrikam", status: "Pending", organizationId: null } },
+      { status: 204 },
+      { status: 204 },
+    ]);
+    const api = createApi("https://api.example.test", async () => "t", impl);
+
+    const created = await api.requestAccess("Fabrikam", "");
+    await api.approveAccess("r-1", "CustomerUser", ORG);
+    await api.approveAccess("r-2", "CustomerAdmin");
+
+    expect(created.id).toBe("r-1");
+    expect(calls[0].url).toBe("https://api.example.test/api/v1/me/access-request");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ companyName: "Fabrikam", message: null });
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({ role: "CustomerUser", organizationId: ORG });
+    expect(JSON.parse(String(calls[2].init.body))).toEqual({ role: "CustomerAdmin" });
+  });
 });

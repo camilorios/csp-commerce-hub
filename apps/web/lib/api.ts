@@ -63,6 +63,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
 
   return {
     me: () => request<Me>("GET", "/api/v1/me"),
+    /** "Solicitar acceso" (UX-11): idempotent per user and tenant; sending again updates (or reopens) the same request. */
+    requestAccess: (companyName: string, message?: string) =>
+      request<NonNullable<Me["accessRequest"]>>("POST", "/api/v1/me/access-request", { companyName, message: message || null }),
     categories: () => request<Category[]>("GET", "/api/v1/marketplace/categories"),
     catalog: (organizationId: string, opts: { search?: string; categoryId?: string; page?: number } = {}) => {
       const q = new URLSearchParams({ organizationId, page: String(opts.page ?? 1), pageSize: "50" });
@@ -184,7 +187,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     statementPdf: async (organizationId: string, statementId: string): Promise<Blob> =>
       (await send("GET", `${org(organizationId)}/statements/${encodeURIComponent(statementId)}/pdf`)).blob(),
     accessRequests: () => request<AccessRequest[]>("GET", "/api/v1/access-requests"),
-    approveAccess: (id: string, role: OrganizationRole) => request<void>("POST", `/api/v1/access-requests/${id}/approve`, { role }),
+    /** Approves an access request; one without organization needs the organization the partner assigns (UX-11). */
+    approveAccess: (id: string, role: OrganizationRole, organizationId?: string) =>
+      request<void>("POST", `/api/v1/access-requests/${id}/approve`, organizationId ? { role, organizationId } : { role }),
     rejectAccess: (id: string) => request<void>("POST", `/api/v1/access-requests/${id}/reject`),
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),

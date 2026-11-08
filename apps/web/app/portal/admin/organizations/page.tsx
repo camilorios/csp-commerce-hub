@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AccessRequestsPanel } from "../../../../components/access-requests/AccessRequestsPanel";
 import { isGuid } from "../../../../lib/catalogAdmin";
 import { roleLabel } from "../../../../lib/format";
 import { isPartnerManager } from "../../../../lib/permissions";
@@ -26,7 +27,7 @@ export default function OrganizationsAdminPage() {
     <>
       <h1>Organizaciones</h1>
       <p className="muted">Clientes sincronizados desde Partner Center. Asigna usuarios para que puedan comprar y aprobar en el portal.</p>
-      <AccessRequestsPanel onApproved={refreshMe} />
+      <AccessRequestsPanel api={api} onApproved={refreshMe} />
       <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); setSelected(null); }}>
         <label>
           Buscar por nombre o tenant ID
@@ -72,52 +73,6 @@ export default function OrganizationsAdminPage() {
         />
       )}
     </>
-  );
-}
-
-/** Self-service access requests from users of customers' own Entra tenants. */
-function AccessRequestsPanel({ onApproved }: { onApproved: () => void }) {
-  const { api } = useSession();
-  const requests = useLoader(() => api.accessRequests(), [api]);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-
-  async function decide(fn: () => Promise<void>, text: string) {
-    setMessage(null);
-    try {
-      await fn();
-      setMessage({ ok: true, text });
-      requests.reload();
-      onApproved();
-    } catch (e) {
-      setMessage({ ok: false, text: errorMessage(e) });
-    }
-  }
-
-  if (!requests.data || requests.data.length === 0) return null;
-  return (
-    <section className="card mb-6" aria-labelledby="requests-title">
-      <h2 id="requests-title" className="mt-0">Solicitudes de acceso pendientes ({requests.data.length})</h2>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Usuario</th><th scope="col">Organización</th><th scope="col">Fecha</th><th scope="col"><span className="sr-only">Acciones</span></th></tr></thead>
-          <tbody>
-            {requests.data.map((r) => (
-              <tr key={r.id}>
-                <td><strong>{r.displayName ?? "—"}</strong><div className="muted">{r.userPrincipalName}</div></td>
-                <td>{r.organizationName}</td>
-                <td>{new Date(r.createdAt).toLocaleDateString("es-GT")}</td>
-                <td className="actions">
-                  <button className="primary" onClick={() => decide(() => api.approveAccess(r.id, "CustomerAdmin"), "Acceso aprobado como administrador.")}>Aprobar (Admin)</button>
-                  <button onClick={() => decide(() => api.approveAccess(r.id, "CustomerUser"), "Acceso aprobado como usuario.")}>Aprobar (Usuario)</button>
-                  <button className="danger" onClick={() => decide(() => api.rejectAccess(r.id), "Solicitud rechazada.")}>Rechazar</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
-    </section>
   );
 }
 

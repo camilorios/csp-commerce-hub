@@ -69,8 +69,10 @@ public sealed class NotificationDispatcher(
         var errors = new List<string>();
         try
         {
-            var orgName = await db.Organizations.AsNoTracking().Where(x => x.Id == evt.OrganizationId).Select(x => x.Name).FirstOrDefaultAsync(ct)
-                ?? "Organización eliminada";
+            var orgName = evt.OrganizationId is null
+                ? NotificationTemplates.NoOrganization
+                : await db.Organizations.AsNoTracking().Where(x => x.Id == evt.OrganizationId).Select(x => x.Name).FirstOrDefaultAsync(ct)
+                    ?? "Organización eliminada";
             var content = NotificationTemplates.Render(evt, orgName, o);
             var recipients = await RecipientsAsync(db, evt, content.Audience, o, ct);
             var done = (message.CompletedChannels ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);

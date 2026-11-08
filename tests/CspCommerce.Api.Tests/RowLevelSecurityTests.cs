@@ -97,6 +97,61 @@ public class RowLevelSecurityTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
+    public async Task AccessRequestsWithoutOrganization_AreOnlyVisibleToTheirAuthor_AndThePartner()
+    {
+        if (!ApiFactory.UsesPostgres)
+        {
+            return;
+        }
+        var (userA, orgA, _) = await SeedTwoOrganizationsAsync();
+        var requester = Guid.NewGuid();
+        var tenant = Guid.NewGuid(); // not a customer yet
+        var request = new AccessRequest { UserObjectId = requester, TenantId = tenant, RequestedCompanyName = "Fabrikam" };
+
+        // The author may create it (and its partner-only outbox event) without any organization.
+        await using (var db = AsApplication(new Caller(requester, tenant, IsHomeTenant: false)))
+        {
+            db.AccessRequests.Add(request);
+            await db.SaveChangesAsync();
+            Assert.Equal([request.Id], await db.Database.SqlQueryRaw<Guid>("SELECT \"Id\" AS \"Value\" FROM access_requests").ToListAsync());
+            // Outbox rows, its own event included, are never readable by callers.
+            Assert.Empty(await db.Database.SqlQueryRaw<Guid>("SELECT \"Id\" AS \"Value\" FROM outbox_messages").ToListAsync());
+        }
+
+        // Another customer does not see it, even bypassing the EF filters.
+        await using (var other = AsApplication(new Caller(userA, HomeTenant, IsHomeTenant: true)))
+        {
+            Assert.Empty(await other.AccessRequests.IgnoreQueryFilters().Where(r => r.Id == request.Id).ToListAsync());
+        }
+
+        // Partner staff see it and its outbox event.
+        await using (var partner = AsApplication(new Caller(Guid.NewGuid(), HomeTenant, IsHomeTenant: true, IsPartnerStaff: true)))
+        {
+            Assert.Equal("Fabrikam", (await partner.AccessRequests.SingleAsync(r => r.Id == request.Id)).RequestedCompanyName);
+            Assert.True(await partner.OutboxMessages.AnyAsync(m => m.OrganizationId == null && m.Type == "AccessRequested" && m.Payload.Contains(request.Id.ToString())));
+        }
+
+        // Nobody can file a request for someone else, for another tenant, or into another tenant's organization.
+        foreach (var forged in new[]
+        {
+            new AccessRequest { UserObjectId = Guid.NewGuid(), TenantId = tenant },
+            new AccessRequest { UserObjectId = requester, TenantId = Guid.NewGuid() },
+        })
+        {
+            await using var db = AsApplication(new Caller(requester, tenant, IsHomeTenant: false));
+            db.AccessRequests.Add(forged);
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+        }
+        await using (var db = AsApplication(new Caller(Guid.NewGuid(), tenant, IsHomeTenant: false)))
+        {
+            db.AccessRequests.Add(new AccessRequest { UserObjectId = db.Caller.ObjectId!.Value, TenantId = tenant, OrganizationId = orgA.Id });
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+        }
+    }
+
+    [Fact]
     public async Task ConnectionWithoutCaller_SeesNothing_PartnerAndSystemSeeAll()
     {
         if (!ApiFactory.UsesPostgres)
@@ -163,7 +218,9 @@ public class IgnoreQueryFiltersArchitectureTests
         // A new price list replaces every previous row of its markets, deleted or not (ManageCatalog only).
         ["PriceListEndpoints.UploadAsync"] = "reemplazo completo de la lista de precios",
         // Self-service onboarding: a customer-tenant user without membership finds their own tenant's organization.
-        ["MeEndpoints.MeAsync"] = "alta de solicitud de acceso",
+        ["MeEndpoints.OwnTenantOrganizationAsync"] = "alta de solicitud de acceso",
+        // The requester's own request shows the name of their own tenant's organization before any membership exists.
+        ["MeEndpoints.ToMyDtoAsync"] = "nombre de la organización de la solicitud propia",
         // Seeds the default use cases only into a table that never had any (deleted ones count): partner-wide content.
         ["UseCaseSeed.SeedIfEmptyAsync"] = "siembra inicial de casos de uso",
     };

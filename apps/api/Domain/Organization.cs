@@ -58,18 +58,30 @@ public enum AccessRequestStatus
 }
 
 /// <summary>
-/// Raised when a user from a customer's own Entra tenant signs in without a membership. Holds the minimum needed for
-/// the partner to recognise the person (display name and UPN from the token).
+/// Raised when a user from a customer's own Entra tenant signs in without a membership, or when any signed-in user
+/// without an organization fills the "Solicitar acceso" form (Diagnóstico UX-11). Holds the minimum needed for the
+/// partner to recognise the person (display name and UPN from the token) and, from the form, the company they say they
+/// belong to. One per user and tenant.
 /// </summary>
 public class AccessRequest : Entity
 {
-    public Guid OrganizationId { get; set; }
+    public const int CompanyNameMaxLength = 200;
+    public const int MessageMaxLength = 1000;
+
+    /// <summary>The organization of the requester's own tenant; null when no organization matches yet (the partner assigns it on approval).</summary>
+    public Guid? OrganizationId { get; set; }
     public Guid UserObjectId { get; set; }
     public Guid TenantId { get; set; }
     public string? DisplayName { get; set; }
     public string? UserPrincipalName { get; set; }
     public AccessRequestStatus Status { get; set; } = AccessRequestStatus.Pending;
     public Guid? DecidedBy { get; set; }
+
+    /// <summary>Company name the user typed in the request form.</summary>
+    public string? RequestedCompanyName { get; set; }
+
+    /// <summary>Optional note from the user to the partner.</summary>
+    public string? Message { get; set; }
 }
 
 /// <summary>Append-only record of a change to a sensitive entity. Stores property names only, never values, to avoid persisting PII.</summary>

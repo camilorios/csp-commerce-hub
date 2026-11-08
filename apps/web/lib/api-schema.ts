@@ -412,6 +412,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/access-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Solicitar acceso a una empresa (idempotente por usuario y tenant). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAccessRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyAccessRequestDto"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyAccessRequestDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations": {
         parameters: {
             query?: never;
@@ -2455,6 +2527,7 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: components["schemas"]["AccessRequestStatus"];
+                    unassigned?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -2563,8 +2636,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            organizationId: string;
-            organizationName: string;
+            organizationId: null | string;
+            organizationName: null | string;
             /** Format: uuid */
             userObjectId: string;
             /** Format: uuid */
@@ -2574,6 +2647,8 @@ export interface components {
             status: components["schemas"]["AccessRequestStatus"];
             /** Format: date-time */
             createdAt: string;
+            requestedCompanyName?: null | string;
+            message?: null | string;
         };
         /** @enum {unknown} */
         AccessRequestStatus: "Pending" | "Approved" | "Rejected";
@@ -2709,6 +2784,10 @@ export interface components {
             /** Format: double */
             subtotal: number;
         };
+        CreateAccessRequest: {
+            companyName: null | string;
+            message: null | string;
+        };
         CreateCategoryRequest: {
             name: null | string;
             slug: null | string;
@@ -2753,6 +2832,8 @@ export interface components {
         };
         DecideAccessRequest: {
             role: components["schemas"]["OrganizationRole"];
+            /** Format: uuid */
+            organizationId?: null | string;
         };
         ErpStatementExport: {
             statementNumber: string;
@@ -2796,6 +2877,17 @@ export interface components {
             effectiveDate: string;
             source: string;
         };
+        HttpValidationProblemDetails: {
+            type?: null | string;
+            title?: null | string;
+            /** Format: int32 */
+            status?: null | number;
+            detail?: null | string;
+            instance?: null | string;
+            errors?: {
+                [key: string]: string[];
+            };
+        };
         /** Format: binary */
         IFormFile: string;
         /** @enum {unknown} */
@@ -2824,6 +2916,10 @@ export interface components {
             id: string;
             organizationName: string;
             status: components["schemas"]["AccessRequestStatus"];
+            /** Format: uuid */
+            organizationId?: null | string;
+            requestedCompanyName?: null | string;
+            message?: null | string;
         };
         MyOrganizationDto: {
             /** Format: uuid */

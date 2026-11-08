@@ -3,6 +3,7 @@ using CspCommerce.Api.Marketplace;
 using CspCommerce.Api.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using CspCommerce.Api.Security;
 
 namespace CspCommerce.Api.Billing;
 
@@ -83,15 +84,20 @@ public static class Rebilling
 }
 
 /// <summary>Ingests Microsoft's billed reconciliation for one invoice and builds draft customer statements from it.</summary>
-public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOptions> options, TimeProvider clock, ILogger<BillingService> logger)
+public sealed class BillingService(
+    IGraphBillingClient graph, IOptions<BillingOptions> options, TimeProvider clock, ILogger<BillingService> logger, IServiceProvider services)
 {
     private const int BatchSize = 2000;
 
     /// <summary>Microsoft Graph billed reconciliation export (API v2) for the invoice.</summary>
     public Task IngestAsync(AppDbContext db, Guid partnerInvoiceId, CancellationToken ct) =>
-        IngestCoreAsync(db, partnerInvoiceId, InvoiceSource.Graph, null, async (invoice, token) =>
+        IngestCoreAsync(db, partnerInvoiceId, InvoiceSource.Graph, null, async (invoice, progress, token) =>
         {
-            var manifest = await WaitForManifestAsync(await graph.StartBilledExportAsync(invoice.InvoiceNumber, token), token);
+            var operation = await graph.StartBilledExportAsync(invoice.InvoiceNumber, token);
+            logger.LogInformation("Graph billed reconciliation export accepted for invoice {Invoice}", invoice.InvoiceNumber);
+            var manifest = await WaitForManifestAsync(operation, progress, token);
+            logger.LogInformation("Graph export ready for invoice {Invoice}: {Blobs} blob(s), format {Format}",
+                invoice.InvoiceNumber, manifest.Blobs.Count, manifest.DataFormat);
             return (graph.ReadRecordsAsync(manifest, token), manifest.ETag);
         }, token: ct);
 
@@ -104,7 +110,7 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
         try
         {
             await IngestCoreAsync(db, partnerInvoiceId, InvoiceSource.Upload, fileName,
-                (_, token) => Task.FromResult((ReconciliationFile.ReadAsync(path, token), (string?)null)), strictInvoice: true, token: ct);
+                (_, _, token) => Task.FromResult((ReconciliationFile.ReadAsync(path, token), (string?)null)), strictInvoice: true, token: ct);
         }
         finally
         {
@@ -124,21 +130,46 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
         }
     }
 
+    /// <summary>Short form of the attempt's correlation id, shown to Finance with the error ("ref. 1a2b3c4d").</summary>
+    public static string Ref(Guid attempt) => attempt.ToString("N")[..8];
+
     private async Task IngestCoreAsync(AppDbContext db, Guid partnerInvoiceId, InvoiceSource source, string? fileName,
-        Func<PartnerInvoice, CancellationToken, Task<(IAsyncEnumerable<ReconciliationRecord> Records, string? ETag)>> open,
+        Func<PartnerInvoice, IngestProgress, CancellationToken, Task<(IAsyncEnumerable<ReconciliationRecord> Records, string? ETag)>> open,
         bool strictInvoice = false, CancellationToken token = default)
     {
-        var ct = token;
-        var invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
+        var o = options.Value;
+        var attempt = Guid.NewGuid();
+        // Hard limit of the whole attempt: a hung download (body reads are outside HttpClient.Timeout) or a stuck
+        // export must end in Failed, never keep the invoice — and this instance's queue — busy forever.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(o.IngestTimeout);
+        var ct = deadline.Token;
+        var invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, token);
+        using var scope = logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["CorrelationId"] = attempt,
+            ["CorrelationRef"] = Ref(attempt),
+            ["InvoiceId"] = partnerInvoiceId,
+            ["InvoiceNumber"] = invoice.InvoiceNumber,
+            ["IngestSource"] = source.ToString(),
+        });
         invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
         invoice.Source = source;
         invoice.SourceFileName = source == InvoiceSource.Upload ? Clip(fileName, 256) : null;
         invoice.Error = null;
-        await db.SaveChangesAsync(ct);
+        invoice.IngestAttemptId = attempt;
+        invoice.IngestStage = source == InvoiceSource.Graph ? InvoiceIngestStage.WaitingForExport : InvoiceIngestStage.Downloading;
+        invoice.IngestProcessedLines = 0;
+        invoice.IngestProgressAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(token);
+        logger.LogInformation("Reconciliation ingestion {CorrelationRef} started for invoice {Invoice} from {Source}", Ref(attempt), invoice.InvoiceNumber, source);
+        var progress = new IngestProgress(db, partnerInvoiceId, attempt, clock, logger,
+            db.Database.IsNpgsql() ? services.GetService<DbContextOptions<AppDbContext>>() : null);
 
         try
         {
-            var (records, eTag) = await open(invoice, ct);
+            var (records, eTag) = await open(invoice, progress, ct);
+            await progress.ReportAsync(InvoiceIngestStage.Downloading, 0, ct);
             var organizations = await db.Organizations.AsNoTracking()
                 .Where(o => o.PartnerCenterTenantId != null)
                 .ToDictionaryAsync(o => o.PartnerCenterTenantId!.Value, o => o.Id, ct);
@@ -146,6 +177,7 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
             // Replace: a re-ingestion (new eTag or a new file) supersedes the previous lines entirely, in one transaction
             // so a failed import never leaves the invoice half replaced.
             await using var tx = await db.Database.BeginTransactionAsync(ct);
+            progress.InTransaction = true;
             await db.ReconciliationLines.Where(l => l.PartnerInvoiceId == invoice.Id).ExecuteDeleteAsync(ct);
 
             var count = 0;
@@ -208,6 +240,7 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
                     await db.SaveChangesAsync(ct);
                     db.ChangeTracker.Clear();
                     batch.Clear();
+                    await progress.ReportAsync(InvoiceIngestStage.Processing, count, ct);
                 }
             }
             db.ReconciliationLines.AddRange(batch);
@@ -224,10 +257,17 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
                 .Select(l => l.Currency).Distinct().ToListAsync(ct);
             if (currencies.Any(c => !string.Equals(c, "USD", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new BillingExportException($"The reconciliation must be in USD only; found {string.Join(", ", currencies.Select(c => c ?? "(none)"))}.");
+                throw new BillingExportException($"La conciliación debe estar solo en USD; se encontró {string.Join(", ", currencies.Select(c => c ?? "(sin moneda)"))}.", "currency");
             }
 
             invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
+            if (invoice.IngestAttemptId != attempt)
+            {
+                // A retry superseded this attempt (after it was released as stale): its lines must not win.
+                await tx.RollbackAsync(CancellationToken.None);
+                logger.LogWarning("Reconciliation ingestion {CorrelationRef} for invoice {Invoice} was superseded by a newer attempt; discarded", Ref(attempt), invoice.InvoiceNumber);
+                return;
+            }
             invoice.IngestStatus = InvoiceIngestStatus.Ingested;
             invoice.ManifestETag = eTag;
             invoice.LineCount = count;
@@ -236,38 +276,72 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
             invoice.BillingPeriodStart = periodStart;
             invoice.BillingPeriodEnd = periodEnd;
             invoice.IngestedAt = clock.GetUtcNow();
+            invoice.Error = null;
+            invoice.IngestStage = null;
+            invoice.IngestProcessedLines = count;
+            invoice.IngestProgressAt = invoice.IngestedAt;
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             logger.LogInformation("Ingested {Count} reconciliation lines for invoice {Invoice} from {Source}", count, invoice.InvoiceNumber, source);
         }
-        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        catch (Exception ex) when (!(ex is OperationCanceledException && token.IsCancellationRequested))
         {
-            // Every failure ends the ingestion: before, an unexpected one (e.g. a JSON attribute Microsoft changed)
-            // escaped this method and left the invoice "Ingesting" until the instance restarted.
-            var message = ex switch
+            // Every failure ends the ingestion in Failed with a message Finance can act on. Before, an unexpected one
+            // (ReferenceId turned into a JSON object) escaped this method and left the invoice "Ingesting" forever.
+            // Only a shutdown (token) leaves it running; start-up recovery then releases it.
+            var (kind, message) = Describe(ex, deadline.IsCancellationRequested, o);
+            var reference = Ref(attempt);
+            var shown = $"{message} (ref. {reference})";
+            if (ex is ReconciliationFileException or BillingExportException)
             {
-                ReconciliationFileException or BillingExportException or TimeoutException => ex.Message,
-                HttpRequestException http => $"Microsoft Graph or the reconciliation blob could not be reached ({http.StatusCode?.ToString() ?? http.HttpRequestError.ToString()}).",
-                System.Text.Json.JsonException json => $"The reconciliation data has an unexpected format (line {json.LineNumber}, path {json.Path}).",
-                _ => $"Unexpected error while ingesting ({ex.GetType().Name}). Correlation: {partnerInvoiceId}.",
-            };
-            if (ex is not (ReconciliationFileException or BillingExportException))
+                logger.LogWarning("Reconciliation ingestion {CorrelationRef} failed for invoice {Invoice}: {ErrorKind} {HttpStatus} {Error}",
+                    reference, invoice.InvoiceNumber, kind, (ex as BillingExportException)?.HttpStatus, message);
+            }
+            else
             {
-                logger.LogError(ex, "Reconciliation ingestion crashed for invoice {InvoiceId}", partnerInvoiceId);
+                logger.LogError(ex, "Reconciliation ingestion {CorrelationRef} crashed for invoice {Invoice}: {ErrorKind} {Error}",
+                    reference, invoice.InvoiceNumber, kind, message);
             }
             db.ChangeTracker.Clear();
-            invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, CancellationToken.None);
-            invoice.IngestStatus = InvoiceIngestStatus.Failed;
-            invoice.Error = Clip(message, 2000);
+            var current = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, CancellationToken.None);
+            if (current.IngestAttemptId != attempt)
+            {
+                logger.LogWarning("Reconciliation ingestion {CorrelationRef} failure not recorded: a newer attempt owns invoice {Invoice}", reference, current.InvoiceNumber);
+                return;
+            }
+            current.IngestStatus = InvoiceIngestStatus.Failed;
+            current.Error = Clip(shown, 2000);
+            current.IngestStage = null;
+            current.IngestProgressAt = clock.GetUtcNow();
             await db.SaveChangesAsync(CancellationToken.None);
-            logger.LogWarning("Reconciliation ingestion failed for invoice {Invoice}: {Error}", invoice.InvoiceNumber, message);
         }
     }
+
+    /// <summary>Spanish message for Finance (shown in the console) and a short kind for the logs.</summary>
+    internal static (string Kind, string Message) Describe(Exception ex, bool deadlineHit, BillingOptions o) => ex switch
+    {
+        BillingExportException b => (b.Kind, b.Message),
+        ReconciliationFileException => ("file", ex.Message),
+        OperationCanceledException when deadlineHit =>
+            ("ingest-timeout", $"La ingesta superó el tiempo máximo ({Minutes(o.IngestTimeout)}) y se canceló. Reintenta; si se repite, sube el archivo de conciliación."),
+        // HttpClient.Timeout surfaces as a TaskCanceledException that is not ours.
+        OperationCanceledException => ("http-timeout", "Microsoft Graph o el almacenamiento de Microsoft no respondieron a tiempo. Reintenta en unos minutos."),
+        TimeoutException => ("export-timeout", ex.Message),
+        Azure.Identity.AuthenticationFailedException or Azure.Identity.CredentialUnavailableException =>
+            ("graph-token", "No se pudo obtener el token de Microsoft Graph para la aplicación (identidad administrada federada). Revisa la configuración de PartnerCenter:ClientId/TenantId y la credencial federada."),
+        HttpRequestException http => ("network",
+            $"No se pudo conectar con Microsoft Graph o con el almacenamiento de Microsoft ({http.StatusCode?.ToString() ?? http.HttpRequestError.ToString()}). Reintenta en unos minutos."),
+        InvalidDataException => ("decompress", "El archivo de conciliación de Microsoft no se pudo descomprimir (dañado o incompleto). Reintenta la ingesta."),
+        System.Text.Json.JsonException json => ("format", $"La conciliación tiene un formato inesperado (atributo {json.Path ?? "?"})."),
+        _ => ("unexpected", $"Error inesperado al ingerir la factura ({ex.GetType().Name}). Reintenta; si se repite, comparte la referencia con soporte."),
+    };
+
+    private static string Minutes(TimeSpan t) => t.TotalMinutes >= 1 ? $"{t.TotalMinutes:0} min" : $"{t.TotalSeconds:0} s";
 
     /// <summary>The columns are numeric(18, 6): round Microsoft's 20-33 decimals the same way on every provider.</summary>
     private static decimal Amount(decimal value) => decimal.Round(value, 6, MidpointRounding.AwayFromZero);
 
-    private async Task<ReconciliationManifest> WaitForManifestAsync(Uri operation, CancellationToken ct)
+    private async Task<ReconciliationManifest> WaitForManifestAsync(Uri operation, IngestProgress progress, CancellationToken ct)
     {
         var o = options.Value;
         var deadline = clock.GetUtcNow() + o.MaxWait;
@@ -279,16 +353,19 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
                 case "succeeded" when op.Manifest is not null:
                     return op.Manifest;
                 case "failed":
+                    throw new BillingExportException($"Microsoft no pudo generar la exportación de la conciliación{(string.IsNullOrWhiteSpace(op.Error) ? "" : $": {op.Error}")}. Reintenta más tarde.", "export-failed");
                 case "expired":
-                    throw new BillingExportException($"Reconciliation export {op.Status}: {op.Error}");
+                    throw new BillingExportException("El enlace de la exportación de Microsoft caducó antes de descargarla. Reintenta la ingesta.", "export-expired");
             }
+            // Each poll is a sign of life: a slow export is not mistaken for a stuck one.
+            await progress.ReportAsync(InvoiceIngestStage.WaitingForExport, 0, ct);
             var wait = op.RetryAfter ?? o.PollInterval;
             if (wait > TimeSpan.Zero)
             {
                 await Task.Delay(wait, ct);
             }
         }
-        throw new TimeoutException("Timed out waiting for the reconciliation export.");
+        throw new TimeoutException($"Microsoft no terminó de preparar la exportación en {Minutes(o.MaxWait)}. Reintenta más tarde.");
     }
 
     /// <summary>

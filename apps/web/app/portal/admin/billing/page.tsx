@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useErrorMessage, useFormat } from "../../../../lib/i18n";
 import { isFinance } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
@@ -25,6 +25,15 @@ export default function BillingPage() {
   const t = useTranslations("billing");
   const format = useFormat();
   const errorMessage = useErrorMessage();
+  const running = invoices.data?.some((i) => i.ingestStatus === "Ingesting") ?? false;
+  const { reload } = invoices;
+
+  // While an ingestion runs the table follows it by itself (stage, lines, final error) instead of asking for a refresh.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(reload, 5000);
+    return () => clearInterval(timer);
+  }, [running, reload]);
 
   if (!allowed) return <p className="alert" role="alert">{t("financeOnly")}</p>;
 
@@ -101,12 +110,17 @@ export default function BillingPage() {
                     <div className="muted small">{i.source === "Upload" ? t("source.Upload", { file: i.sourceFileName ?? "" }) : t("source.Graph")}</div>
                     {i.error && <div className="alert">{i.error}</div>}
                   </td>
-                  <td><span className={`badge ${i.ingestStatus === "Ingested" ? "ok" : i.ingestStatus === "Failed" ? "bad" : "warn"}`}>{t(`ingest.${i.ingestStatus}`)}</span></td>
+                  <td>
+                    <span className={`badge ${i.ingestStatus === "Ingested" ? "ok" : i.ingestStatus === "Failed" ? "bad" : "warn"}`}>{t(`ingest.${i.ingestStatus}`)}</span>
+                    {i.ingestStatus === "Ingesting" && i.ingestStage && (
+                      <div className="muted small" role="status">{t(`stage.${i.ingestStage}`, { n: i.ingestProcessedLines ?? 0 })}</div>
+                    )}
+                  </td>
                   <td className="num">{i.lineCount}</td>
                   <td className="num">{format.usd(i.totalCharges)}</td>
                   <td>{format.date(i.ingestedAt)}</td>
                   <td className="actions">
-                    <button disabled={i.ingestStatus === "Ingesting"} onClick={() => act(() => api.ingestInvoice(i.id), t("ingestStarted"))}>{t("ingest.action")}</button>
+                    <button disabled={i.ingestStatus === "Ingesting"} onClick={() => act(() => api.ingestInvoice(i.id), t("ingestStarted"))}>{i.ingestStatus === "Failed" ? t("ingest.retry") : t("ingest.action")}</button>
                     <button disabled={i.ingestStatus !== "Ingested"} onClick={() => setSelected(i)}>{t("open")}</button>
                   </td>
                 </tr>

@@ -29,6 +29,21 @@ public sealed class FakePartnerCenter : HttpMessageHandler
 
     public string ExportStatusAfterRunning { get; set; } = "succeeded";
 
+    /// <summary>When set, the export request (POST) answers this status, e.g. 403 without PartnerBilling.Read.All.</summary>
+    public HttpStatusCode? ExportRequestStatus { get; set; }
+
+    /// <summary>When set, the operation status (GET) answers this status, e.g. 410 when the manifest expired.</summary>
+    public HttpStatusCode? OperationStatus { get; set; }
+
+    /// <summary>When set, the blob download answers this status, e.g. 403 for an expired SAS token.</summary>
+    public HttpStatusCode? BlobStatus { get; set; }
+
+    /// <summary>When set, the blob body is these bytes instead of the gzip of <see cref="ReconciliationRecords"/>.</summary>
+    public byte[]? BlobBody { get; set; }
+
+    /// <summary>Number of operation polls served (to observe the export wait).</summary>
+    public int OperationPolls => _exportPolls;
+
     public const string SasToken = "sv=2024-01-01&sig=SUPER-SECRET-SIGNATURE";
 
     private int _exportPolls;
@@ -133,6 +148,10 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         var seg = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (request.Method == HttpMethod.Post && seg is ["v1.0", "reports", "partners", "billing", "reconciliation", "billed", "export"])
         {
+            if (ExportRequestStatus is { } exportStatus)
+            {
+                return JsonResponse(exportStatus, new JsonObject { ["error"] = new JsonObject { ["code"] = exportStatus.ToString(), ["message"] = "Insufficient privileges for tenant 0000" } });
+            }
             _exportPolls = 0;
             var accepted = new HttpResponseMessage(HttpStatusCode.Accepted);
             accepted.Headers.Location = new Uri("https://graph.test/v1.0/reports/partners/billing/operations/op-1");
@@ -140,6 +159,10 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         }
         if (request.Method == HttpMethod.Get && seg is ["v1.0", "reports", "partners", "billing", "operations", var op])
         {
+            if (OperationStatus is { } operationStatus)
+            {
+                return new HttpResponseMessage(operationStatus);
+            }
             if (_exportPolls++ < ExportRunningPolls)
             {
                 var running = JsonResponse(HttpStatusCode.OK, new JsonObject { ["id"] = op, ["status"] = "running" });
@@ -170,6 +193,14 @@ public sealed class FakePartnerCenter : HttpMessageHandler
             if (!uri.Query.Contains("sig=SUPER-SECRET-SIGNATURE"))
             {
                 return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+            if (BlobStatus is { } blobStatus)
+            {
+                return new HttpResponseMessage(blobStatus);
+            }
+            if (BlobBody is { } bytes)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
             }
             using var buffer = new MemoryStream();
             using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))

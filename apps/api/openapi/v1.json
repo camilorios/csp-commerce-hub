@@ -3681,6 +3681,15 @@
         "type": "string",
         "format": "binary"
       },
+      "InvoiceIngestStage": {
+        "enum": [
+          "Queued",
+          "WaitingForExport",
+          "Downloading",
+          "Processing",
+          null
+        ]
+      },
       "InvoiceIngestStatus": {
         "enum": [
           "NotIngested",
@@ -4350,6 +4359,34 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "ingestStage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceIngestStage"
+              }
+            ]
+          },
+          "ingestProcessedLines": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "ingestProgressAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "correlationRef": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

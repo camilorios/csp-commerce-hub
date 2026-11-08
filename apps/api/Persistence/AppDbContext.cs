@@ -347,6 +347,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.IngestStatus).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.Source).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.SourceFileName).HasMaxLength(256);
+            b.Property(x => x.IngestStage).HasConversion<string>().HasMaxLength(24);
             b.Property(x => x.ManifestETag).HasMaxLength(128);
             b.Property(x => x.Error).HasMaxLength(2000);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();

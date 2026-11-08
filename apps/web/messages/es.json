@@ -1048,7 +1048,14 @@
       "Ingesting": "Ingiriendo…",
       "Ingested": "Ingerida",
       "Failed": "Error",
-      "action": "Ingerir"
+      "action": "Ingerir",
+      "retry": "Reintentar"
+    },
+    "stage": {
+      "Queued": "En cola",
+      "WaitingForExport": "Esperando la exportación de Microsoft",
+      "Downloading": "Descargando la conciliación",
+      "Processing": "Procesando {n} líneas"
     },
     "statementStatus": {
       "Draft": "Borrador",
@@ -1056,7 +1063,7 @@
       "Issued": "Emitido (FEL)",
       "Voided": "Anulado"
     },
-    "ingestStarted": "Ingesta iniciada. Actualiza en unos minutos.",
+    "ingestStarted": "Ingesta iniciada. El estado se actualiza solo; Microsoft puede tardar varios minutos en preparar la exportación.",
     "open": "Abrir",
     "generated": "Borradores: {created} nuevos, {rebuilt} recalculados, {skipped} ya aprobados sin cambios.",
     "invoiceTitle": "Factura {number}",

@@ -8,6 +8,22 @@ public enum InvoiceIngestStatus
     Failed,
 }
 
+/// <summary>What a running ingestion is doing now, shown in the console next to "Ingesting".</summary>
+public enum InvoiceIngestStage
+{
+    /// <summary>Waiting in this instance's queue.</summary>
+    Queued,
+
+    /// <summary>Microsoft is preparing the asynchronous billed reconciliation export (Graph).</summary>
+    WaitingForExport,
+
+    /// <summary>Downloading the reconciliation (Microsoft's blobs or the uploaded file).</summary>
+    Downloading,
+
+    /// <summary>Reading and storing the lines (<see cref="PartnerInvoice.IngestProcessedLines"/> so far).</summary>
+    Processing,
+}
+
 /// <summary>Where the reconciliation lines of an invoice came from.</summary>
 public enum InvoiceSource
 {
@@ -40,6 +56,20 @@ public class PartnerInvoice : Entity
     /// <summary>API instance whose in-process queue holds this work; recovery only touches it once that instance is gone.</summary>
     public Guid? OwnerInstanceId { get; set; }
 
+    /// <summary>Correlation id of the current (or last) ingestion attempt: in every log line and in the error shown.</summary>
+    public Guid? IngestAttemptId { get; set; }
+
+    /// <summary>Stage of the running ingestion; null when it is not running.</summary>
+    public InvoiceIngestStage? IngestStage { get; set; }
+
+    /// <summary>Lines read so far by the running ingestion.</summary>
+    public int IngestProcessedLines { get; set; }
+
+    /// <summary>
+    /// Last sign of life of the running ingestion (queued, each export poll, each batch). An ingestion without progress
+    /// for <see cref="Billing.BillingOptions.StaleIngestAfter"/> is released as failed so it can be retried.
+    /// </summary>
+    public DateTimeOffset? IngestProgressAt { get; set; }
 
     /// <summary>Manifest eTag of the last ingestion; Microsoft changes it when the billing data changes.</summary>
     public string? ManifestETag { get; set; }

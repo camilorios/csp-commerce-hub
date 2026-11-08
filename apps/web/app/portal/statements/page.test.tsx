@@ -58,4 +58,23 @@ describe("customer statement (V2-02)", () => {
     expect(screen.getByText(/This statement is not a tax invoice\./)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Invoice issued|FEL/);
   });
+
+  it("the page and its empty state speak of statements, not invoices", async () => {
+    api.customerStatements.mockResolvedValue([]);
+    render(<StatementsPage />);
+
+    expect(await screen.findByText("Aún no hay estados de cuenta")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Estados de cuenta");
+    expect(screen.getByText(/Tu estado de cuenta mensual de licencias/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/factura/i);
+  });
+
+  it("in English the page and its empty state read 'Statements'", async () => {
+    api.customerStatements.mockResolvedValue([]);
+    render(<StatementsPage />, { language: "en" });
+
+    expect(await screen.findByText("No statements yet")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Statements");
+    expect(document.body).not.toHaveTextContent(/invoice/i);
+  });
 });

@@ -62,7 +62,7 @@ describe("customer home (UX-10)", () => {
     const recs = screen.getByRole("region", { name: "Recomendado para ti" });
     expect(within(recs).getByText(/Tienes 12 licencias de Microsoft 365 E3/)).toBeInTheDocument();
     expect(within(recs).getByRole("link", { name: /Microsoft 365 Copilot/ })).toHaveAttribute("href", "/portal/catalog/M365-COPILOT");
-    expect(screen.getByText("Aún no hay facturas")).toBeInTheDocument();
+    expect(screen.getByText("Aún no hay estados de cuenta")).toBeInTheDocument();
   });
 
   it("shows skeletons while loading and empty states when there is nothing yet", async () => {

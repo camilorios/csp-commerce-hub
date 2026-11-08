@@ -84,6 +84,7 @@
     "subscriptions": "My subscriptions",
     "orders": "Orders",
     "billing": "Billing",
+    "statements": "Statements",
     "summary": "Overview",
     "summaryDescription": "Test guide and overall status",
     "approvals": "Approvals",
@@ -111,8 +112,8 @@
     "buyText": "Microsoft 365, Azure and add-ons priced in USD for your company.",
     "adjustTitle": "Adjust your licenses",
     "adjustText": "Add, reduce or cancel within Microsoft's rules, no tickets.",
-    "invoiceTitle": "A clear invoice",
-    "invoiceText": "Your monthly license and Azure consumption charges, month by month.",
+    "invoiceTitle": "A clear statement",
+    "invoiceText": "Your monthly statement of license and Azure consumption charges, month by month.",
     "recommendTitle": "We recommend what to buy",
     "recommendText": "Pick your use case and we suggest the licenses and the implementation service.",
     "help": "Need help?"
@@ -183,8 +184,8 @@
     "monthlyEstimate": "Monthly estimate",
     "activeSubscriptions": "{count, plural, one {# active subscription} other {# active subscriptions}}",
     "unpriced": " · {count} not priced in the catalog",
-    "lastInvoice": "Latest invoice",
-    "noInvoices": "No invoices yet",
+    "lastInvoice": "Latest statement",
+    "noInvoices": "No statements yet",
     "renewalsKpi": "Renewals in 30 days",
     "nextRenewal": "Next: {date}",
     "noneSoon": "None coming up",
@@ -206,7 +207,7 @@
     "allOrders": "See all orders →",
     "recommended": "Recommended for you",
     "seeItem": "See {name} →",
-    "estimateNote": "The monthly estimate spreads annual and three-year charges per month; your invoice may vary with prorations and Azure consumption.",
+    "estimateNote": "The monthly estimate spreads annual and three-year charges per month; your statement may vary with prorations and Azure consumption.",
     "lines": "{count, plural, one {# line} other {# lines}}",
     "viewOrder": "View →",
     "viewOrderLabel": "View order {number}",
@@ -221,12 +222,12 @@
     "helloName": "Hello, {name}"
   },
   "statements": {
-    "title": "Billing",
-    "lead": "Your monthly invoice for licenses and Azure consumption, in USD.",
+    "title": "Statements",
+    "lead": "Your monthly statement for licenses and Azure consumption, in USD.",
     "month": "Month",
     "print": "Print",
-    "emptyTitle": "No invoices yet",
-    "emptyText": "Your provider publishes each month's invoice when Microsoft closes the period.",
+    "emptyTitle": "No statements yet",
+    "emptyText": "Your provider publishes each month's statement when Microsoft closes the period.",
     "history": "History",
     "licenses": "Licenses",
     "azure": "Azure",
@@ -531,7 +532,7 @@
       },
       "billing": {
         "question": "How am I billed?",
-        "answer": "You get a monthly invoice in USD with your licenses and Azure consumption, in the Billing section."
+        "answer": "You get a monthly statement in USD with your licenses and Azure consumption, in the Statements section."
       }
     },
     "quantity": "Quantity",

@@ -20,7 +20,7 @@ export function customerNavigation(me: Me): NavItem[] {
     { href: "/portal/solutions", label: "solutions" },
     { href: "/portal/subscriptions", label: "subscriptions" },
     { href: "/portal/orders", label: "orders" },
-    { href: "/portal/statements", label: "billing" },
+    { href: "/portal/statements", label: "statements" },
   ];
 }
 

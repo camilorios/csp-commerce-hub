@@ -232,7 +232,7 @@
     "azure": "Azure",
     "total": "Total",
     "view": "View",
-    "monthlyInvoice": "Monthly invoice",
+    "monthlyInvoice": "Monthly statement",
     "period": "Period {start} – {end}",
     "issued": "Issued",
     "statement": "Statement",

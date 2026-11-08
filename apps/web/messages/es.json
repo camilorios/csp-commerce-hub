@@ -232,7 +232,7 @@
     "azure": "Azure",
     "total": "Total",
     "view": "Ver",
-    "monthlyInvoice": "Factura mensual",
+    "monthlyInvoice": "Estado de cuenta mensual",
     "period": "Periodo {start} – {end}",
     "issued": "Emitido",
     "statement": "Estado de cuenta",

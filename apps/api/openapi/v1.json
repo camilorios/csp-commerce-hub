@@ -1109,6 +1109,168 @@
         }
       }
     },
+    "/api/v1/marketplace/use-cases": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UseCaseDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/admin/use-cases": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UseCaseAdminDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertUseCaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UseCaseAdminDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/admin/use-cases/{id}": {
+      "put": {
+        "tags": [
+          "Marketplace"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertUseCaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UseCaseAdminDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/admin/use-cases/link-by-name": {
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UseCaseLinkResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organizationId}/quote-requests": {
       "post": {
         "tags": [
@@ -5267,6 +5429,436 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "UpsertUseCaseItem": {
+        "required": [
+          "role",
+          "licenseName",
+          "why"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/UseCaseItemRole"
+          },
+          "licenseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "why": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "catalogItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "partnerCenterProductId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partnerCenterSkuId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "UpsertUseCaseRequest": {
+        "required": [
+          "slug",
+          "title",
+          "summary",
+          "outcomes",
+          "service",
+          "sortOrder",
+          "isPublished",
+          "tiers"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcomes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "service": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "tiers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/UpsertUseCaseTier"
+            }
+          },
+          "concurrencyStamp": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "UpsertUseCaseTier": {
+        "required": [
+          "minUsers",
+          "maxUsers",
+          "label",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "minUsers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxUsers": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/UpsertUseCaseItem"
+            }
+          }
+        }
+      },
+      "UseCaseAdminDto": {
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "summary",
+          "outcomes",
+          "service",
+          "sortOrder",
+          "isPublished",
+          "concurrencyStamp",
+          "tiers"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "service": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "concurrencyStamp": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseTierAdminDto"
+            }
+          }
+        }
+      },
+      "UseCaseDto": {
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "summary",
+          "outcomes",
+          "service",
+          "tiers"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "service": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseTierDto"
+            }
+          }
+        }
+      },
+      "UseCaseItemAdminDto": {
+        "required": [
+          "role",
+          "licenseName",
+          "why",
+          "catalogItemId",
+          "catalogItemName",
+          "partnerCenterProductId",
+          "partnerCenterSkuId",
+          "matchCount"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/UseCaseItemRole"
+          },
+          "licenseName": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "catalogItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "catalogItemName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partnerCenterProductId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partnerCenterSkuId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "matchCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UseCaseItemDto": {
+        "required": [
+          "id",
+          "licenseName",
+          "why",
+          "catalogItemIds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "licenseName": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "catalogItemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "UseCaseItemRole": {
+        "enum": [
+          "Base",
+          "AddOn"
+        ]
+      },
+      "UseCaseLinkResult": {
+        "required": [
+          "linked",
+          "unresolved"
+        ],
+        "type": "object",
+        "properties": {
+          "linked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unresolved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UseCaseTierAdminDto": {
+        "required": [
+          "minUsers",
+          "maxUsers",
+          "label",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "minUsers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxUsers": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseItemAdminDto"
+            }
+          }
+        }
+      },
+      "UseCaseTierDto": {
+        "required": [
+          "id",
+          "minUsers",
+          "maxUsers",
+          "label",
+          "base",
+          "addOns"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minUsers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxUsers": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
+          },
+          "base": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseItemDto"
+            }
+          },
+          "addOns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseItemDto"
+            }
           }
         }
       }

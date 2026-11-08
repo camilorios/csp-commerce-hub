@@ -30,6 +30,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
     public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
     public DbSet<StatementLine> StatementLines => Set<StatementLine>();
+    public DbSet<UseCase> UseCases => Set<UseCase>();
+    public DbSet<UseCaseTier> UseCaseTiers => Set<UseCaseTier>();
+    public DbSet<UseCaseItem> UseCaseItems => Set<UseCaseItem>();
     public DbSet<CspCommerce.Api.Notifications.OutboxMessage> OutboxMessages => Set<CspCommerce.Api.Notifications.OutboxMessage>();
 
     /// <summary>The caller this context acts for; also stamped on PostgreSQL connections for Row-Level Security.</summary>
@@ -409,6 +412,49 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.PricingBasis).HasMaxLength(32);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             // Reachable only through the (tenant-filtered) statement.
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        // Licensing recommendations by use case (Diagnóstico 4.4): partner-wide content, not tenant data.
+        modelBuilder.Entity<UseCase>(b =>
+        {
+            b.ToTable("use_cases");
+            b.Property(x => x.Slug).HasMaxLength(UseCase.SlugMaxLength);
+            b.Property(x => x.Title).HasMaxLength(200);
+            b.Property(x => x.Summary).HasMaxLength(1000);
+            b.Property(x => x.Service).HasMaxLength(1000);
+            b.Property(x => x.Outcomes).HasConversion(
+                v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>(),
+                new ValueComparer<List<string>>(
+                    (a, b) => a!.SequenceEqual(b!), v => v.Aggregate(0, (h, x) => HashCode.Combine(h, x.GetHashCode())), v => v.ToList()))
+                .HasMaxLength(4000);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.Slug).IsUnique().HasFilter("NOT \"IsDeleted\"");
+            b.HasMany(x => x.Tiers).WithOne().HasForeignKey(t => t.UseCaseId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<UseCaseTier>(b =>
+        {
+            b.ToTable("use_case_tiers");
+            b.Property(x => x.Label).HasMaxLength(100);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasMany(x => x.Items).WithOne().HasForeignKey(i => i.TierId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<UseCaseItem>(b =>
+        {
+            b.ToTable("use_case_items");
+            b.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.LicenseName).HasMaxLength(200);
+            b.Property(x => x.Why).HasMaxLength(500);
+            b.Property(x => x.PartnerCenterProductId).HasMaxLength(64);
+            b.Property(x => x.PartnerCenterSkuId).HasMaxLength(64);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.Ignore(x => x.IsLinked);
+            b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 

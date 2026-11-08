@@ -16,6 +16,7 @@ export const queryKeys = {
   categories: () => ["categories"] as const,
   draft: (organizationId: string) => ["draft", organizationId] as const,
   subscriptions: (organizationId: string) => ["subscriptions", organizationId] as const,
+  useCases: (organizationId: string) => ["useCases", organizationId] as const,
 };
 
 const addToCartKey = (organizationId: string | null) => ["addToCart", organizationId] as const;
@@ -35,6 +36,18 @@ export function useCatalog(): Loaded<Awaited<ReturnType<ReturnType<typeof useSes
   const q = useQuery({
     queryKey: queryKeys.catalog(organizationId ?? ""),
     queryFn: () => api.allCatalog(organizationId!),
+    enabled: !!organizationId,
+    staleTime: 5 * 60_000,
+  });
+  return toLoaded(q, !!organizationId);
+}
+
+/** Use-case recommendations with the catalog items each license matches for this organization (Diagnóstico 4.4). */
+export function useUseCases() {
+  const { api, organizationId } = useSession();
+  const q = useQuery({
+    queryKey: queryKeys.useCases(organizationId ?? ""),
+    queryFn: () => api.useCases(organizationId!),
     enabled: !!organizationId,
     staleTime: 5 * 60_000,
   });

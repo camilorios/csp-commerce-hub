@@ -31,6 +31,7 @@ export function partnerNavigation(me: Me): NavItem[] {
       { href: "/portal/admin/quotes", label: "Cotizaciones", description: "Servicios profesionales solicitados" },
       { href: "/portal/admin/organizations", label: "Clientes y accesos", description: "Clientes CSP, usuarios y solicitudes" },
       { href: "/portal/admin/catalog", label: "Catálogo y precios", description: "Productos del marketplace" },
+      { href: "/portal/admin/use-cases", label: "Soluciones", description: "Recomendaciones de licencias por caso de uso" },
       { href: "/portal/admin/sync", label: "Partner Center", description: "Sincronización con Microsoft" },
     );
   }

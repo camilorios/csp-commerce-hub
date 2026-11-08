@@ -56,6 +56,10 @@ public static class CatalogEndpoints
             .Validate(o => Pricing.NormalizeCurrency(o.LocalCurrency) is null or { Length: 3 }, "Marketplace:LocalCurrency must be an ISO 4217 code or empty.")
             .ValidateOnStart();
         services.AddScoped<PricingService>();
+        // Order use cases (Diagnóstico BE-08).
+        services.AddScoped<AddOrderLineHandler>();
+        services.AddScoped<RemoveOrderLineHandler>();
+        services.AddScoped<UpdateOrderLineHandler>();
         return services;
     }
 

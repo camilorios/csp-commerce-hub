@@ -1,15 +1,15 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { ensureDraft } from "../../../lib/api";
-import { formatDate, formatUsd, termLabel } from "../../../lib/format";
+import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { useSession } from "../../../lib/session";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import type { Refundable, Subscription } from "../../../lib/types";
 import { useCartCache, useSubscriptions } from "../../../lib/queries";
-import { errorMessage } from "../../../lib/useLoader";
 
 const canReduce = (s: Subscription) => s.cancellationAllowedUntilDate !== null && new Date(s.cancellationAllowedUntilDate) > new Date();
 
@@ -19,8 +19,10 @@ export default function SubscriptionsPage() {
   const cart = useCartCache();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [search, setSearch] = useState("");
+  const t = useTranslations("subscriptions");
+  const common = useTranslations("common");
 
-  if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
+  if (!organizationId) return <p className="alert" role="alert">{common("selectOrganization")}</p>;
 
   const term = search.trim().toLowerCase();
   const visible = (subs.data ?? []).filter((s) => !term || (s.friendlyName ?? s.offerName ?? "").toLowerCase().includes(term));
@@ -31,30 +33,30 @@ export default function SubscriptionsPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>Mis suscripciones</h1>
-          <p className="muted">Sube o baja licencias, o cancela. Cada cambio se agrega al <Link href="/portal/cart">carrito</Link> y se aplica en Microsoft cuando se aprueba.</p>
+          <h1>{t("title")}</h1>
+          <p className="muted">{t.rich("lead", { cart: (chunks) => <Link href="/portal/cart">{chunks}</Link> })}</p>
         </div>
         <label className="search">
-          <span className="sr-only">Buscar suscripciones</span>
-          <input type="search" placeholder="Buscar…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <span className="sr-only">{t("searchLabel")}</span>
+          <input type="search" placeholder={t("searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
       </div>
-      <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text} {message.ok && <Link href="/portal/cart">Ver carrito →</Link>}</p>}</div>
+      <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text} {message.ok && <Link href="/portal/cart">{t("viewCart")}</Link>}</p>}</div>
       {subs.error && <p className="alert" role="alert">{subs.error}</p>}
-      {subs.loading && <p className="muted" role="status">Cargando suscripciones…</p>}
-      {subs.data?.length === 0 && <div className="empty card"><h2>Aún no tienes suscripciones</h2><p className="muted">Compra en el <Link href="/portal/catalog">marketplace</Link>.</p></div>}
+      {subs.loading && <p className="muted" role="status">{t("loading")}</p>}
+      {subs.data?.length === 0 && <div className="empty card"><h2>{t("emptyTitle")}</h2><p className="muted">{t.rich("emptyText", { link: (chunks) => <Link href="/portal/catalog">{chunks}</Link> })}</p></div>}
 
       <div className="sub-grid">
         {active.map((s) => <SubscriptionCard key={s.id} sub={s} onResult={(ok, text) => { setMessage({ ok, text }); if (ok) void cart.invalidate(); }} />)}
       </div>
       {inactive.length > 0 && (
         <>
-          <h2>Inactivas</h2>
+          <h2>{t("inactive")}</h2>
           <div className="sub-grid">
             {inactive.map((s) => (
               <article key={s.id} className="sub-card inactive">
                 <h3>{s.friendlyName ?? s.offerName}</h3>
-                <span className="badge bad">{s.missingFromSourceSince ? "No encontrada en Microsoft" : s.status}</span>
+                <span className="badge bad">{s.missingFromSourceSince ? t("missingInMicrosoft") : s.status}</span>
               </article>
             ))}
           </div>
@@ -74,6 +76,12 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [checking, setChecking] = useState(false);
   const reducible = canReduce(sub);
+  const t = useTranslations("subscriptions");
+  const format = useFormat();
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
+  const cycleText = (cycle: string | null) => t("perCycle", { cycle: cycle ?? "monthly" });
+  const name = sub.friendlyName ?? sub.offerName;
   // After the general window, only licenses added recently (each with its own window) can be removed.
   const minimum = refundable ? refundable.currentQuantity - refundable.reducibleQuantity : sub.quantity;
   const blocked = qty < sub.quantity && !reducible && qty < minimum;
@@ -106,74 +114,70 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
     <article className="sub-card">
       <div className="sub-head">
         <h3>{sub.friendlyName ?? sub.offerName}</h3>
-        <span className="badge ok">Activa</span>
+        <span className="badge ok">{t("active")}</span>
       </div>
-      <p className="muted small">{termLabel(sub.termDuration, sub.billingCycle)}{sub.autoRenewEnabled ? " · renovación automática" : ""}{sub.isTrial ? " · prueba" : ""}</p>
+      <p className="muted small">{labels.termAndCycle(sub.termDuration, sub.billingCycle)}{sub.autoRenewEnabled ? t("autoRenewSuffix") : ""}{sub.isTrial ? t("trialSuffix") : ""}</p>
       {sub.unitPriceUsd != null && (
         <p className="sub-cost">
-          <strong>{formatUsd(sub.unitPriceUsd * sub.quantity)}</strong> <span className="muted small">{cycleText(sub.billingCycle)} · {formatUsd(sub.unitPriceUsd)} por licencia</span>
+          <strong>{format.usd(sub.unitPriceUsd * sub.quantity)}</strong> <span className="muted small">{cycleText(sub.billingCycle)} · {t("perLicense", { price: format.usd(sub.unitPriceUsd) })}</span>
         </p>
       )}
       <div className="sub-qty">
         <div>
           <span className="big">{sub.quantity}</span>
-          <span className="muted"> licencias</span>
+          <span className="muted"> {t("licensesUnit", { count: sub.quantity })}</span>
         </div>
-        <QuantityInput value={qty} min={sub.minQuantity ?? 1} max={sub.maxQuantity ?? 10_000} label="Nueva cantidad" onChange={setQty} />
+        <QuantityInput value={qty} min={sub.minQuantity ?? 1} max={sub.maxQuantity ?? 10_000} label={t("newQuantity")} onChange={setQty} />
       </div>
       <p className="muted small">
-        Fin del compromiso: {formatDate(sub.commitmentEndDate)}
+        {t("commitmentEnd", { date: format.date(sub.commitmentEndDate) })}
         <br />
-        {reducible ? `Puedes reducir o cancelar hasta el ${formatDate(sub.cancellationAllowedUntilDate)}.` : "Ventana de reducción cerrada: solo puedes subir licencias."}
+        {reducible ? t("canReduceUntil", { date: format.date(sub.cancellationAllowedUntilDate) }) : t("windowClosed")}
       </p>
       {!reducible && !refundable && (
-        <button className="link small" disabled={checking} onClick={checkRefundable}>{checking ? "Consultando…" : "¿Agregaste licencias hace poco? Ver cuántas puedes quitar"}</button>
+        <button className="link small" disabled={checking} onClick={checkRefundable}>{checking ? t("checking") : t("checkRecent")}</button>
       )}
       {refundable && !reducible && (
         <p className="muted small">
           {refundable.reducibleQuantity > 0
-            ? `Puedes quitar hasta ${refundable.reducibleQuantity} licencias agregadas recientemente (mínimo ${minimum}).`
-            : "No hay licencias recientes que se puedan quitar."}
-          {refundable.windows.map((w) => <span key={w.allowedUntil}><br />{w.quantity} hasta el {formatDate(w.allowedUntil)}</span>)}
+            ? t("recentReducible", { count: refundable.reducibleQuantity, minimum })
+            : t("noRecent")}
+          {refundable.windows.map((w) => <span key={w.allowedUntil}><br />{t("windowUntil", { quantity: w.quantity, date: format.date(w.allowedUntil) })}</span>)}
         </p>
       )}
       {sub.unitPriceUsd != null && !invalid && qty !== sub.quantity && (
         <p className={`cost-preview ${qty > sub.quantity ? "up" : "down"}`} aria-live="polite">
-          Nuevo cargo estimado: {qty > sub.quantity ? "+" : "−"}{formatUsd(Math.abs(qty - sub.quantity) * sub.unitPriceUsd)} {cycleText(sub.billingCycle)}
-          <span className="muted small"> (prorrateado en el periodo actual)</span>
+          {t("newCharge")} {qty > sub.quantity ? "+" : "−"}{format.usd(Math.abs(qty - sub.quantity) * sub.unitPriceUsd)} {cycleText(sub.billingCycle)}
+          <span className="muted small"> {t("prorated")}</span>
         </p>
       )}
-      {blocked && <p className="alert small">{refundable ? `No puedes bajar de ${minimum} licencias.` : "Fuera de la ventana de Microsoft solo puedes subir licencias, salvo las agregadas recientemente."}</p>}
+      {blocked && <p className="alert small">{refundable ? t("belowMinimum", { minimum }) : t("outsideWindow")}</p>}
       <div className="actions">
         <button className="primary" disabled={busy || invalid || qty === sub.quantity || blocked}
-          onClick={() => run((d) => api.requestQuantityChange(d, sub.id, qty), `Cambio a ${qty} licencias agregado al carrito.`)}>
-          {qty > sub.quantity ? `Subir a ${qty}` : qty < sub.quantity ? `Bajar a ${qty}` : "Cambiar licencias"}
+          onClick={() => run((d) => api.requestQuantityChange(d, sub.id, qty), t("changeAdded", { quantity: qty }))}>
+          {qty > sub.quantity ? t("increaseTo", { quantity: qty }) : qty < sub.quantity ? t("decreaseTo", { quantity: qty }) : t("changeLicenses")}
         </button>
         {reducible && (
-          <button className="danger" disabled={busy} onClick={() => setConfirmCancel(true)}>Cancelar…</button>
+          <button className="danger" disabled={busy} onClick={() => setConfirmCancel(true)}>{t("cancelEllipsis")}</button>
         )}
       </div>
       <ConfirmDialog
-        title={`Cancelar ${sub.friendlyName ?? sub.offerName ?? "la suscripción"}`}
+        title={name ? t("cancelTitle", { name }) : t("cancelTitleGeneric")}
         open={confirmCancel}
         danger
-        confirmLabel="Agregar cancelación al carrito"
-        acknowledge="Entiendo que pierdo el acceso a estas licencias"
+        confirmLabel={t("addCancellation")}
+        acknowledge={t("cancelAcknowledge")}
         busy={busy}
         onClose={() => setConfirmCancel(false)}
-        onConfirm={() => { setConfirmCancel(false); void run((d) => api.requestCancellation(d, sub.id), "Cancelación agregada al carrito."); }}
+        onConfirm={() => { setConfirmCancel(false); void run((d) => api.requestCancellation(d, sub.id), t("cancellationAdded")); }}
       >
         <ul className="consequences">
-          <li>Los {sub.quantity} usuarios pierden el acceso cuando Microsoft procese la cancelación.</li>
-          <li>Microsoft conserva los datos unos 30 días; después pueden borrarse definitivamente. Respáldalos antes.</li>
-          <li>Recibes un reembolso prorrateado porque estás dentro de la ventana de cancelación (hasta el {formatDate(sub.cancellationAllowedUntilDate)}).</li>
-          <li>La cancelación se aplica cuando envías el pedido y lo aprueban.</li>
+          <li>{t("consequenceAccess", { count: sub.quantity })}</li>
+          <li>{t("consequenceData")}</li>
+          <li>{t("consequenceRefund", { date: format.date(sub.cancellationAllowedUntilDate) })}</li>
+          <li>{t("consequenceApply")}</li>
         </ul>
       </ConfirmDialog>
     </article>
   );
-}
-
-function cycleText(cycle: string | null): string {
-  return cycle === "annual" ? "al año" : cycle === "triennial" ? "cada 3 años" : "al mes";
 }

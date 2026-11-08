@@ -1,10 +1,11 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import type { Api } from "../lib/api";
 import { availableActions } from "../lib/permissions";
 import type { Me, Order } from "../lib/types";
-import { errorMessage } from "../lib/useLoader";
+import { useErrorMessage } from "../lib/i18n";
 
 interface Props {
   api: Api;
@@ -20,6 +21,9 @@ export function OrderActions({ api, me, order, onChange }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const actions = availableActions(order, me);
+  const t = useTranslations("orderActions");
+  const common = useTranslations("common");
+  const errorMessage = useErrorMessage();
 
   async function run(fn: () => Promise<Order>) {
     setBusy(true);
@@ -38,22 +42,22 @@ export function OrderActions({ api, me, order, onChange }: Props) {
   if (actions.filter((a) => a !== "edit").length === 0) return null;
 
   return (
-    <section aria-label="Acciones del pedido">
+    <section aria-label={t("label")}>
       <div className="actions">
         {actions.includes("submit") && (
-          <button className="primary" disabled={busy} onClick={() => run(() => api.submit(order))}>Enviar para aprobación</button>
+          <button className="primary" disabled={busy} onClick={() => run(() => api.submit(order))}>{t("submit")}</button>
         )}
         {actions.includes("approveAsCustomer") && (
-          <button className="primary" disabled={busy} onClick={() => run(() => api.approveAsCustomer(order))}>Aprobar</button>
+          <button className="primary" disabled={busy} onClick={() => run(() => api.approveAsCustomer(order))}>{t("approve")}</button>
         )}
         {actions.includes("approveAsPartner") && (
-          <button className="primary" disabled={busy} onClick={() => run(() => api.approveAsPartner(order))}>Aprobar (partner)</button>
+          <button className="primary" disabled={busy} onClick={() => run(() => api.approveAsPartner(order))}>{t("approvePartner")}</button>
         )}
         {actions.includes("reject") && !rejecting && (
-          <button className="danger" disabled={busy} onClick={() => setRejecting(true)}>Rechazar…</button>
+          <button className="danger" disabled={busy} onClick={() => setRejecting(true)}>{t("reject")}</button>
         )}
         {actions.includes("cancel") && (
-          <button disabled={busy} onClick={() => run(() => api.cancel(order))}>Cancelar pedido</button>
+          <button disabled={busy} onClick={() => run(() => api.cancel(order))}>{t("cancel")}</button>
         )}
       </div>
       {rejecting && (
@@ -62,12 +66,12 @@ export function OrderActions({ api, me, order, onChange }: Props) {
           onSubmit={(e) => { e.preventDefault(); void run(() => api.reject(order, reason)); }}
         >
           <label className="grow-wide">
-            Motivo del rechazo
+            {t("reason")}
             <textarea required minLength={10} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby="reject-hint" />
           </label>
-          <span id="reject-hint" className="muted small">El cliente verá este motivo (mínimo 10 caracteres).</span>
-          <button type="submit" className="danger" disabled={busy || reason.trim().length < 10}>Confirmar rechazo</button>
-          <button type="button" onClick={() => setRejecting(false)}>Volver</button>
+          <span id="reject-hint" className="muted small">{t("reasonHint")}</span>
+          <button type="submit" className="danger" disabled={busy || reason.trim().length < 10}>{t("confirmReject")}</button>
+          <button type="button" onClick={() => setRejecting(false)}>{common("back")}</button>
         </form>
       )}
       {error && <p className="alert" role="alert">{error}</p>}

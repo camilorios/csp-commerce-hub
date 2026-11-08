@@ -1,11 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useErrorMessage, useFormat, useLabels } from "../lib/i18n";
 import { useMemo, useState } from "react";
 import { buildItemFromOffer, matchOffer, recommendedCategories, suggestSku } from "../lib/catalogAdmin";
-import { formatDate, formatUsd, termLabel } from "../lib/format";
 import { useSession } from "../lib/session";
 import type { Category, PriceListOffer, ProductOffer } from "../lib/types";
-import { errorMessage, useLoader } from "../lib/useLoader";
+import { useLoader } from "../lib/useLoader";
 
 type Pricing = "erp" | "margin";
 const rowKey = (o: PriceListOffer) => [o.productId, o.skuId, o.termDuration, o.billingCycle, o.segment].join("|");
@@ -30,6 +31,11 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
   const [status, setStatus] = useState<Record<string, RowState>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const t = useTranslations("priceList");
+  const priceText = useTranslations("price");
+  const format = useFormat();
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
 
   const bySlug = useMemo(() => new Map(categories.map((c) => [c.slug, c])), [categories]);
   const rows = offers.data ?? [];
@@ -51,7 +57,7 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
     setError(null);
     try {
       const s = await api.uploadPriceList(file);
-      onChanged(`Lista de precios cargada: ${s.rows.toLocaleString("es")} precios de ${s.products.toLocaleString("es")} productos (${s.market}, ${s.currency}).`);
+      onChanged(t("uploaded", { rows: s.rows, products: s.products, market: s.market, currency: s.currency }));
       summary.reload();
       setSelected(null);
     } catch (e) {
@@ -66,8 +72,8 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
     setError(null);
     try {
       const r = await api.applyPriceListCosts();
-      onChanged(`Costos actualizados: ${r.updated} cambiaron, ${r.unchanged} sin cambios, ${r.notInPriceList} no están en la lista.` +
-        (r.belowCost > 0 ? ` Atención: ${r.belowCost} precio${r.belowCost === 1 ? "" : "s"} quedan por debajo del costo (ver "Precios en pérdida").` : ""));
+      onChanged(t("costsUpdated", { updated: r.updated, unchanged: r.unchanged, missing: r.notInPriceList }) +
+        (r.belowCost > 0 ? t("belowCostWarning", { count: r.belowCost }) : ""));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -88,7 +94,7 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
       try {
         known.set(slug, await api.createCategory(template.name, template.slug, recommendedCategories.indexOf(template), template.group));
       } catch (e) {
-        setError(`No se pudo crear la categoría ${template.name}: ${errorMessage(e)}`);
+        setError(t("categoryFailed", { name: template.name, error: errorMessage(e) }));
       }
     }
     const resolveCategory = (o: PriceListOffer) =>
@@ -99,10 +105,10 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
       const category = resolveCategory(o);
       setStatus((s) => ({ ...s, [key]: { state: "creating" } }));
       try {
-        if (!category) throw new Error("Sin categoría: elige una “Categoría si no hay sugerida”.");
+        if (!category) throw new Error(t("noCategory"));
         if (!offersByProduct.has(o.productId)) offersByProduct.set(o.productId, await api.productOffers(o.productId));
         const offer = matchOffer(offersByProduct.get(o.productId)!, o.skuId, o.termDuration, o.billingCycle);
-        if (!offer) throw new Error("La oferta no está disponible para comprar en tu mercado de Partner Center.");
+        if (!offer) throw new Error(t("offerUnavailable"));
         const item = buildItemFromOffer(o.productId, null, offer, {
           categoryId: category.id, name: o.skuTitle, sku: suggestSku(o.productId, offer), costUsd: String(o.costUsd), marginPercent: margin, publish: false,
         });
@@ -116,7 +122,7 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
     setBusy(false);
     if (created > 0) {
       onCategoriesChanged?.();
-      onChanged(`${created} producto${created === 1 ? "" : "s"} creado${created === 1 ? "" : "s"} como borrador con su costo real. Revísalos y publícalos.`);
+      onChanged(t("created", { count: created }));
       offers.reload();
       setSelected(null);
     }
@@ -129,22 +135,22 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
       <div className="pricelist-status">
         {summary.data ? (
           <p>
-            <span className="badge ok">Lista cargada</span>{" "}
-            {summary.data.rows.toLocaleString("es")} precios · {summary.data.products.toLocaleString("es")} productos · mercado {summary.data.market} · {summary.data.currency} · {formatDate(summary.data.importedAt)}
+            <span className="badge ok">{t("loaded")}</span>{" "}
+            {t("summary", { rows: summary.data.rows, products: summary.data.products, market: summary.data.market, currency: summary.data.currency, date: format.date(summary.data.importedAt) })}
           </p>
-        ) : summary.loading ? <p className="muted">Consultando…</p> : <p><span className="badge warn">Sin lista de precios</span></p>}
+        ) : summary.loading ? <p className="muted">{t("checking")}</p> : <p><span className="badge warn">{t("none")}</span></p>}
         <ol className="muted small">
-          <li>En Partner Center abre <strong>Pricing → Price lists → NCE</strong>, marca <strong>License-based services</strong> y pulsa <strong>Download</strong>.</li>
-          <li>Sube aquí el archivo descargado (.zip o .csv). Reemplaza la lista anterior de ese mercado.</li>
+          <li>{t.rich("howtoDownload", { strong: (chunks) => <strong>{chunks}</strong> })}</li>
+          <li>{t("howtoUpload")}</li>
         </ol>
         <div className="actions">
           <label className="button">
-            {busy ? "Procesando…" : summary.data ? "Subir lista nueva" : "Subir lista de precios"}
+            {busy ? t("processing") : summary.data ? t("uploadNew") : t("upload")}
             <input type="file" accept=".csv,.zip" className="sr-only" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
           </label>
-          {summary.data && <button disabled={busy} onClick={applyCosts}>Actualizar costos del catálogo</button>}
+          {summary.data && <button disabled={busy} onClick={applyCosts}>{t("applyCosts")}</button>}
         </div>
-        <p className="muted small">La API de precios de Microsoft solo acepta usuarios Admin/Sales Agent, por eso la lista se carga como archivo.</p>
+        <p className="muted small">{t("whyFile")}</p>
       </div>
 
       {error && <p className="alert" role="alert">{error}</p>}
@@ -153,41 +159,41 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
         <>
           <div className="page-head">
             <div>
-              <h3>{query ? `Resultados para “${query}”` : "Licencias más vendidas"}</h3>
-              <p className="muted small">{query ? "Marca las que quieras agregar." : "Preseleccionadas: compromiso anual con pago mensual. Agrega otros plazos o busca más licencias."}</p>
+              <h3>{query ? t("resultsFor", { query }) : t("bestSellers")}</h3>
+              <p className="muted small">{query ? t("pickToAdd") : t("preselected")}</p>
             </div>
             <form className="actions" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()); setSelected(null); }}>
-              <input type="search" aria-label="Buscar en la lista de precios" placeholder="Buscar en la lista completa…" value={search} onChange={(e) => setSearch(e.target.value)} />
-              <button type="submit">Buscar</button>
-              {query && <button type="button" className="link" onClick={() => { setQuery(""); setSearch(""); setSelected(null); }}>Ver recomendadas</button>}
+              <input type="search" aria-label={t("searchLabel")} placeholder={t("searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <button type="submit">{t("search")}</button>
+              {query && <button type="button" className="link" onClick={() => { setQuery(""); setSearch(""); setSelected(null); }}>{t("seeRecommended")}</button>}
             </form>
           </div>
 
           <div className="actions">
-            <div className="segmented" role="radiogroup" aria-label="Precio al cliente">
-              <button type="button" aria-pressed={pricing === "erp"} onClick={() => setPricing("erp")}>Precio sugerido de Microsoft (ERP)</button>
-              <button type="button" aria-pressed={pricing === "margin"} onClick={() => setPricing("margin")}>Costo + margen</button>
+            <div className="segmented" role="radiogroup" aria-label={t("customerPrice")}>
+              <button type="button" aria-pressed={pricing === "erp"} onClick={() => setPricing("erp")}>{t("erp")}</button>
+              <button type="button" aria-pressed={pricing === "margin"} onClick={() => setPricing("margin")}>{t("costPlusMargin")}</button>
             </div>
-            {pricing === "margin" && <label>Margen %<input type="number" min="0" max="300" step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} className="w-24" /></label>}
+            {pricing === "margin" && <label>{t("marginPercent")}<input type="number" min="0" max="300" step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} className="w-24" /></label>}
             <label>
-              Categoría si no hay sugerida
+              {t("fallbackCategory")}
               <select value={fallbackCategory} onChange={(e) => setFallbackCategory(e.target.value)}>
                 <option value="">—</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `Add-on · ${c.name}` : c.name}</option>)}
+                {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `${priceText("addOn")} · ${c.name}` : c.name}</option>)}
               </select>
             </label>
           </div>
 
-          {offers.loading && <p className="muted" role="status">Cargando…</p>}
+          {offers.loading && <p className="muted" role="status">{t("loading")}</p>}
           {offers.error && <p className="alert">{offers.error}</p>}
-          {offers.data?.length === 0 && <p className="muted">{query ? "Sin resultados en la lista." : "Ninguna licencia recomendada aparece en la lista cargada."}</p>}
+          {offers.data?.length === 0 && <p className="muted">{query ? t("noResults") : t("noRecommended")}</p>}
           {rows.length > 0 && (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th scope="col"><span className="sr-only">Seleccionar</span></th><th scope="col">Licencia</th><th scope="col">Plazo</th><th scope="col">Categoría</th>
-                    <th scope="col" className="num">Tu costo</th><th scope="col" className="num">ERP Microsoft</th><th scope="col" className="num">Precio cliente</th><th scope="col" className="num">Margen</th><th scope="col">Estado</th>
+                    <th scope="col"><span className="sr-only">{t("select")}</span></th><th scope="col">{t("license")}</th><th scope="col">{t("term")}</th><th scope="col">{t("category")}</th>
+                    <th scope="col" className="num">{t("yourCost")}</th><th scope="col" className="num">{t("erpColumn")}</th><th scope="col" className="num">{t("customerPriceColumn")}</th><th scope="col" className="num">{t("margin")}</th><th scope="col">{t("status")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -197,19 +203,19 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
                     const st = status[key];
                     return (
                       <tr key={key} className={o.catalogItemId ? "muted" : ""}>
-                        <td><input type="checkbox" aria-label={`Seleccionar ${o.skuTitle}`} disabled={!!o.catalogItemId || busy} checked={!o.catalogItemId && chosen.has(key)} onChange={() => toggle(o)} /></td>
+                        <td><input type="checkbox" aria-label={t("selectItem", { name: o.skuTitle })} disabled={!!o.catalogItemId || busy} checked={!o.catalogItemId && chosen.has(key)} onChange={() => toggle(o)} /></td>
                         <td><strong>{o.skuTitle}</strong>{o.segment && o.segment !== "Commercial" && <span className="muted small"> · {o.segment}</span>}</td>
-                        <td>{termLabel(o.termDuration, o.billingCycle)}</td>
-                        <td>{categoryFor(o)?.name ?? <span className="muted small">—</span>}{o.isAddOn && <span className="tag">Add-on</span>}</td>
-                        <td className="num">{formatUsd(o.costUsd)}</td>
-                        <td className="num">{o.erpPriceUsd !== null ? formatUsd(o.erpPriceUsd) : "—"}</td>
-                        <td className="num"><strong>{formatUsd(price)}</strong></td>
-                        <td className="num">{o.costUsd > 0 ? `${Math.round(((price - o.costUsd) / o.costUsd) * 1000) / 10} %` : "—"}</td>
+                        <td>{labels.termAndCycle(o.termDuration, o.billingCycle)}</td>
+                        <td>{categoryFor(o)?.name ?? <span className="muted small">—</span>}{o.isAddOn && <span className="tag">{priceText("addOn")}</span>}</td>
+                        <td className="num">{format.usd(o.costUsd)}</td>
+                        <td className="num">{o.erpPriceUsd !== null ? format.usd(o.erpPriceUsd) : "—"}</td>
+                        <td className="num"><strong>{format.usd(price)}</strong></td>
+                        <td className="num">{o.costUsd > 0 ? t("percent", { value: Math.round(((price - o.costUsd) / o.costUsd) * 1000) / 10 }) : "—"}</td>
                         <td>
-                          {o.catalogItemId ? <span className="badge ok">En catálogo</span>
-                            : st?.state === "creating" ? <span className="muted small">Creando…</span>
-                            : st?.state === "created" ? <span className="badge ok">Creado</span>
-                            : st?.state === "error" ? <span className="badge bad" title={st.error}>Error</span> : null}
+                          {o.catalogItemId ? <span className="badge ok">{t("inCatalog")}</span>
+                            : st?.state === "creating" ? <span className="muted small">{t("creating")}</span>
+                            : st?.state === "created" ? <span className="badge ok">{t("createdBadge")}</span>
+                            : st?.state === "error" ? <span className="badge bad" title={st.error}>{t("error")}</span> : null}
                           {st?.error && <div className="alert small">{st.error}</div>}
                         </td>
                       </tr>
@@ -221,7 +227,7 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
           )}
           <div className="actions">
             <button className="primary" disabled={busy || pending === 0} onClick={create}>
-              {busy ? "Creando…" : `Agregar ${pending} al catálogo como borrador${pending === 1 ? "" : "es"}`}
+              {busy ? t("creating") : t("addPending", { count: pending })}
             </button>
           </div>
         </>

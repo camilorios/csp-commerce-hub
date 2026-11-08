@@ -63,14 +63,19 @@ export function recentOrders(orders: Order[], count = 5): Order[] {
 }
 
 export interface Recommendation {
-  id: string;
+  id: RecommendationId;
   title: string;
-  reason: string;
+  /** Licenses of the plans that triggered the rule and the largest of those plans, for the reason message. */
+  licenses: number;
+  plan: string;
   item: CatalogItem;
 }
 
+/** Each id has its reason in messages/*.json (`dashboard.reason.<id>`, with {n} and {plan}). */
+export type RecommendationId = "copilot" | "business-premium" | "e5-security" | "teams";
+
 interface Rule {
-  id: string;
+  id: RecommendationId;
   /** Owned plans (normalized names) that trigger the rule. */
   owns: RegExp;
   /** Plans that make it pointless (already has it or something that includes it). */
@@ -78,7 +83,6 @@ interface Rule {
   /** Catalog item to suggest (normalized name). */
   target: RegExp;
   title: string;
-  reason: (licenses: number, plan: string) => string;
 }
 
 // Simple, explainable rules on what the customer already has. They match by product name, so a rule whose product is
@@ -90,7 +94,6 @@ const rules: Rule[] = [
     unless: /\bcopilot\b/,
     target: /\bmicrosoft 365 copilot\b|\bcopilot\b/,
     title: "Microsoft 365 Copilot",
-    reason: (n, plan) => `Tienes ${n} ${n === 1 ? "licencia" : "licencias"} de ${plan}: Copilot añade IA en Word, Excel, Outlook y Teams.`,
   },
   {
     id: "business-premium",
@@ -98,7 +101,6 @@ const rules: Rule[] = [
     unless: /\bbusiness premium\b|\b(microsoft 365|office 365) e[35]\b/,
     target: /\bbusiness premium\b/,
     title: "Microsoft 365 Business Premium",
-    reason: (n, plan) => `Tus ${n} ${n === 1 ? "usuario" : "usuarios"} de ${plan} ganan seguridad avanzada (Defender e Intune) con Business Premium.`,
   },
   {
     id: "e5-security",
@@ -106,7 +108,6 @@ const rules: Rule[] = [
     unless: /\be5\b/,
     target: /\be5 security\b/,
     title: "Microsoft 365 E5 Security",
-    reason: (n) => `Protege a tus ${n} ${n === 1 ? "usuario" : "usuarios"} de E3 con la seguridad de E5, sin cambiar de plan.`,
   },
   {
     id: "teams",
@@ -114,7 +115,6 @@ const rules: Rule[] = [
     unless: /\bteams (essentials|enterprise|premium)\b/,
     target: /\bteams (enterprise|essentials)\b/,
     title: "Microsoft Teams",
-    reason: (n, plan) => `Tu plan ${plan} no incluye Teams: agrégalo para tus ${n} ${n === 1 ? "usuario" : "usuarios"}.`,
   },
 ];
 
@@ -133,7 +133,7 @@ export function recommendations(subs: Subscription[], catalog: CatalogItem[], ma
     if (!item) continue;
     const top = [...matching].sort((a, b) => b.s.quantity - a.s.quantity)[0].s;
     const licenses = matching.reduce((sum, o) => sum + o.s.quantity, 0);
-    result.push({ id: rule.id, title: rule.title, reason: rule.reason(licenses, planName(top)), item });
+    result.push({ id: rule.id, title: rule.title, licenses, plan: planName(top), item });
     if (result.length >= max) break;
   }
   return result;

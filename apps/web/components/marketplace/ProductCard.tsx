@@ -1,11 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toneFor } from "../../lib/marketplace";
 import { useAddToCart } from "../../lib/queries";
 import type { Category } from "../../lib/types";
-import { errorMessage } from "../../lib/useLoader";
-import { savingsPercent, variantLabel, type ProductGroup } from "../../lib/variants";
+import { useErrorMessage, useLabels } from "../../lib/i18n";
+import { savingsPercent, type ProductGroup } from "../../lib/variants";
 import { PlanCard } from "../PlanCard";
 import { QuoteButton } from "../QuoteButton";
 import { QuantityInput } from "../ui/QuantityInput";
@@ -25,12 +26,15 @@ export function ProductCard({ group, cats, variant, comparing, onCompare }: {
   const toast = useToast();
   const index = cats.findIndex((c) => c.id === item.categoryId);
   const category = cats[index];
+  const t = useTranslations("productCard");
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
 
   async function add() {
     if (qty === null) return;
     try {
       await addToCart.mutateAsync({ itemId: item.id, quantity: qty });
-      toast({ ok: true, text: `Agregaste ${qty} × ${item.name} (${variantLabel(item).toLowerCase()}) al carrito.`, action: { href: "/portal/cart", label: "Ver carrito →" } });
+      toast({ ok: true, text: t("added", { quantity: qty, name: item.name, variant: labels.variant(item).toLowerCase() }), action: { href: "/portal/cart", label: t("viewCart") } });
     } catch (e) {
       toast({ ok: false, text: errorMessage(e) });
     }
@@ -38,11 +42,11 @@ export function ProductCard({ group, cats, variant, comparing, onCompare }: {
 
   const selector = group.variants.length > 1 && (
     <label className="variant-select">
-      <span className="sr-only">Plazo y facturación</span>
+      <span className="sr-only">{t("termAndBilling")}</span>
       <select value={item.sku} onChange={(e) => setSelectedSku(e.target.value)}>
         {group.variants.map((v) => {
           const saving = savingsPercent(v, group);
-          return <option key={v.sku} value={v.sku}>{variantLabel(v)}{saving ? ` — ahorra ${saving} %` : ""}</option>;
+          return <option key={v.sku} value={v.sku}>{labels.variant(v)}{saving ? t("saving", { percent: saving }) : ""}</option>;
         })}
       </select>
     </label>
@@ -58,18 +62,18 @@ export function ProductCard({ group, cats, variant, comparing, onCompare }: {
       extra={selector}
     >
       {item.isQuoteOnly ? (
-        <QuoteButton subject={`Cotización: ${item.name}`} source={`catalog:${item.sku}`} label="Solicitar cotización →" />
+        <QuoteButton subject={t("quoteSubject", { name: item.name })} source={`catalog:${item.sku}`} label={t("requestQuote")} />
       ) : (
         <div className="buy">
-          <QuantityInput value={qty ?? item.minQuantity} min={item.minQuantity} max={item.maxQuantity} label={`Cantidad de ${item.name}`} onChange={setQty} />
+          <QuantityInput value={qty ?? item.minQuantity} min={item.minQuantity} max={item.maxQuantity} label={t("quantityOf", { name: item.name })} onChange={setQty} />
           <button className={variant === "addon" ? "outline" : "primary"} disabled={addToCart.isPending || qty === null} onClick={add}>
-            {addToCart.isPending ? "Agregando…" : variant === "addon" ? "Agregar al plan →" : "Agregar"}
+            {addToCart.isPending ? t("adding") : variant === "addon" ? t("addToPlan") : t("add")}
           </button>
         </div>
       )}
       {onCompare && variant !== "addon" && (
         <label className="check compare-check">
-          <input type="checkbox" checked={!!comparing} onChange={onCompare} /> Comparar
+          <input type="checkbox" checked={!!comparing} onChange={onCompare} /> {t("compare")}
         </label>
       )}
     </PlanCard>

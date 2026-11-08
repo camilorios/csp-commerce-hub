@@ -21,14 +21,18 @@ export function resolveItem(items: CatalogItem[], license: UseCaseItem): Catalog
   return undefined;
 }
 
+/** Lines of the quote summary: messages `solutions.quoteDetails.<key>` in the active language. */
+export type QuoteDetailKey = "useCase" | "users" | "licenses" | "addOns" | "service" | "or";
+export type QuoteDetailText = (key: QuoteDetailKey, values: Record<string, string | number>) => string;
+
 /** Plain-text summary of a recommendation, sent with the professional-services quote request. */
-export function quoteDetails(useCase: UseCase, tier: UseCaseTier, users: number, notes: string): string {
+export function quoteDetails(useCase: UseCase, tier: UseCaseTier, users: number, notes: string, text: QuoteDetailText): string {
   const lines = [
-    `Caso de uso: ${useCase.title}`,
-    `Usuarios: ${users} (${tier.label})`,
-    `Licencias recomendadas: ${tier.base.map((l) => l.licenseName).join(" o ")}`,
-    ...(tier.addOns.length ? [`Complementos: ${tier.addOns.map((l) => l.licenseName).join(", ")}`] : []),
-    `Servicio: ${useCase.service}`,
+    text("useCase", { title: useCase.title }),
+    text("users", { users, tier: tier.label }),
+    text("licenses", { licenses: tier.base.map((l) => l.licenseName).join(` ${text("or", {})} `) }),
+    ...(tier.addOns.length ? [text("addOns", { addOns: tier.addOns.map((l) => l.licenseName).join(", ") })] : []),
+    text("service", { service: useCase.service }),
   ];
   return notes.trim() ? [...lines, "", notes.trim()].join("\n") : lines.join("\n");
 }
@@ -67,10 +71,11 @@ export const emptyItem = (role: UseCaseItemRole = "Base"): DraftItem => ({
   role, licenseName: "", why: "", catalogItemId: "", partnerCenterProductId: "", partnerCenterSkuId: "",
 });
 
-export const emptyTier = (): DraftTier => ({ minUsers: "1", maxUsers: "", label: "Cualquier tamaño", items: [emptyItem()] });
+/** `label` is the default tier name in the editor's language ("Cualquier tamaño"). */
+export const emptyTier = (label = ""): DraftTier => ({ minUsers: "1", maxUsers: "", label, items: [emptyItem()] });
 
-export const emptyDraft = (): UseCaseDraft => ({
-  slug: "", title: "", summary: "", outcomes: "", service: "", sortOrder: "0", isPublished: true, tiers: [emptyTier()],
+export const emptyDraft = (tierLabel = ""): UseCaseDraft => ({
+  slug: "", title: "", summary: "", outcomes: "", service: "", sortOrder: "0", isPublished: true, tiers: [emptyTier(tierLabel)],
 });
 
 export function toDraft(u: UseCaseAdmin): UseCaseDraft {
@@ -100,21 +105,27 @@ export function toDraft(u: UseCaseAdmin): UseCaseDraft {
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null);
 
+/** A form problem: a message `useCaseEditor.errors.<key>`; tier problems carry the tier's number (1-based). */
+export type DraftError =
+  | { key: "slug" | "title" | "summary" | "service" | "noTiers" }
+  | { key: "tierRange" | "tierBase" | "tierNames" | "tierPartnerCenter"; tier: number };
+
 /** Problems the form can show before saving; the API validates again. */
-export function draftErrors(d: UseCaseDraft): string[] {
-  const errors: string[] = [];
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.slug.trim())) errors.push("El identificador usa minúsculas, números y guiones.");
-  if (d.title.trim().length < 3) errors.push("Escribe un título.");
-  if (d.summary.trim().length < 3) errors.push("Escribe un resumen.");
-  if (d.service.trim().length < 3) errors.push("Describe el servicio profesional.");
-  if (d.tiers.length === 0) errors.push("Agrega al menos un rango de usuarios.");
+export function draftErrors(d: UseCaseDraft): DraftError[] {
+  const errors: DraftError[] = [];
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.slug.trim())) errors.push({ key: "slug" });
+  if (d.title.trim().length < 3) errors.push({ key: "title" });
+  if (d.summary.trim().length < 3) errors.push({ key: "summary" });
+  if (d.service.trim().length < 3) errors.push({ key: "service" });
+  if (d.tiers.length === 0) errors.push({ key: "noTiers" });
   d.tiers.forEach((t, i) => {
     const min = Number(t.minUsers);
     const max = t.maxUsers.trim() ? Number(t.maxUsers) : null;
-    if (!Number.isInteger(min) || min < 1 || (max !== null && (!Number.isInteger(max) || max < min))) errors.push(`Rango ${i + 1}: revisa el mínimo y el máximo de usuarios.`);
-    if (!t.items.some((x) => x.role === "Base")) errors.push(`Rango ${i + 1}: necesita al menos una licencia base.`);
-    if (t.items.some((x) => x.licenseName.trim().length < 2)) errors.push(`Rango ${i + 1}: cada licencia necesita un nombre.`);
-    if (t.items.some((x) => !x.partnerCenterProductId.trim() !== !x.partnerCenterSkuId.trim())) errors.push(`Rango ${i + 1}: indica producto y SKU de Partner Center juntos.`);
+    const tier = i + 1;
+    if (!Number.isInteger(min) || min < 1 || (max !== null && (!Number.isInteger(max) || max < min))) errors.push({ key: "tierRange", tier });
+    if (!t.items.some((x) => x.role === "Base")) errors.push({ key: "tierBase", tier });
+    if (t.items.some((x) => x.licenseName.trim().length < 2)) errors.push({ key: "tierNames", tier });
+    if (t.items.some((x) => !x.partnerCenterProductId.trim() !== !x.partnerCenterSkuId.trim())) errors.push({ key: "tierPartnerCenter", tier });
   });
   return errors;
 }

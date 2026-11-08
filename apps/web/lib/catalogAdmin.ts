@@ -10,14 +10,6 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-const termText: Record<string, string> = { P1M: "mensual", P1Y: "anual", P3Y: "trienal" };
-const cycleText: Record<string, string> = { monthly: "pago mensual", annual: "pago anual", triennial: "pago trienal" };
-
-export function offerLabel(o: ProductOffer): string {
-  const term = o.termDuration ? termText[o.termDuration] ?? o.termDuration : "sin término";
-  const cycle = o.billingCycle ? cycleText[o.billingCycle] ?? o.billingCycle : "";
-  return `${o.skuTitle ?? o.skuId} · ${term}${cycle ? ` · ${cycle}` : ""}${o.isTrial ? " · prueba" : ""}`;
-}
 
 /** Internal SKU suggestion; unique per product/SKU/term/billing combination. */
 export function suggestSku(productId: string, o: ProductOffer): string {

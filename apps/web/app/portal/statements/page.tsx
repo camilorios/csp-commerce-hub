@@ -1,25 +1,26 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { StatementPdfButton } from "../../../components/statements/StatementPdfButton";
-import { formatDate, formatUsd } from "../../../lib/format";
+import { useFormat } from "../../../lib/i18n";
 import { invoiceMonth, sectionRows } from "../../../lib/invoice";
 import { useSession } from "../../../lib/session";
 import type { Statement, StatementLineCategory } from "../../../lib/types";
 import { useLoader } from "../../../lib/useLoader";
 
-const sections: { category: StatementLineCategory; title: string; hint: string; unit: string }[] = [
-  { category: "License", title: "Licencias", hint: "Microsoft 365 y otras suscripciones por licencia, incluidos prorrateos de altas, bajas y cambios.", unit: "licencias" },
-  { category: "AzureConsumption", title: "Consumo de Azure", hint: "Uso del mes por suscripción de Azure (incluye reservas y planes de ahorro).", unit: "" },
-  { category: "Adjustment", title: "Otros cargos y ajustes", hint: "Servicios y ajustes de tu proveedor.", unit: "" },
-];
+// Title and hint of each section are messages `statements.section.<category>`.
+const sections: StatementLineCategory[] = ["License", "AzureConsumption", "Adjustment"];
 
 export default function StatementsPage() {
   const { api, organizationId, me } = useSession();
   const statements = useLoader(organizationId ? () => api.customerStatements(organizationId) : null, [api, organizationId]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const t = useTranslations("statements");
+  const common = useTranslations("common");
+  const format = useFormat();
 
-  if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
+  if (!organizationId) return <p className="alert" role="alert">{common("selectOrganization")}</p>;
 
   const list = [...(statements.data ?? [])].sort((a, b) => (b.periodStart ?? b.number).localeCompare(a.periodStart ?? a.number));
   const current = list.find((s) => s.id === selectedId) ?? list[0];
@@ -29,30 +30,30 @@ export default function StatementsPage() {
     <>
       <div className="page-head no-print">
         <div>
-          <h1>Facturación</h1>
-          <p className="muted">Tu factura mensual de licencias y consumo de Azure, en USD.</p>
+          <h1>{t("title")}</h1>
+          <p className="muted">{t("lead")}</p>
         </div>
         {list.length > 0 && (
           <div className="actions">
             <label>
-              Mes
+              {t("month")}
               <select value={current?.id} onChange={(e) => setSelectedId(e.target.value)}>
-                {list.map((s) => <option key={s.id} value={s.id}>{invoiceMonth(s)}</option>)}
+                {list.map((s) => <option key={s.id} value={s.id}>{invoiceMonth(s, format.month)}</option>)}
               </select>
             </label>
             {current && <StatementPdfButton api={api} organizationId={organizationId} statement={current} />}
             {/* Browser print stays as the alternative (UX-13). */}
-            <button onClick={() => window.print()}>Imprimir</button>
+            <button onClick={() => window.print()}>{t("print")}</button>
           </div>
         )}
       </div>
 
       {statements.error && <p className="alert" role="alert">{statements.error}</p>}
-      {statements.loading && <p className="muted" role="status">Cargando…</p>}
+      {statements.loading && <p className="muted" role="status">{common("loading")}</p>}
       {statements.data?.length === 0 && (
         <div className="empty card">
-          <h2>Aún no hay facturas</h2>
-          <p className="muted">Tu proveedor publica la factura de cada mes cuando Microsoft cierra el periodo.</p>
+          <h2>{t("emptyTitle")}</h2>
+          <p className="muted">{t("emptyText")}</p>
         </div>
       )}
 
@@ -60,18 +61,18 @@ export default function StatementsPage() {
 
       {list.length > 1 && (
         <section className="no-print">
-          <h2>Historial</h2>
+          <h2>{t("history")}</h2>
           <div className="table-wrap">
             <table>
-              <thead><tr><th scope="col">Mes</th><th scope="col" className="num">Licencias</th><th scope="col" className="num">Azure</th><th scope="col" className="num">Total</th><th scope="col"><span className="sr-only">Ver</span></th></tr></thead>
+              <thead><tr><th scope="col">{t("month")}</th><th scope="col" className="num">{t("licenses")}</th><th scope="col" className="num">{t("azure")}</th><th scope="col" className="num">{t("total")}</th><th scope="col"><span className="sr-only">{t("view")}</span></th></tr></thead>
               <tbody>
                 {list.map((s) => (
                   <tr key={s.id} aria-current={s.id === current?.id ? "true" : undefined}>
-                    <td>{invoiceMonth(s)}</td>
-                    <td className="num">{formatUsd(s.totals?.licenses ?? 0)}</td>
-                    <td className="num">{formatUsd(s.totals?.azureConsumption ?? 0)}</td>
-                    <td className="num"><strong>{formatUsd(s.revenue)}</strong></td>
-                    <td><button className="link" onClick={() => { setSelectedId(s.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Ver</button></td>
+                    <td>{invoiceMonth(s, format.month)}</td>
+                    <td className="num">{format.money(s.totals?.licenses ?? 0, s.currency)}</td>
+                    <td className="num">{format.money(s.totals?.azureConsumption ?? 0, s.currency)}</td>
+                    <td className="num"><strong>{format.money(s.revenue, s.currency)}</strong></td>
+                    <td><button className="link" onClick={() => { setSelectedId(s.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("view")}</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -85,47 +86,50 @@ export default function StatementsPage() {
 
 function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; customerName?: string }) {
   const totals = s.totals ?? { licenses: s.revenue, azureConsumption: 0, adjustments: 0 };
+  const t = useTranslations("statements");
+  const format = useFormat();
+  const money = (value: number) => format.money(value, s.currency);
   return (
     <article className="invoice card">
       <header className="invoice-head">
         <div>
-          <p className="eyebrow">Factura mensual</p>
-          <h2>{invoiceMonth(s)}</h2>
-          <p className="muted small">{customerName} · Periodo {formatDate(s.periodStart)} – {formatDate(s.periodEnd)}</p>
+          <p className="eyebrow">{t("monthlyInvoice")}</p>
+          <h2>{invoiceMonth(s, format.month)}</h2>
+          <p className="muted small">{customerName} · {t("period", { start: format.date(s.periodStart), end: format.date(s.periodEnd) })}</p>
         </div>
         <div className="invoice-meta">
-          <span className={`badge ${s.status === "Issued" ? "ok" : ""}`}>{s.status === "Issued" ? "Factura emitida" : "Estado de cuenta"}</span>
-          <span className="muted small">N.º {s.number}</span>
-          {s.fiscalAuthorizationNumber && <span className="muted small">Autorización FEL <code>{s.fiscalAuthorizationNumber}</code></span>}
+          <span className={`badge ${s.status === "Issued" ? "ok" : ""}`}>{s.status === "Issued" ? t("issued") : t("statement")}</span>
+          <span className="muted small">{t("number", { number: s.number })}</span>
+          {s.fiscalAuthorizationNumber && <span className="muted small">{t("felAuthorization")} <code>{s.fiscalAuthorizationNumber}</code></span>}
         </div>
       </header>
 
       <div className="invoice-totals">
-        <div><span>Licencias</span><strong>{formatUsd(totals.licenses)}</strong></div>
-        <div><span>Consumo de Azure</span><strong>{formatUsd(totals.azureConsumption)}</strong></div>
-        {totals.adjustments !== 0 && <div><span>Otros cargos y ajustes</span><strong>{formatUsd(totals.adjustments)}</strong></div>}
-        <div className="grand"><span>Total del mes</span><strong>{formatUsd(s.revenue)}</strong></div>
+        <div><span>{t("section.License.title")}</span><strong>{money(totals.licenses)}</strong></div>
+        <div><span>{t("section.AzureConsumption.title")}</span><strong>{money(totals.azureConsumption)}</strong></div>
+        {totals.adjustments !== 0 && <div><span>{t("section.Adjustment.title")}</span><strong>{money(totals.adjustments)}</strong></div>}
+        <div className="grand"><span>{t("monthTotal")}</span><strong>{money(s.revenue)}</strong></div>
       </div>
 
-      {sections.map(({ category, title, hint, unit }) => {
+      {sections.map((category) => {
         const rows = sectionRows(s.lines, category);
         if (rows.length === 0) return null;
         const subtotal = rows.reduce((sum, r) => sum + r.amount, 0);
         return (
           <section key={category} className="invoice-section">
             <div className="invoice-section-head">
-              <h3>{title}</h3>
-              <strong>{formatUsd(subtotal)}</strong>
+              <h3>{t(`section.${category}.title`)}</h3>
+              <strong>{money(subtotal)}</strong>
             </div>
-            <p className="muted small">{hint}</p>
+            <p className="muted small">{t(`section.${category}.hint`)}</p>
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">{category === "AzureConsumption" ? "Suscripción" : "Concepto"}</th>
-                    <th scope="col">Periodo</th>
-                    {category === "License" && <th scope="col" className="num">Cantidad</th>}
-                    <th scope="col" className="num">Importe</th>
+                    <th scope="col">{category === "AzureConsumption" ? t("subscription") : t("concept")}</th>
+                    <th scope="col">{t("periodColumn")}</th>
+                    {category === "License" && <th scope="col" className="num">{t("quantity")}</th>}
+                    <th scope="col" className="num">{t("amount")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -135,9 +139,9 @@ function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; 
                         {r.description}
                         {category === "AzureConsumption" && r.key.split("|")[1] && <div className="muted small"><code>{r.key.split("|")[1]}</code></div>}
                       </td>
-                      <td className="small">{formatDate(r.periodStart)} – {formatDate(r.periodEnd)}</td>
-                      {category === "License" && <td className="num">{r.quantity} {unit}</td>}
-                      <td className="num">{formatUsd(r.amount)}</td>
+                      <td className="small">{format.date(r.periodStart)} – {format.date(r.periodEnd)}</td>
+                      {category === "License" && <td className="num">{t("licenseCount", { count: r.quantity })}</td>}
+                      <td className="num">{money(r.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -148,7 +152,7 @@ function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; 
       })}
 
       <p className="muted small">
-        Importes en USD. {s.status === "Issued" ? "Documento tributario certificado (FEL)." : "Este estado de cuenta no es un documento fiscal; la factura FEL se emite por separado."}
+        {t("amountsIn", { currency: s.currency ?? "USD" })} {s.status === "Issued" ? t("felDocument") : t("notFiscal")}
       </p>
     </article>
   );

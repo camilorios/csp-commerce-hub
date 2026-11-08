@@ -1,24 +1,26 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { UseCaseIcon } from "./UseCaseIcon";
 import { useState } from "react";
 import { QuoteButton } from "../QuoteButton";
-import { formatUsd } from "../../lib/format";
 import { useAddToCart } from "../../lib/queries";
 import type { CatalogItem, UseCase, UseCaseItem } from "../../lib/types";
 import { quoteDetails, resolveItem, tierFor } from "../../lib/useCases";
-import { errorMessage } from "../../lib/useLoader";
+import { useErrorMessage, useFormat } from "../../lib/i18n";
 
 export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; items: CatalogItem[]; loading: boolean }) {
   const [users, setUsers] = useState(50);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const tier = tierFor(useCase, users);
   const multiTier = useCase.tiers.length > 1;
+  const t = useTranslations("solutions");
+  const card = useTranslations("productCard");
 
   return (
     <section className="usecase-detail">
-      <Link href="/portal/solutions">← Todos los casos de uso</Link>
+      <Link href="/portal/solutions">{t("backToAll")}</Link>
       <div className="usecase-head">
         <span className="usecase-icon big" aria-hidden="true"><UseCaseIcon id={useCase.slug} size={36} /></span>
         <div>
@@ -30,29 +32,29 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
       <div className="usecase-layout">
         <div className="stack">
           <div className="card">
-            <h2>¿Cuántos usuarios tiene tu empresa?</h2>
+            <h2>{t("howManyUsers")}</h2>
             <div className="actions">
-              <input type="range" min="1" max="1000" value={users} onChange={(e) => setUsers(Number(e.target.value))} aria-label="Usuarios" className="grow" />
-              <input type="number" min="1" value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} aria-label="Número de usuarios" className="w-24" />
+              <input type="range" min="1" max="1000" value={users} onChange={(e) => setUsers(Number(e.target.value))} aria-label={t("users")} className="grow" />
+              <input type="number" min="1" value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} aria-label={t("userCount")} className="w-24" />
             </div>
             {multiTier && (
-              <div className="segmented" role="group" aria-label="Tamaño">
-                {useCase.tiers.map((t) => (
-                  <button key={t.id} type="button" aria-pressed={t === tier} onClick={() => setUsers(t.minUsers === 1 ? Math.min(users, t.maxUsers ?? users) : Math.max(users, t.minUsers))}>{t.label}</button>
+              <div className="segmented" role="group" aria-label={t("size")}>
+                {useCase.tiers.map((option) => (
+                  <button key={option.id} type="button" aria-pressed={option === tier} onClick={() => setUsers(option.minUsers === 1 ? Math.min(users, option.maxUsers ?? users) : Math.max(users, option.minUsers))}>{option.label}</button>
                 ))}
               </div>
             )}
           </div>
 
-          <div aria-live="polite">{toast && <p className={toast.ok ? "notice" : "alert"}>{toast.text} {toast.ok && <Link href="/portal/cart">Ver carrito →</Link>}</p>}</div>
+          <div aria-live="polite">{toast && <p className={toast.ok ? "notice" : "alert"}>{toast.text} {toast.ok && <Link href="/portal/cart">{card("viewCart")}</Link>}</p>}</div>
 
-          <h2>Licencia base {tier.base.length > 1 && <span className="muted small">(elige una)</span>}</h2>
+          <h2>{t("baseLicense")} {tier.base.length > 1 && <span className="muted small">{t("pickOne")}</span>}</h2>
           <div className="rec-list">
             {tier.base.map((l, i) => <Recommendation key={l.id} license={l} items={items} loading={loading} users={users} primary={i === 0} onResult={setToast} />)}
           </div>
           {tier.addOns.length > 0 && (
             <>
-              <h2>Complementos recomendados</h2>
+              <h2>{t("recommendedAddOns")}</h2>
               <div className="rec-list">
                 {tier.addOns.map((l) => <Recommendation key={l.id} license={l} items={items} loading={loading} users={users} onResult={setToast} />)}
               </div>
@@ -61,16 +63,16 @@ export function UseCaseDetail({ useCase, items, loading }: { useCase: UseCase; i
         </div>
 
         <aside className="card usecase-aside">
-          <h2>Lo que obtienes</h2>
+          <h2>{t("whatYouGet")}</h2>
           <ul className="highlights">{useCase.outcomes.map((o) => <li key={o}>{o}</li>)}</ul>
-          <h2>Servicio profesional</h2>
+          <h2>{t("professionalService")}</h2>
           <p className="muted small">{useCase.service}</p>
           <QuoteButton
             key={`${useCase.slug}-${tier.id}`}
-            subject={`Implementación: ${useCase.title}`}
+            subject={t("quoteSubject", { title: useCase.title })}
             source={`use-case:${useCase.slug}`}
             users={users}
-            details={quoteDetails(useCase, tier, users, "")}
+            details={quoteDetails(useCase, tier, users, "", (key, values) => t(`quoteDetails.${key}`, values))}
           />
         </aside>
       </div>
@@ -86,12 +88,16 @@ function Recommendation({ license, items, loading, users, primary = false, onRes
   // Matched by catalog ID (the API resolves catalog item or Partner Center SKU), never by name (Diagnóstico 4.4).
   const item = resolveItem(items, license);
   const quantity = item ? Math.min(item.maxQuantity, Math.max(item.minQuantity, users)) : users;
+  const t = useTranslations("solutions");
+  const card = useTranslations("productCard");
+  const format = useFormat();
+  const errorMessage = useErrorMessage();
 
   async function add() {
     if (!item) return;
     try {
       await addToCart.mutateAsync({ itemId: item.id, quantity });
-      onResult({ ok: true, text: `Agregaste ${quantity} × ${item.name} al carrito.` });
+      onResult({ ok: true, text: t("added", { quantity, name: item.name }) });
     } catch (e) {
       onResult({ ok: false, text: errorMessage(e) });
     }
@@ -106,12 +112,12 @@ function Recommendation({ license, items, loading, users, primary = false, onRes
       <div className="rec-buy">
         {item?.price ? (
           <>
-            <span><strong>{formatUsd(item.price.unitPriceUsd)}</strong> <span className="muted small">por usuario / mes</span></span>
-            <span className="muted small">{quantity} × = {formatUsd(item.price.unitPriceUsd * quantity)} / mes</span>
-            <button className={primary ? "primary" : ""} disabled={busy} onClick={add}>{busy ? "Agregando…" : `Agregar ${quantity}`}</button>
+            <span><strong>{format.usd(item.price.unitPriceUsd)}</strong> <span className="muted small">{t("perUserMonth")}</span></span>
+            <span className="muted small">{t("totalPerMonth", { quantity, total: format.usd(item.price.unitPriceUsd * quantity) })}</span>
+            <button className={primary ? "primary" : ""} disabled={busy} onClick={add}>{busy ? card("adding") : t("addQuantity", { quantity })}</button>
           </>
         ) : (
-          <span className="muted small">{loading ? "Buscando precio…" : "No está en tu catálogo: inclúyelo en la cotización."}</span>
+          <span className="muted small">{loading ? t("findingPrice") : t("notInCatalog")}</span>
         )}
       </div>
     </article>

@@ -1,8 +1,9 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import type { Api } from "../../lib/api";
-import { errorMessage } from "../../lib/useLoader";
+import { useErrorMessage } from "../../lib/i18n";
 
 interface Props {
   api: Pick<Api, "statementPdf">;
@@ -22,6 +23,8 @@ export function statementPdfFileName(number: string): string {
 export function StatementPdfButton({ api, organizationId, statement }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const t = useTranslations("statements");
+  const errorMessage = useErrorMessage();
 
   async function download() {
     setBusy(true);
@@ -47,9 +50,9 @@ export function StatementPdfButton({ api, organizationId, statement }: Props) {
   return (
     <>
       <button className="primary" onClick={download} disabled={busy} aria-busy={busy || undefined}>
-        {busy ? "Generando PDF…" : "Descargar PDF"}
+        {busy ? t("generatingPdf") : t("downloadPdf")}
       </button>
-      {error && <p className="alert" role="alert">No se pudo descargar el PDF: {error}</p>}
+      {error && <p className="alert" role="alert">{t("pdfFailed", { error })}</p>}
     </>
   );
 }

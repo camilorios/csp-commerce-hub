@@ -1,3 +1,4 @@
+import { formatter } from "../test/intl";
 import { describe, expect, it } from "vitest";
 import { invoiceMonth, sectionRows } from "./invoice";
 import type { StatementLine } from "./types";
@@ -9,8 +10,9 @@ const line = (id: string, category: StatementLine["category"], description: stri
 
 describe("monthly invoice", () => {
   it("names the month from the billing period", () => {
-    expect(invoiceMonth({ periodStart: "2026-09-01T00:00:00Z", number: "EC-1" })).toBe("Septiembre de 2026");
-    expect(invoiceMonth({ periodStart: null, number: "EC-1" })).toBe("EC-1");
+    expect(invoiceMonth({ periodStart: "2026-09-01T00:00:00Z", number: "EC-1" }, formatter("es").month)).toBe("Septiembre de 2026");
+    expect(invoiceMonth({ periodStart: null, number: "EC-1" }, formatter("es").month)).toBe("EC-1");
+    expect(invoiceMonth({ periodStart: "2026-09-01T00:00:00Z", number: "EC-1" }, formatter("en").month)).toBe("September 2026");
   });
 
   it("merges licenses by product and Azure by subscription", () => {

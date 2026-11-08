@@ -1,3 +1,4 @@
+import { translator } from "../test/intl";
 import { describe, expect, it } from "vitest";
 import { ADMIN, customerAdmin, customerUser, order, USER } from "../test/fixtures";
 import { awaitingMyApproval, latestStatement, monthlyEstimate, recentOrders, recommendations, upcomingRenewals } from "./dashboard";
@@ -71,7 +72,11 @@ describe("customer home panel (UX-10)", () => {
     const e3 = [sub("a", "Microsoft 365 E3", { quantity: 12 })];
     const recs = recommendations(e3, catalog);
     expect(recs.map((r) => r.id)).toEqual(["copilot", "e5-security"]);
-    expect(recs[0].reason).toBe("Tienes 12 licencias de Microsoft 365 E3: Copilot añade IA en Word, Excel, Outlook y Teams.");
+    expect(recs[0]).toMatchObject({ licenses: 12, plan: "Microsoft 365 E3" });
+    expect(translator("es")(`dashboard.reason.${recs[0].id}`, { n: recs[0].licenses, plan: recs[0].plan }))
+      .toBe("Tienes 12 licencias de Microsoft 365 E3: Copilot añade IA en Word, Excel, Outlook y Teams.");
+    expect(translator("en")(`dashboard.reason.${recs[0].id}`, { n: 1, plan: recs[0].plan }))
+      .toBe("You have 1 license of Microsoft 365 E3: Copilot adds AI to Word, Excel, Outlook and Teams.");
     expect(recs[0].item.sku).toBe("COPILOT");
 
     expect(recommendations([...e3, sub("b", "Microsoft 365 Copilot")], catalog).map((r) => r.id)).toEqual(["e5-security"]);

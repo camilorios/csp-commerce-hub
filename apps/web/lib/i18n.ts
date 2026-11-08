@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations, type NumberFormatOptions } from "next-intl";
 import { useCallback, useMemo } from "react";
-import type { CatalogItem, CatalogItemKind, OrderLineKind, OrderStatus, OrganizationRole } from "./types";
+import type { CatalogItem, CatalogItemKind, OrderLineKind, OrderStatus, OrganizationRole, ProductOffer } from "./types";
 import { ApiError, apiErrorKey } from "./api";
 
 /**
@@ -69,6 +69,14 @@ export function useLabels() {
       /** "por licencia / mes", "por licencia / año" (Azure plans are not per license). */
       priceUnit: (i: Pick<CatalogItem, "billingCycle" | "kind">) =>
         t("priceUnit", { perLicense: i.kind === "AzurePlan" ? "no" : "yes", cycle: i.billingCycle ?? "monthly" }),
+      /** "/ mes", "/ año": the billing period alone, e.g. after a total. */
+      perPeriod: (billingCycle: string | null) => t("priceUnit", { perLicense: "no", cycle: billingCycle ?? "monthly" }),
+      /** Partner Center offer: "Microsoft 365 Business Basic · anual · pago mensual · prueba". */
+      offer: (o: ProductOffer) => {
+        const offerTerm = known(terms, o.termDuration) ? t(`offerTerm.${o.termDuration}`) : o.termDuration ?? t("offerTerm.none");
+        const offerCycle = o.billingCycle ? (known(cycles, o.billingCycle) ? t(`cycle.${o.billingCycle}`) : o.billingCycle) : "";
+        return [o.skuTitle ?? o.skuId, offerTerm, offerCycle, o.isTrial ? t("trial") : ""].filter(Boolean).join(" · ");
+      },
       commitment: (termDuration: string | null) => t(known(terms, termDuration) ? `commitment.${termDuration}` : "commitment.none"),
     };
   }, [t]);

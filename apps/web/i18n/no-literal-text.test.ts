@@ -17,11 +17,13 @@ const TECHNICAL = new Set([
   "key", "method", "lang", "accept", "pattern", "src", "encType", "dateTime", "tone", "size", "kind", "align",
   "aria-live", "aria-current", "aria-hidden", "aria-controls", "aria-describedby", "aria-labelledby", "aria-haspopup",
   "aria-sort", "aria-autocomplete", "aria-expanded", "aria-pressed", "aria-invalid", "scope", "status", "action",
+  // Values sent to code, not shown: <option value>, section group and URL parameter names, quote source tags.
+  "value", "group", "param", "source",
 ]);
 
 const LETTER = /\p{L}/u;
 /** Paths, URLs and code identifiers (PORTAL_API_BASE_URL) are not prose. */
-const NOT_PROSE = /^(\/\S*|\S+:\/\/\S*|[A-Z][A-Z0-9_]+|mailto:\S*)$/;
+const NOT_PROSE = /^(\/\S*|\S+:\/\/\S*|[A-Z][A-Z0-9_]+|mailto:\S*|[A-Z0-9][A-Z0-9_.:-]*…?)$/;
 /** Elements whose text is code, shown as-is in every language. */
 const CODE_ELEMENTS = new Set(["code", "kbd", "samp"]);
 

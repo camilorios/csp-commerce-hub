@@ -1,21 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import type { Api } from "../lib/api";
-import { formatDate, lineKindLabel } from "../lib/format";
+import { useErrorMessage, useFormat, useLabels } from "../lib/i18n";
 import { canProvision } from "../lib/permissions";
 import type { Me, Order, ProvisioningStatus } from "../lib/types";
-import { errorMessage, useLoader } from "../lib/useLoader";
-
-const statusLabel: Record<ProvisioningStatus, string> = {
-  Pending: "Pendiente",
-  InProgress: "En curso",
-  Succeeded: "Completado",
-  Accepted: "Aceptado (asíncrono)",
-  DryRunCompleted: "Simulado",
-  Failed: "Fallido",
-  NeedsReconciliation: "Requiere conciliación",
-};
+import { useLoader } from "../lib/useLoader";
 
 const tone: Record<ProvisioningStatus, string> = {
   Pending: "warn", InProgress: "warn", Succeeded: "ok", Accepted: "ok", DryRunCompleted: "", Failed: "bad", NeedsReconciliation: "bad",
@@ -36,6 +27,10 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const allowed = canProvision(order, me);
   const canReconcile = me.partnerRoles.includes("PlatformAdmin");
+  const t = useTranslations("provisioning");
+  const format = useFormat();
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
 
   async function reconcile(operationId: string) {
     setBusy(true);
@@ -43,8 +38,8 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
     try {
       const op = await api.reconcileOperation(order, operationId);
       setMessage(op.status === "Succeeded"
-        ? { ok: true, text: "Conciliado: el cambio sí se aplicó en Microsoft." }
-        : { ok: true, text: "Conciliado: el cambio no se aplicó. Puedes aprovisionar de nuevo." });
+        ? { ok: true, text: t("reconciledApplied") }
+        : { ok: true, text: t("reconciledNotApplied") });
       onOrderChange(await api.order(order.organizationId, order.id));
       ops.reload();
     } catch (e) {
@@ -59,7 +54,7 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
     setMessage(null);
     try {
       await api.provision(order, dryRun, dryRun ? order.number : confirm.trim());
-      setMessage({ ok: true, text: dryRun ? "Simulación iniciada. Actualiza para ver el resultado." : "Aprovisionamiento iniciado en Microsoft." });
+      setMessage({ ok: true, text: dryRun ? t("dryRunStarted") : t("started") });
       setConfirm("");
       onOrderChange(await api.order(order.organizationId, order.id));
       ops.reload();
@@ -74,21 +69,20 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
 
   return (
     <section aria-labelledby="provisioning-title">
-      <h2 id="provisioning-title">Aprovisionamiento en Microsoft <button onClick={ops.reload}>Actualizar</button></h2>
+      <h2 id="provisioning-title">{t("title")} <button onClick={ops.reload}>{t("refresh")}</button></h2>
       {allowed && (
         <div className="card mb-4">
           <p className="muted">
-            La simulación valida las reglas NCE y registra exactamente lo que se enviaría, sin tocar Microsoft.
-            El aprovisionamiento real solo funciona si está habilitado para este cliente.
+            {t("explanation")}
           </p>
           <div className="actions">
-            <button disabled={busy || order.status !== "Approved"} onClick={() => run(true)}>Simular (sin cambios)</button>
+            <button disabled={busy || order.status !== "Approved"} onClick={() => run(true)}>{t("dryRun")}</button>
             <label>
-              Escribe {order.number} para confirmar
+              {t("typeToConfirm", { number: order.number })}
               <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
             </label>
             <button className="danger" disabled={busy || confirm.trim() !== order.number} onClick={() => run(false)}>
-              Aprovisionar en Microsoft
+              {t("provision")}
             </button>
           </div>
         </div>
@@ -100,34 +94,34 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
           <table>
             <thead>
               <tr>
-                <th scope="col">Línea</th>
-                <th scope="col">Modo</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Intentos</th>
-                <th scope="col">Referencia Microsoft</th>
-                <th scope="col">Detalle</th>
-                <th scope="col">Fecha</th>
+                <th scope="col">{t("line")}</th>
+                <th scope="col">{t("mode")}</th>
+                <th scope="col">{t("status")}</th>
+                <th scope="col">{t("attempts")}</th>
+                <th scope="col">{t("reference")}</th>
+                <th scope="col">{t("detail")}</th>
+                <th scope="col">{t("date")}</th>
               </tr>
             </thead>
             <tbody>
               {ops.data.map((op) => (
                 <tr key={op.id}>
-                  <td>{lineKindLabel[op.kind]}</td>
-                  <td>{op.mode === "DryRun" ? "Simulación" : "Real"}</td>
+                  <td>{labels.lineKind(op.kind)}</td>
+                  <td>{op.mode === "DryRun" ? t("modeDryRun") : t("modeLive")}</td>
                   <td>
-                    <span className={`badge ${tone[op.status]}`}>{statusLabel[op.status]}</span>
+                    <span className={`badge ${tone[op.status]}`}>{t(`statusLabel.${op.status}`)}</span>
                     {op.status === "NeedsReconciliation" && canReconcile && (
-                      <button className="link" disabled={busy} onClick={() => reconcile(op.id)}>Conciliar con Microsoft</button>
+                      <button className="link" disabled={busy} onClick={() => reconcile(op.id)}>{t("reconcile")}</button>
                     )}
                   </td>
                   <td className="num">{op.attempts}</td>
                   <td>{op.partnerCenterOrderId ?? op.partnerCenterSubscriptionId ?? "—"}</td>
                   <td>
                     {op.error ?? (op.requestPayload && (
-                      <details><summary>Payload</summary><pre className="pre-wrap">{op.requestPayload}</pre></details>
+                      <details><summary>{t("payload")}</summary><pre className="pre-wrap">{op.requestPayload}</pre></details>
                     )) ?? "—"}
                   </td>
-                  <td>{formatDate(op.completedAt ?? op.createdAt)}</td>
+                  <td>{format.date(op.completedAt ?? op.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

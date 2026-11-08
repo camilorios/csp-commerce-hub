@@ -1,11 +1,11 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+import { useErrorMessage, useFormat, useLabels } from "../lib/i18n";
 import { useState } from "react";
-import { buildItemFromOffer, importableOffers, kindFor, listPrice, offerIdentity, offerKey, offerLabel, suggestSku } from "../lib/catalogAdmin";
-import { formatUsd } from "../lib/format";
+import { buildItemFromOffer, importableOffers, kindFor, listPrice, offerIdentity, offerKey, suggestSku } from "../lib/catalogAdmin";
 import { useSession } from "../lib/session";
 import type { CatalogItemAdmin, Category, PartnerCenterProduct, ProductOffer } from "../lib/types";
-import { errorMessage } from "../lib/useLoader";
 
 interface Row {
   product: PartnerCenterProduct;
@@ -31,6 +31,12 @@ export function BulkImport({ categories, items, onCreated }: { categories: Categ
   const [defaults, setDefaults] = useState({ categoryId: "", margin: "15" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const t = useTranslations("bulkImport");
+  const price = useTranslations("price");
+  const format = useFormat();
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
+  const categoryOption = (c: Category) => (c.group === "AddOn" ? `${price("addOn")} · ${c.name}` : c.name);
 
   const patch = (productId: string, change: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.product.productId === productId ? { ...r, ...change } : r)));
@@ -93,16 +99,16 @@ export function BulkImport({ categories, items, onCreated }: { categories: Categ
   return (
     <div className="stack">
       <p className="muted small">
-        1. Busca y marca productos sincronizados. 2. Elige la oferta y escribe tu costo (Partner Center no lo envía). 3. Crea todos como borradores y luego edítalos y publícalos.
+        {t("steps")}
       </p>
       <form className="actions" role="search" onSubmit={(e) => { e.preventDefault(); void find(); }}>
-        <label>Buscar productos sincronizados<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Microsoft 365, Defender, Teams… (vacío = todos)" /></label>
-        <button type="submit">Buscar</button>
+        <label>{t("searchLabel")}<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchPlaceholder")} /></label>
+        <button type="submit">{t("search")}</button>
       </form>
       {error && <p className="alert" role="alert">{error}</p>}
-      {products?.length === 0 && <p className="muted">Sin resultados. Sincroniza los productos en Partner Center.</p>}
+      {products?.length === 0 && <p className="muted">{t("noResults")}</p>}
       {products && products.length > 0 && (
-        <div className="pick-list" role="group" aria-label="Productos">
+        <div className="pick-list" role="group" aria-label={t("products")}>
           {products.map((p) => (
             <label key={`${p.productId}-${p.targetView}`} className="check">
               <input type="checkbox" checked={selected.has(p.productId)} onChange={() => toggle(p)} />
@@ -116,19 +122,19 @@ export function BulkImport({ categories, items, onCreated }: { categories: Categ
         <>
           <div className="actions">
             <label>
-              Categoría para todos
+              {t("categoryForAll")}
               <select value={defaults.categoryId} onChange={(e) => setDefaults({ ...defaults, categoryId: e.target.value })}>
                 <option value="">—</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `Add-on · ${c.name}` : c.name}</option>)}
+                {categories.map((c) => <option key={c.id} value={c.id}>{categoryOption(c)}</option>)}
               </select>
             </label>
-            <label>Margen para todos (%)<input type="number" min="0" max="300" step="0.5" value={defaults.margin} onChange={(e) => setDefaults({ ...defaults, margin: e.target.value })} className="w-28" /></label>
-            <button type="button" onClick={applyDefaults}>Aplicar a todas las filas</button>
+            <label>{t("marginForAll")}<input type="number" min="0" max="300" step="0.5" value={defaults.margin} onChange={(e) => setDefaults({ ...defaults, margin: e.target.value })} className="w-28" /></label>
+            <button type="button" onClick={applyDefaults}>{t("applyToAll")}</button>
           </div>
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th scope="col">Producto / oferta</th><th scope="col">Nombre visible</th><th scope="col">Categoría</th><th scope="col" className="num">Costo USD</th><th scope="col" className="num">Margen %</th><th scope="col" className="num">Precio</th><th scope="col">Estado</th></tr>
+                <tr><th scope="col">{t("productOffer")}</th><th scope="col">{t("displayName")}</th><th scope="col">{t("category")}</th><th scope="col" className="num">{t("costUsd")}</th><th scope="col" className="num">{t("marginPercent")}</th><th scope="col" className="num">{t("price")}</th><th scope="col">{t("status")}</th></tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
@@ -136,32 +142,32 @@ export function BulkImport({ categories, items, onCreated }: { categories: Categ
                     <td>
                       <strong>{r.product.title}</strong>
                       {r.offers && r.offers.length > 0 && (
-                        <select aria-label="Oferta" value={r.offer} disabled={r.state !== "ready"} onChange={(e) => {
+                        <select aria-label={t("offer")} value={r.offer} disabled={r.state !== "ready"} onChange={(e) => {
                           const o = r.offers!.find((x) => offerKey(x) === e.target.value);
                           patch(r.product.productId, { offer: e.target.value, name: o?.skuTitle ?? r.name });
                         }}>
-                          {r.offers.map((o) => <option key={offerKey(o)} value={offerKey(o)}>{offerLabel(o)}</option>)}
+                          {r.offers.map((o) => <option key={offerKey(o)} value={offerKey(o)}>{labels.offer(o)}</option>)}
                         </select>
                       )}
                     </td>
-                    <td><input aria-label="Nombre visible" value={r.name} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { name: e.target.value })} /></td>
+                    <td><input aria-label={t("displayName")} value={r.name} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { name: e.target.value })} /></td>
                     <td>
-                      <select aria-label="Categoría" value={r.categoryId} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { categoryId: e.target.value })}>
-                        <option value="">Selecciona…</option>
-                        {categories.map((c) => <option key={c.id} value={c.id}>{c.group === "AddOn" ? `Add-on · ${c.name}` : c.name}</option>)}
+                      <select aria-label={t("category")} value={r.categoryId} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { categoryId: e.target.value })}>
+                        <option value="">{t("select")}</option>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{categoryOption(c)}</option>)}
                       </select>
                     </td>
-                    <td className="num"><input aria-label="Costo USD" type="number" min="0" step="0.01" value={r.cost} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { cost: e.target.value })} className="w-24" /></td>
-                    <td className="num"><input aria-label="Margen" type="number" min="0" max="300" step="0.5" value={r.margin} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { margin: e.target.value })} className="w-20" /></td>
-                    <td className="num">{r.cost !== "" ? formatUsd(listPrice(Number(r.cost), Number(r.margin) || 0, null)) : "—"}</td>
+                    <td className="num"><input aria-label={t("costUsd")} type="number" min="0" step="0.01" value={r.cost} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { cost: e.target.value })} className="w-24" /></td>
+                    <td className="num"><input aria-label={t("margin")} type="number" min="0" max="300" step="0.5" value={r.margin} disabled={r.state !== "ready"} onChange={(e) => patch(r.product.productId, { margin: e.target.value })} className="w-20" /></td>
+                    <td className="num">{r.cost !== "" ? format.usd(listPrice(Number(r.cost), Number(r.margin) || 0, null)) : "—"}</td>
                     <td>
-                      {r.state === "loading" && <span className="muted small">Consultando ofertas…</span>}
-                      {r.state === "none" && <span className="muted small">Sin ofertas nuevas</span>}
-                      {r.state === "ready" && (valid(r) ? <span className="badge">Listo</span> : <span className="muted small">Falta costo o categoría</span>)}
-                      {r.state === "creating" && <span className="muted small">Creando…</span>}
-                      {r.state === "created" && <span className="badge ok">Creado</span>}
-                      {r.state === "error" && <span className="badge bad" title={r.error}>Error</span>}
-                      {r.state !== "creating" && r.state !== "created" && <button type="button" className="link" onClick={() => toggle(r.product)}> Quitar</button>}
+                      {r.state === "loading" && <span className="muted small">{t("loadingOffers")}</span>}
+                      {r.state === "none" && <span className="muted small">{t("noNewOffers")}</span>}
+                      {r.state === "ready" && (valid(r) ? <span className="badge">{t("ready")}</span> : <span className="muted small">{t("missing")}</span>)}
+                      {r.state === "creating" && <span className="muted small">{t("creating")}</span>}
+                      {r.state === "created" && <span className="badge ok">{t("created")}</span>}
+                      {r.state === "error" && <span className="badge bad" title={r.error}>{t("error")}</span>}
+                      {r.state !== "creating" && r.state !== "created" && <button type="button" className="link" onClick={() => toggle(r.product)}> {t("remove")}</button>}
                       {r.error && <div className="alert small">{r.error}</div>}
                     </td>
                   </tr>
@@ -171,9 +177,9 @@ export function BulkImport({ categories, items, onCreated }: { categories: Categ
           </div>
           <div className="actions">
             <button className="primary" disabled={busy || ready.length === 0} onClick={createAll}>
-              {busy ? "Creando…" : `Crear ${ready.length} borrador${ready.length === 1 ? "" : "es"}`}
+              {busy ? t("creating") : t("createDrafts", { count: ready.length })}
             </button>
-            <button type="button" disabled={busy} onClick={() => setRows((rs) => rs.filter((r) => r.state !== "created"))}>Limpiar creados</button>
+            <button type="button" disabled={busy} onClick={() => setRows((rs) => rs.filter((r) => r.state !== "created"))}>{t("clearCreated")}</button>
           </div>
         </>
       )}

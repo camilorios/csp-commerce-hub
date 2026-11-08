@@ -92,6 +92,13 @@ public static class BillingEndpoints
         services.AddSingleton<IGraphBillingClient, GraphBillingClient>();
         services.AddSingleton<IElectronicInvoicingProvider, NotConfiguredElectronicInvoicingProvider>();
         services.AddScoped<BillingService>();
+        services.AddOptions<BrandingOptions>().BindConfiguration(BrandingOptions.Section)
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Name), "Branding:Name is required.")
+            .Validate(o => BrandingOptions.IsHexColor(o.PrimaryColor), "Branding:PrimaryColor must be a #rrggbb color.")
+            .Validate(o => BrandingOptions.IsValidCulture(o.Culture), "Branding:Culture must be a known culture (e.g. es-GT).")
+            .Validate(o => BrandingOptions.IsValidTimeZone(o.TimeZone), "Branding:TimeZone must be an IANA time zone (e.g. America/Guatemala).")
+            .ValidateOnStart();
+        services.AddSingleton<StatementPdfRenderer>();
         services.AddSingleton<BillingQueue>();
         services.AddHostedService<BillingWorker>();
         return services;
@@ -112,6 +119,9 @@ public static class BillingEndpoints
         finance.MapPost("/statements/{id:guid}/approve", ApproveAsync).Produces<StatementDto>().RequireAuthorization(Policies.ManageFinance);
         finance.MapPost("/statements/{id:guid}/issue", IssueAsync).Produces<StatementDto>().RequireAuthorization(Policies.ManageFinance);
         app.MapGet("/api/v1/organizations/{organizationId:guid}/statements", CustomerStatementsAsync).Produces<List<StatementDto>>().WithTags("Billing");
+        app.MapGet("/api/v1/organizations/{organizationId:guid}/statements/{id:guid}/pdf", StatementPdfAsync)
+            .Produces<Stream>(StatusCodes.Status200OK, "application/pdf").Produces(StatusCodes.Status404NotFound)
+            .WithTags("Billing").WithSummary("Estado de cuenta mensual en PDF (sin costos), con la marca del partner.");
         return app;
     }
 
@@ -272,6 +282,38 @@ public static class BillingEndpoints
         }
         var invoice = await db.PartnerInvoices.AsNoTracking().SingleAsync(i => i.Id == statement.PartnerInvoiceId, ct);
         return Results.Ok(ToDto(statement, invoice.InvoiceNumber, user.IsPartnerStaff));
+    }
+
+    /// <summary>
+    /// The monthly statement as PDF (Diagnóstico UX-13). Same authorization as <see cref="GetStatementAsync"/>: the
+    /// query filters scope it to the caller's organizations, customers only get approved/issued statements, and the
+    /// statement must belong to the organization in the route. The document never carries cost or margin.
+    /// </summary>
+    private static async Task<IResult> StatementPdfAsync(Guid organizationId, Guid id, AppDbContext db, ICurrentUser user,
+        StatementPdfRenderer renderer, HttpContext http, CancellationToken ct)
+    {
+        var statement = await db.CustomerStatements.AsNoTracking().Include(s => s.Lines)
+            .FirstOrDefaultAsync(s => s.Id == id && s.OrganizationId == organizationId, ct);
+        if (statement is null || (!user.IsPartnerStaff && statement.Status is StatementStatus.Draft or StatementStatus.Voided))
+        {
+            return Results.NotFound();
+        }
+        var organization = await db.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == organizationId, ct);
+        if (organization is null)
+        {
+            return Results.NotFound();
+        }
+        var pdf = renderer.Render(StatementPdfModel.From(statement, organization.Name));
+        // Financial document: never cached by browsers or proxies (the security headers already send no-store).
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.File(pdf, "application/pdf", StatementPdfFileName(statement.Number));
+    }
+
+    /// <summary>"estado-de-cuenta-EC-G016907411-1A2B3C4D.pdf": only safe characters from the statement number.</summary>
+    internal static string StatementPdfFileName(string number)
+    {
+        var safe = new string(number.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-').ToArray());
+        return $"estado-de-cuenta-{safe}.pdf";
     }
 
     private static async Task<IResult> CustomerStatementsAsync(Guid organizationId, AppDbContext db, ICurrentUser user, CancellationToken ct)

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { StatementPdfButton } from "../../../components/statements/StatementPdfButton";
 import { formatDate, formatUsd } from "../../../lib/format";
 import { invoiceMonth, sectionRows } from "../../../lib/invoice";
 import { useSession } from "../../../lib/session";
@@ -39,7 +40,9 @@ export default function StatementsPage() {
                 {list.map((s) => <option key={s.id} value={s.id}>{invoiceMonth(s)}</option>)}
               </select>
             </label>
-            <button onClick={() => window.print()}>Imprimir / PDF</button>
+            {current && <StatementPdfButton api={api} organizationId={organizationId} statement={current} />}
+            {/* Browser print stays as the alternative (UX-13). */}
+            <button onClick={() => window.print()}>Imprimir</button>
           </div>
         )}
       </div>

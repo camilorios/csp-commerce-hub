@@ -63,4 +63,13 @@ describe("api client", () => {
     expect(fetch.calls[0].init.method).toBe("POST");
     expect(fetch.calls[0].url).toContain(`/organizations/${ORG}/orders/draft`);
   });
+  it("downloads the statement PDF as a blob with the bearer token", async () => {
+    const impl = vi.fn(async () => new Response("%PDF-1.7", { status: 200, headers: { "Content-Type": "application/pdf" } }));
+    const api = createApi("https://api.example.test", async () => "t", impl as unknown as typeof fetch);
+
+    const blob = await api.statementPdf(ORG, "st-1");
+
+    expect(impl).toHaveBeenCalledWith(`https://api.example.test/api/v1/organizations/${ORG}/statements/st-1/pdf`, expect.objectContaining({ method: "GET" }));
+    expect(await blob.text()).toBe("%PDF-1.7");
+  });
 });

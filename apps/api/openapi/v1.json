@@ -362,6 +362,49 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationId}/statements/{id}/pdf": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Estado de cuenta mensual en PDF (sin costos), con la marca del partner.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stream"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -4964,6 +5007,10 @@
             "format": "double"
           }
         }
+      },
+      "Stream": {
+        "type": "string",
+        "format": "binary"
       },
       "SubscriptionDto": {
         "required": [

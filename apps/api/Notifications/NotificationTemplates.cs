@@ -12,6 +12,9 @@ public sealed record NotificationContent(
 /// <summary>Spanish templates for every notification event.</summary>
 public static class NotificationTemplates
 {
+    /// <summary>Organization label of an access request that does not match any organization yet.</summary>
+    public const string NoOrganization = "Sin organización";
+
     public static NotificationContent Render(INotificationEvent evt, string organizationName, NotificationOptions options)
     {
         var culture = CultureInfo.GetCultureInfo(string.IsNullOrWhiteSpace(options.Culture) ? "es-GT" : options.Culture);
@@ -64,12 +67,7 @@ public static class NotificationTemplates
                 [org, new("Pedido", e.OrderNumber)],
                 "Abrir aprobaciones", Link("/portal/admin/approvals")),
 
-            AccessRequested e => new(NotificationAudience.Partner, nameof(AccessRequested),
-                $"[{brand}] Solicitud de acceso de {organizationName}",
-                "Nueva solicitud de acceso",
-                $"{e.DisplayName ?? "Un usuario"} pidió acceso al portal para {organizationName}. Apruébala o recházala desde la consola.",
-                [org, new("Usuario", e.DisplayName ?? "Sin nombre"), new("Cuenta", e.UserPrincipalName ?? "Sin cuenta")],
-                "Revisar solicitudes", Link("/portal/admin/organizations")),
+            AccessRequested e => AccessRequestedContent(e, organizationName, org, brand, Link("/portal/admin/organizations")),
 
             StatementIssued e => new(NotificationAudience.Customer, nameof(StatementIssued),
                 $"[{brand}] Tu estado de cuenta {e.StatementNumber} está disponible",
@@ -80,5 +78,29 @@ public static class NotificationTemplates
 
             _ => throw new ArgumentOutOfRangeException(nameof(evt), evt.GetType().Name, "No template for this event."),
         };
+    }
+
+    private static NotificationContent AccessRequestedContent(AccessRequested e, string organizationName, NotificationFact org, string brand, string? link)
+    {
+        var company = string.IsNullOrWhiteSpace(e.RequestedCompanyName) ? null : e.RequestedCompanyName;
+        var unassigned = e.OrganizationId is null;
+        // Without organization the partner must find the customer: the company the user typed is the subject.
+        var who = unassigned ? company ?? NoOrganization : organizationName;
+        List<NotificationFact> facts = [org, new("Usuario", e.DisplayName ?? "Sin nombre"), new("Cuenta", e.UserPrincipalName ?? "Sin cuenta")];
+        if (company is not null)
+        {
+            facts.Add(new("Empresa indicada", company));
+        }
+        if (!string.IsNullOrWhiteSpace(e.Message))
+        {
+            facts.Add(new("Mensaje", e.Message));
+        }
+        return new(NotificationAudience.Partner, nameof(AccessRequested),
+            $"[{brand}] Solicitud de acceso de {who}",
+            "Nueva solicitud de acceso",
+            unassigned
+                ? $"{e.DisplayName ?? "Un usuario"} pidió acceso al portal para {who}, que no coincide con ninguna organización. Asígnale una al aprobarla desde la consola, o recházala."
+                : $"{e.DisplayName ?? "Un usuario"} pidió acceso al portal para {organizationName}. Apruébala o recházala desde la consola.",
+            facts, "Revisar solicitudes", link);
     }
 }

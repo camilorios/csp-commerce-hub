@@ -17,7 +17,7 @@ namespace CspCommerce.Api.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1065,6 +1065,19 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid?>("IngestAttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("IngestProcessedLines")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("IngestProgressAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IngestStage")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("IngestStatus")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1097,6 +1110,15 @@ namespace CspCommerce.Api.Persistence.Migrations
 
                     b.Property<Guid?>("OwnerInstanceId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("SourceFileName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<decimal>("TotalCharges")
                         .HasPrecision(18, 4)

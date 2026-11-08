@@ -45,7 +45,8 @@ public sealed class InstanceHeartbeatService(
                 // Recover on start and then every other beat (about once a minute).
                 if (tick++ % 2 == 0)
                 {
-                    var result = await StartupRecovery.RecoverAsync(db, clock, stoppingToken, instance.Id);
+                    var staleAfter = scope.ServiceProvider.GetService<Microsoft.Extensions.Options.IOptions<Billing.BillingOptions>>()?.Value.StaleIngestAfter;
+                    var result = await StartupRecovery.RecoverAsync(db, clock, stoppingToken, instance.Id, staleAfter);
                     if (result != new RecoveryResult(0, 0, 0, 0))
                     {
                         logger.LogWarning("Recovered work orphaned by stopped instances: {Result}", result);

@@ -87,7 +87,9 @@ public static class PriceListEndpoints
     {
         var g = app.MapGroup("/api/v1/marketplace/admin/price-list").WithTags("Marketplace");
         g.MapPost("/", UploadAsync).Produces<PriceListSummaryDto>().RequireAuthorization(Policies.ManageCatalog).DisableAntiforgery()
-            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxUploadBytes));
+            // The form limit (128 MB by default) must be raised too, or files between 128 and 200 MB fail while binding.
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxUploadBytes),
+                new Microsoft.AspNetCore.Mvc.RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxUploadBytes });
         g.MapGet("/", SummaryAsync).Produces<PriceListSummaryDto>().RequireAuthorization(Policies.PartnerStaff);
         g.MapGet("/offers", OffersAsync).Produces<List<PriceListOfferDto>>().RequireAuthorization(Policies.PartnerStaff);
         g.MapPost("/apply-costs", ApplyCostsAsync).Produces<ApplyCostsResultDto>().RequireAuthorization(Policies.ManageCatalog);

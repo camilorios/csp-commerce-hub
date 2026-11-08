@@ -171,6 +171,13 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     billingInvoices: () => request<PartnerInvoice[]>("GET", "/api/v1/billing/invoices"),
     registerInvoice: (invoiceNumber: string) => request<PartnerInvoice>("POST", "/api/v1/billing/invoices", { invoiceNumber }),
     ingestInvoice: (id: string) => request<PartnerInvoice>("POST", `/api/v1/billing/invoices/${id}/ingest`),
+    /** Reconciliation file downloaded from Partner Center; the invoice number is optional (it is read from the file). */
+    uploadReconciliation: (file: File, invoiceNumber?: string) => {
+      const form = new FormData();
+      form.append("file", file);
+      if (invoiceNumber?.trim()) form.append("invoiceNumber", invoiceNumber.trim());
+      return request<PartnerInvoice>("POST", "/api/v1/billing/invoices/upload", form);
+    },
     reconciliation: (id: string) => request<ReconciliationSummary>("GET", `/api/v1/billing/invoices/${id}/reconciliation`),
     generateStatements: (id: string) => request<GenerationResult>("POST", `/api/v1/billing/invoices/${id}/statements`),
     profitability: (id: string) => request<ProfitabilityRow[]>("GET", `/api/v1/billing/invoices/${id}/profitability`),

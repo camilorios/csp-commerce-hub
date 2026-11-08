@@ -2245,6 +2245,54 @@
         }
       }
     },
+    "/api/v1/billing/invoices/upload": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Carga la conciliación de factura (NCE) descargada de Partner Center (.csv, .zip, .gz o JSON lines).",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "$ref": "#/components/schemas/IFormFile"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "invoiceNumber": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerInvoiceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/billing/invoices/{id}/ingest": {
       "post": {
         "tags": [
@@ -3633,6 +3681,15 @@
         "type": "string",
         "format": "binary"
       },
+      "InvoiceIngestStage": {
+        "enum": [
+          "Queued",
+          "WaitingForExport",
+          "Downloading",
+          "Processing",
+          null
+        ]
+      },
       "InvoiceIngestStatus": {
         "enum": [
           "NotIngested",
@@ -3640,6 +3697,13 @@
           "Ingested",
           "Failed"
         ]
+      },
+      "InvoiceSource": {
+        "enum": [
+          "Graph",
+          "Upload"
+        ],
+        "default": "Graph"
       },
       "MeDto": {
         "required": [
@@ -4272,6 +4336,57 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/InvoiceSource"
+          },
+          "sourceFileName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "billingPeriodStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "billingPeriodEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "ingestStage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceIngestStage"
+              }
+            ]
+          },
+          "ingestProcessedLines": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "ingestProgressAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "correlationRef": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

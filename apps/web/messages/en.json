@@ -1046,7 +1046,14 @@
       "Ingesting": "Ingesting…",
       "Ingested": "Ingested",
       "Failed": "Error",
-      "action": "Ingest"
+      "action": "Ingest",
+      "retry": "Retry"
+    },
+    "stage": {
+      "Queued": "Queued",
+      "WaitingForExport": "Waiting for Microsoft's export",
+      "Downloading": "Downloading the reconciliation",
+      "Processing": "Processing {n} lines"
     },
     "statementStatus": {
       "Draft": "Draft",
@@ -1054,7 +1061,7 @@
       "Issued": "Issued",
       "Voided": "Voided"
     },
-    "ingestStarted": "Ingestion started. Refresh in a few minutes.",
+    "ingestStarted": "Ingestion started. The status updates by itself; Microsoft may take several minutes to prepare the export.",
     "open": "Open",
     "generated": "Drafts: {created} new, {rebuilt} recalculated, {skipped} already approved and unchanged.",
     "invoiceTitle": "Invoice {number}",
@@ -1086,7 +1093,26 @@
     "approve": "Approve",
     "issued": "Issued as FEL.",
     "issue": "Issue FEL",
-    "issueRequires": "Requires a configured FEL certifier."
+    "issueRequires": "Requires a configured FEL certifier.",
+    "upload": {
+      "title": "Upload the Partner Center reconciliation",
+      "step1": "In Partner Center: <strong>Billing → Billing overview (NCE) → invoice number → Reconciliation file → Download report</strong> (then download it from Reports (NCE)).",
+      "step2": "Upload it here as is (.csv or .zip). The invoice number is read from the file; there is no need to open it in Excel.",
+      "file": "Invoice reconciliation file",
+      "invoiceOptional": "Invoice number (optional)",
+      "action": "Upload file",
+      "uploading": "Uploading…",
+      "started": "File received. The import continues in the background; refresh in a few seconds.",
+      "hint": "Accepted: the Partner Center file (UTF-8, commas) and the same file re-saved by Excel (semicolons, decimal comma). The daily rated usage file and the price list are not accepted. Use the .zip for files over 100 MB."
+    },
+    "graph": {
+      "title": "Import from Microsoft Graph",
+      "lead": "Optional: requires the PartnerBilling.Read.All permission and Billing:Enabled=true. Register the invoice number and select Ingest."
+    },
+    "source": {
+      "Upload": "Uploaded file: {file}",
+      "Graph": "Microsoft Graph"
+    }
   },
   "accessRequest": {
     "sentTitle": "Request sent",

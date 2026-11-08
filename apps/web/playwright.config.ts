@@ -60,6 +60,8 @@ export default defineConfig({
       env: {
         PORTAL_AUTH_MODE: "test",
         PORTAL_API_BASE_URL: apiUrl,
+        // Only feeds the admin consent link of the sign-in error screen (AUTH-01); the simulated sign-in ignores it.
+        PORTAL_ENTRA_CLIENT_ID: "00000000-0000-4000-8000-0000000e2e01",
         NEXT_TELEMETRY_DISABLED: "1",
       },
     },

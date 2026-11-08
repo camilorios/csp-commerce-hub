@@ -15,7 +15,9 @@ public sealed class AzureIdentityTokenProvider(IOptions<PartnerCenterOptions> op
 {
     public const string FederationAudience = "api://AzureADTokenExchange/.default";
 
-    private readonly TokenCredential _credential = CreateCredential(options.Value);
+    // Created on first use: resolving IPartnerCenterClient (e.g. adding a cart line with Partner Center disabled, as in
+    // local development) must not require credentials that are only needed to actually call Partner Center.
+    private readonly Lazy<TokenCredential> _credential = new(() => CreateCredential(options.Value));
 
     /// <summary>
     /// Secretless in Azure: a managed identity token is exchanged as the client assertion for the Partner Center app
@@ -38,7 +40,7 @@ public sealed class AzureIdentityTokenProvider(IOptions<PartnerCenterOptions> op
     }
 
     public async ValueTask<string> GetTokenAsync(CancellationToken ct) =>
-        (await _credential.GetTokenAsync(new TokenRequestContext([PartnerCenterOptions.Scope]), ct)).Token;
+        (await _credential.Value.GetTokenAsync(new TokenRequestContext([PartnerCenterOptions.Scope]), ct)).Token;
 }
 
 /// <summary>

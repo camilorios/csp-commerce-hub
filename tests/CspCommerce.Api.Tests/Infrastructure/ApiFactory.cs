@@ -50,6 +50,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public Dictionary<string, string> Settings { get; init; } = [];
     public RecordingRetryDelay RetryDelay { get; } = new();
 
+    /// <summary>Host environment; "Testing" unless a test checks environment-specific behaviour.</summary>
+    public string EnvironmentName { get; init; } = "Testing";
+
+    /// <summary>When false, the app's own authentication (Entra or Auth:Mode=Dev) is used instead of the test scheme.</summary>
+    public bool UseTestAuthentication { get; init; } = true;
+
     public ApiFactory()
     {
         if (_postgresConnectionString is not null)
@@ -69,7 +75,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(EnvironmentName);
         builder.UseSetting("Authentication:EntraId:TenantId", "00000000-0000-0000-0000-000000000001");
         builder.UseSetting("Authentication:EntraId:Audience", "api://cspch-tests");
         builder.UseSetting("RateLimiting:PermitPerMinute", "10000");
@@ -87,13 +93,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         }
         builder.ConfigureTestServices(services =>
         {
-            services.AddAuthentication(TestAuthHandler.Scheme)
-                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.Scheme, _ => { });
-            services.PostConfigure<AuthenticationOptions>(o =>
+            if (UseTestAuthentication)
             {
-                o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
-                o.DefaultChallengeScheme = TestAuthHandler.Scheme;
-            });
+                services.AddAuthentication(TestAuthHandler.Scheme)
+                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.Scheme, _ => { });
+                services.PostConfigure<AuthenticationOptions>(o =>
+                {
+                    o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
+                    o.DefaultChallengeScheme = TestAuthHandler.Scheme;
+                });
+            }
 
             // Partner Center is always simulated in tests: no network, no real credentials.
             services.AddSingleton<IPartnerCenterTokenProvider, FakeTokenProvider>();

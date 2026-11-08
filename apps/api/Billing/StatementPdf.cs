@@ -254,7 +254,7 @@ public sealed class StatementPdfRenderer
         brand.Format.Font.Bold = true;
         brand.Format.Font.Color = _primary;
         brand.Format.SpaceAfter = Unit.FromPoint(10);
-        var eyebrow = left.AddParagraph("FACTURA MENSUAL");
+        var eyebrow = left.AddParagraph("ESTADO DE CUENTA MENSUAL");
         eyebrow.Style = "Muted";
         eyebrow.Format.Font.Bold = true;
         var month = left.AddParagraph(Month(model));

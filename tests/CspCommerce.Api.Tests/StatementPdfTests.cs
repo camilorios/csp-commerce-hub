@@ -111,6 +111,8 @@ public sealed class StatementPdfTests : IDisposable
         Assert.Contains("Cliente Andino S.A.", text);
         Assert.Contains(statement.Number, text);
         Assert.Contains("Estado de cuenta", text);
+        Assert.Contains("ESTADO DE CUENTA MENSUAL", text);
+        Assert.DoesNotContain("FACTURA MENSUAL", text);
         Assert.Contains("Licencias", text);
         Assert.Contains("Consumo de Azure", text);
         Assert.Contains("Otros cargos y ajustes", text);

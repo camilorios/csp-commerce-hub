@@ -84,6 +84,7 @@
     "subscriptions": "Mis suscripciones",
     "orders": "Pedidos",
     "billing": "Facturación",
+    "statements": "Estados de cuenta",
     "summary": "Resumen",
     "summaryDescription": "Guía de prueba y estado general",
     "approvals": "Aprobaciones",
@@ -111,8 +112,8 @@
     "buyText": "Microsoft 365, Azure y complementos con precios en USD para tu empresa.",
     "adjustTitle": "Ajusta tus licencias",
     "adjustText": "Sube, baja o cancela respetando las reglas de Microsoft, sin tickets.",
-    "invoiceTitle": "Factura clara",
-    "invoiceText": "Tu cargo mensual de licencias y consumo de Azure, mes a mes.",
+    "invoiceTitle": "Estado de cuenta claro",
+    "invoiceText": "Tu estado de cuenta mensual de licencias y consumo de Azure, mes a mes.",
     "recommendTitle": "Te recomendamos qué comprar",
     "recommendText": "Elige tu caso de uso y te sugerimos las licencias y el servicio de implementación.",
     "help": "¿Necesitas ayuda?"
@@ -183,8 +184,8 @@
     "monthlyEstimate": "Estimado mensual",
     "activeSubscriptions": "{count, plural, one {# suscripción activa} other {# suscripciones activas}}",
     "unpriced": " · {count} sin precio en el catálogo",
-    "lastInvoice": "Última factura",
-    "noInvoices": "Aún no hay facturas",
+    "lastInvoice": "Último estado de cuenta",
+    "noInvoices": "Aún no hay estados de cuenta",
     "renewalsKpi": "Renovaciones en 30 días",
     "nextRenewal": "La próxima: {date}",
     "noneSoon": "Ninguna próxima",
@@ -206,7 +207,7 @@
     "allOrders": "Ver todos los pedidos →",
     "recommended": "Recomendado para ti",
     "seeItem": "Ver {name} →",
-    "estimateNote": "El estimado mensual reparte los cargos anuales y trienales por mes; tu factura puede variar por prorrateos y consumo de Azure.",
+    "estimateNote": "El estimado mensual reparte los cargos anuales y trienales por mes; tu estado de cuenta puede variar por prorrateos y consumo de Azure.",
     "lines": "{count, plural, one {# línea} other {# líneas}}",
     "viewOrder": "Ver →",
     "viewOrderLabel": "Ver el pedido {number}",
@@ -221,12 +222,12 @@
     "helloName": "Hola, {name}"
   },
   "statements": {
-    "title": "Facturación",
-    "lead": "Tu factura mensual de licencias y consumo de Azure, en USD.",
+    "title": "Estados de cuenta",
+    "lead": "Tu estado de cuenta mensual de licencias y consumo de Azure, en USD.",
     "month": "Mes",
     "print": "Imprimir",
-    "emptyTitle": "Aún no hay facturas",
-    "emptyText": "Tu proveedor publica la factura de cada mes cuando Microsoft cierra el periodo.",
+    "emptyTitle": "Aún no hay estados de cuenta",
+    "emptyText": "Tu proveedor publica el estado de cuenta de cada mes cuando Microsoft cierra el periodo.",
     "history": "Historial",
     "licenses": "Licencias",
     "azure": "Azure",
@@ -530,8 +531,8 @@
         "answer": "Sí. Puedes tener distintos planes para distintos usuarios y agregar complementos a cualquiera."
       },
       "billing": {
-        "question": "¿Cómo me facturan?",
-        "answer": "Recibes una factura mensual en USD con tus licencias y el consumo de Azure, en la sección Facturación."
+        "question": "¿Cómo me cobran?",
+        "answer": "Recibes un estado de cuenta mensual en USD con tus licencias y el consumo de Azure, en la sección Estados de cuenta."
       }
     },
     "quantity": "Cantidad",

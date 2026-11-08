@@ -57,6 +57,9 @@ describe("navigation and formatting", () => {
       "/portal/admin", "/portal/admin/approvals", "/portal/admin/quotes", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/use-cases",
       "/portal/admin/sync",
     ]);
+    // The customer sees statements, not invoices; the console keeps "Facturación" for the Microsoft invoice side.
+    expect(customerNavigation(customerUser).at(-1)?.label).toBe("statements");
+    expect(partnerNavigation(finance).at(-1)?.label).toBe("billing");
     expect(isConsolePath("/portal/admin/sync")).toBe(true);
     expect(isConsolePath("/portal/catalog")).toBe(false);
   });

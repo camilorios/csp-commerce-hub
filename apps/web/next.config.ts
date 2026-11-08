@@ -2,13 +2,17 @@ import type { NextConfig } from "next";
 
 // Headers are fixed at build time (standalone output), so connect-src allows the Entra endpoints and Azure
 // Container Apps hosts rather than one runtime API URL. Production should pin the exact API origin.
+// `next dev` only (local development and E2E, Diagnóstico 8): the API runs on localhost and React's development build
+// needs eval for its debugging stacks. Production builds never get these sources.
+const isDev = process.env.NODE_ENV !== "production";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   // Next.js injects inline bootstrap scripts; no third-party script sources are allowed.
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "connect-src 'self' https://login.microsoftonline.com https://*.azurecontainerapps.io",
+  `connect-src 'self' https://login.microsoftonline.com https://*.azurecontainerapps.io${isDev ? " http://localhost:* http://127.0.0.1:* ws://localhost:*" : ""}`,
   "frame-src https://login.microsoftonline.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",

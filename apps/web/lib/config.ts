@@ -1,6 +1,14 @@
+/**
+ * How the portal signs users in. "msal" (default) is Microsoft Entra ID. "dev" and "test" simulate the sign-in against an
+ * API running with Auth:Mode=Dev, for local development and E2E tests only (Diagnóstico 8, 4.6): a production server
+ * refuses to start them (see {@link readConfigFromEnv}).
+ */
+export type AuthMode = "msal" | "dev" | "test";
+
 /** Runtime configuration read from the environment on the server, so one image works in every environment. */
 export interface PortalConfig {
   apiBaseUrl: string;
+  authMode: AuthMode;
   entra: {
     clientId: string;
     tenantId: string;
@@ -44,17 +52,35 @@ const isValidTimeZone = (tz: string) => {
   }
 };
 
+export const isSimulatedAuth = (config: Pick<PortalConfig, "authMode">) => config.authMode !== "msal";
+
 export function isAuthConfigured(config: PortalConfig): boolean {
+  if (isSimulatedAuth(config)) return Boolean(config.apiBaseUrl);
   return Boolean(config.apiBaseUrl && config.entra.clientId && config.entra.tenantId && config.entra.apiScope);
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * PORTAL_AUTH_MODE, failing closed: unknown values throw, and the simulated modes throw on a production server
+ * (NODE_ENV=production, i.e. `next start` and the container image), so they can only run under `next dev` or tests.
+ */
+export function readAuthMode(env: Record<string, string | undefined>): AuthMode {
+  const mode = (env.PORTAL_AUTH_MODE ?? "").trim().toLowerCase();
+  if (mode === "" || mode === "msal") return "msal";
+  if (mode !== "dev" && mode !== "test") throw new Error(`PORTAL_AUTH_MODE debe ser "msal", "dev" o "test" (recibido "${mode}").`);
+  if (env.NODE_ENV === "production") {
+    throw new Error(`PORTAL_AUTH_MODE=${mode} solo se permite en desarrollo o pruebas, nunca en un servidor de producción.`);
+  }
+  return mode;
+}
 
 /** Reads configuration from environment variables (server side only). */
 export function readConfigFromEnv(env: Record<string, string | undefined>): PortalConfig {
   const color = env.PORTAL_BRAND_PRIMARY_COLOR ?? "";
   return {
     apiBaseUrl: (env.PORTAL_API_BASE_URL ?? "").replace(/\/+$/, ""),
+    authMode: readAuthMode(env),
     entra: {
       clientId: env.PORTAL_ENTRA_CLIENT_ID ?? "",
       tenantId: env.PORTAL_ENTRA_TENANT_ID ?? "",

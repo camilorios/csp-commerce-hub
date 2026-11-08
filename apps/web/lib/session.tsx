@@ -1,10 +1,9 @@
 "use client";
 
-import { InteractionRequiredAuthError } from "@azure/msal-browser";
-import { useMsal } from "@azure/msal-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePortalConfig } from "../components/Providers";
 import { createApi, type Api } from "./api";
+import { usePortalAuth } from "./auth";
 import type { Me } from "./types";
 
 const ORG_KEY = "cspch.organizationId";
@@ -37,26 +36,15 @@ function readStoredOrg(): string | null {
 
 /** Loads the signed-in user's profile and memberships and exposes an authenticated API client. */
 export function SessionProvider({ children, fallback }: { children: ReactNode; fallback: (error: string | null) => ReactNode }) {
-  const { instance } = useMsal();
+  const auth = usePortalAuth();
+  const { getToken } = auth;
   const config = usePortalConfig();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [organizationId, setOrg] = useState<string | null>(null);
   const [profileVersion, setProfileVersion] = useState(0);
 
-  const api = useMemo(() => createApi(config.apiBaseUrl, async () => {
-    const account = instance.getActiveAccount();
-    if (!account) throw new Error("No hay una sesión activa.");
-    const request = { scopes: [config.entra.apiScope], account };
-    try {
-      return (await instance.acquireTokenSilent(request)).accessToken;
-    } catch (e) {
-      if (e instanceof InteractionRequiredAuthError) {
-        await instance.acquireTokenRedirect(request);
-      }
-      throw e;
-    }
-  }), [instance, config]);
+  const api = useMemo(() => createApi(config.apiBaseUrl, getToken), [getToken, config.apiBaseUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,9 +69,7 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
     }
   }, []);
 
-  const signOut = useCallback(() => {
-    void instance.logoutRedirect({ account: instance.getActiveAccount() ?? undefined });
-  }, [instance]);
+  const signOut = auth.signOut;
 
   if (!me) return <>{fallback(error)}</>;
   return (

@@ -4,6 +4,9 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 
 ## Sin publicar
 
+### Agregado
+- **8 — entorno local**: `docker-compose.yml` con PostgreSQL 17, la API y el portal (`next dev`). Datos semilla de desarrollo (`Database:SeedDevData`, solo en `Development` e idempotentes): organización *Contoso Demo S.A.*, catálogo de Microsoft 365 con complementos y un servicio gestionado, y dos suscripciones (dentro y fuera de la ventana de cancelación). Inicio de sesión simulado: `Auth:Mode=Dev` en la API (`DevAuthHandler`, `Authorization: Bearer dev.<usuario>`, mismos claims `oid`/`tid`/`roles` que Entra) y `PORTAL_AUTH_MODE=dev|test` en el portal, que salta MSAL y muestra un aviso permanente. La API no arranca con `Auth:Mode=Dev` fuera de `Development`/`Testing`/`Test` y el portal rechaza el modo simulado en un servidor de producción (`DevAuthModeTests`, `config.test.ts`). La CSP de `next dev` permite la API en `localhost`; la de producción no cambia. README reescrito con el estado real, diagrama, capacidades, Docker Compose, enlaces a `docs/` y los pendientes de seguridad.
+
 ### Corregido
 - **P0-01**: el carrito es por usuario. `POST /organizations/{id}/orders/draft` devuelve o crea el borrador del usuario de forma idempotente, con un índice único parcial por organización y usuario. Los borradores de otros usuarios no se ven ni se pueden editar o enviar.
 - **P0-02**: el pedido devuelve subtotales por ciclo de facturación (`totalsByCycle`) y un `estimatedMonthlyUsd`. El carrito muestra "Cargo mensual", "Cargo anual (al aprovisionar)", etc., y un estimado mensual cuando hay ciclos mezclados; ya no suma periodos distintos. También explica el prorrateo de los cambios de licencias.

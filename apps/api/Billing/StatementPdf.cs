@@ -61,11 +61,12 @@ public sealed record StatementPdfSection(StatementLineCategory Category, string 
 
 /// <summary>
 /// What the PDF shows. It is built from the statement with only customer-visible fields, so cost and margin cannot
-/// reach the document by construction.
+/// reach the document by construction. Tax-document data (authorization numbers) is left out on purpose: this is a
+/// statement of account, not an invoice (Diagnóstico v2 V2-02).
 /// </summary>
 public sealed record StatementPdfModel(
     string Number, StatementStatus Status, string CustomerName, DateTimeOffset? PeriodStart, DateTimeOffset? PeriodEnd,
-    decimal Licenses, decimal AzureConsumption, decimal Adjustments, decimal Total, string? FiscalAuthorizationNumber,
+    decimal Licenses, decimal AzureConsumption, decimal Adjustments, decimal Total,
     IReadOnlyList<StatementPdfSection> Sections)
 {
     private static readonly (StatementLineCategory Category, string Title, string Hint)[] SectionInfo =
@@ -87,7 +88,7 @@ public sealed record StatementPdfModel(
             .ToList();
         return new(statement.Number, statement.Status, customerName, charges.Min(l => l.ChargeStartDate), charges.Max(l => l.ChargeEndDate),
             Sum(StatementLineCategory.License), Sum(StatementLineCategory.AzureConsumption), Sum(StatementLineCategory.Adjustment),
-            statement.RevenueUsd, statement.FiscalAuthorizationNumber, sections);
+            statement.RevenueUsd, sections);
     }
 
     /// <summary>
@@ -161,7 +162,7 @@ public sealed class StatementPdfRenderer
         var document = Build(model);
         var renderer = new PdfDocumentRenderer { Document = document };
         renderer.RenderDocument();
-        renderer.PdfDocument.Info.Title = $"{Title(model)} {model.Number}";
+        renderer.PdfDocument.Info.Title = $"{DocumentTitle} {model.Number}";
         renderer.PdfDocument.Info.Author = _brand.Name;
         renderer.PdfDocument.Info.Creator = _brand.Name;
         using var stream = new MemoryStream();
@@ -169,7 +170,14 @@ public sealed class StatementPdfRenderer
         return stream.ToArray();
     }
 
-    internal static string Title(StatementPdfModel model) => model.Status == StatementStatus.Issued ? "Factura emitida" : "Estado de cuenta";
+    /// <summary>
+    /// Always "Estado de cuenta", whatever the status (Diagnóstico v2 V2-02): this PDF is the partner's own statement,
+    /// never the legal tax document, so it must not present itself as an invoice even once the statement is issued.
+    /// </summary>
+    internal const string DocumentTitle = "Estado de cuenta";
+
+    /// <summary>Legend printed on every statement, whatever its status (V2-02).</summary>
+    internal const string NotAnInvoiceLegend = "Este documento no es una factura fiscal.";
 
     /// <summary>"Septiembre 2026" from the billing period (UTC, like the portal), or the number when there are no charges.</summary>
     internal string Month(StatementPdfModel model)
@@ -194,7 +202,7 @@ public sealed class StatementPdfRenderer
     private Document Build(StatementPdfModel model)
     {
         var doc = new Document();
-        doc.Info.Title = $"{Title(model)} {model.Number}";
+        doc.Info.Title = $"{DocumentTitle} {model.Number}";
         doc.Info.Author = _brand.Name;
 
         var normal = doc.Styles[StyleNames.Normal]!;
@@ -256,15 +264,11 @@ public sealed class StatementPdfRenderer
 
         var right = row.Cells[1];
         right.Format.Alignment = ParagraphAlignment.Right;
-        var badge = right.AddParagraph(Title(model));
+        var badge = right.AddParagraph(DocumentTitle);
         badge.Format.Font.Bold = true;
         badge.Format.Font.Size = 11;
         badge.Format.Font.Color = _primary;
         right.AddParagraph($"N.º {model.Number}").Style = "Muted";
-        if (model.FiscalAuthorizationNumber is { } fel)
-        {
-            right.AddParagraph($"Autorización FEL {fel}").Style = "Muted";
-        }
         if (model.Status is StatementStatus.Draft or StatementStatus.Voided)
         {
             // Partner staff can preview drafts (same rule as the detail endpoint); the document says so.
@@ -383,9 +387,8 @@ public sealed class StatementPdfRenderer
 
     private void Footer(Section section, StatementPdfModel model)
     {
-        var note = section.AddParagraph("Importes en USD. " + (model.Status == StatementStatus.Issued
-            ? "Documento tributario certificado (FEL)."
-            : "Este estado de cuenta no es un documento fiscal; la factura FEL se emite por separado."));
+        // No reference to tax documents or their authorization numbers (V2-02): only the legend that it is not one.
+        var note = section.AddParagraph("Importes en USD. " + NotAnInvoiceLegend);
         note.Style = "Muted";
 
         var footer = section.Footers.Primary.AddParagraph();

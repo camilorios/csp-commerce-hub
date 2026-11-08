@@ -234,10 +234,9 @@
     "view": "Ver",
     "monthlyInvoice": "Factura mensual",
     "period": "Periodo {start} – {end}",
-    "issued": "Factura emitida",
+    "issued": "Emitido",
     "statement": "Estado de cuenta",
     "number": "N.º {number}",
-    "felAuthorization": "Autorización FEL",
     "monthTotal": "Total del mes",
     "section": {
       "License": {
@@ -260,8 +259,7 @@
     "amount": "Importe",
     "licenseCount": "{count} licencias",
     "amountsIn": "Importes en {currency}.",
-    "felDocument": "Documento tributario certificado (FEL).",
-    "notFiscal": "Este estado de cuenta no es un documento fiscal; la factura FEL se emite por separado.",
+    "notFiscal": "Este estado de cuenta no es una factura fiscal.",
     "generatingPdf": "Generando PDF…",
     "downloadPdf": "Descargar PDF",
     "pdfFailed": "No se pudo descargar el PDF: {error}"
@@ -1053,7 +1051,7 @@
     "statementStatus": {
       "Draft": "Borrador",
       "Approved": "Aprobado",
-      "Issued": "Emitido (FEL)",
+      "Issued": "Emitido",
       "Voided": "Anulado"
     },
     "ingestStarted": "Ingesta iniciada. Actualiza en unos minutos.",

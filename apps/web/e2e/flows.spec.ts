@@ -106,3 +106,36 @@ test("aprobación del partner", async ({ page, request }) => {
   expect(byNumber.get(adminOrder)).toBe("Approved");
   expect(byNumber.get(userOrder)).toBe("Approved");
 });
+
+// Diagnóstico v2 V2-01: editing the quantity of a cart line is a cross-origin PATCH (portal and API on different
+// origins, as in production); it failed in every browser while CORS did not allow PATCH.
+test("carrito: editar la cantidad de una línea actualiza el total", async ({ page, request }) => {
+  await signInAs(page, users.customerUser);
+  await addFromCatalog(page, "Microsoft 365 Business Basic");
+  await page.goto("/portal/cart");
+  await expect(page.getByRole("heading", { name: "Carrito" })).toBeVisible();
+
+  const line = page.locator(".cart-line").filter({ hasText: "Microsoft 365 Business Basic" }).first();
+  await expect(line).toBeVisible();
+  const before = await (await request.post(`${apiUrl}/api/v1/organizations/${DEMO_ORG}/orders/draft`, { headers: asUser(users.customerUser) })).json() as
+    { lines: { id: string; itemName: string | null; quantity: number; lineTotalUsd: number }[] };
+  const original = before.lines.find((l) => l.itemName === "Microsoft 365 Business Basic")!;
+  const target = original.quantity + 2;
+  const unit = original.lineTotalUsd / original.quantity;
+
+  await line.getByRole("textbox", { name: "Cantidad" }).fill(String(target));
+  const patch = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes(`/lines/${original.id}`));
+  await line.getByRole("button", { name: "Guardar" }).click();
+  const response = await patch;
+  expect(response.status(), "el navegador envía el PATCH y la API lo acepta").toBe(200);
+  await expect(page.getByText("Cantidad actualizada.")).toBeVisible();
+
+  const after = await (await request.post(`${apiUrl}/api/v1/organizations/${DEMO_ORG}/orders/draft`, { headers: asUser(users.customerUser) })).json() as typeof before;
+  const updated = after.lines.find((l) => l.id === original.id)!;
+  expect(updated.quantity).toBe(target);
+  expect(updated.lineTotalUsd).toBeCloseTo(unit * target, 2);
+  // The cart shows the new line total and the summary follows it.
+  await expect(line).toContainText(updated.lineTotalUsd.toFixed(2));
+  await expect(page.locator(".cycle-totals")).toContainText(updated.lineTotalUsd.toFixed(2));
+  await expectAccessible(page, "carrito tras editar la cantidad");
+});

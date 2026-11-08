@@ -100,7 +100,6 @@ function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; 
         <div className="invoice-meta">
           <span className={`badge ${s.status === "Issued" ? "ok" : ""}`}>{s.status === "Issued" ? t("issued") : t("statement")}</span>
           <span className="muted small">{t("number", { number: s.number })}</span>
-          {s.fiscalAuthorizationNumber && <span className="muted small">{t("felAuthorization")} <code>{s.fiscalAuthorizationNumber}</code></span>}
         </div>
       </header>
 
@@ -152,7 +151,7 @@ function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; 
       })}
 
       <p className="muted small">
-        {t("amountsIn", { currency: s.currency ?? "USD" })} {s.status === "Issued" ? t("felDocument") : t("notFiscal")}
+        {t("amountsIn", { currency: s.currency ?? "USD" })} {t("notFiscal")}
       </p>
     </article>
   );

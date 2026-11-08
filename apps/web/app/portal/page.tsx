@@ -17,7 +17,7 @@ import { useLoader } from "../../lib/useLoader";
 
 /** Customer home (Diagnóstico UX-10): what it costs, what renews soon, what waits on me, recent orders and suggestions. */
 export default function CustomerHome() {
-  const { me } = useSession();
+  const { api, me, refreshMe } = useSession();
   const config = usePortalConfig();
 
   if (me.organizations.length === 0) {
@@ -30,7 +30,7 @@ export default function CustomerHome() {
             <p>Tu cuenta no está asociada a ningún cliente, así que no tienes portal de autoservicio. Administra la plataforma desde la <Link href="/portal/admin">Consola del partner</Link>.</p>
           </div>
         ) : (
-          <AccessRequestPanel me={me} supportEmail={config.brand.supportEmail} />
+          <AccessRequestPanel me={me} api={api} supportEmail={config.brand.supportEmail} onSent={refreshMe} />
         )}
       </>
     );

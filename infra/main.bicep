@@ -78,6 +78,19 @@ param budgetStartDate string = utcNow('yyyy-MM-01')
 @description('Least-privilege database access (Codex review H11): a dedicated identity is the PostgreSQL Entra admin and runs migrations from a job; the API only gets DML. On by default everywhere: the API only migrates on startup in local Development (Diagnóstico BE-07).')
 param databaseLeastPrivilege bool = true
 
+@description('Notifications (Diagnóstico BE-10): send email through Microsoft Graph sendMail. Requires the Mail.Send application permission, limited to the sender mailbox with an Exchange application access policy.')
+param notificationsEmailEnabled bool = false
+
+@description('Mailbox (UPN or object ID) that sends notification email, e.g. notificaciones@partner.com')
+param notificationsEmailSender string = ''
+
+@description('Comma-separated partner mailboxes for partner-side notifications (new orders to review, access requests)')
+param notificationsPartnerRecipients string = ''
+
+@description('Teams incoming webhook (Workflows) URL for partner-side notifications as Adaptive Cards. Empty = Teams off. Secret.')
+@secure()
+param notificationsTeamsWebhookUrl string = ''
+
 var prefix = 'cspch-${environment}'
 var pcAllowlist = empty(partnerCenterSubscriptionTenantIds) ? [] : split(partnerCenterSubscriptionTenantIds, ',')
 var pcWriteAllowlist = empty(partnerCenterWriteTenantIds) ? [] : split(partnerCenterWriteTenantIds, ',')
@@ -88,6 +101,15 @@ var pcWriteEnv = concat([
 ], pcWriteAllowlistEnv)
 var billingStatementAllowlist = empty(billingStatementTenantIds) ? [] : split(billingStatementTenantIds, ',')
 var billingStatementEnv = [for (tenantId, i) in billingStatementAllowlist: { name: 'Billing__StatementTenantIds__${i}', value: trim(tenantId) }]
+var notificationRecipients = empty(notificationsPartnerRecipients) ? [] : split(notificationsPartnerRecipients, ',')
+var notificationRecipientsEnv = [for (address, i) in notificationRecipients: { name: 'Notifications__PartnerRecipients__${i}', value: trim(address) }]
+var notificationsTeamsEnabled = !empty(notificationsTeamsWebhookUrl)
+var notificationsEnv = concat([
+  { name: 'Notifications__BrandName', value: portalBrandName }
+  { name: 'Notifications__Email__Enabled', value: string(notificationsEmailEnabled) }
+  { name: 'Notifications__Email__SenderUserId', value: notificationsEmailSender }
+  { name: 'Notifications__Teams__Enabled', value: string(notificationsTeamsEnabled) }
+], notificationsTeamsEnabled ? [{ name: 'Notifications__Teams__WebhookUrl', secretRef: 'teams-webhook-url' }] : [], notificationRecipientsEnv)
 var pcAllowlistEnv = [for (tenantId, i) in pcAllowlist: { name: 'PartnerCenter__SubscriptionSyncTenantIds__${i}', value: trim(tenantId) }]
 var webUrl = 'https://ca-${prefix}-web.${env.properties.defaultDomain}'
 var apiUrl = 'https://ca-${prefix}-api.${env.properties.defaultDomain}'
@@ -318,12 +340,17 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           identity: apiIdentity.id
         }
       ]
-      secrets: [
+      secrets: concat([
         {
           name: 'appinsights-connection-string'
           value: appInsights.properties.ConnectionString
         }
-      ]
+      ], notificationsTeamsEnabled ? [
+        {
+          name: 'teams-webhook-url'
+          value: notificationsTeamsWebhookUrl
+        }
+      ] : [])
     }
     template: {
       containers: [
@@ -351,8 +378,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'PartnerCenter__ClientId', value: partnerCenterClientId }
             { name: 'PartnerCenter__ManagedIdentityClientId', value: apiIdentity.properties.clientId }
             { name: 'Cors__AllowedOrigins__0', value: webUrl }
+            { name: 'Notifications__PortalBaseUrl', value: webUrl }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
-          ], pcAllowlistEnv, pcWriteEnv, billingStatementEnv)
+          ], pcAllowlistEnv, pcWriteEnv, billingStatementEnv, notificationsEnv)
           probes: [
             {
               type: 'Liveness'

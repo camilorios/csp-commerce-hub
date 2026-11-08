@@ -56,4 +56,4 @@ Estado al 2026-10-20. ✅ = hecho y verificado · 🟡 = hecho, pendiente de val
 - Certificador FEL y NIT de los clientes.
 - Ingesta de facturación real: el permiso `PartnerBilling.Read.All` ya está concedido; falta `BILLING_ENABLED=true`.
 - Activar el autoservicio multi-tenant: `scripts/enable-customer-self-service.sh`.
-- Notificaciones (aprobaciones, solicitudes de acceso, facturas).
+- Notificaciones: el outbox y los canales existen ([NOTIFICATIONS.md](../integrations/NOTIFICATIONS.md)); falta conceder `Mail.Send` (limitado al buzón remitente) y activar `notificationsEmailEnabled`, o configurar el webhook de Teams.

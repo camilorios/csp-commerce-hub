@@ -30,6 +30,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
     public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
     public DbSet<StatementLine> StatementLines => Set<StatementLine>();
+    public DbSet<CspCommerce.Api.Notifications.OutboxMessage> OutboxMessages => Set<CspCommerce.Api.Notifications.OutboxMessage>();
 
     /// <summary>The caller this context acts for; also stamped on PostgreSQL connections for Row-Level Security.</summary>
     internal ICurrentUser Caller => currentUser;
@@ -67,6 +68,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         {
             b.ToTable("organization_memberships");
             b.Property(m => m.Role).HasConversion<string>().HasMaxLength(32);
+            b.Property(m => m.Email).HasMaxLength(OrganizationMembership.EmailMaxLength);
             b.Property(m => m.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(m => new { m.OrganizationId, m.UserObjectId }).IsUnique();
             b.HasIndex(m => m.UserObjectId);
@@ -410,6 +412,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 
+        modelBuilder.Entity<CspCommerce.Api.Notifications.OutboxMessage>(b =>
+        {
+            // Transactional outbox (Diagnóstico BE-10): only the notification worker reads it.
+            b.ToTable("outbox_messages");
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Type).HasMaxLength(64);
+            b.Property(x => x.Payload).HasMaxLength(8000);
+            b.Property(x => x.CorrelationId).HasMaxLength(64);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.LastError).HasMaxLength(CspCommerce.Api.Notifications.OutboxMessage.MaxErrorLength);
+            b.Property(x => x.CompletedChannels).HasMaxLength(200);
+            b.HasIndex(x => new { x.Status, x.NextAttemptAtMs });
+        });
+
         modelBuilder.Entity<AuditEntry>(b =>
         {
             b.ToTable("audit_entries");
@@ -439,6 +455,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         var now = clock.GetUtcNow();
         var actor = currentUser.ObjectId;
         var audits = new List<AuditEntry>();
+
+        // Domain events go to the outbox in this same transaction (Diagnóstico BE-10): no change without its notification.
+        foreach (var evt in CspCommerce.Api.Notifications.NotificationEventTypes.FromChanges(ChangeTracker))
+        {
+            OutboxMessages.Add(CspCommerce.Api.Notifications.OutboxMessage.For(evt, now, currentUser.CorrelationId));
+        }
 
         foreach (var entry in ChangeTracker.Entries<Entity>().ToList())
         {

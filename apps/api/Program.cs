@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using CspCommerce.Api.Billing;
 using CspCommerce.Api.Marketplace;
+using CspCommerce.Api.Notifications;
 using CspCommerce.Api.Operations;
 using CspCommerce.Api.Organizations;
 using CspCommerce.Api.PartnerCenter;
@@ -35,6 +36,7 @@ builder.Services.AddPartnerCenter();
 builder.Services.AddMarketplace();
 builder.Services.AddProvisioning();
 builder.Services.AddBilling();
+builder.Services.AddNotifications();
 // Closes out work interrupted by a restart before any new work is accepted.
 builder.Services.AddSingleton<AppInstance>();
 builder.Services.AddHostedService<InstanceHeartbeatService>();

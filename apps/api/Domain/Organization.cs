@@ -40,6 +40,14 @@ public class OrganizationMembership : Entity
     public Guid UserObjectId { get; set; }
 
     public OrganizationRole Role { get; set; }
+
+    public const int EmailMaxLength = 256;
+
+    /// <summary>
+    /// Address for notifications: the email (or UPN) the member last signed in with, or the one in their approved access
+    /// request. Null until known; members without it get no email.
+    /// </summary>
+    public string? Email { get; set; }
 }
 
 public enum AccessRequestStatus

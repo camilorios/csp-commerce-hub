@@ -81,6 +81,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Billing:Enabled", "true");
         builder.UseSetting("Billing:GraphBaseUrl", "https://graph.test/v1.0/");
         builder.UseSetting("Billing:PollInterval", "00:00:00");
+        // Tests drive the notification outbox explicitly (NotificationDispatcher.ProcessDueAsync).
+        builder.UseSetting("Notifications:Worker:Enabled", "false");
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);

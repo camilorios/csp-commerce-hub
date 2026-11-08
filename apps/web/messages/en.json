@@ -1120,7 +1120,7 @@
     "cancel": "Cancel",
     "sendingStatus": "Sending your request…",
     "byMail": "Would you rather write to your provider?",
-    "byMailHelp": "The request includes your user and tenant IDs, which your provider needs to give you access.",
+    "byMailHelp": "The request is written in Spanish for your provider and includes your user and tenant IDs, which your provider needs to give you access.",
     "writeTo": "Write to {email}",
     "copyRequest": "Copy request",
     "text": {

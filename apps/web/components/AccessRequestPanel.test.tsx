@@ -129,6 +129,39 @@ describe("AccessRequestPanel (UX-11)", () => {
     expect(screen.getByRole("button", { name: "Copiar solicitud" })).toBeInTheDocument();
   });
 
+  it("writes the request to the provider in Spanish even when the portal is in English", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<AccessRequestPanel me={newcomer} api={fakeApi()} supportEmail="soporte@partner.example" />, { language: "en" });
+
+    // The UI around it stays in English, including validation.
+    expect(screen.getByRole("heading", { name: "Request access" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Send request" }));
+    expect(screen.getByLabelText("Company name")).toHaveAccessibleDescription("Enter your company name.");
+
+    await userEvent.type(screen.getByLabelText("Company name"), "Contoso Guatemala");
+    await userEvent.type(screen.getByLabelText("Message (optional)"), "IT team");
+    await userEvent.click(screen.getByText("Would you rather write to your provider?"));
+
+    const expected = [
+      "Solicitud de acceso al portal de autoservicio",
+      "Empresa: Contoso Guatemala",
+      "Nombre: Nora Nueva",
+      `ID de usuario: ${OID}`,
+      `ID de tenant de Microsoft: ${TID}`,
+      "Mensaje: IT team",
+    ].join("\n");
+    await userEvent.click(screen.getByRole("button", { name: "Copy request" }));
+    expect(writeText).toHaveBeenCalledWith(expected);
+
+    const url = screen.getByRole("link", { name: "Write to soporte@partner.example" }).getAttribute("href")!;
+    const [, query] = url.split("?");
+    const params = new URLSearchParams(query);
+    expect(params.get("subject")).toBe("Solicitud de acceso: Contoso Guatemala");
+    expect(params.get("body")).toBe(expected);
+    expect(url).not.toMatch(/Access%20request|Company%3A|User%20ID/);
+  });
+
   it("without a support address only offers to copy the request", () => {
     render(<AccessRequestPanel me={newcomer} api={fakeApi()} supportEmail={null} />);
     expect(screen.queryByRole("link", { name: /Escribir a/ })).not.toBeInTheDocument();

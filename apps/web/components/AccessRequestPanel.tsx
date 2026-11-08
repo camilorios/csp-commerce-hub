@@ -1,11 +1,12 @@
 "use client";
 
 import { CheckCircle2, Clock, KeyRound, Mail, XCircle } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { createTranslator, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, type Api } from "../lib/api";
 import type { Me } from "../lib/types";
 import { useErrorMessage } from "../lib/i18n";
+import { catalogs } from "../i18n/messages";
 import { CopyButton } from "./ui/CopyButton";
 
 export const COMPANY_MIN = 2;
@@ -14,10 +15,18 @@ export const MESSAGE_MAX = 1000;
 
 type MyAccessRequest = NonNullable<Me["accessRequest"]>;
 
-/** Texts of the request and its validation: messages `accessRequest.text.<key>` in the active language. */
+/** Texts of the request and its validation: messages `accessRequest.text.<key>` (the request itself always in Spanish, see `providerRequestText`). */
 export type RequestTextKey = "title" | "company" | "name" | "userId" | "tenantId" | "message" | "subject" | "subjectCompany"
   | "companyRequired" | "companyTooLong" | "messageTooLong";
 export type RequestText = (key: RequestTextKey, values?: Record<string, string | number>) => string;
+
+/**
+ * The request text the user sends or copies to the provider (body and subject of the mail) is always written in
+ * Spanish, the provider's working language, whatever language the portal is shown in; the UI around it, including
+ * the validation messages, stays in the active language.
+ */
+const spanishText = createTranslator({ locale: "es", messages: catalogs.es, namespace: "accessRequest.text" });
+export const providerRequestText: RequestText = (key, values) => spanishText(key, values);
 
 /** Text the provider needs to give access: who is asking, for which company, and the IDs to add the membership. */
 export function accessRequestText(me: Pick<Me, "name" | "objectId" | "tenantId">, company: string, message: string, text: RequestText): string {
@@ -198,7 +207,7 @@ function RequestForm({ me, api, supportEmail, request, onSent, onCancel }: {
     }
   }
 
-  const text = accessRequestText(me, company, message, requestText);
+  const text = accessRequestText(me, company, message, providerRequestText);
 
   return (
     <section className="card" aria-labelledby="request-access">
@@ -240,10 +249,10 @@ function RequestForm({ me, api, supportEmail, request, onSent, onCancel }: {
       <details className="access-alt">
         <summary>{t("byMail")}</summary>
         <p className="muted small">{t("byMailHelp")}</p>
-        <pre className="request-text">{text}</pre>
+        <pre className="request-text" lang="es">{text}</pre>
         <div className="copy-row">
           {supportEmail && (
-            <a className="button" href={accessRequestMailto(supportEmail, company, text, requestText)}>
+            <a className="button" href={accessRequestMailto(supportEmail, company, text, providerRequestText)}>
               <Mail size={16} aria-hidden="true" /> {t("writeTo", { email: supportEmail })}
             </a>
           )}

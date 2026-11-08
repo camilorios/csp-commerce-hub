@@ -36,6 +36,8 @@ Estado: Sprint 1 (implementado en código y pruebas; **no desplegado**, sin regi
 
 Filtro global de EF Core en `Organization`: el personal del partner ve todo; un cliente solo ve organizaciones donde tiene una membresía activa. Los recursos de otro tenant responden **404** (no 403) para no revelar su existencia. Las pruebas `OrganizationSecurityTests` cubren el aislamiento; una prueba de mutación (eliminar el filtro) hace fallar 2 pruebas.
 
+Segunda capa (Diagnóstico BE-03): Row-Level Security de PostgreSQL en las tablas con `OrganizationId`, con el llamante fijado en la sesión por `RowLevelSecurityInterceptor`. El rol de migración (dueño) y los jobs en segundo plano (`SystemActor`) están exentos de forma explícita; la API debe conectarse con el rol de mínimo privilegio para que la RLS aplique. Detalle en [ADR 0004](adr/0004-postgres-tenant-isolation.md).
+
 Las entidades futuras con `OrganizationId` deben aplicar el mismo patrón de filtro (ver `DATA-MODEL.md`).
 
 ## Otros controles

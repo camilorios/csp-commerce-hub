@@ -31,6 +31,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
     public DbSet<StatementLine> StatementLines => Set<StatementLine>();
 
+    /// <summary>The caller this context acts for; also stamped on PostgreSQL connections for Row-Level Security.</summary>
+    internal ICurrentUser Caller => currentUser;
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        // Second isolation barrier (Diagnóstico BE-03): every connection carries the caller for the RLS policies.
+        optionsBuilder.AddInterceptors(RowLevelSecurityInterceptor.Instance);
+
     // Read by the global query filters on every query, so isolation follows the current request's caller.
     private Guid CurrentUserId => currentUser.ObjectId ?? Guid.Empty;
     private bool CurrentUserIsPartnerStaff => currentUser.IsPartnerStaff;

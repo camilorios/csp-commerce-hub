@@ -21,6 +21,8 @@ namespace CspCommerce.Api.Tests.Infrastructure;
 /// Hosts the API with a fake authentication scheme. Uses a temporary SQLite file by default (one per host, so the
 /// background worker and requests get independent connections);
 /// set CSPCH_TEST_POSTGRES to a connection string to run against PostgreSQL with real migrations (CI).
+/// On PostgreSQL the migrations run as the server user (the table owner, like the migration job) and the API connects as
+/// <see cref="ApplicationRole"/>, a DML-only role that Row-Level Security applies to, as in production (Diagnóstico BE-03).
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
@@ -31,6 +33,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         ? null
         : new Npgsql.NpgsqlConnectionStringBuilder(PostgresServer) { Database = $"cspch_test_{Guid.NewGuid():N}" }.ToString();
 
+    /// <summary>Non-owner, DML-only role the API uses on PostgreSQL, so the RLS policies are in force for every test.</summary>
+    public const string ApplicationRole = "cspch_test_app";
+    public const string ApplicationRolePassword = "ci-only-app-password";
+
+    private readonly string? _applicationConnectionString;
     private readonly string? _sqliteConnectionString;
     private readonly string? _sqlitePath;
 
@@ -45,6 +52,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public ApiFactory()
     {
+        if (_postgresConnectionString is not null)
+        {
+            _applicationConnectionString = new Npgsql.NpgsqlConnectionStringBuilder(_postgresConnectionString)
+            {
+                Username = ApplicationRole,
+                Password = ApplicationRolePassword,
+            }.ToString();
+        }
         if (_postgresConnectionString is null)
         {
             _sqlitePath = Path.Combine(Path.GetTempPath(), $"cspch-test-{Guid.NewGuid():N}.db");
@@ -112,7 +127,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 }
                 else
                 {
-                    o.UseNpgsql(_postgresConnectionString);
+                    o.UseNpgsql(_applicationConnectionString);
                 }
             });
         });
@@ -121,20 +136,46 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override IHost CreateHost(IHostBuilder builder)
     {
         var host = base.CreateHost(builder);
-        using var scope = host.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         if (_sqliteConnectionString is not null)
         {
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Database.EnsureCreated();
             db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
         }
         else
         {
-            // Validates the committed migrations against a real PostgreSQL server.
+            // Validates the committed migrations against a real PostgreSQL server, as the owner (like the migration job).
             // Each factory has its own fresh database; derived hosts (WithWebHostBuilder) share it, so never drop here.
-            db.Database.Migrate();
+            using var owner = OwnerDbContext();
+            owner.Database.Migrate();
+            GrantApplicationRole(owner);
         }
         return host;
+    }
+
+    /// <summary>True when the suite runs against PostgreSQL (and therefore with Row-Level Security).</summary>
+    public static bool UsesPostgres => PostgresServer is not null;
+
+    /// <summary>Connection string of the owner (migration identity); null on SQLite.</summary>
+    public string? OwnerConnectionString => _postgresConnectionString;
+
+    /// <summary>Connection string of the DML-only application role; null on SQLite.</summary>
+    public string? ApplicationConnectionString => _applicationConnectionString;
+
+    private AppDbContext OwnerDbContext() =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgresConnectionString).Options, new SystemActor(), TimeProvider.System);
+
+    /// <summary>Creates the cluster-wide application role once and grants it DML only, like MigrateAndGrantAsync.</summary>
+    private static void GrantApplicationRole(AppDbContext owner)
+    {
+#pragma warning disable EF1002 // Constant role name and password, test infrastructure only.
+        owner.Database.ExecuteSqlRaw($"DO $$ BEGIN CREATE ROLE {ApplicationRole} LOGIN PASSWORD '{ApplicationRolePassword}'; " +
+            "EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$;");
+        owner.Database.ExecuteSqlRaw($"GRANT USAGE ON SCHEMA public TO {ApplicationRole};");
+        owner.Database.ExecuteSqlRaw($"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {ApplicationRole};");
+        owner.Database.ExecuteSqlRaw($"GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {ApplicationRole};");
+#pragma warning restore EF1002
     }
 
     public HttpClient CreateClientAs(TestUser user)

@@ -22,7 +22,8 @@ public sealed record OrderDto(
     Guid Id, Guid OrganizationId, string Number, OrderStatus Status, IReadOnlyList<OrderLineDto> Lines,
     decimal TotalUsd, string? LocalCurrency, decimal? TotalLocal, decimal? ExchangeRateUsed, DateOnly? ExchangeRateDate,
     DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
-    string? RejectionReason, Guid ConcurrencyStamp, IReadOnlyList<CycleTotalDto> TotalsByCycle, decimal EstimatedMonthlyUsd);
+    string? RejectionReason, Guid ConcurrencyStamp, IReadOnlyList<CycleTotalDto> TotalsByCycle, decimal EstimatedMonthlyUsd,
+    DateTimeOffset? CustomerApprovedAt, DateTimeOffset? PartnerReviewedAt);
 
 /// <summary>New item (catalogItemId + quantity), quantity change (subscriptionId + newQuantity) or cancellation (subscriptionId + cancel).</summary>
 public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity, bool Cancel = false);
@@ -105,7 +106,8 @@ public static class OrderEndpoints
                 l.Id, l.Kind, l.CatalogItemId, l.TargetSubscriptionId, l.Quantity, l.PreviousQuantity, l.UnitPriceUsd, l.LineTotalUsd,
                 l.ItemName, l.Sku, l.TermDuration, l.BillingCycle)).ToList(),
             o.TotalUsd, o.LocalCurrency, o.TotalLocal, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
-            o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp, byCycle, monthly);
+            o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp, byCycle, monthly,
+            o.CustomerApprovedAt, o.PartnerReviewedAt);
     }
 
     private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);

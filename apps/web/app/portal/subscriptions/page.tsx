@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ensureDraft } from "../../../lib/api";
-import { formatDate, termLabel } from "../../../lib/format";
+import { formatDate, formatUsd, termLabel } from "../../../lib/format";
 import { useSession } from "../../../lib/session";
+import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import type { Refundable, Subscription } from "../../../lib/types";
 import { useCartCache, useSubscriptions } from "../../../lib/queries";
@@ -70,6 +71,7 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
   const invalid = qtyInput === null;
   const [busy, setBusy] = useState(false);
   const [refundable, setRefundable] = useState<Refundable | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [checking, setChecking] = useState(false);
   const reducible = canReduce(sub);
   // After the general window, only licenses added recently (each with its own window) can be removed.
@@ -107,6 +109,11 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
         <span className="badge ok">Activa</span>
       </div>
       <p className="muted small">{termLabel(sub.termDuration, sub.billingCycle)}{sub.autoRenewEnabled ? " · renovación automática" : ""}{sub.isTrial ? " · prueba" : ""}</p>
+      {sub.unitPriceUsd != null && (
+        <p className="sub-cost">
+          <strong>{formatUsd(sub.unitPriceUsd * sub.quantity)}</strong> <span className="muted small">{cycleText(sub.billingCycle)} · {formatUsd(sub.unitPriceUsd)} por licencia</span>
+        </p>
+      )}
       <div className="sub-qty">
         <div>
           <span className="big">{sub.quantity}</span>
@@ -130,6 +137,12 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
           {refundable.windows.map((w) => <span key={w.allowedUntil}><br />{w.quantity} hasta el {formatDate(w.allowedUntil)}</span>)}
         </p>
       )}
+      {sub.unitPriceUsd != null && !invalid && qty !== sub.quantity && (
+        <p className={`cost-preview ${qty > sub.quantity ? "up" : "down"}`} aria-live="polite">
+          Nuevo cargo estimado: {qty > sub.quantity ? "+" : "−"}{formatUsd(Math.abs(qty - sub.quantity) * sub.unitPriceUsd)} {cycleText(sub.billingCycle)}
+          <span className="muted small"> (prorrateado en el periodo actual)</span>
+        </p>
+      )}
       {blocked && <p className="alert small">{refundable ? `No puedes bajar de ${minimum} licencias.` : "Fuera de la ventana de Microsoft solo puedes subir licencias, salvo las agregadas recientemente."}</p>}
       <div className="actions">
         <button className="primary" disabled={busy || invalid || qty === sub.quantity || blocked}
@@ -137,9 +150,30 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
           {qty > sub.quantity ? `Subir a ${qty}` : qty < sub.quantity ? `Bajar a ${qty}` : "Cambiar licencias"}
         </button>
         {reducible && (
-          <button className="danger" disabled={busy} onClick={() => run((d) => api.requestCancellation(d, sub.id), "Cancelación agregada al carrito.")}>Cancelar</button>
+          <button className="danger" disabled={busy} onClick={() => setConfirmCancel(true)}>Cancelar…</button>
         )}
       </div>
+      <ConfirmDialog
+        title={`Cancelar ${sub.friendlyName ?? sub.offerName ?? "la suscripción"}`}
+        open={confirmCancel}
+        danger
+        confirmLabel="Agregar cancelación al carrito"
+        acknowledge="Entiendo que pierdo el acceso a estas licencias"
+        busy={busy}
+        onClose={() => setConfirmCancel(false)}
+        onConfirm={() => { setConfirmCancel(false); void run((d) => api.requestCancellation(d, sub.id), "Cancelación agregada al carrito."); }}
+      >
+        <ul className="consequences">
+          <li>Los {sub.quantity} usuarios pierden el acceso cuando Microsoft procese la cancelación.</li>
+          <li>Microsoft conserva los datos unos 30 días; después pueden borrarse definitivamente. Respáldalos antes.</li>
+          <li>Recibes un reembolso prorrateado porque estás dentro de la ventana de cancelación (hasta el {formatDate(sub.cancellationAllowedUntilDate)}).</li>
+          <li>La cancelación se aplica cuando envías el pedido y lo aprueban.</li>
+        </ul>
+      </ConfirmDialog>
     </article>
   );
+}
+
+function cycleText(cycle: string | null): string {
+  return cycle === "annual" ? "al año" : cycle === "triennial" ? "cada 3 años" : "al mes";
 }

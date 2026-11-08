@@ -479,3 +479,22 @@ button, .button { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .compare-table .no { color: var(--border); }
 tr[aria-current="true"] td { background: var(--brand-50); }
 @media (max-width: 860px) { .product-detail-grid { grid-template-columns: 1fr; } .buy-box { position: static; } }
+
+/* --- Order clarity (Diagnóstico UX-06/07/08) --- */
+.confirm-body { padding: var(--sp-4) var(--sp-6) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-3); }
+.consequences li { margin: var(--sp-2) 0; }
+.review-lines li { display: flex; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+.sub-cost { margin: 0; }
+.cost-preview { margin: 0; font-weight: 600; }
+.cost-preview.up { color: var(--warning); }
+.cost-preview.down { color: var(--success); }
+.timeline { list-style: none; padding: 0; margin: var(--sp-4) 0 var(--sp-6); display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); }
+.timeline li { display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--muted); }
+.timeline li p { margin: var(--sp-1) 0 0; max-width: 28ch; }
+.timeline-dot { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--r-pill); border: 2px solid var(--border); flex: none; }
+.timeline li.done { color: var(--text); }
+.timeline li.done .timeline-dot { background: var(--success); border-color: var(--success); color: #fff; }
+.timeline li.current { color: var(--text); }
+.timeline li.current .timeline-dot { border-color: var(--brand); color: var(--brand); }
+.timeline li.failed { color: var(--danger); }
+.timeline li.failed .timeline-dot { background: var(--danger); border-color: var(--danger); color: #fff; }

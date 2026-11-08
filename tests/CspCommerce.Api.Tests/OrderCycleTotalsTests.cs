@@ -116,6 +116,6 @@ public sealed class OrderCycleTotalsTests : IDisposable
         var updated = (await ok.Content.ReadFromJsonAsync<OrderDto>(Json))!;
         Assert.Equal((12, 72m), (updated.Lines.Single().Quantity, updated.Lines.Single().LineTotalUsd));
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, tooMany.StatusCode);
-        Assert.Equal((5, 300), (subs!.Single().MinQuantity, subs.Single().MaxQuantity));
+        Assert.Equal((5, 300, 6m), (subs!.Single().MinQuantity, subs.Single().MaxQuantity, subs.Single().UnitPriceUsd));
     }
 }

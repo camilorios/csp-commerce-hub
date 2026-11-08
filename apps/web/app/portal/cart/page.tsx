@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CartSummary } from "../../../components/CartSummary";
+import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { formatUsd, lineKindLabel } from "../../../lib/format";
 import { roleIn } from "../../../lib/permissions";
@@ -19,6 +20,7 @@ export default function CartPage() {
   const [updated, setUpdated] = useState<{ organizationId: string; order: Order } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
 
   if (!organizationId) return <p className="alert" role="alert">Selecciona una organización.</p>;
 
@@ -87,12 +89,32 @@ export default function CartPage() {
             <h2>Resumen</h2>
             <CartSummary order={order} />
             <p className="muted small">Los precios se confirman al enviar. Las reducciones y cancelaciones solo aplican dentro de la ventana de Microsoft (normalmente 7 días).</p>
-            <button className="primary block" disabled={busy || order.lines.length === 0} onClick={() => run(() => api.submit(order), isAdmin ? "Pedido enviado a tu proveedor." : "Pedido enviado. Un administrador de tu empresa debe aprobarlo.")}>
-              Enviar pedido
+            <button className="primary block" disabled={busy || order.lines.length === 0} onClick={() => setConfirmSubmit(true)}>
+              Revisar y enviar
             </button>
             <p className="muted small">Pedido {order.number}</p>
           </aside>
         </div>
+      )}
+
+      {order && order.status === "Draft" && (
+        <ConfirmDialog
+          title="Revisa tu pedido"
+          open={confirmSubmit}
+          confirmLabel="Enviar pedido"
+          acknowledge="Acepto los términos de Microsoft (NCE) y las condiciones de compra de mi proveedor"
+          busy={busy}
+          onClose={() => setConfirmSubmit(false)}
+          onConfirm={() => { setConfirmSubmit(false); void run(() => api.submit(order), isAdmin ? "Pedido enviado a tu proveedor." : "Pedido enviado. Un administrador de tu empresa debe aprobarlo."); }}
+        >
+          <ul className="plain review-lines">
+            {order.lines.map((l) => (
+              <li key={l.id}><span>{l.itemName ?? "Producto"} · {lineKindLabel[l.kind]}{l.kind !== "Cancellation" ? ` · ${l.quantity}` : ""}</span><strong>{formatUsd(l.lineTotalUsd)}</strong></li>
+            ))}
+          </ul>
+          <CartSummary order={order} />
+          <p className="muted small">Las licencias anuales y trienales te comprometen por todo el plazo; solo puedes reducirlas durante 7 días después de comprarlas o renovarlas.</p>
+        </ConfirmDialog>
       )}
 
       {submitted && (

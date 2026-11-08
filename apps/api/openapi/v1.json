@@ -2780,7 +2780,8 @@
           "bestFor",
           "highlights",
           "isFeatured",
-          "isQuoteOnly"
+          "isQuoteOnly",
+          "productKey"
         ],
         "type": "object",
         "properties": {
@@ -2860,6 +2861,9 @@
           },
           "isQuoteOnly": {
             "type": "boolean"
+          },
+          "productKey": {
+            "type": "string"
           }
         }
       },

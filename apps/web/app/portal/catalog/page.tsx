@@ -1,17 +1,17 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import { PlanCard } from "../../../components/PlanCard";
-import { QuantityInput } from "../../../components/ui/QuantityInput";
-import { QuoteButton } from "../../../components/QuoteButton";
-import { categoriesWithItems, emptyFilters, filterCatalog, toneFor, type SortKey } from "../../../lib/marketplace";
+import { PackageSearch } from "lucide-react";
+import Link from "next/link";
+import { Suspense } from "react";
+import { ProductCard } from "../../../components/marketplace/ProductCard";
+import { EmptyState } from "../../../components/ui/EmptyState";
+import { categoriesWithItems, emptyFilters, filterCatalog, type SortKey } from "../../../lib/marketplace";
+import { useCatalog, useCategories } from "../../../lib/queries";
 import { useSession } from "../../../lib/session";
-import type { CatalogItem, Category } from "../../../lib/types";
-import { useToast } from "../../../components/ui/Toast";
-import { useAddToCart, useCatalog, useCategories } from "../../../lib/queries";
+import type { Category } from "../../../lib/types";
 import { useDebouncedUrlParam, useUrlParam } from "../../../lib/useUrlState";
+import { groupVariants, MAX_COMPARE, toggleCompare, type ProductGroup } from "../../../lib/variants";
 import Loading from "../loading";
-import { errorMessage } from "../../../lib/useLoader";
 
 
 export default function MarketplacePage() {
@@ -21,11 +21,12 @@ export default function MarketplacePage() {
 
 function Marketplace() {
   const { organizationId } = useSession();
-  // Search, sort and category live in the URL: /portal/catalog?q=e5&cat=enterprise&sort=price-asc (Diagnóstico 4.3).
+  // Search, sort, categories and comparison live in the URL: /portal/catalog?q=e5&cat=enterprise&sort=price-asc (Diagnóstico 4.3).
   const [search, setSearch] = useDebouncedUrlParam("q");
   const [sortParam, setSort] = useUrlParam("sort", "price-asc");
+  const [compareParam, setCompareParam] = useUrlParam("compare");
   const sort = sortParam as SortKey;
-  const toast = useToast();
+  const compare = compareParam ? compareParam.split(",") : [];
   const categories = useCategories();
   const items = useCatalog();
 
@@ -34,10 +35,15 @@ function Marketplace() {
   const cats = categories.data ?? [];
   const groupOf = new Map(cats.map((c) => [c.id, c.group]));
   const all = filterCatalog(items.data ?? [], { ...emptyFilters, search, sort });
-  const plans = all.filter((i) => groupOf.get(i.categoryId) !== "AddOn");
-  const addOns = all.filter((i) => groupOf.get(i.categoryId) === "AddOn");
-  const featured = plans.filter((i) => i.isFeatured);
-  const onAdded = (text: string, ok: boolean) => toast(ok ? { ok, text, action: { href: "/portal/cart", label: "Ver carrito →" } } : { ok, text });
+  const groups = groupVariants(all);
+  const plans = groups.filter((g) => groupOf.get(g.primary.categoryId) !== "AddOn");
+  const addOns = groups.filter((g) => groupOf.get(g.primary.categoryId) === "AddOn");
+  // Featured plans appear once: in their own row, not again among the plans (Diagnóstico 5.1-6).
+  const showFeatured = !search;
+  const featured = showFeatured ? plans.filter((g) => g.primary.isFeatured) : [];
+  const regular = plans.filter((g) => !featured.includes(g));
+  const toggle = (key: string) => setCompareParam(toggleCompare(compare, key).join(","));
+  const compareProps = (g: ProductGroup) => ({ comparing: compare.includes(g.key), onCompare: () => toggle(g.key) });
 
   return (
     <>
@@ -58,42 +64,51 @@ function Marketplace() {
           </select>
         </div>
       </div>
-      <p className="sr-only" aria-live="polite">{items.data ? `${all.length} productos` : ""}</p>
-      <div>
-      </div>
+      <p className="sr-only" aria-live="polite">{items.data ? `${groups.length} productos` : ""}</p>
 
       {items.error && <p className="alert" role="alert">{items.error}</p>}
-      {items.loading && <p className="muted" role="status">Cargando productos…</p>}
+      {items.loading && <div className="skeleton-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton skeleton-card" />)}</div>}
       {items.data && items.data.length === 0 && (
-        <div className="empty card"><h2>El marketplace está vacío</h2><p className="muted">Tu proveedor aún no ha publicado productos.</p></div>
+        <EmptyState icon={PackageSearch} title="El marketplace está vacío">Tu proveedor aún no ha publicado productos.</EmptyState>
+      )}
+      {items.data && items.data.length > 0 && groups.length === 0 && (
+        <EmptyState icon={PackageSearch} title="Sin resultados">Prueba con otra búsqueda, por ejemplo “E3”, “Teams” o “Copilot”.</EmptyState>
       )}
 
-      {featured.length > 0 && !search && (
+      {featured.length > 0 && (
         <section aria-labelledby="popular">
           <h2 id="popular" className="section-title">★ Planes más populares</h2>
           <div className="featured-grid">
-            {featured.map((i) => <Product key={i.id} item={i} cats={cats} variant="featured" onAdded={onAdded} />)}
+            {featured.map((g) => <ProductCard key={g.key} group={g} cats={cats} variant="featured" {...compareProps(g)} />)}
           </div>
         </section>
       )}
 
-      {plans.length > 0 && <Section title="Planes" subtitle={`${plans.length} planes`} items={plans} cats={cats} group="Plan" param="cat" onAdded={onAdded} />}
+      {regular.length > 0 && <Section title="Planes" subtitle={`${regular.length} planes`} groups={regular} cats={cats} group="Plan" param="cat" compareProps={compareProps} />}
       {addOns.length > 0 && (
-        <Section title="Add-ons · amplía cualquier plan" subtitle={`${addOns.length} complementos para mejorar capacidades específicas`} items={addOns} cats={cats} group="AddOn" param="addon" onAdded={onAdded} />
+        <Section title="Add-ons · amplía cualquier plan" subtitle={`${addOns.length} complementos para mejorar capacidades específicas`} groups={addOns} cats={cats} group="AddOn" param="addon" compareProps={compareProps} />
+      )}
+
+      {compare.length > 0 && (
+        <div className="compare-bar" role="region" aria-label="Comparación">
+          <span>{compare.length} de {MAX_COMPARE} planes para comparar</span>
+          <Link className="button primary" href={`/portal/catalog/compare?keys=${compare.join(",")}`}>Comparar</Link>
+          <button className="link" onClick={() => setCompareParam("")}>Limpiar</button>
+        </div>
       )}
     </>
   );
 }
 
-function Section({ title, subtitle, items, cats, group, param, onAdded }: {
-  title: string; subtitle: string; items: CatalogItem[]; cats: Category[]; group: Category["group"]; param: string;
-  onAdded: (text: string, ok: boolean) => void;
+function Section({ title, subtitle, groups, cats, group, param, compareProps }: {
+  title: string; subtitle: string; groups: ProductGroup[]; cats: Category[]; group: Category["group"]; param: string;
+  compareProps: (g: ProductGroup) => { comparing: boolean; onCompare: () => void };
 }) {
   const [slug, setSlug] = useUrlParam(param);
-  const tabs = categoriesWithItems(cats, items, group);
+  const tabs = categoriesWithItems(cats, groups.map((g) => g.primary), group);
   const selected = tabs.find((c) => c.slug === slug)?.id ?? null;
   const setSelected = (id: string | null) => setSlug(tabs.find((c) => c.id === id)?.slug ?? "");
-  const visible = selected ? items.filter((i) => i.categoryId === selected) : items;
+  const visible = selected ? groups.filter((g) => g.primary.categoryId === selected) : groups;
 
   return (
     <section className="market-section" aria-label={title}>
@@ -106,48 +121,8 @@ function Section({ title, subtitle, items, cats, group, param, onAdded }: {
         </div>
       )}
       <div className={group === "AddOn" ? "addon-grid" : "plan-grid"}>
-        {visible.map((i) => <Product key={i.id} item={i} cats={cats} variant={group === "AddOn" ? "addon" : "plan"} onAdded={onAdded} />)}
+        {visible.map((g) => <ProductCard key={g.key} group={g} cats={cats} variant={group === "AddOn" ? "addon" : "plan"} {...compareProps(g)} />)}
       </div>
     </section>
-  );
-}
-
-function Product({ item, cats, variant, onAdded }: {
-  item: CatalogItem; cats: Category[]; variant: "plan" | "featured" | "addon"; onAdded: (text: string, ok: boolean) => void;
-}) {
-  const [qty, setQty] = useState<number | null>(item.minQuantity);
-  const addToCart = useAddToCart();
-  const busy = addToCart.isPending;
-  const index = cats.findIndex((c) => c.id === item.categoryId);
-  const category = cats[index];
-
-  async function add() {
-    if (qty === null) return;
-    try {
-      await addToCart.mutateAsync({ itemId: item.id, quantity: qty });
-      onAdded(`Agregaste ${qty} × ${item.name} al carrito.`, true);
-    } catch (e) {
-      onAdded(errorMessage(e), false);
-    }
-  }
-
-  return (
-    <PlanCard
-      data={{ ...item, priceUsd: item.price?.unitPriceUsd ?? null }}
-      categoryName={category?.name}
-      tone={toneFor(category?.slug, index)}
-      variant={variant}
-    >
-      {item.isQuoteOnly ? (
-        <QuoteButton subject={`Cotización: ${item.name}`} source={`catalog:${item.sku}`} label="Solicitar cotización →" />
-      ) : (
-      <div className="buy">
-        <QuantityInput value={qty ?? item.minQuantity} min={item.minQuantity} max={item.maxQuantity} label={`Cantidad de ${item.name}`} onChange={setQty} />
-        <button className={variant === "addon" ? "outline" : "primary"} disabled={busy || qty === null} onClick={add}>
-          {busy ? "Agregando…" : variant === "addon" ? "Agregar al plan →" : "Agregar"}
-        </button>
-      </div>
-      )}
-    </PlanCard>
   );
 }

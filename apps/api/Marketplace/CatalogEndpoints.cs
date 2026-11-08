@@ -13,7 +13,7 @@ public sealed record CreateCategoryRequest(string? Name, string? Slug, int SortO
 public sealed record CatalogItemDto(
     Guid Id, string Sku, string Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration,
     string? BillingCycle, int MinQuantity, int MaxQuantity, PriceQuote? Price, string? Badge, string? BestFor,
-    IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly);
+    IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly, string ProductKey);
 
 /// <summary>Partner staff view, including cost, margin, publication state and Partner Center mapping.</summary>
 public sealed record CatalogItemAdminDto(
@@ -140,8 +140,18 @@ public static class CatalogEndpoints
 
         var dtos = items.Select(i => new CatalogItemDto(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration,
             i.BillingCycle, i.MinQuantity, i.MaxQuantity, Pricing.Quote(i, prices.GetValueOrDefault(i.Id), rate), i.Badge, i.BestFor,
-            i.Highlights, i.IsFeatured, i.IsQuoteOnly)).ToList();
+            i.Highlights, i.IsFeatured, i.IsQuoteOnly, ProductKey(i))).ToList();
         return Results.Ok(new PagedResult<CatalogItemDto>(dtos, page, pageSize, total));
+    }
+
+    /// <summary>
+    /// Opaque key shared by the variants (term, billing cycle) of one product, so the marketplace can group them into a
+    /// single card (Diagnóstico UX-02) without revealing Partner Center identifiers to customers.
+    /// </summary>
+    public static string ProductKey(CatalogItem i)
+    {
+        var source = i.PartnerCenterProductId is { } product ? $"{product}:{i.PartnerCenterSkuId}" : $"item:{i.Id}";
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source)))[..16].ToLowerInvariant();
     }
 
     private static CatalogItemAdminDto ToAdminDto(CatalogItem i, IReadOnlyList<AudienceMemberDto> audience, ExchangeRate? rate) =>

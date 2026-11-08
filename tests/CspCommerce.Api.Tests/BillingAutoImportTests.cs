@@ -244,6 +244,35 @@ public sealed class BillingAutoImportTests : IDisposable
     }
 
     [Fact]
+    public async Task ManualRun_TakesOverAnInvoiceStuckIngesting_InsteadOfSkippingItForever()
+    {
+        // BILL-01: an older version left the invoice "Ingesting" (owned by a live instance, no progress for hours).
+        var factory = Create();
+        await SeedAsync(factory);
+        factory.PartnerCenter.Invoices.Add(Invoice(BillingFixtures.Invoice, InWindow));
+        var owner = factory.Services.GetRequiredService<AppInstance>().Id;
+        await factory.WithDbAsync(db =>
+        {
+            db.PartnerInvoices.Add(new PartnerInvoice
+            {
+                InvoiceNumber = BillingFixtures.Invoice,
+                IngestStatus = InvoiceIngestStatus.Ingesting,
+                OwnerInstanceId = owner,
+                IngestProgressAt = InWindow.AddHours(-2),
+            });
+            return db.SaveChangesAsync();
+        });
+        var finance = factory.CreateClientAs(_finance);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await finance.PostAsync("/api/v1/billing/import-runs", null)).StatusCode);
+        var run = Assert.Single(await WaitForRunsAsync(factory, r => r.All(x => x.Status != BillingImportStatus.Running)));
+
+        Assert.True(run.Status == BillingImportStatus.Succeeded, $"{run.Status}: {run.Details} {run.Error}");
+        Assert.Equal(1, run.InvoicesImported);
+        Assert.Equal(InvoiceIngestStatus.Ingested, (await factory.WithDbAsync(db => db.PartnerInvoices.SingleAsync())).IngestStatus);
+    }
+
+    [Fact]
     public async Task ManualRun_NeedsGraph_AndFinance()
     {
         var factory = Create(new() { ["Billing:Enabled"] = "false" });

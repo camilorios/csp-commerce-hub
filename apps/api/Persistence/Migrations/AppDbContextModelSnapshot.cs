@@ -1163,6 +1163,19 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid?>("IngestAttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("IngestProcessedLines")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("IngestProgressAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IngestStage")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("IngestStatus")
                         .IsRequired()
                         .HasMaxLength(16)

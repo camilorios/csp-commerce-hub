@@ -264,7 +264,8 @@ public sealed class BillingAutoImportService(
         {
             case InvoiceIngestStatus.Ingested:
                 return await CountAsync(r => r.InvoicesSkipped++, "ya importada; sin cambios");
-            case InvoiceIngestStatus.Ingesting:
+            // One stuck without progress (BILL-01) is not running: the import takes it over instead of skipping it forever.
+            case InvoiceIngestStatus.Ingesting when !StaleIngestion.IsStale(invoice, clock.GetUtcNow(), billingOptions.Value.StaleIngestAfter):
                 return await CountAsync(r => r.InvoicesSkipped++, "ya se está importando; sin cambios");
         }
         if (invoice is not null && await db.CustomerStatements.AnyAsync(s => s.PartnerInvoiceId == invoice.Id && s.Status != StatementStatus.Draft, ct))
@@ -285,6 +286,8 @@ public sealed class BillingAutoImportService(
         }
         invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
         invoice.OwnerInstanceId = ownerInstanceId;
+        invoice.IngestStage = InvoiceIngestStage.Queued;
+        invoice.IngestProgressAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         var invoiceId = invoice.Id;
 

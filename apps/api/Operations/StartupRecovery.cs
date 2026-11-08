@@ -1,6 +1,7 @@
 using CspCommerce.Api.Domain;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
+using CspCommerce.Api.Billing;
 using Microsoft.EntityFrameworkCore;
 
 namespace CspCommerce.Api.Operations;
@@ -21,7 +22,15 @@ public static class StartupRecovery
 {
     public const string Reason = "Interrupted by an application restart.";
 
-    public static async Task<RecoveryResult> RecoverAsync(AppDbContext db, TimeProvider clock, CancellationToken ct, Guid? currentInstance = null)
+    /// <summary>Shown on an invoice whose ingestion was lost with its instance.</summary>
+    public const string InvoiceReason = "Ingesta interrumpida, reintenta: la API se reinició durante la ingesta.";
+
+    /// <param name="staleIngestAfter">
+    /// Also release invoices "Ingesting" without progress for this long, whoever owns them (a live instance whose worker
+    /// lost the work, e.g. an exception that escaped an older version). Null keeps owner-based recovery only.
+    /// </param>
+    public static async Task<RecoveryResult> RecoverAsync(AppDbContext db, TimeProvider clock, CancellationToken ct, Guid? currentInstance = null,
+        TimeSpan? staleIngestAfter = null)
     {
         var now = clock.GetUtcNow();
         // Work owned by an instance with a recent heartbeat (this one included) is still being processed somewhere.
@@ -79,11 +88,10 @@ public static class StartupRecovery
         }
 
         var invoices = (await db.PartnerInvoices.Where(i => i.IngestStatus == InvoiceIngestStatus.Ingesting).ToListAsync(ct))
-            .Where(i => Orphaned(i.OwnerInstanceId)).ToList();
+            .Where(i => Orphaned(i.OwnerInstanceId) || (staleIngestAfter is { } after && StaleIngestion.IsStale(i, now, after))).ToList();
         foreach (var invoice in invoices)
         {
-            invoice.IngestStatus = InvoiceIngestStatus.Failed;
-            invoice.Error = Reason;
+            StaleIngestion.Release(invoice, now, Orphaned(invoice.OwnerInstanceId) ? InvoiceReason : StaleIngestion.StaleReason(staleIngestAfter!.Value));
         }
 
         var importRuns = (await db.BillingImportRuns.Where(r => r.Status == BillingImportStatus.Running).ToListAsync(ct))

@@ -3034,6 +3034,8 @@ export interface components {
         /** Format: binary */
         IFormFile: string;
         /** @enum {unknown} */
+        InvoiceIngestStage: "Queued" | "WaitingForExport" | "Downloading" | "Processing" | null;
+        /** @enum {unknown} */
         InvoiceIngestStatus: "NotIngested" | "Ingesting" | "Ingested" | "Failed";
         /**
          * @default Graph
@@ -3214,6 +3216,15 @@ export interface components {
             billingPeriodStart?: null | string;
             /** Format: date-time */
             billingPeriodEnd?: null | string;
+            ingestStage?: null | components["schemas"]["InvoiceIngestStage"];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            ingestProcessedLines: number;
+            /** Format: date-time */
+            ingestProgressAt?: null | string;
+            correlationRef?: null | string;
         };
         PriceListOfferDto: {
             productId: string;

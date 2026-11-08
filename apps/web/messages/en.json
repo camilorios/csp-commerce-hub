@@ -1048,7 +1048,14 @@
       "Ingesting": "Ingesting…",
       "Ingested": "Ingested",
       "Failed": "Error",
-      "action": "Ingest"
+      "action": "Ingest",
+      "retry": "Retry"
+    },
+    "stage": {
+      "Queued": "Queued",
+      "WaitingForExport": "Waiting for Microsoft's export",
+      "Downloading": "Downloading the reconciliation",
+      "Processing": "Processing {n} lines"
     },
     "statementStatus": {
       "Draft": "Draft",
@@ -1056,7 +1063,7 @@
       "Issued": "Issued (FEL)",
       "Voided": "Voided"
     },
-    "ingestStarted": "Ingestion started. Refresh in a few minutes.",
+    "ingestStarted": "Ingestion started. The status updates by itself; Microsoft may take several minutes to prepare the export.",
     "open": "Open",
     "generated": "Drafts: {created} new, {rebuilt} recalculated, {skipped} already approved and unchanged.",
     "invoiceTitle": "Invoice {number}",

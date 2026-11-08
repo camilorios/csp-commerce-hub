@@ -12,7 +12,8 @@ public sealed record RegisterInvoiceRequest(string? InvoiceNumber);
 public sealed record PartnerInvoiceDto(
     Guid Id, string InvoiceNumber, InvoiceIngestStatus IngestStatus, int LineCount, decimal TotalCharges, string? Currency,
     DateTimeOffset? IngestedAt, string? Error, DateTimeOffset CreatedAt, InvoiceSource Source = InvoiceSource.Graph,
-    string? SourceFileName = null, DateTimeOffset? BillingPeriodStart = null, DateTimeOffset? BillingPeriodEnd = null);
+    string? SourceFileName = null, DateTimeOffset? BillingPeriodStart = null, DateTimeOffset? BillingPeriodEnd = null,
+    InvoiceIngestStage? IngestStage = null, int IngestProcessedLines = 0, DateTimeOffset? IngestProgressAt = null, string? CorrelationRef = null);
 
 public sealed record ReconciliationSummaryDto(
     int Lines, decimal Subtotal, decimal Tax, decimal Total, decimal StatementsCost, decimal Variance,
@@ -80,7 +81,29 @@ public sealed class BillingWorker(BillingQueue queue, IServiceScopeFactory scope
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogError(ex, "Billing ingestion for invoice {InvoiceId} crashed", work.InvoiceId);
+                await TryMarkFailedAsync(work.InvoiceId, ex);
             }
+        }
+    }
+
+    /// <summary>Last resort (e.g. the database failed while the ingestion started): never leave the invoice "Ingesting".</summary>
+    private async Task TryMarkFailedAsync(Guid invoiceId, Exception ex)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
+            await using var db = new AppDbContext(options, new SystemActor(invoiceId.ToString()), clock);
+            var invoice = await db.PartnerInvoices.FirstOrDefaultAsync(i => i.Id == invoiceId);
+            if (invoice is { IngestStatus: InvoiceIngestStatus.Ingesting })
+            {
+                StaleIngestion.Release(invoice, clock.GetUtcNow(), $"Error inesperado al ingerir la factura ({ex.GetType().Name}). Reintenta; si se repite, comparte la referencia con soporte.");
+                await db.SaveChangesAsync();
+            }
+        }
+        catch (Exception inner)
+        {
+            logger.LogError(inner, "Could not mark the ingestion of invoice {InvoiceId} as failed; the stale check will release it", invoiceId);
         }
     }
 }
@@ -96,6 +119,8 @@ public static class BillingEndpoints
             .Validate(o => o.AutoImport.HourUtc is >= 0 and <= 23, "Billing:AutoImport:HourUtc must be between 0 and 23.")
             .Validate(o => o.AutoImport.LookbackDays is >= 1 and <= 366, "Billing:AutoImport:LookbackDays must be between 1 and 366.")
             .Validate(o => o.AutoImport.CheckInterval > TimeSpan.Zero, "Billing:AutoImport:CheckInterval must be positive.")
+            .Validate(o => o.IngestTimeout > TimeSpan.Zero && o.MaxWait > TimeSpan.Zero, "Billing:IngestTimeout and Billing:MaxWait must be positive.")
+            .Validate(o => o.StaleIngestAfter > o.PollInterval, "Billing:StaleIngestAfter must be longer than Billing:PollInterval.")
             .ValidateOnStart();
         services.AddSingleton<IGraphTokenProvider, AzureIdentityGraphTokenProvider>();
         services.AddTransient<GraphAuthHandler>();
@@ -159,7 +184,24 @@ public static class BillingEndpoints
 
     private static PartnerInvoiceDto ToDto(PartnerInvoice i) =>
         new(i.Id, i.InvoiceNumber, i.IngestStatus, i.LineCount, i.TotalCharges, i.Currency, i.IngestedAt, i.Error, i.CreatedAt,
-            i.Source, i.SourceFileName, i.BillingPeriodStart, i.BillingPeriodEnd);
+            i.Source, i.SourceFileName, i.BillingPeriodStart, i.BillingPeriodEnd,
+            i.IngestStatus == InvoiceIngestStatus.Ingesting ? i.IngestStage : null, i.IngestProcessedLines, i.IngestProgressAt,
+            i.IngestAttemptId is { } attempt ? BillingService.Ref(attempt) : null);
+
+    /// <summary>Queued for this instance's worker: the stale check counts from now.</summary>
+    private static void MarkQueued(PartnerInvoice invoice, Guid instanceId, DateTimeOffset now)
+    {
+        invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
+        invoice.OwnerInstanceId = instanceId;
+        invoice.Error = null;
+        invoice.IngestStage = InvoiceIngestStage.Queued;
+        invoice.IngestProcessedLines = 0;
+        invoice.IngestProgressAt = now;
+    }
+
+    /// <summary>"Ingesting" that is really running, as opposed to one stuck without progress (then a retry is allowed).</summary>
+    private static bool IsRunning(PartnerInvoice invoice, BillingOptions options, DateTimeOffset now) =>
+        invoice.IngestStatus == InvoiceIngestStatus.Ingesting && !StaleIngestion.IsStale(invoice, now, options.StaleIngestAfter);
 
     private static readonly System.Text.RegularExpressions.Regex InvoiceNumberPattern = new("^[A-Z0-9-]{4,32}$");
 
@@ -173,7 +215,7 @@ public static class BillingEndpoints
     /// registered from the file's InvoiceNumber when it does not exist yet.
     /// </summary>
     private static async Task<IResult> UploadAsync(IFormFile? file, [Microsoft.AspNetCore.Mvc.FromForm] string? invoiceNumber, AppDbContext db,
-        BillingQueue queue, Operations.AppInstance instance, ILoggerFactory loggers, CancellationToken ct)
+        BillingQueue queue, Operations.AppInstance instance, ILoggerFactory loggers, IOptions<BillingOptions> options, TimeProvider clock, CancellationToken ct)
     {
         var logger = loggers.CreateLogger("CspCommerce.Api.Billing.Upload");
         if (file is null || file.Length == 0)
@@ -225,7 +267,7 @@ public static class BillingEndpoints
                 invoice = new PartnerInvoice { InvoiceNumber = number, Source = InvoiceSource.Upload };
                 db.PartnerInvoices.Add(invoice);
             }
-            else if (invoice.IngestStatus == InvoiceIngestStatus.Ingesting)
+            else if (IsRunning(invoice, options.Value, clock.GetUtcNow()))
             {
                 return Conflict("Ingestion is already running for this invoice.");
             }
@@ -233,11 +275,9 @@ public static class BillingEndpoints
             {
                 return Conflict("Statements for this invoice were already approved; re-ingestion would change their basis.");
             }
-            invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
+            MarkQueued(invoice, instance.Id, clock.GetUtcNow());
             invoice.Source = InvoiceSource.Upload;
             invoice.SourceFileName = file.FileName.Length > 256 ? file.FileName[..256] : file.FileName;
-            invoice.Error = null;
-            invoice.OwnerInstanceId = instance.Id;
             await db.SaveChangesAsync(ct);
             await queue.EnqueueAsync(new BillingWork(invoice.Id, path, invoice.SourceFileName), ct);
             enqueued = true;
@@ -252,8 +292,18 @@ public static class BillingEndpoints
         }
     }
 
-    private static async Task<IResult> ListInvoicesAsync(AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListInvoicesAsync(AppDbContext db, IOptions<BillingOptions> options, TimeProvider clock, ILoggerFactory loggers, CancellationToken ct)
     {
+        try
+        {
+            // Lists are what Finance looks at: a stuck ingestion is released here too, not only by the minute recovery.
+            await StaleIngestion.ReleaseAsync(db, clock.GetUtcNow(), options.Value.StaleIngestAfter, loggers.CreateLogger("CspCommerce.Api.Billing.Recovery"), ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The worker (or another replica) touched it at the same time: it is alive, or the next list releases it.
+            db.ChangeTracker.Clear();
+        }
         var invoices = await db.PartnerInvoices.AsNoTracking().OrderByDescending(i => i.InvoiceNumber).Take(100).ToListAsync(ct);
         return Results.Ok(invoices.Select(ToDto));
     }
@@ -275,7 +325,8 @@ public static class BillingEndpoints
         return Results.Created($"/api/v1/billing/invoices/{invoice.Id}", ToDto(invoice));
     }
 
-    private static async Task<IResult> IngestAsync(Guid id, AppDbContext db, BillingQueue queue, IOptions<BillingOptions> options, Operations.AppInstance instance, CancellationToken ct)
+    private static async Task<IResult> IngestAsync(Guid id, AppDbContext db, BillingQueue queue, IOptions<BillingOptions> options, Operations.AppInstance instance,
+        TimeProvider clock, CancellationToken ct)
     {
         if (!options.Value.Enabled)
         {
@@ -287,7 +338,7 @@ public static class BillingEndpoints
         {
             return Results.NotFound();
         }
-        if (invoice.IngestStatus == InvoiceIngestStatus.Ingesting)
+        if (IsRunning(invoice, options.Value, clock.GetUtcNow()))
         {
             return Conflict("Ingestion is already running for this invoice.");
         }
@@ -295,8 +346,7 @@ public static class BillingEndpoints
         {
             return Conflict("Statements for this invoice were already approved; re-ingestion would change their basis.");
         }
-        invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
-        invoice.OwnerInstanceId = instance.Id;
+        MarkQueued(invoice, instance.Id, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         await queue.EnqueueAsync(id, ct);
         return Results.Accepted($"/api/v1/billing/invoices", ToDto(invoice));

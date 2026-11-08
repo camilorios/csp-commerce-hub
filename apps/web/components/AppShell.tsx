@@ -2,24 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { customerNavigation, isConsolePath, partnerNavigation } from "../lib/navigation";
 import { LogOut, ShoppingCart, User } from "lucide-react";
 import { useCartCount } from "../lib/queries";
+import { useLabels } from "../lib/i18n";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Menu } from "./ui/Menu";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 
 export function CartBadge() {
   const count = useCartCount();
+  const t = useTranslations("shell");
   return (
     // The accessible name starts with the visible text ("Carrito 2") and the rest is visually hidden, so voice control
     // users can say what they see (WCAG 2.5.3, axe label-content-name-mismatch, Diagnóstico 4.6).
     <Link href="/portal/cart" className="cart-link">
       <ShoppingCart size={20} aria-hidden="true" />
-      Carrito{" "}
+      {t("cart")}{" "}
       {count > 0 && <span className="count">{count}</span>}{" "}
-      <span className="sr-only">{count === 0 ? "vacío" : count === 1 ? "producto" : "productos"}</span>
+      <span className="sr-only">{t("cartState", { count })}</span>
     </Link>
   );
 }
@@ -27,6 +31,9 @@ export function CartBadge() {
 export function AppShell({ children }: { children: ReactNode }) {
   const { me, organizationId, setOrganizationId, signOut } = useSession();
   const config = usePortalConfig();
+  const t = useTranslations("shell");
+  const nav = useTranslations("nav");
+  const labels = useLabels();
   const pathname = usePathname();
   const inConsole = isConsolePath(pathname);
   const customerNav = customerNavigation(me);
@@ -36,54 +43,55 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <a className="skip-link" href="#main">Saltar al contenido</a>
+      <a className="skip-link" href="#main">{t("skipToContent")}</a>
       <header className="topbar">
         <div className="topbar-row">
           <Link className="brand" href={inConsole ? "/portal/admin" : "/portal"}>
             <span className="brand-mark" aria-hidden="true" />
             {config.brand.name}
-            <span className="area-tag">{inConsole ? "Consola del partner" : "Portal de autoservicio"}</span>
+            <span className="area-tag">{inConsole ? t("partnerConsole") : t("selfService")}</span>
           </Link>
           <div className="topbar-actions">
             {hasBoth && (
-              <div className="area-switch" role="group" aria-label="Cambiar de área">
-                <Link href="/portal" aria-current={!inConsole ? "page" : undefined}>Portal cliente</Link>
-                <Link href="/portal/admin" aria-current={inConsole ? "page" : undefined}>Consola partner</Link>
+              <div className="area-switch" role="group" aria-label={t("switchArea")}>
+                <Link href="/portal" aria-current={!inConsole ? "page" : undefined}>{t("customerPortal")}</Link>
+                <Link href="/portal/admin" aria-current={inConsole ? "page" : undefined}>{t("partnerConsoleShort")}</Link>
               </div>
             )}
+            <LanguageSwitcher />
             {!inConsole && current && <CartBadge />}
-            <Menu label={<><User size={16} aria-hidden="true" /> {me.name ?? "Mi cuenta"}</>}>
+            <Menu label={<><User size={16} aria-hidden="true" /> {me.name ?? t("myAccount")}</>}>
               <div className="user-menu-panel">
                 {me.organizations.length > 1 && (
                   <label>
-                    Organización
+                    {t("organization")}
                     <select value={organizationId ?? ""} onChange={(e) => setOrganizationId(e.target.value)}>
                       {me.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                     </select>
                   </label>
                 )}
-                {current && <p className="muted">Cliente: <strong>{current.name}</strong><br />Rol: {current.role === "CustomerAdmin" ? "Administrador" : "Usuario"}</p>}
-                {me.isPartnerStaff && <p className="muted">Equipo del partner: {me.partnerRoles.join(", ")}</p>}
-                <button onClick={signOut}><LogOut size={16} aria-hidden="true" /> Cerrar sesión</button>
+                {current && <p className="muted">{t("customer")} <strong>{current.name}</strong><br />{t("role", { role: labels.role(current.role) })}</p>}
+                {me.isPartnerStaff && <p className="muted">{t("partnerTeam", { roles: me.partnerRoles.join(", ") })}</p>}
+                <button onClick={signOut}><LogOut size={16} aria-hidden="true" /> {t("signOut")}</button>
               </div>
             </Menu>
           </div>
         </div>
         {!inConsole && customerNav.length > 0 && (
-          <nav className="tabs" aria-label="Portal de autoservicio">
+          <nav className="tabs" aria-label={t("selfService")}>
             {customerNav.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}>{item.label}</Link>
+              <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}>{nav(item.label)}</Link>
             ))}
           </nav>
         )}
       </header>
       {inConsole ? (
         <div className="console">
-          <nav className="sidebar" aria-label="Consola del partner">
+          <nav className="sidebar" aria-label={t("partnerConsole")}>
             {partnerNav.map((item) => (
               <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}>
-                <strong>{item.label}</strong>
-                {item.description && <span>{item.description}</span>}
+                <strong>{nav(item.label)}</strong>
+                {item.description && <span>{nav(item.description)}</span>}
               </Link>
             ))}
           </nav>

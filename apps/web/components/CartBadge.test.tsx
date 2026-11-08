@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { render } from "../test/intl";
 import { describe, expect, it, vi } from "vitest";
 
 const count = vi.hoisted(() => ({ value: 0 }));
@@ -21,5 +22,11 @@ describe("CartBadge", () => {
     const link = screen.getByRole("link", { name });
     expect(link).toHaveAttribute("href", "/portal/cart");
     expect(link).not.toHaveAttribute("aria-label");
+  });
+
+  it("is named in English with the English catalog (Diagnóstico UX-12)", () => {
+    count.value = 2;
+    render(<CartBadge />, { language: "en" });
+    expect(screen.getByRole("link", { name: "Cart 2 items" })).toBeInTheDocument();
   });
 });

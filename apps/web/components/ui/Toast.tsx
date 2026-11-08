@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -48,6 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 function Toast({ item, onDismiss }: { item: Item; onDismiss: () => void }) {
+  const t = useTranslations("common");
   useEffect(() => {
     if (!item.ok) return;
     const timer = setTimeout(onDismiss, TOAST_TIMEOUT_MS);
@@ -58,7 +60,7 @@ function Toast({ item, onDismiss }: { item: Item; onDismiss: () => void }) {
     <div className={`toast ${item.ok ? "ok" : "bad"}`}>
       {item.ok ? <CheckCircle2 size={18} aria-hidden="true" /> : <AlertTriangle size={18} aria-hidden="true" />}
       <span>{item.text} {item.action && <Link href={item.action.href}>{item.action.label}</Link>}</span>
-      <button type="button" className="icon-button" aria-label="Cerrar aviso" onClick={onDismiss}><X size={16} aria-hidden="true" /></button>
+      <button type="button" className="icon-button" aria-label={t("closeNotice")} onClick={onDismiss}><X size={16} aria-hidden="true" /></button>
     </div>
   );
 }

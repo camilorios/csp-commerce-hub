@@ -1,3 +1,4 @@
+import baseMessages from "../messages/es.json";
 import type {
   AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
@@ -11,18 +12,27 @@ export class ApiError extends Error {
     super(problem?.title ?? `Error ${status}`);
   }
 
-  /** Human-readable message in Spanish, including validation details when present. */
+  /**
+   * Message in the base language (Spanish), including validation details when present. The screens show
+   * `useErrorMessage()` from lib/i18n instead, which follows the active language.
+   */
   get userMessage(): string {
     const details = Object.values(this.problem?.errors ?? {}).flat();
     if (details.length > 0) return details.join(" ");
-    switch (this.status) {
-      case 401: return "Tu sesión expiró. Vuelve a iniciar sesión.";
-      case 403: return "No tienes permiso para realizar esta acción.";
-      case 404: return "No se encontró el recurso o no tienes acceso a él.";
-      case 409: return this.problem?.title ?? "El recurso cambió. Recarga e inténtalo de nuevo.";
-      case 429: return "Demasiadas solicitudes. Espera un momento.";
-      default: return "Ocurrió un error inesperado. Inténtalo de nuevo.";
-    }
+    if (this.status === 409 && this.problem?.title) return this.problem.title;
+    return baseMessages.errors[apiErrorKey(this.status)];
+  }
+}
+
+/** Key (in messages/*.json, `errors`) of the generic message for an API error status without details. */
+export function apiErrorKey(status: number): "sessionExpired" | "forbidden" | "notFound" | "conflict" | "tooManyRequests" | "unexpected" {
+  switch (status) {
+    case 401: return "sessionExpired";
+    case 403: return "forbidden";
+    case 404: return "notFound";
+    case 409: return "conflict";
+    case 429: return "tooManyRequests";
+    default: return "unexpected";
   }
 }
 

@@ -1,0 +1,166 @@
+{
+  "common": {
+    "loading": "Cargando…",
+    "loadingPortal": "Cargando el portal",
+    "loadingShort": "Cargando",
+    "retry": "Reintentar",
+    "back": "Volver",
+    "close": "Cerrar",
+    "closeNotice": "Cerrar aviso",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copiedToClipboard": "Copiado al portapapeles",
+    "copyFailed": "No se pudo copiar; selecciona el texto y cópialo a mano.",
+    "discardChanges": "¿Descartar los cambios sin guardar?",
+    "less": "Menos",
+    "more": "Más",
+    "dash": "—"
+  },
+  "meta": {
+    "description": "Portal de autoservicio CSP Direct Bill"
+  },
+  "language": {
+    "label": "Idioma",
+    "switchTo": "Cambiar el idioma a {language}"
+  },
+  "errors": {
+    "sessionExpired": "Tu sesión expiró. Vuelve a iniciar sesión.",
+    "forbidden": "No tienes permiso para realizar esta acción.",
+    "notFound": "No se encontró el recurso o no tienes acceso a él.",
+    "conflict": "El recurso cambió. Recarga e inténtalo de nuevo.",
+    "tooManyRequests": "Demasiadas solicitudes. Espera un momento.",
+    "unexpected": "Ocurrió un error inesperado. Inténtalo de nuevo.",
+    "unknownAuth": "error desconocido",
+    "noActiveSession": "No hay una sesión activa.",
+    "profile": "No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal."
+  },
+  "quantity": {
+    "required": "Indica una cantidad.",
+    "wholeNumbers": "Usa solo números enteros.",
+    "min": "La cantidad mínima es {min, number}.",
+    "max": "La cantidad máxima es {max, number}."
+  },
+  "auth": {
+    "redirectFailed": "No se pudo completar el inicio de sesión: {detail}",
+    "initFailed": "No se pudo inicializar el inicio de sesión: {detail}",
+    "unconfiguredBefore": "El inicio de sesión con Microsoft Entra ID no está configurado. Define",
+    "and": "y",
+    "signingIn": "Iniciando sesión…",
+    "signInTitle": "Iniciar sesión",
+    "mustSignIn": "Debes iniciar sesión para continuar.",
+    "signInWithMicrosoft": "Iniciar sesión con Microsoft",
+    "loadingProfile": "Cargando tu perfil…",
+    "dev": {
+      "title": "Inicio de sesión simulado",
+      "hint": "Solo para desarrollo y pruebas: elige con qué usuario de prueba entrar.",
+      "usersFailed": "No se pudo obtener la lista de usuarios de prueba. ¿La API corre con Auth:Mode=Dev?",
+      "user": "Usuario de prueba",
+      "enter": "Entrar",
+      "banner": "Modo de desarrollo: inicio de sesión simulado{user, select, none {} other { como {user}}}. No usar en producción."
+    }
+  },
+  "shell": {
+    "skipToContent": "Saltar al contenido",
+    "partnerConsole": "Consola del partner",
+    "selfService": "Portal de autoservicio",
+    "switchArea": "Cambiar de área",
+    "customerPortal": "Portal cliente",
+    "partnerConsoleShort": "Consola partner",
+    "myAccount": "Mi cuenta",
+    "organization": "Organización",
+    "customer": "Cliente:",
+    "role": "Rol: {role}",
+    "partnerTeam": "Equipo del partner: {roles}",
+    "signOut": "Cerrar sesión",
+    "cart": "Carrito",
+    "cartState": "{count, plural, =0 {vacío} one {producto} other {productos}}"
+  },
+  "nav": {
+    "home": "Inicio",
+    "marketplace": "Marketplace",
+    "solutions": "Soluciones",
+    "subscriptions": "Mis suscripciones",
+    "orders": "Pedidos",
+    "billing": "Facturación",
+    "summary": "Resumen",
+    "summaryDescription": "Guía de prueba y estado general",
+    "approvals": "Aprobaciones",
+    "approvalsDescription": "Pedidos de clientes por revisar",
+    "quotes": "Cotizaciones",
+    "quotesDescription": "Servicios profesionales solicitados",
+    "organizations": "Clientes y accesos",
+    "organizationsDescription": "Clientes CSP, usuarios y solicitudes",
+    "catalog": "Catálogo y precios",
+    "catalogDescription": "Productos del marketplace",
+    "useCases": "Soluciones",
+    "useCasesDescription": "Recomendaciones de licencias por caso de uso",
+    "sync": "Partner Center",
+    "syncDescription": "Sincronización con Microsoft",
+    "billingDescription": "Conciliación, rentabilidad y estados de cuenta"
+  },
+  "landing": {
+    "title": "Tus licencias Microsoft, en autoservicio",
+    "lead": "Compra, ajusta y controla Microsoft 365 y Azure de tu empresa desde un solo lugar, con el respaldo de tu proveedor.",
+    "goToPortal": "Ir al portal",
+    "trustCsp": "Proveedor de soluciones en la nube (CSP) de Microsoft",
+    "trustEntra": "Inicio de sesión con tu cuenta de Microsoft Entra ID",
+    "benefitsLabel": "Qué puedes hacer",
+    "buyTitle": "Compra en minutos",
+    "buyText": "Microsoft 365, Azure y complementos con precios en USD para tu empresa.",
+    "adjustTitle": "Ajusta tus licencias",
+    "adjustText": "Sube, baja o cancela respetando las reglas de Microsoft, sin tickets.",
+    "invoiceTitle": "Factura clara",
+    "invoiceText": "Tu cargo mensual de licencias y consumo de Azure, mes a mes.",
+    "recommendTitle": "Te recomendamos qué comprar",
+    "recommendText": "Elige tu caso de uso y te sugerimos las licencias y el servicio de implementación.",
+    "help": "¿Necesitas ayuda?"
+  },
+  "labels": {
+    "orderStatus": {
+      "Draft": "Borrador",
+      "PendingCustomerApproval": "Pendiente de aprobación del cliente",
+      "PendingPartnerReview": "En revisión del partner",
+      "Approved": "Aprobado",
+      "Rejected": "Rechazado",
+      "Cancelled": "Cancelado",
+      "Provisioning": "Aprovisionando en Microsoft",
+      "Provisioned": "Aprovisionado",
+      "ProvisioningFailed": "Aprovisionamiento con errores"
+    },
+    "lineKind": {
+      "NewSubscription": "Nueva suscripción",
+      "QuantityChange": "Cambio de cantidad",
+      "Cancellation": "Cancelación"
+    },
+    "role": {
+      "CustomerAdmin": "Administrador",
+      "CustomerUser": "Usuario"
+    },
+    "term": {
+      "P1M": "Mensual",
+      "P1Y": "Anual",
+      "P3Y": "Trienal",
+      "none": "Sin compromiso"
+    },
+    "cycle": {
+      "monthly": "pago mensual",
+      "annual": "pago anual",
+      "triennial": "pago trienal"
+    },
+    "termAndCycle": "{term} · {cycle}",
+    "priceUnit": "{perLicense, select, yes {por licencia / } other {/ }}{cycle, select, annual {año} triennial {3 años} other {mes}}",
+    "commitment": {
+      "P1M": "Compromiso mensual",
+      "P1Y": "Compromiso anual",
+      "P3Y": "Compromiso de 3 años",
+      "none": "Sin compromiso"
+    },
+    "kind": {
+      "Microsoft365License": "Microsoft 365 y licencias",
+      "AzurePlan": "Azure",
+      "AzureReservation": "Reservas de Azure",
+      "Software": "Software",
+      "ManagedService": "Servicios administrados"
+    }
+  }
+}

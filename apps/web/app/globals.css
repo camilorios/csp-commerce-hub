@@ -117,6 +117,10 @@ tr:last-child td { border-bottom: none; }
 .area-switch { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .area-switch a { padding: 0.35rem 0.75rem; text-decoration: none; color: var(--text); font-size: 0.9rem; }
 .area-switch a[aria-current="page"] { background: var(--brand); color: var(--brand-contrast); }
+.language-switch { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted); }
+.language-switch button { padding: 0.25rem 0.5rem; min-height: 2rem; font-size: 0.85rem; font-weight: 600; background: transparent; border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); }
+.language-switch button[aria-pressed="true"] { background: var(--brand); color: var(--brand-contrast); border-color: var(--brand); }
+.landing .language-switch { align-self: flex-end; }
 .cart-link { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; color: var(--text); font-weight: 600; }
 .cart-link .count { background: var(--brand); color: var(--brand-contrast); border-radius: 999px; font-size: 0.75rem; padding: 0 0.45rem; }
 .user-menu { position: relative; }

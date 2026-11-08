@@ -19,11 +19,13 @@
     "fuse.js": "7.5.0",
     "lucide-react": "1.66.0",
     "next": "^16.4.3",
+    "next-intl": "4.14.9",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
+    "@formatjs/icu-messageformat-parser": "3.5.22",
     "@playwright/test": "1.65.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",

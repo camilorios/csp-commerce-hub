@@ -1,4 +1,6 @@
-import { orderStatusLabel } from "../lib/format";
+"use client";
+
+import { useLabels } from "../lib/i18n";
 import type { OrderStatus } from "../lib/types";
 
 const tone: Record<OrderStatus, string> = {
@@ -14,5 +16,6 @@ const tone: Record<OrderStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: OrderStatus }) {
-  return <span className={`badge ${tone[status]}`}>{orderStatusLabel[status]}</span>;
+  const labels = useLabels();
+  return <span className={`badge ${tone[status]}`}>{labels.orderStatus(status)}</span>;
 }

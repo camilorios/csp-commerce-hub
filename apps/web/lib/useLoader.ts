@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import baseMessages from "../messages/es.json";
 import { ApiError } from "./api";
+import { useErrorMessage } from "./i18n";
 
 export interface Loaded<T> {
   data: T | null;
@@ -10,11 +12,14 @@ export interface Loaded<T> {
   reload: () => void;
 }
 
-/** User-facing message: API errors are translated; the portal's own validation errors (plain Error) keep their text. */
+/**
+ * Message in the base language (Spanish): API errors are translated; the portal's own validation errors (plain Error)
+ * keep their text. Components use `useErrorMessage()` from lib/i18n, which follows the active language.
+ */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.userMessage;
   if (e instanceof Error && e.name === "Error" && e.message) return e.message;
-  return "Ocurrió un error inesperado. Inténtalo de nuevo.";
+  return baseMessages.errors.unexpected;
 }
 
 const sameDeps = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
@@ -25,7 +30,8 @@ const sameDeps = (a: readonly unknown[], b: readonly unknown[]) => a.length === 
  * never returned, while a plain reload() keeps it visible until the new result arrives.
  */
 export function useLoader<T>(load: (() => Promise<T>) | null, deps: unknown[]): Loaded<T> {
-  const [result, setResult] = useState<{ deps: unknown[]; data: T | null; error: string | null } | null>(null);
+  const [result, setResult] = useState<{ deps: unknown[]; data: T | null; error: unknown } | null>(null);
+  const describe = useErrorMessage();
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -34,7 +40,7 @@ export function useLoader<T>(load: (() => Promise<T>) | null, deps: unknown[]): 
     const loadedFor = deps;
     load().then(
       (value) => { if (!cancelled) setResult({ deps: loadedFor, data: value, error: null }); },
-      (e) => { if (!cancelled) setResult({ deps: loadedFor, data: null, error: errorMessage(e) }); },
+      (e) => { if (!cancelled) setResult({ deps: loadedFor, data: null, error: e ?? new Error() }); },
     );
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- callers pass explicit deps
@@ -42,5 +48,11 @@ export function useLoader<T>(load: (() => Promise<T>) | null, deps: unknown[]): 
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const current = result && sameDeps(result.deps, deps) ? result : null;
-  return { data: current?.data ?? null, error: current?.error ?? null, loading: load !== null && current === null, reload };
+  return {
+    data: current?.data ?? null,
+    // Translated when shown, so a language change also applies to an error already on screen.
+    error: current?.error != null ? describe(current.error) : null,
+    loading: load !== null && current === null,
+    reload,
+  };
 }

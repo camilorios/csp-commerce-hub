@@ -1,0 +1,166 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "loadingPortal": "Loading the portal",
+    "loadingShort": "Loading",
+    "retry": "Try again",
+    "back": "Back",
+    "close": "Close",
+    "closeNotice": "Dismiss notice",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copiedToClipboard": "Copied to clipboard",
+    "copyFailed": "Couldn't copy; select the text and copy it manually.",
+    "discardChanges": "Discard unsaved changes?",
+    "less": "Fewer",
+    "more": "More",
+    "dash": "—"
+  },
+  "meta": {
+    "description": "CSP Direct Bill self-service portal"
+  },
+  "language": {
+    "label": "Language",
+    "switchTo": "Change the language to {language}"
+  },
+  "errors": {
+    "sessionExpired": "Your session has expired. Please sign in again.",
+    "forbidden": "You don't have permission to do this.",
+    "notFound": "The resource wasn't found or you don't have access to it.",
+    "conflict": "The resource changed. Reload and try again.",
+    "tooManyRequests": "Too many requests. Please wait a moment.",
+    "unexpected": "Something went wrong. Please try again.",
+    "unknownAuth": "unknown error",
+    "noActiveSession": "There is no active session.",
+    "profile": "Couldn't load your profile. Check that your account has access to the portal."
+  },
+  "quantity": {
+    "required": "Enter a quantity.",
+    "wholeNumbers": "Use whole numbers only.",
+    "min": "The minimum quantity is {min, number}.",
+    "max": "The maximum quantity is {max, number}."
+  },
+  "auth": {
+    "redirectFailed": "Sign-in couldn't be completed: {detail}",
+    "initFailed": "Sign-in couldn't be initialized: {detail}",
+    "unconfiguredBefore": "Sign-in with Microsoft Entra ID isn't configured. Set",
+    "and": "and",
+    "signingIn": "Signing in…",
+    "signInTitle": "Sign in",
+    "mustSignIn": "Sign in to continue.",
+    "signInWithMicrosoft": "Sign in with Microsoft",
+    "loadingProfile": "Loading your profile…",
+    "dev": {
+      "title": "Simulated sign-in",
+      "hint": "Development and testing only: choose which test user to sign in as.",
+      "usersFailed": "Couldn't get the list of test users. Is the API running with Auth:Mode=Dev?",
+      "user": "Test user",
+      "enter": "Sign in",
+      "banner": "Development mode: simulated sign-in{user, select, none {} other { as {user}}}. Do not use in production."
+    }
+  },
+  "shell": {
+    "skipToContent": "Skip to content",
+    "partnerConsole": "Partner console",
+    "selfService": "Self-service portal",
+    "switchArea": "Switch area",
+    "customerPortal": "Customer portal",
+    "partnerConsoleShort": "Partner console",
+    "myAccount": "My account",
+    "organization": "Organization",
+    "customer": "Customer:",
+    "role": "Role: {role}",
+    "partnerTeam": "Partner team: {roles}",
+    "signOut": "Sign out",
+    "cart": "Cart",
+    "cartState": "{count, plural, =0 {empty} one {item} other {items}}"
+  },
+  "nav": {
+    "home": "Home",
+    "marketplace": "Marketplace",
+    "solutions": "Solutions",
+    "subscriptions": "My subscriptions",
+    "orders": "Orders",
+    "billing": "Billing",
+    "summary": "Overview",
+    "summaryDescription": "Test guide and overall status",
+    "approvals": "Approvals",
+    "approvalsDescription": "Customer orders to review",
+    "quotes": "Quotes",
+    "quotesDescription": "Requested professional services",
+    "organizations": "Customers and access",
+    "organizationsDescription": "CSP customers, users and requests",
+    "catalog": "Catalog and pricing",
+    "catalogDescription": "Marketplace products",
+    "useCases": "Solutions",
+    "useCasesDescription": "License recommendations by use case",
+    "sync": "Partner Center",
+    "syncDescription": "Synchronization with Microsoft",
+    "billingDescription": "Reconciliation, profitability and statements"
+  },
+  "landing": {
+    "title": "Your Microsoft licenses, self-service",
+    "lead": "Buy, adjust and manage your company's Microsoft 365 and Azure from one place, backed by your provider.",
+    "goToPortal": "Go to the portal",
+    "trustCsp": "Microsoft Cloud Solution Provider (CSP)",
+    "trustEntra": "Sign in with your Microsoft Entra ID account",
+    "benefitsLabel": "What you can do",
+    "buyTitle": "Buy in minutes",
+    "buyText": "Microsoft 365, Azure and add-ons priced in USD for your company.",
+    "adjustTitle": "Adjust your licenses",
+    "adjustText": "Add, reduce or cancel within Microsoft's rules, no tickets.",
+    "invoiceTitle": "A clear invoice",
+    "invoiceText": "Your monthly license and Azure consumption charges, month by month.",
+    "recommendTitle": "We recommend what to buy",
+    "recommendText": "Pick your use case and we suggest the licenses and the implementation service.",
+    "help": "Need help?"
+  },
+  "labels": {
+    "orderStatus": {
+      "Draft": "Draft",
+      "PendingCustomerApproval": "Pending customer approval",
+      "PendingPartnerReview": "In partner review",
+      "Approved": "Approved",
+      "Rejected": "Rejected",
+      "Cancelled": "Cancelled",
+      "Provisioning": "Provisioning in Microsoft",
+      "Provisioned": "Provisioned",
+      "ProvisioningFailed": "Provisioning failed"
+    },
+    "lineKind": {
+      "NewSubscription": "New subscription",
+      "QuantityChange": "Quantity change",
+      "Cancellation": "Cancellation"
+    },
+    "role": {
+      "CustomerAdmin": "Administrator",
+      "CustomerUser": "User"
+    },
+    "term": {
+      "P1M": "Monthly",
+      "P1Y": "Annual",
+      "P3Y": "Three-year",
+      "none": "No commitment"
+    },
+    "cycle": {
+      "monthly": "billed monthly",
+      "annual": "billed annually",
+      "triennial": "billed every 3 years"
+    },
+    "termAndCycle": "{term} · {cycle}",
+    "priceUnit": "{perLicense, select, yes {per license / } other {/ }}{cycle, select, annual {year} triennial {3 years} other {month}}",
+    "commitment": {
+      "P1M": "Monthly commitment",
+      "P1Y": "Annual commitment",
+      "P3Y": "3-year commitment",
+      "none": "No commitment"
+    },
+    "kind": {
+      "Microsoft365License": "Microsoft 365 and licenses",
+      "AzurePlan": "Azure",
+      "AzureReservation": "Azure reservations",
+      "Software": "Software",
+      "ManagedService": "Managed services"
+    }
+  }
+}

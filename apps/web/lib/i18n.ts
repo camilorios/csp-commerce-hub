@@ -1,0 +1,96 @@
+"use client";
+
+import { useFormatter, useTranslations, type NumberFormatOptions } from "next-intl";
+import { useCallback, useMemo } from "react";
+import type { CatalogItem, CatalogItemKind, OrderLineKind, OrderStatus, OrganizationRole } from "./types";
+import { ApiError, apiErrorKey } from "./api";
+
+/**
+ * Formatting and shared labels in the active language (Diagnóstico UX-12). Numbers, currencies and dates go through
+ * next-intl's formatter, so they follow the formatting locale (PORTAL_LOCALE's region in the chosen language) and the
+ * configured time zone. Amounts use the currency of the data they come from; USD when the data has none.
+ */
+export function useFormat() {
+  const format = useFormatter();
+  return useMemo(() => {
+    const money = (value: number, currency: string = "USD") => format.number(value, { style: "currency", currency });
+    return {
+      money,
+      usd: (value: number) => money(value, "USD"),
+      /** Optional local-currency amount (only when the platform is configured with one). */
+      local: (value: number | null | undefined, currency: string | null | undefined) =>
+        value == null || !currency ? "—" : money(value, currency),
+      number: (value: number, options?: NumberFormatOptions) => format.number(value, options),
+      percent: (fraction: number) => format.number(fraction, { style: "percent", maximumFractionDigits: 1 }),
+      date: (iso: string | Date | null | undefined) => (iso ? format.dateTime(new Date(iso), { dateStyle: "medium" }) : "—"),
+      dateTime: (iso: string | Date | null | undefined) =>
+        iso ? format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }) : "—",
+      /** "Septiembre 2026" / "September 2026" for a billing period (UTC, the period's own calendar month). */
+      month: (iso: string) => {
+        const text = format.dateTime(new Date(iso), { month: "long", year: "numeric", timeZone: "UTC" });
+        return text.charAt(0).toUpperCase() + text.slice(1);
+      },
+      list: (items: string[]) => format.list(items, { type: "conjunction" }),
+    };
+  }, [format]);
+}
+
+export type Format = ReturnType<typeof useFormat>;
+
+const terms = ["P1M", "P1Y", "P3Y"] as const;
+const cycles = ["monthly", "annual", "triennial"] as const;
+const known = <T extends string>(list: readonly T[], value: string | null | undefined): value is T =>
+  !!value && (list as readonly string[]).includes(value);
+
+/** Labels of the domain's enumerations (order status, roles, terms, billing cycles, product kinds). */
+export function useLabels() {
+  const t = useTranslations("labels");
+  return useMemo(() => {
+    const term = (value: string | null | undefined) => (known(terms, value) ? t(`term.${value}`) : value ?? "");
+    const cycle = (value: string | null | undefined) => (known(cycles, value) ? t(`cycle.${value}`) : "");
+    return {
+      orderStatus: (s: OrderStatus) => t(`orderStatus.${s}`),
+      lineKind: (k: OrderLineKind) => t(`lineKind.${k}`),
+      role: (r: OrganizationRole) => t(`role.${r}`),
+      kind: (k: CatalogItemKind) => t(`kind.${k}`),
+      term,
+      cycle,
+      /** "Mensual · pago mensual" from a subscription's term and billing cycle (either may be missing). */
+      termAndCycle: (termDuration: string | null, billingCycle: string | null) => {
+        const parts = [termDuration ? term(termDuration) : "", billingCycle && billingCycle !== "triennial" ? cycle(billingCycle) : ""].filter(Boolean);
+        return parts.length === 2 ? t("termAndCycle", { term: parts[0], cycle: parts[1] }) : parts.join("");
+      },
+      /** Variant of a product: "Mensual", "Anual · pago mensual" (a monthly term or no cycle shows only the term). */
+      variant: (i: Pick<CatalogItem, "termDuration" | "billingCycle">) => {
+        const name = known(terms, i.termDuration) ? t(`term.${i.termDuration}`) : t("term.none");
+        if (i.termDuration === "P1M" || !i.billingCycle || i.billingCycle === "none") return name;
+        return t("termAndCycle", { term: name, cycle: known(cycles, i.billingCycle) ? t(`cycle.${i.billingCycle}`) : i.billingCycle });
+      },
+      /** "por licencia / mes", "por licencia / año" (Azure plans are not per license). */
+      priceUnit: (i: Pick<CatalogItem, "billingCycle" | "kind">) =>
+        t("priceUnit", { perLicense: i.kind === "AzurePlan" ? "no" : "yes", cycle: i.billingCycle ?? "monthly" }),
+      commitment: (termDuration: string | null) => t(known(terms, termDuration) ? `commitment.${termDuration}` : "commitment.none"),
+    };
+  }, [t]);
+}
+
+export type Labels = ReturnType<typeof useLabels>;
+
+/**
+ * User-facing message for an error in the active language: API validation details and conflict titles come from the
+ * server as they are; other API errors get a generic message; the portal's own validation errors (plain Error, already
+ * translated where they were thrown) keep their text.
+ */
+export function useErrorMessage(): (e: unknown) => string {
+  const t = useTranslations("errors");
+  return useCallback((e: unknown) => {
+    if (e instanceof ApiError) {
+      const details = Object.values(e.problem?.errors ?? {}).flat();
+      if (details.length > 0) return details.join(" ");
+      if (e.status === 409 && e.problem?.title) return e.problem.title;
+      return t(apiErrorKey(e.status));
+    }
+    if (e instanceof Error && e.name === "Error" && e.message) return e.message;
+    return t("unexpected");
+  }, [t]);
+}

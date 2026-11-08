@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { render } from "../../test/intl";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -42,10 +43,21 @@ describe("QuantityInput", () => {
     expect(screen.getByTestId("value")).toHaveTextContent("inválido");
   });
 
+  it("shows its errors and controls in English", async () => {
+    render(<Harness min={5} max={300} />, { language: "en" });
+    const input = screen.getByRole("textbox", { name: "Cantidad" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "1,5");
+    expect(screen.getByRole("alert")).toHaveTextContent("Use whole numbers only.");
+    expect(screen.getByRole("button", { name: "Fewer" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
+  });
+
   it("validates text", () => {
-    expect(quantityError("", 1, 10)).toBe("Indica una cantidad.");
-    expect(quantityError("1.5", 1, 10)).toBe("Usa solo números enteros.");
-    expect(quantityError("0", 1, 10)).toBe("La cantidad mínima es 1.");
+    expect(quantityError("", 1, 10)).toEqual({ key: "required" });
+    expect(quantityError("1.5", 1, 10)).toEqual({ key: "wholeNumbers" });
+    expect(quantityError("0", 1, 10)).toEqual({ key: "min", min: 1 });
+    expect(quantityError("11", 1, 10)).toEqual({ key: "max", max: 10 });
     expect(quantityError("10", 1, 10)).toBeNull();
   });
 });

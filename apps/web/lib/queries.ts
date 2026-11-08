@@ -4,7 +4,8 @@ import { useMutation, useMutationState, useQuery, useQueryClient, type UseQueryR
 import { ensureDraft } from "./api";
 import { useSession } from "./session";
 import type { Order } from "./types";
-import { errorMessage, type Loaded } from "./useLoader";
+import { useErrorMessage } from "./i18n";
+import type { Loaded } from "./useLoader";
 
 /**
  * Shared server data through TanStack Query (Diagnóstico 4.2): the catalog, categories, the user's cart and
@@ -21,11 +22,12 @@ export const queryKeys = {
 
 const addToCartKey = (organizationId: string | null) => ["addToCart", organizationId] as const;
 
-/** Adapts a query to the { data, error, loading, reload } shape the pages use. */
-export function toLoaded<T>(q: UseQueryResult<T>, enabled = true): Loaded<T> {
+/** Adapts a query to the { data, error, loading, reload } shape the pages use; errors in the active language. */
+export function useLoaded<T>(q: UseQueryResult<T>, enabled = true): Loaded<T> {
+  const describe = useErrorMessage();
   return {
     data: q.data ?? null,
-    error: q.error ? errorMessage(q.error) : null,
+    error: q.error ? describe(q.error) : null,
     loading: enabled && q.isPending,
     reload: () => void q.refetch(),
   };
@@ -39,7 +41,7 @@ export function useCatalog(): Loaded<Awaited<ReturnType<ReturnType<typeof useSes
     enabled: !!organizationId,
     staleTime: 5 * 60_000,
   });
-  return toLoaded(q, !!organizationId);
+  return useLoaded(q, !!organizationId);
 }
 
 /** Use-case recommendations with the catalog items each license matches for this organization (Diagnóstico 4.4). */
@@ -51,12 +53,12 @@ export function useUseCases() {
     enabled: !!organizationId,
     staleTime: 5 * 60_000,
   });
-  return toLoaded(q, !!organizationId);
+  return useLoaded(q, !!organizationId);
 }
 
 export function useCategories() {
   const { api } = useSession();
-  return toLoaded(useQuery({ queryKey: queryKeys.categories(), queryFn: () => api.categories(), staleTime: 5 * 60_000 }));
+  return useLoaded(useQuery({ queryKey: queryKeys.categories(), queryFn: () => api.categories(), staleTime: 5 * 60_000 }));
 }
 
 /** The signed-in user's own cart (their draft order), or null when they have none yet. */
@@ -67,7 +69,7 @@ export function useDraft() {
     queryFn: async () => (await api.orders(organizationId!, "Draft"))[0] ?? null,
     enabled: !!organizationId,
   });
-  return toLoaded(q, !!organizationId);
+  return useLoaded(q, !!organizationId);
 }
 
 export function useSubscriptions() {
@@ -77,7 +79,7 @@ export function useSubscriptions() {
     queryFn: () => api.subscriptions(organizationId!),
     enabled: !!organizationId,
   });
-  return toLoaded(q, !!organizationId);
+  return useLoaded(q, !!organizationId);
 }
 
 /** Cart cache helpers for pages that change the cart through other endpoints. */

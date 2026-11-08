@@ -2,6 +2,7 @@
 
 import { InteractionRequiredAuthError, InteractionStatus } from "@azure/msal-browser";
 import { useIsAuthenticated, useMsal } from "@azure/msal-react";
+import { useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 /**
@@ -37,10 +38,11 @@ export function AuthTestProvider({ value, children }: { value: PortalAuth; child
 export function MsalAuthBridge({ apiScope, children }: { apiScope: string; children: ReactNode }) {
   const { instance, inProgress } = useMsal();
   const signedIn = useIsAuthenticated();
+  const t = useTranslations("errors");
 
   const getToken = useCallback(async () => {
     const account = instance.getActiveAccount();
-    if (!account) throw new Error("No hay una sesión activa.");
+    if (!account) throw new Error(t("noActiveSession"));
     const request = { scopes: [apiScope], account };
     try {
       return (await instance.acquireTokenSilent(request)).accessToken;
@@ -50,7 +52,7 @@ export function MsalAuthBridge({ apiScope, children }: { apiScope: string; child
       }
       throw e;
     }
-  }, [instance, apiScope]);
+  }, [instance, apiScope, t]);
 
   const value = useMemo<PortalAuth>(() => ({
     simulated: false,
@@ -98,6 +100,7 @@ interface DevAuth extends PortalAuth {
  */
 export function DevAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState(readDevUser);
+  const t = useTranslations("errors");
 
   const value = useMemo<DevAuth>(() => ({
     simulated: true,
@@ -117,7 +120,7 @@ export function DevAuthProvider({ children }: { children: ReactNode }) {
       window.location.replace(`${window.location.origin}/`);
     },
     getToken: async () => {
-      if (!user) throw new Error("No hay una sesión activa.");
+      if (!user) throw new Error(t("noActiveSession"));
       return devToken(user.key);
     },
     choose: (chosen) => {
@@ -129,7 +132,7 @@ export function DevAuthProvider({ children }: { children: ReactNode }) {
       }
       setUser(next);
     },
-  }), [user]);
+  }), [user, t]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -41,12 +41,14 @@ builder.Services.AddNotifications();
 builder.Services.AddSingleton<AppInstance>();
 builder.Services.AddHostedService<InstanceHeartbeatService>();
 
-// Browser clients (the portal) call the API cross-origin with bearer tokens; no cookies are accepted.
+// Browser clients (the portal) call the API cross-origin with bearer tokens; no cookies are accepted. Every verb the
+// API maps must be listed here or the browser blocks it (Diagnóstico v2 V2-01: PATCH was missing and broke editing a
+// cart line); PortalSupportTests checks the list against the mapped endpoints.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
     .WithHeaders("Authorization", "Content-Type", "X-Correlation-ID")
-    .WithMethods("GET", "POST", "PUT", "DELETE")
+    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
     .WithExposedHeaders("X-Correlation-ID")));
 
 builder.Services.AddPlatformDatabase(builder.Configuration);

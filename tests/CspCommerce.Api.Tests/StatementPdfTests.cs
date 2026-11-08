@@ -122,7 +122,7 @@ public sealed class StatementPdfTests : IDisposable
         Assert.Contains("US$110.00", text);
         Assert.Contains("-US$7.60", text);
         Assert.Contains("US$160.00", text); // total of the month
-        Assert.Contains("no es un documento fiscal", text);
+        Assert.Contains("Este documento no es una factura fiscal", text);
         // Never cost, margin or pricing basis.
         Assert.DoesNotContain("43.21", text);
         Assert.DoesNotContain("8.64", text);
@@ -174,16 +174,27 @@ public sealed class StatementPdfTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync(url)).StatusCode);
     }
 
-    [Fact]
-    public async Task IssuedStatement_ShowsFelAuthorization()
+    [Theory]
+    [InlineData(StatementStatus.Approved)]
+    [InlineData(StatementStatus.Issued)]
+    public async Task Pdf_IsAlwaysAStatementOfAccount_NeverATaxInvoice(StatementStatus status)
     {
-        var (org, _, statement) = await SeedAsync(StatementStatus.Issued);
+        // Diagnóstico v2 V2-02 (owner's decision): the PDF is a statement of account, not the legal invoice, also once issued.
+        var (org, _, statement) = await SeedAsync(status);
 
-        var text = Text(await _factory.CreateClientAs(_customer).GetByteArrayAsync($"/api/v1/organizations/{org.Id}/statements/{statement.Id}/pdf"));
+        var bytes = await _factory.CreateClientAs(_customer).GetByteArrayAsync($"/api/v1/organizations/{org.Id}/statements/{statement.Id}/pdf");
+        var text = Text(bytes);
 
-        Assert.Contains("Factura emitida", text);
-        Assert.Contains("FEL-AUTH-123", text);
-        Assert.Contains("Documento tributario certificado (FEL).", text);
+        Assert.Contains("Estado de cuenta", text);
+        Assert.Contains("Este documento no es una factura fiscal", text);
+        Assert.DoesNotContain("Factura emitida", text);
+        Assert.DoesNotContain("Documento tributario", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tributari", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("FEL", text);
+        Assert.DoesNotContain("FEL-AUTH-123", text);
+        // The document metadata says the same.
+        using var pdf = PdfDocument.Open(bytes);
+        Assert.StartsWith("Estado de cuenta ", pdf.Information.Title);
     }
 
     [Fact]

@@ -112,6 +112,7 @@ Para usar Entra ID real en local, omite `Auth__Mode` y `PORTAL_AUTH_MODE` y sigu
 dotnet format CspCommerceHub.slnx --verify-no-changes
 dotnet test CspCommerceHub.slnx                      # SQLite; CSPCH_TEST_POSTGRES=<cadena> para PostgreSQL
 cd apps/web && npm run lint && npx tsc --noEmit && npx vitest run
+cd apps/web && E2E_POSTGRES="Host=localhost;Port=5432;Database=cspch_e2e;Username=cspch;Password=<local>" npm run e2e   # Playwright + axe
 ```
 
 Estrategia completa en [TEST-STRATEGY.md](docs/testing/TEST-STRATEGY.md).

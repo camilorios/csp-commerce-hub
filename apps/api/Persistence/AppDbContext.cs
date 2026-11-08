@@ -28,6 +28,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<PartnerInvoice> PartnerInvoices => Set<PartnerInvoice>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
+    public DbSet<BillingImportRun> BillingImportRuns => Set<BillingImportRun>();
     public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
     public DbSet<StatementLine> StatementLines => Set<StatementLine>();
     public DbSet<UseCase> UseCases => Set<UseCase>();
@@ -351,6 +352,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Error).HasMaxLength(2000);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.InvoiceNumber).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<BillingImportRun>(b =>
+        {
+            b.ToTable("billing_import_runs");
+            b.Property(x => x.Trigger).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.Period).HasMaxLength(7);
+            b.Property(x => x.ScheduleKey).HasMaxLength(32);
+            b.Property(x => x.Details).HasMaxLength(4000);
+            b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.ScheduleKey).IsUnique();
+            b.HasIndex(x => new { x.Period, x.Trigger, x.Status });
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 

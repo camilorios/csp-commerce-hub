@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useErrorMessage, useFormat } from "../../../../lib/i18n";
 import { isFinance } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
-import type { PartnerInvoice, Statement } from "../../../../lib/types";
+import type { BillingImportRun, PartnerInvoice, Statement } from "../../../../lib/types";
 import { useLoader } from "../../../../lib/useLoader";
 
 type Message = { ok: boolean; text: string } | null;
@@ -75,6 +75,7 @@ export default function BillingPage() {
         </form>
         <p className="muted small">{t("upload.hint")}</p>
       </section>
+      <AutoImportPanel onImported={invoices.reload} />
       <h2 className="mt-6">{t("graph.title")}</h2>
       <p className="muted small">{t("graph.lead")}</p>
       <form className="actions" onSubmit={(e) => { e.preventDefault(); void act(() => api.registerInvoice(number), t("registered")); setNumber(""); }}>
@@ -117,6 +118,89 @@ export default function BillingPage() {
       )}
       {selected && <InvoicePanel key={selected.id} invoice={selected} />}
     </>
+  );
+}
+
+const runBadge: Record<BillingImportRun["status"], string> = {
+  Running: "warn",
+  Succeeded: "ok",
+  NoNewInvoices: "",
+  CompletedWithErrors: "warn",
+  Failed: "bad",
+};
+
+/** Monthly import from Partner Center (Graph billed reconciliation v2): schedule, run log and manual relaunch. */
+function AutoImportPanel({ onImported }: { onImported: () => void }) {
+  const { api } = useSession();
+  const status = useLoader(() => api.billingImportRuns(), [api]);
+  const [message, setMessage] = useState<Message>(null);
+  const [busy, setBusy] = useState(false);
+  const t = useTranslations("billing.auto");
+  const format = useFormat();
+  const errorMessage = useErrorMessage();
+  const s = status.data;
+
+  async function start() {
+    setMessage(null);
+    setBusy(true);
+    try {
+      await api.startBillingImport();
+      setMessage({ ok: true, text: t("started") });
+      status.reload();
+      onImported();
+    } catch (e) {
+      setMessage({ ok: false, text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card mt-6" aria-labelledby="auto-import-title">
+      <h2 id="auto-import-title" className="mt-0">{t("title")}</h2>
+      {status.error && <p className="alert" role="alert">{status.error}</p>}
+      {s && (
+        <>
+          <p>
+            <span className={`badge ${s.enabled && s.graphEnabled ? "ok" : "warn"}`}>{s.enabled && s.graphEnabled ? t("on") : t("off")}</span>{" "}
+            {s.enabled && s.graphEnabled
+              ? t("schedule", { day: s.dayOfMonth, hour: s.hourUtc, publish: s.publishStatements ? "yes" : "no" })
+              : !s.graphEnabled ? t("needsGraph") : t("disabled")}
+          </p>
+          {s.nextAttemptAt && <p className="muted small">{t("next", { date: format.date(s.nextAttemptAt) })}</p>}
+        </>
+      )}
+      <div className="actions">
+        <button onClick={start} disabled={busy || !s?.graphEnabled}>{busy ? t("starting") : t("runNow")}</button>
+        <button onClick={() => { status.reload(); onImported(); }}>{t("refresh")}</button>
+      </div>
+      <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
+      {s && s.runs.length > 0 && (
+        <div className="table-wrap mt-3">
+          <table>
+            <caption className="sr-only">{t("runsCaption")}</caption>
+            <thead>
+              <tr><th scope="col">{t("colStarted")}</th><th scope="col">{t("colTrigger")}</th><th scope="col">{t("colPeriod")}</th><th scope="col">{t("colStatus")}</th><th scope="col" className="num">{t("colImported")}</th><th scope="col">{t("colDetails")}</th></tr>
+            </thead>
+            <tbody>
+              {s.runs.map((r) => (
+                <tr key={r.id}>
+                  <td>{format.date(r.startedAt)}</td>
+                  <td>{t(`trigger.${r.trigger}`)}</td>
+                  <td>{r.period}</td>
+                  <td><span className={`badge ${runBadge[r.status]}`}>{t(`status.${r.status}`)}</span></td>
+                  <td className="num">{r.invoicesImported}</td>
+                  <td>
+                    {r.details && <div className="small pre-line">{r.details}</div>}
+                    {r.error && <div className="alert small">{r.error}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

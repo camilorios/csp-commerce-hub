@@ -110,6 +110,9 @@ jobs:
                partnerCenterWriteTenantIds="${{ vars.PARTNER_CENTER_WRITE_TENANT_IDS }}" \
                partnerCenterAttestationAccepted="${{ vars.PARTNER_CENTER_ATTESTATION_ACCEPTED || 'false' }}" \
                billingEnabled="${{ vars.BILLING_ENABLED || 'false' }}" \
+               billingAutoImportEnabled="${{ vars.BILLING_AUTO_IMPORT_ENABLED || 'false' }}" \
+               billingAutoImportDayOfMonth="${{ vars.BILLING_AUTO_IMPORT_DAY || '9' }}" \
+               billingAutoImportPublishStatements="${{ vars.BILLING_AUTO_IMPORT_PUBLISH || 'false' }}" \
                billingStatementTenantIds="${{ vars.BILLING_STATEMENT_TENANT_IDS }}" \
                customerSelfService="${{ vars.CUSTOMER_SELF_SERVICE || 'false' }}" \
                apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none

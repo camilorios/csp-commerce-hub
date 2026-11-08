@@ -16,6 +16,13 @@ public interface IPartnerCenterClient
 
     IAsyncEnumerable<PcAvailability> GetAvailabilitiesAsync(string productId, string skuId, string country, string correlationId, CancellationToken ct);
 
+    /// <summary>
+    /// The partner's invoices (<c>GET /v1/invoices</c>), used only to discover the newest invoice number for the monthly
+    /// billing import. Microsoft documents this API for new commerce only up to 2025-05-15, so callers must treat an
+    /// error or an empty list as "unknown" and fall back to invoices registered by Finance.
+    /// </summary>
+    IAsyncEnumerable<PcInvoice> GetInvoicesAsync(string correlationId, CancellationToken ct);
+
     /// <summary>The full subscription resource, as required by PATCH (Partner Center replaces the whole resource).</summary>
     Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct);
 
@@ -55,6 +62,9 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
 
     public IAsyncEnumerable<PcAvailability> GetAvailabilitiesAsync(string productId, string skuId, string country, string correlationId, CancellationToken ct) =>
         PageAsync<PcAvailability>($"products/{Uri.EscapeDataString(productId)}/skus/{Uri.EscapeDataString(skuId)}/availabilities?country={Uri.EscapeDataString(country)}", correlationId, ct);
+
+    public IAsyncEnumerable<PcInvoice> GetInvoicesAsync(string correlationId, CancellationToken ct) =>
+        PageAsync<PcInvoice>("invoices", correlationId, ct);
 
     public async Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct)
     {

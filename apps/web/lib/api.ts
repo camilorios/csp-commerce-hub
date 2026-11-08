@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -178,6 +178,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       if (invoiceNumber?.trim()) form.append("invoiceNumber", invoiceNumber.trim());
       return request<PartnerInvoice>("POST", "/api/v1/billing/invoices/upload", form);
     },
+    billingImportRuns: () => request<BillingAutoImportStatus>("GET", "/api/v1/billing/import-runs"),
+    startBillingImport: () => request<BillingImportRun>("POST", "/api/v1/billing/import-runs"),
     reconciliation: (id: string) => request<ReconciliationSummary>("GET", `/api/v1/billing/invoices/${id}/reconciliation`),
     generateStatements: (id: string) => request<GenerationResult>("POST", `/api/v1/billing/invoices/${id}/statements`),
     profitability: (id: string) => request<ProfitabilityRow[]>("GET", `/api/v1/billing/invoices/${id}/profitability`),

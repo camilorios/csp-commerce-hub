@@ -128,6 +128,10 @@ export type StatementStatus = S["StatementStatus"];
 
 export type PartnerInvoice = S["PartnerInvoiceDto"];
 
+export type BillingAutoImportStatus = S["BillingAutoImportStatusDto"];
+
+export type BillingImportRun = S["BillingImportRunDto"];
+
 export type ReconciliationSummary = S["ReconciliationSummaryDto"];
 
 export type ProfitabilityRow = S["ProfitabilityRow"];

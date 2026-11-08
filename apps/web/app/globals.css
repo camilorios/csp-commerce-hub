@@ -532,3 +532,8 @@ tr[aria-current="true"] td { background: var(--brand-50); }
 .request-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); color: var(--text); padding: 0.75rem; border-radius: var(--r-md); font-size: 0.85rem; }
 .access-alt summary { cursor: pointer; color: var(--brand-text, var(--brand)); }
 .access-alt[open] summary { margin-bottom: 0.5rem; }
+
+/* Multi-line run details in the billing console. */
+.pre-line {
+  white-space: pre-line;
+}

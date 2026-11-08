@@ -92,6 +92,10 @@ public static class BillingEndpoints
         services.AddOptions<BillingOptions>().BindConfiguration(BillingOptions.Section)
             .Validate(o => o.StatementTenantIds is null || o.StatementTenantIds.All(id => Guid.TryParse(id, out _)),
                 "Billing:StatementTenantIds must contain tenant GUIDs.")
+            .Validate(o => o.AutoImport.DayOfMonth is >= 1 and <= 28, "Billing:AutoImport:DayOfMonth must be between 1 and 28.")
+            .Validate(o => o.AutoImport.HourUtc is >= 0 and <= 23, "Billing:AutoImport:HourUtc must be between 0 and 23.")
+            .Validate(o => o.AutoImport.LookbackDays is >= 1 and <= 366, "Billing:AutoImport:LookbackDays must be between 1 and 366.")
+            .Validate(o => o.AutoImport.CheckInterval > TimeSpan.Zero, "Billing:AutoImport:CheckInterval must be positive.")
             .ValidateOnStart();
         services.AddSingleton<IGraphTokenProvider, AzureIdentityGraphTokenProvider>();
         services.AddTransient<GraphAuthHandler>();
@@ -115,6 +119,9 @@ public static class BillingEndpoints
         services.AddSingleton<StatementPdfRenderer>();
         services.AddSingleton<BillingQueue>();
         services.AddHostedService<BillingWorker>();
+        services.AddScoped<BillingAutoImportService>();
+        services.AddSingleton<BillingImportQueue>();
+        services.AddHostedService<BillingAutoImportWorker>();
         return services;
     }
 
@@ -128,6 +135,10 @@ public static class BillingEndpoints
             .WithSummary("Carga la conciliación de factura (NCE) descargada de Partner Center (.csv, .zip, .gz o JSON lines).")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ReconciliationFile.MaxUploadBytes),
                 new Microsoft.AspNetCore.Mvc.RequestFormLimitsAttribute { MultipartBodyLengthLimit = ReconciliationFile.MaxUploadBytes });
+        finance.MapGet("/import-runs", ImportRunsAsync).Produces<BillingAutoImportStatusDto>().RequireAuthorization(Policies.PartnerStaff)
+            .WithSummary("Estado de la importación mensual automática y sus últimas ejecuciones.");
+        finance.MapPost("/import-runs", StartImportRunAsync).Produces<BillingImportRunDto>(StatusCodes.Status202Accepted).RequireAuthorization(Policies.ManageFinance)
+            .WithSummary("Lanza ahora la importación desde Partner Center/Graph (la misma del job mensual).");
         finance.MapPost("/invoices/{id:guid}/ingest", IngestAsync).Produces<PartnerInvoiceDto>().RequireAuthorization(Policies.ManageFinance);
         finance.MapGet("/invoices/{id:guid}/reconciliation", ReconciliationAsync).Produces<ReconciliationSummaryDto>().RequireAuthorization(Policies.PartnerStaff);
         finance.MapPost("/invoices/{id:guid}/statements", GenerateAsync).Produces<StatementGenerationResult>().RequireAuthorization(Policies.ManageFinance);
@@ -289,6 +300,45 @@ public static class BillingEndpoints
         await db.SaveChangesAsync(ct);
         await queue.EnqueueAsync(id, ct);
         return Results.Accepted($"/api/v1/billing/invoices", ToDto(invoice));
+    }
+
+    private static async Task<IResult> ImportRunsAsync(AppDbContext db, BillingAutoImportService imports, IOptions<BillingOptions> options, CancellationToken ct)
+    {
+        var o = options.Value;
+        // A handful of rows per month; ordered in memory for provider portability (SQLite cannot order DateTimeOffset).
+        var runs = (await db.BillingImportRuns.AsNoTracking().ToListAsync(ct)).OrderByDescending(r => r.StartedAt).Take(24).ToList();
+        return Results.Ok(new BillingAutoImportStatusDto(
+            o.AutoImport.Enabled, o.Enabled, o.AutoImport.DiscoverInvoices, o.AutoImport.DayOfMonth, o.AutoImport.HourUtc,
+            o.AutoImport.GenerateDrafts, o.AutoImport.PublishStatements, await imports.NextAttemptAsync(db, ct),
+            runs.Select(BillingAutoImportService.ToDto).ToList()));
+    }
+
+    /// <summary>Manual relaunch from the console; works whether or not the schedule is on, but needs Graph (Billing:Enabled).</summary>
+    private static async Task<IResult> StartImportRunAsync(AppDbContext db, BillingImportQueue queue, IOptions<BillingOptions> options,
+        ICurrentUser user, TimeProvider clock, Operations.AppInstance instance, CancellationToken ct)
+    {
+        if (!options.Value.Enabled)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "The automatic import needs Microsoft Graph (Billing:Enabled=true and the permission PartnerBilling.Read.All). Upload the reconciliation file instead.");
+        }
+        if (await db.BillingImportRuns.AnyAsync(r => r.Status == BillingImportStatus.Running, ct))
+        {
+            return Conflict("An import is already running.");
+        }
+        var now = clock.GetUtcNow();
+        var run = new BillingImportRun
+        {
+            Trigger = BillingImportTrigger.Manual,
+            Period = BillingAutoImportService.PeriodFor(now),
+            StartedAt = now,
+            RequestedBy = user.ObjectId,
+            OwnerInstanceId = instance.Id,
+        };
+        db.BillingImportRuns.Add(run);
+        await db.SaveChangesAsync(ct);
+        await queue.EnqueueAsync(run.Id, ct);
+        return Results.Accepted("/api/v1/billing/import-runs", BillingAutoImportService.ToDto(run));
     }
 
     private static async Task<IResult> ReconciliationAsync(Guid id, AppDbContext db, CancellationToken ct)

@@ -8,6 +8,9 @@ const fixture = path.resolve(__dirname, "../../../tests/CspCommerce.Api.Tests/Fi
 test("facturación: cargar la conciliación de Partner Center sin permiso de Graph", async ({ page }) => {
   await signInAs(page, users.partnerAdmin, "/portal/admin/billing");
   await expect(page.getByRole("heading", { name: "Cargar la conciliación de Partner Center" })).toBeVisible();
+  // The monthly import is off by default and needs Graph: the card says so and the manual relaunch is disabled.
+  await expect(page.getByRole("heading", { name: "Importación automática mensual" })).toBeVisible();
+  await expect(page.getByText("Inactiva", { exact: true })).toBeVisible();
   await expectAccessible(page, "facturación (carga)");
 
   await page.getByLabel("Archivo de conciliación de la factura").setInputFiles(fixture);

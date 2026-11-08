@@ -1107,6 +1107,37 @@
     "source": {
       "Upload": "Archivo cargado: {file}",
       "Graph": "Microsoft Graph"
+    },
+    "auto": {
+      "title": "Importación automática mensual",
+      "on": "Activa",
+      "off": "Inactiva",
+      "schedule": "Cada mes desde el día {day} a las {hour}:00 UTC: busca la factura nueva en Partner Center, descarga su conciliación y genera los estados de cuenta {publish, select, yes {y los publica en el autoservicio} other {en borrador para aprobar}}. Reintenta una vez al día hasta fin de mes si la factura aún no está.",
+      "disabled": "La programación está desactivada (Billing:AutoImport:Enabled=false). Puedes lanzarla manualmente o cargar el archivo.",
+      "needsGraph": "Necesita el permiso de Microsoft Graph PartnerBilling.Read.All y Billing:Enabled=true. Mientras tanto, carga el archivo de conciliación.",
+      "next": "Próximo intento: {date}",
+      "runNow": "Importar ahora",
+      "starting": "Iniciando…",
+      "refresh": "Actualizar",
+      "started": "Importación iniciada. Actualiza en unos minutos.",
+      "runsCaption": "Ejecuciones de la importación",
+      "colStarted": "Inicio",
+      "colTrigger": "Origen",
+      "colPeriod": "Mes",
+      "colStatus": "Estado",
+      "colImported": "Facturas importadas",
+      "colDetails": "Detalle",
+      "trigger": {
+        "Scheduled": "Programada",
+        "Manual": "Manual"
+      },
+      "status": {
+        "Running": "En curso",
+        "Succeeded": "Completada",
+        "NoNewInvoices": "Sin facturas nuevas",
+        "CompletedWithErrors": "Con errores",
+        "Failed": "Error"
+      }
     }
   },
   "accessRequest": {

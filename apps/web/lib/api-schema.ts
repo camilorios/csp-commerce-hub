@@ -2215,6 +2215,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/import-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado de la importación mensual automática y sus últimas ejecuciones. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BillingAutoImportStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Lanza ahora la importación desde Partner Center/Graph (la misma del job mensual). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BillingImportRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/invoices/{id}/ingest": {
         parameters: {
             query?: never;
@@ -2749,6 +2805,49 @@ export interface components {
             organizationName: null | string;
             justification: null | string;
         };
+        BillingAutoImportStatusDto: {
+            enabled: boolean;
+            graphEnabled: boolean;
+            discoverInvoices: boolean;
+            /** Format: int32 */
+            dayOfMonth: number;
+            /** Format: int32 */
+            hourUtc: number;
+            generateDrafts: boolean;
+            publishStatements: boolean;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
+            runs: components["schemas"]["BillingImportRunDto"][];
+        };
+        BillingImportRunDto: {
+            /** Format: uuid */
+            id: string;
+            trigger: components["schemas"]["BillingImportTrigger"];
+            status: components["schemas"]["BillingImportStatus"];
+            period: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: int32 */
+            invoicesFound: number;
+            /** Format: int32 */
+            invoicesImported: number;
+            /** Format: int32 */
+            invoicesSkipped: number;
+            /** Format: int32 */
+            invoicesFailed: number;
+            /** Format: int32 */
+            statementsGenerated: number;
+            /** Format: int32 */
+            statementsPublished: number;
+            details: null | string;
+            error: null | string;
+        };
+        /** @enum {unknown} */
+        BillingImportStatus: "Running" | "Succeeded" | "NoNewInvoices" | "CompletedWithErrors" | "Failed";
+        /** @enum {unknown} */
+        BillingImportTrigger: "Scheduled" | "Manual";
         CatalogItemAdminDto: {
             /** Format: uuid */
             id: string;

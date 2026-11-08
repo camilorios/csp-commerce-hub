@@ -21,6 +21,12 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     public ConcurrentDictionary<Guid, List<PcSubscription>> Subscriptions { get; } = new();
     public List<(string Country, string View, PcProduct Product)> Products { get; } = [];
 
+    /// <summary>Invoices served by <c>GET /v1/invoices</c> (monthly import discovery).</summary>
+    public List<PcInvoice> Invoices { get; } = [];
+
+    /// <summary>When set, <c>GET /v1/invoices</c> fails with this status (Microsoft retired it for new commerce after 2025-05-15).</summary>
+    public HttpStatusCode? InvoicesFailure { get; set; }
+
     /// <summary>Billed reconciliation records served through the Graph export flow (gzip JSON lines blob).</summary>
     public List<object> ReconciliationRecords { get; } = [];
 
@@ -271,6 +277,11 @@ public sealed class FakePartnerCenter : HttpMessageHandler
             return Page(Availabilities.TryGetValue($"{pid}/{skuId}", out var list) ? list : [], 0, int.MaxValue, null);
         }
 
+        if (path.EndsWith("/v1/invoices", StringComparison.Ordinal))
+        {
+            return InvoicesFailure is { } failure ? Error(failure, 400017, "Invoices are not available") : Page(Invoices, 0, int.MaxValue, null);
+        }
+
         if (path.EndsWith("/v1/products", StringComparison.Ordinal))
         {
             var items = Products.Where(p => p.Country == query["country"] && p.View == query["targetView"]).Select(p => p.Product).ToList();
@@ -321,4 +332,12 @@ public sealed class RecordingRetryDelay : IRetryDelay
         Delays.Enqueue(delay);
         return Task.CompletedTask;
     }
+}
+
+/// <summary>A clock a test can set; timers still run in real time.</summary>
+public sealed class SettableTimeProvider(DateTimeOffset now) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = now;
+
+    public override DateTimeOffset GetUtcNow() => Now;
 }

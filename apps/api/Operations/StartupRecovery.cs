@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CspCommerce.Api.Operations;
 
-public sealed record RecoveryResult(int SyncRuns, int PurchasesToRetry, int ChangesToReconcile, int Invoices);
+public sealed record RecoveryResult(int SyncRuns, int PurchasesToRetry, int ChangesToReconcile, int Invoices, int ImportRuns = 0);
 
 /// <summary>
 /// Background work runs on in-process queues, so a stopped instance loses whatever it had queued or running. Work whose
@@ -86,7 +86,16 @@ public static class StartupRecovery
             invoice.Error = Reason;
         }
 
+        var importRuns = (await db.BillingImportRuns.Where(r => r.Status == BillingImportStatus.Running).ToListAsync(ct))
+            .Where(r => Orphaned(r.OwnerInstanceId)).ToList();
+        foreach (var importRun in importRuns)
+        {
+            importRun.Status = BillingImportStatus.Failed;
+            importRun.Error = Reason;
+            importRun.CompletedAt = now;
+        }
+
         await db.SaveChangesAsync(ct);
-        return new RecoveryResult(runs.Count, purchases, changes, invoices.Count);
+        return new RecoveryResult(runs.Count, purchases, changes, invoices.Count, importRuns.Count);
     }
 }

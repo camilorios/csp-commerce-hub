@@ -215,7 +215,7 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
             db.ChangeTracker.Clear();
             if (count == 0)
             {
-                throw new ReconciliationFileException($"El archivo no tiene líneas de la factura {invoice.InvoiceNumber}.");
+                throw new ReconciliationFileException($"La conciliación no tiene líneas de la factura {invoice.InvoiceNumber}.");
             }
 
             // Re-billing multiplies by USD catalog prices: a reconciliation in another (or mixed) currency would

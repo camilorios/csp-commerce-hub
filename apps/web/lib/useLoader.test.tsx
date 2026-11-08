@@ -1,6 +1,8 @@
 import { act, waitFor } from "@testing-library/react";
 import { renderHook } from "../test/intl";
 import { describe, expect, it } from "vitest";
+import { ApiError } from "./api";
+import { useErrorMessage } from "./i18n";
 import { useLoader } from "./useLoader";
 
 describe("useLoader", () => {
@@ -31,11 +33,22 @@ describe("useLoader", () => {
   });
 });
 
-describe("errorMessage", () => {
-  it("keeps the portal's own validation messages but hides unexpected errors", async () => {
-    const { errorMessage } = await import("./useLoader");
-    expect(errorMessage(new Error("Sin categoría"))).toBe("Sin categoría");
-    expect(errorMessage(new TypeError("x is undefined"))).toBe("Ocurrió un error inesperado. Inténtalo de nuevo.");
-    expect(errorMessage("boom")).toBe("Ocurrió un error inesperado. Inténtalo de nuevo.");
+describe("useErrorMessage", () => {
+  it("keeps the portal's own validation messages but hides unexpected errors, in the active language", () => {
+    const es = renderHook(() => useErrorMessage()).result.current;
+    expect(es(new Error("Sin categoría"))).toBe("Sin categoría");
+    expect(es(new TypeError("x is undefined"))).toBe("Ocurrió un error inesperado. Inténtalo de nuevo.");
+    expect(es("boom")).toBe("Ocurrió un error inesperado. Inténtalo de nuevo.");
+    const en = renderHook(() => useErrorMessage(), { language: "en" }).result.current;
+    expect(en("boom")).not.toBe(es("boom"));
+  });
+
+  it("shows API validation details and conflict titles as sent, and a generic message otherwise", () => {
+    const es = renderHook(() => useErrorMessage()).result.current;
+    expect(es(new ApiError(400, { title: "x", errors: { quantity: ["Quantity must be between 1 and 300."] } }, null))).toBe("Quantity must be between 1 and 300.");
+    expect(es(new ApiError(409, { title: "El pedido cambió." }, null))).toBe("El pedido cambió.");
+    expect(es(new ApiError(403, { title: "Forbidden" }, null))).toBe("No tienes permiso para realizar esta acción.");
+    const en = renderHook(() => useErrorMessage(), { language: "en" }).result.current;
+    expect(en(new ApiError(403, { title: "Forbidden" }, null))).not.toBe("No tienes permiso para realizar esta acción.");
   });
 });

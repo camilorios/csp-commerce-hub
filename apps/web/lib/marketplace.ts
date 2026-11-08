@@ -1,14 +1,6 @@
 import { searchCatalog } from "./search";
 import type { CatalogItem, CatalogItemKind, Category } from "./types";
 
-export const kindInfo: Record<CatalogItemKind, { label: string; short: string; tone: string }> = {
-  Microsoft365License: { label: "Microsoft 365 y licencias", short: "365", tone: "kind-m365" },
-  AzurePlan: { label: "Azure", short: "Az", tone: "kind-azure" },
-  AzureReservation: { label: "Reservas de Azure", short: "RI", tone: "kind-azure" },
-  Software: { label: "Software", short: "SW", tone: "kind-software" },
-  ManagedService: { label: "Servicios administrados", short: "MS", tone: "kind-software" },
-};
-
 /** "relevance" orders by how well each item matches the search (best first), then by price. */
 export type SortKey = "relevance" | "name" | "price-asc" | "price-desc";
 
@@ -41,17 +33,6 @@ export function countBy<T, K extends string>(items: T[], key: (item: T) => K): R
     acc[k] = (acc[k] ?? 0) + 1;
     return acc;
   }, {} as Record<K, number>);
-}
-
-/** "por licencia / mes", "por licencia / año" from term and billing cycle. */
-export function priceUnit(i: Pick<CatalogItem, "billingCycle" | "kind">): string {
-  const per = i.kind === "AzurePlan" ? "" : "licencia";
-  const period = i.billingCycle === "annual" ? "año" : i.billingCycle === "triennial" ? "3 años" : "mes";
-  return per ? `por ${per} / ${period}` : `/ ${period}`;
-}
-
-export function commitmentText(term: string | null): string {
-  return term === "P1M" ? "Compromiso mensual" : term === "P1Y" ? "Compromiso anual" : term === "P3Y" ? "Compromiso de 3 años" : "Sin compromiso";
 }
 
 // Known category slugs get a stable color; anything else cycles through the palette.

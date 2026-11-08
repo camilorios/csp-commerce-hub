@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "./types";
-import { comparisonRows, groupVariants, monthlyEquivalent, savingsPercent, toggleCompare, variantLabel } from "./variants";
+import { labels } from "../test/intl";
+import { comparisonRows, groupVariants, monthlyEquivalent, savingsPercent, toggleCompare } from "./variants";
 
 const item = (sku: string, key: string, term: string, cycle: string, price: number, highlights: string[] = []): CatalogItem => ({
   id: sku, sku, name: "Microsoft 365 E3", description: null, categoryId: "c", kind: "Microsoft365License", termDuration: term,
@@ -21,8 +22,9 @@ describe("product variants", () => {
   });
 
   it("labels variants and computes the saving against month-to-month", () => {
-    expect(variantLabel(monthly)).toBe("Mensual");
-    expect(variantLabel(annualUpfront)).toBe("Anual · pago anual");
+    expect(labels("es").variant(monthly)).toBe("Mensual");
+    expect(labels("es").variant(annualUpfront)).toBe("Anual · pago anual");
+    expect(labels("en").variant(annualMonthly)).not.toBe(labels("es").variant(annualMonthly));
     expect(monthlyEquivalent(annualUpfront)).toBe(36);
     expect(savingsPercent(annualMonthly, groups[0])).toBe(17);
     expect(savingsPercent(monthly, groups[0])).toBeNull();

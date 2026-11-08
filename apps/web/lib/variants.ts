@@ -21,12 +21,6 @@ export function groupVariants(items: CatalogItem[]): ProductGroup[] {
   });
 }
 
-export function variantLabel(i: Pick<CatalogItem, "termDuration" | "billingCycle">): string {
-  const term = i.termDuration === "P1M" ? "Mensual" : i.termDuration === "P1Y" ? "Anual" : i.termDuration === "P3Y" ? "Trienal" : "Sin compromiso";
-  if (i.termDuration === "P1M" || !i.billingCycle || i.billingCycle === "none") return term;
-  return `${term} · pago ${i.billingCycle === "monthly" ? "mensual" : i.billingCycle === "annual" ? "anual" : "trienal"}`;
-}
-
 /** Price per user per month, whatever the billing cycle (null when unpriced or one-time). */
 export function monthlyEquivalent(i: CatalogItem): number | null {
   const months = cycleMonths[i.billingCycle ?? ""];

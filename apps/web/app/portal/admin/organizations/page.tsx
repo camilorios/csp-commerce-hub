@@ -1,13 +1,14 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { AccessRequestsPanel } from "../../../../components/access-requests/AccessRequestsPanel";
 import { isGuid } from "../../../../lib/catalogAdmin";
-import { roleLabel } from "../../../../lib/format";
+import { useErrorMessage, useLabels } from "../../../../lib/i18n";
 import { isPartnerManager } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import type { OrganizationRole, OrganizationSummary } from "../../../../lib/types";
-import { errorMessage, useLoader } from "../../../../lib/useLoader";
+import { useLoader } from "../../../../lib/useLoader";
 
 export default function OrganizationsAdminPage() {
   const { api, me, refreshMe, setOrganizationId } = useSession();
@@ -16,34 +17,36 @@ export default function OrganizationsAdminPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<OrganizationSummary | null>(null);
   const manager = isPartnerManager(me);
+  const t = useTranslations("organizations");
+  const common = useTranslations("common");
 
   const orgs = useLoader(manager ? () => api.organizations(query, page) : null, [api, query, page]);
 
-  if (!manager) return <p className="alert" role="alert">Esta sección es solo para operadores del partner.</p>;
+  if (!manager) return <p className="alert" role="alert">{common("partnerOnly")}</p>;
 
   const totalPages = orgs.data ? Math.max(1, Math.ceil(orgs.data.totalCount / orgs.data.pageSize)) : 1;
 
   return (
     <>
-      <h1>Organizaciones</h1>
-      <p className="muted">Clientes sincronizados desde Partner Center. Asigna usuarios para que puedan comprar y aprobar en el portal.</p>
+      <h1>{t("title")}</h1>
+      <p className="muted">{t("lead")}</p>
       <AccessRequestsPanel api={api} onApproved={refreshMe} />
       <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); setSelected(null); }}>
         <label>
-          Buscar por nombre o tenant ID
+          {t("searchLabel")}
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-80" />
         </label>
-        <button type="submit">Buscar</button>
+        <button type="submit">{t("search")}</button>
       </form>
       {orgs.error && <p className="alert" role="alert">{orgs.error}</p>}
-      {orgs.loading && <p className="muted" role="status">Cargando…</p>}
+      {orgs.loading && <p className="muted" role="status">{common("loading")}</p>}
       {orgs.data && (
         <>
           <div className="table-wrap">
             <table>
-              <caption className="muted cell-button">{orgs.data.totalCount} organizaciones</caption>
+              <caption className="muted cell-button">{t("count", { n: orgs.data.totalCount })}</caption>
               <thead>
-                <tr><th scope="col">Nombre</th><th scope="col">País</th><th scope="col">Tenant de Microsoft</th><th scope="col"><span className="sr-only">Acción</span></th></tr>
+                <tr><th scope="col">{t("colName")}</th><th scope="col">{t("colCountry")}</th><th scope="col">{t("colTenant")}</th><th scope="col"><span className="sr-only">{t("colAction")}</span></th></tr>
               </thead>
               <tbody>
                 {orgs.data.items.map((o) => (
@@ -51,16 +54,16 @@ export default function OrganizationsAdminPage() {
                     <td><strong>{o.name}</strong></td>
                     <td>{o.countryCode}</td>
                     <td><code>{o.partnerCenterTenantId ?? "—"}</code></td>
-                    <td><button onClick={() => setSelected(o)}>Miembros</button></td>
+                    <td><button onClick={() => setSelected(o)}>{t("members")}</button></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <div className="actions mt-3">
-            <button disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
-            <span className="muted">Página {page} de {totalPages}</span>
-            <button disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Siguiente</button>
+            <button disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("previous")}</button>
+            <span className="muted">{t("page", { page, total: totalPages })}</span>
+            <button disabled={page >= totalPages} onClick={() => setPage(page + 1)}>{t("next")}</button>
           </div>
         </>
       )}
@@ -87,6 +90,9 @@ function MembersPanel({ organization, myObjectId, onSelfAdded }: {
   const [role, setRole] = useState<OrganizationRole>("CustomerAdmin");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const t = useTranslations("organizations");
+  const labels = useLabels();
+  const errorMessage = useErrorMessage();
 
   async function add() {
     setBusy(true);
@@ -94,7 +100,7 @@ function MembersPanel({ organization, myObjectId, onSelfAdded }: {
     try {
       const id = objectId.trim();
       await api.addMember(organization.id, id, role);
-      setMessage({ ok: true, text: "Miembro añadido." });
+      setMessage({ ok: true, text: t("memberAdded") });
       setObjectId("");
       members.reload();
       if (id.toLowerCase() === myObjectId?.toLowerCase()) onSelfAdded();
@@ -107,30 +113,30 @@ function MembersPanel({ organization, myObjectId, onSelfAdded }: {
 
   return (
     <section className="card mt-6" aria-labelledby="members-title">
-      <h2 id="members-title" className="mt-0">Miembros de {organization.name}</h2>
+      <h2 id="members-title" className="mt-0">{t("membersOf", { name: organization.name })}</h2>
       {members.error && <p className="alert" role="alert">{members.error}</p>}
-      {members.data?.length === 0 && <p className="muted">Sin miembros.</p>}
+      {members.data?.length === 0 && <p className="muted">{t("noMembers")}</p>}
       {members.data && members.data.length > 0 && (
         <ul>
           {members.data.map((m) => (
-            <li key={m.id}><code>{m.userObjectId}</code> · {roleLabel[m.role]}{m.userObjectId === myObjectId && " (tú)"}</li>
+            <li key={m.id}><code>{m.userObjectId}</code> · {labels.role(m.role)}{m.userObjectId === myObjectId && ` ${t("you")}`}</li>
           ))}
         </ul>
       )}
       <form className="actions" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <label>
-          Object ID del usuario (Entra ID)
+          {t("objectIdLabel")}
           <input value={objectId} onChange={(e) => setObjectId(e.target.value)} placeholder="00000000-0000-0000-0000-000000000000" className="min-w-88" />
         </label>
-        {myObjectId && <button type="button" onClick={() => setObjectId(myObjectId)}>Usar mi ID</button>}
+        {myObjectId && <button type="button" onClick={() => setObjectId(myObjectId)}>{t("useMyId")}</button>}
         <label>
-          Rol
+          {t("role")}
           <select value={role} onChange={(e) => setRole(e.target.value as OrganizationRole)}>
-            <option value="CustomerAdmin">Administrador</option>
-            <option value="CustomerUser">Usuario</option>
+            <option value="CustomerAdmin">{labels.role("CustomerAdmin")}</option>
+            <option value="CustomerUser">{labels.role("CustomerUser")}</option>
           </select>
         </label>
-        <button type="submit" className="primary" disabled={busy || !isGuid(objectId)}>Añadir</button>
+        <button type="submit" className="primary" disabled={busy || !isGuid(objectId)}>{t("add")}</button>
       </form>
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
     </section>

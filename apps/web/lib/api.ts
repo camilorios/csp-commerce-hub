@@ -1,4 +1,3 @@
-import baseMessages from "../messages/es.json";
 import type {
   AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
@@ -10,17 +9,6 @@ export class ApiError extends Error {
     public readonly correlationId: string | null,
   ) {
     super(problem?.title ?? `Error ${status}`);
-  }
-
-  /**
-   * Message in the base language (Spanish), including validation details when present. The screens show
-   * `useErrorMessage()` from lib/i18n instead, which follows the active language.
-   */
-  get userMessage(): string {
-    const details = Object.values(this.problem?.errors ?? {}).flat();
-    if (details.length > 0) return details.join(" ");
-    if (this.status === 409 && this.problem?.title) return this.problem.title;
-    return baseMessages.errors[apiErrorKey(this.status)];
   }
 }
 

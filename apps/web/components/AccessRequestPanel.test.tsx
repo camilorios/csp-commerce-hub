@@ -1,10 +1,13 @@
 import { screen, within } from "@testing-library/react";
-import { render } from "../test/intl";
+import { render, translator } from "../test/intl";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../lib/api";
 import type { Me } from "../lib/types";
-import { AccessRequestPanel, accessRequestText, validateAccessRequest } from "./AccessRequestPanel";
+import { AccessRequestPanel, accessRequestText, validateAccessRequest, type RequestText } from "./AccessRequestPanel";
+
+const es = translator("es");
+const text: RequestText = (key, values) => es(`accessRequest.text.${key}`, values);
 
 const OID = "aaaaaaaa-0000-0000-0000-00000000000f";
 const TID = "dddddddd-0000-0000-0000-000000000001";
@@ -45,7 +48,7 @@ describe("AccessRequestPanel (UX-11)", () => {
     await userEvent.type(company, "C");
     await userEvent.click(screen.getByRole("button", { name: "Enviar solicitud" }));
     expect(api.requestAccess).not.toHaveBeenCalled();
-    expect(validateAccessRequest("Co", "")).toEqual({});
+    expect(validateAccessRequest("Co", "", text)).toEqual({});
   });
 
   it("sends the request to the API and shows it as pending, with focus on the status", async () => {
@@ -130,7 +133,7 @@ describe("AccessRequestPanel (UX-11)", () => {
     render(<AccessRequestPanel me={newcomer} api={fakeApi()} supportEmail={null} />);
     expect(screen.queryByRole("link", { name: /Escribir a/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar solicitud", hidden: true })).toBeInTheDocument();
-    expect(accessRequestText(newcomer, " Fabrikam ", "")).not.toContain("Mensaje");
+    expect(accessRequestText(newcomer, " Fabrikam ", "", text)).not.toContain("Mensaje");
   });
 
   it("shows a pending request and lets the user correct it", async () => {

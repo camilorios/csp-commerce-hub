@@ -55,6 +55,27 @@ jobs:
       - name: Fail if model changes lack a migration
         run: dotnet ef migrations has-pending-model-changes -p apps/api
       - run: dotnet test CspCommerceHub.slnx -c Release
+  semgrep:
+    # Static analysis with Semgrep OSS (alternative to CodeQL without GitHub Advanced Security).
+    # Every finding goes to the SARIF artifact; the job fails only on ERROR severity.
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:1.184.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Semgrep scan (p/default, p/csharp, p/typescript)
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: |
+          semgrep scan --config p/default --config p/csharp --config p/typescript \
+            --metrics off --sarif-output=semgrep.sarif --json-output=semgrep.json --quiet .
+          python3 scripts/semgrep-gate.py semgrep.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: semgrep-sarif
+          path: semgrep.sarif
+          if-no-files-found: warn
   web:
     runs-on: ubuntu-latest
     defaults:

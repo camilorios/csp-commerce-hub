@@ -1,27 +1,46 @@
 version: 2
+# Grouped updates (Diagnóstico 8): minor and patch versions arrive in one PR per ecosystem, and majors
+# stay as individual PRs so each one gets its own CI run and review. The 7-day cooldown skips versions
+# published in the last week (supply-chain protection, Semgrep dependabot-missing-cooldown).
 updates:
   - package-ecosystem: nuget
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
-      microsoft:
-        patterns: ["Microsoft.*", "Azure.*", "Npgsql*"]
+      nuget-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: npm
     directory: "/apps/web"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: "/apps/api"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: docker
     directory: "/apps/web"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

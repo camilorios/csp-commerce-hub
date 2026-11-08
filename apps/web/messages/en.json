@@ -32,7 +32,6 @@
     "conflict": "The resource changed. Reload and try again.",
     "tooManyRequests": "Too many requests. Please wait a moment.",
     "unexpected": "Something went wrong. Please try again.",
-    "unknownAuth": "unknown error",
     "noActiveSession": "There is no active session.",
     "profile": "Couldn't load your profile. Check that your account has access to the portal."
   },
@@ -43,8 +42,6 @@
     "max": "The maximum quantity is {max, number}."
   },
   "auth": {
-    "redirectFailed": "Sign-in couldn't be completed: {detail}",
-    "initFailed": "Sign-in couldn't be initialized: {detail}",
     "unconfiguredBefore": "Sign-in with Microsoft Entra ID isn't configured. Set",
     "and": "and",
     "signingIn": "Signing in…",
@@ -59,6 +56,37 @@
       "user": "Test user",
       "enter": "Sign in",
       "banner": "Development mode: simulated sign-in{user, select, none {} other { as {user}}}. Do not use in production."
+    },
+    "error": {
+      "title": {
+        "consentRequired": "Your organization hasn't authorized {app} yet",
+        "accountNotAllowed": "This account can't sign in to {app}",
+        "notAssigned": "Your account doesn't have access to {app} yet",
+        "conditionalAccess": "Your organization blocked this sign-in",
+        "consentCancelled": "Authorization wasn't completed",
+        "initFailed": "Sign-in couldn't be prepared",
+        "generic": "Sign-in failed"
+      },
+      "text": {
+        "consentRequired": "Ask your Microsoft 365 administrator to authorize {app} for your whole organization. It only needs to be done once; after that you can sign in with your work account.",
+        "accountNotAllowed": "Sign in with your organization's work or school account, not a personal account or one from another organization. If you already did, your organization may not be enabled in the portal yet: contact your account executive.",
+        "notAssigned": "Your organization requires each user to be assigned to the app. Ask your Microsoft 365 administrator to assign you to {app} in Enterprise applications.",
+        "conditionalAccess": "A Conditional Access policy of your organization didn't allow signing in from this device, network or location. Ask your IT team for help or sign in from a device your organization manages.",
+        "consentCancelled": "To use {app}, the permissions Microsoft asks for must be accepted. Try again and choose Accept.",
+        "initFailed": "This browser couldn't prepare the sign-in. Reload the page; if it keeps failing, try another browser.",
+        "generic": "Microsoft couldn't complete the sign-in. Try again; if the problem continues, contact support with the technical details."
+      },
+      "adminHint": "Are you the administrator? Authorize now. Otherwise, copy the link and send it to them.",
+      "adminAction": "Authorize as administrator",
+      "copyLink": "Copy link",
+      "retry": "Try again",
+      "details": "Technical details for support",
+      "code": "Code",
+      "traceId": "Trace ID",
+      "correlationId": "Correlation ID",
+      "time": "Time (UTC)",
+      "tenant": "Tenant",
+      "support": "Send these details to"
     }
   },
   "shell": {

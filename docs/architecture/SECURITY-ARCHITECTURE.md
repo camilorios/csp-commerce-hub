@@ -30,6 +30,8 @@ Estado: Sprint 1 (implementado en código y pruebas; **no desplegado**, sin regi
 - **Aislamiento**: una membresía solo cuenta si el tenant del token coincide con el `PartnerCenterTenantId` de la organización.
 - **Onboarding**: con solicitudes de acceso que aprueba el partner; nada se concede automáticamente.
 - **Activación**: `Authentication:EntraId:AllowCustomerTenants=true` (`CUSTOMER_SELF_SERVICE`) y apps de Entra en `AzureADMultipleOrgs`.
+- **Consentimiento combinado (AUTH-01)**: la app del API lista al portal en `api.knownClientApplications`, para que el consentimiento del portal en el tenant del cliente cree también el *service principal* del API (si no, AADSTS650052). El administrador de Microsoft 365 del cliente da el consentimiento una vez en `https://login.microsoftonline.com/{tenant}/adminconsent?client_id={client-id-del-portal}`. El consentimiento solo permite el inicio de sesión: los permisos siguen dependiendo de los emisores permitidos y de las solicitudes de acceso aprobadas por el partner.
+- **Errores de inicio de sesión**: el portal no muestra el texto crudo de Entra; muestra un mensaje traducido según el código AADSTS y deja el código, el Trace ID, el Correlation ID y la hora plegados para soporte. No se registran tokens ni el `id_token` del error.
 - **Riesgo aceptado**: el API de dev está federado a la app compartida `45a107f5`, que tiene permisos de aplicación de Graph `Directory.Read.All`, `GroupMember.ReadWrite.All` y `PartnerBilling.Read.All`. El contenedor de dev puede usarlos; se recomienda una app dedicada con mínimo privilegio antes de producción.
 
 ## Aislamiento por tenant

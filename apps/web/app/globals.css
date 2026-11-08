@@ -555,6 +555,25 @@ button, .button { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .auth-card .dev-sign-in { margin: 0; padding: 0; border: none; box-shadow: none; max-width: none; }
 @media (max-width: 640px) { .auth-card { padding: var(--sp-6) var(--sp-5); } }
 
+/* Sign-in error (AUTH-01): same card as the sign-in page, message by AADSTS code, details folded for support. */
+.sign-in-error-head { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.sign-in-error-head h1 { margin: 0; font-size: var(--fs-xl); }
+.sign-in-error-icon { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--warning); background: var(--warning-bg); }
+.sign-in-error .auth-lead { color: var(--text); }
+.sign-in-error button.block { justify-content: center; text-align: center; }
+.sign-in-error-consent { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); border-radius: var(--r-md); background: var(--surface-muted); border: 1px solid var(--border); }
+.sign-in-error-consent p { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); }
+.sign-in-error-consent .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; }
+a.button.block { display: block; width: 100%; text-align: center; }
+.sign-in-error-details { border-top: 1px solid var(--border); padding-top: var(--sp-3); font-size: var(--fs-sm); }
+.sign-in-error-details summary { cursor: pointer; color: var(--link); font-weight: var(--fw-medium); }
+.sign-in-error-details dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0 0; }
+.sign-in-error-details dl > div { display: contents; }
+.sign-in-error-details dt { color: var(--muted); }
+.sign-in-error-details dd { margin: 0; overflow-wrap: anywhere; }
+.sign-in-error-details p { margin: var(--sp-3) 0 0; }
+@media (max-width: 640px) { .sign-in-error-details dl { grid-template-columns: 1fr; row-gap: 0; } .sign-in-error-details dd { margin-bottom: var(--sp-2); } }
+
 /* --- Marketplace v2 (Diagnóstico UX-01/02/03) --- */
 .plan-link { color: inherit; text-decoration: none; }
 .plan-link:hover { color: var(--link); text-decoration: underline; }

@@ -32,7 +32,6 @@
     "conflict": "El recurso cambió. Recarga e inténtalo de nuevo.",
     "tooManyRequests": "Demasiadas solicitudes. Espera un momento.",
     "unexpected": "Ocurrió un error inesperado. Inténtalo de nuevo.",
-    "unknownAuth": "error desconocido",
     "noActiveSession": "No hay una sesión activa.",
     "profile": "No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal."
   },
@@ -43,8 +42,6 @@
     "max": "La cantidad máxima es {max, number}."
   },
   "auth": {
-    "redirectFailed": "No se pudo completar el inicio de sesión: {detail}",
-    "initFailed": "No se pudo inicializar el inicio de sesión: {detail}",
     "unconfiguredBefore": "El inicio de sesión con Microsoft Entra ID no está configurado. Define",
     "and": "y",
     "signingIn": "Iniciando sesión…",
@@ -59,6 +56,37 @@
       "user": "Usuario de prueba",
       "enter": "Entrar",
       "banner": "Modo de desarrollo: inicio de sesión simulado{user, select, none {} other { como {user}}}. No usar en producción."
+    },
+    "error": {
+      "title": {
+        "consentRequired": "Tu organización aún no ha autorizado {app}",
+        "accountNotAllowed": "Esta cuenta no puede entrar a {app}",
+        "notAssigned": "Tu cuenta aún no tiene acceso a {app}",
+        "conditionalAccess": "Tu organización bloqueó este inicio de sesión",
+        "consentCancelled": "No se completó la autorización",
+        "initFailed": "No se pudo preparar el inicio de sesión",
+        "generic": "No se pudo iniciar sesión"
+      },
+      "text": {
+        "consentRequired": "Pide a tu administrador de Microsoft 365 que autorice {app} para toda tu organización. Solo se hace una vez; después podrás entrar con tu cuenta de trabajo.",
+        "accountNotAllowed": "Entra con la cuenta de trabajo o escuela de tu organización, no con una cuenta personal ni de otra organización. Si ya lo hiciste, es posible que tu organización aún no esté habilitada en el portal: contacta a tu ejecutivo de cuenta.",
+        "notAssigned": "Tu organización exige que cada usuario esté asignado a la aplicación. Pide a tu administrador de Microsoft 365 que te asigne a {app} en Aplicaciones empresariales.",
+        "conditionalAccess": "Una política de acceso condicional de tu organización no permitió entrar desde este dispositivo, red o ubicación. Pide ayuda a tu equipo de TI o entra desde un dispositivo administrado por tu organización.",
+        "consentCancelled": "Para usar {app}, hay que aceptar los permisos que pide Microsoft. Vuelve a intentarlo y elige Aceptar.",
+        "initFailed": "Este navegador no pudo preparar el inicio de sesión. Recarga la página; si sigue fallando, prueba con otro navegador.",
+        "generic": "Microsoft no pudo completar el inicio de sesión. Vuelve a intentarlo; si el problema sigue, contacta a soporte con los detalles técnicos."
+      },
+      "adminHint": "¿Eres el administrador? Autoriza ahora. Si no, copia el enlace y envíaselo.",
+      "adminAction": "Autorizar como administrador",
+      "copyLink": "Copiar enlace",
+      "retry": "Volver a intentar",
+      "details": "Detalles técnicos para soporte",
+      "code": "Código",
+      "traceId": "Trace ID",
+      "correlationId": "Correlation ID",
+      "time": "Hora (UTC)",
+      "tenant": "Tenant",
+      "support": "Envía estos datos a"
     }
   },
   "shell": {

@@ -7,8 +7,10 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { DevAuthProvider, MsalAuthBridge, usePortalAuth } from "../lib/auth";
+import { simulatedRedirectError } from "../lib/authErrors";
 import { isAuthConfigured, isSimulatedAuth, type PortalConfig } from "../lib/config";
 import { DevModeBanner } from "./DevSignIn";
+import { SignInError } from "./SignInError";
 import { ToastProvider } from "./ui/Toast";
 import { Wordmark } from "./Wordmark";
 
@@ -22,7 +24,7 @@ export function usePortalConfig(): PortalConfig {
 
 type State =
   | { kind: "loading" }
-  | { kind: "error"; reason: "redirectFailed" | "initFailed"; detail: unknown; retry?: boolean }
+  | { kind: "error"; reason: "redirectFailed" | "initFailed"; detail: unknown; occurredAt: string; retry?: boolean }
   | { kind: "unconfigured"; config: PortalConfig }
   | { kind: "ready"; config: PortalConfig; msal: PublicClientApplication }
   | { kind: "simulated"; config: PortalConfig };
@@ -32,16 +34,6 @@ function clearMsalInteraction() {
   for (const key of Object.keys(sessionStorage)) {
     if (key.startsWith("msal.") && !key.includes("account") && !key.includes("token")) sessionStorage.removeItem(key);
   }
-}
-
-/** First line of an MSAL error with its code; `unknown` (already translated) when the error says nothing. */
-export function describeAuthError(e: unknown, unknown = "?"): string {
-  if (e && typeof e === "object") {
-    const { errorCode, errorMessage, message } = e as { errorCode?: string; errorMessage?: string; message?: string };
-    const text = (errorMessage || message || "").split("\n")[0].trim();
-    return [errorCode, text].filter(Boolean).join(" — ") || unknown;
-  }
-  return String(e);
 }
 
 /** Shared data cache (Diagnóstico 4.2): queries are deduplicated across pages; only reads are retried. */
@@ -54,11 +46,31 @@ export function createQueryClient() {
   });
 }
 
+type ErrorState = Extract<State, { kind: "error" }>;
+
+/**
+ * The sign-in error of this page load (AUTH-01). Entra's response is read once and then removed from the address, so
+ * the error is kept here: a second bootstrap (React's development double effects, a language change) must show it
+ * again instead of the sign-in page. "Volver a intentar" clears it.
+ */
+let redirectError: ErrorState | null = null;
+
+function failRedirect(detail: unknown): ErrorState {
+  history.replaceState(null, "", window.location.pathname);
+  redirectError = { kind: "error", reason: "redirectFailed", detail, occurredAt: new Date().toISOString(), retry: true };
+  return redirectError;
+}
+
 // The configuration comes from the server-rendered layout (Diagnóstico 4.1): no /api/config round trip before paint.
 async function bootstrap(config: PortalConfig): Promise<State> {
   if (!isAuthConfigured(config)) return { kind: "unconfigured", config };
+  if (redirectError) return redirectError;
   // Development/E2E only: the server already refused this mode on a production build (lib/config.ts).
-  if (isSimulatedAuth(config)) return { kind: "simulated", config };
+  if (isSimulatedAuth(config)) {
+    // An Entra error response in the address is shown like MSAL raises it, to test the error screen (AUTH-01).
+    const simulated = simulatedRedirectError(window.location);
+    return simulated ? failRedirect(simulated) : { kind: "simulated", config };
+  }
 
   const msal = new PublicClientApplication({
     auth: {
@@ -78,9 +90,8 @@ async function bootstrap(config: PortalConfig): Promise<State> {
     // A failed or stale sign-in response (e.g. AADSTS error, state from another tab or an older deployment)
     // must not lock the portal: drop the response and the pending interaction so the user can sign in again.
     console.error("Sign-in redirect failed", e);
-    history.replaceState(null, "", window.location.pathname);
     clearMsalInteraction();
-    return { kind: "error", reason: "redirectFailed", detail: e, retry: true };
+    return failRedirect(e);
   }
   const account = redirect?.account ?? msal.getAllAccounts()[0];
   if (account) msal.setActiveAccount(account);
@@ -105,7 +116,7 @@ export function Providers({ children, config }: { children: ReactNode; config: P
   const start = useCallback(() => {
     bootstrap(config).then(setState, (e) => {
       console.error("Sign-in initialization failed", e);
-      setState({ kind: "error", reason: "initFailed", detail: e, retry: true });
+      setState({ kind: "error", reason: "initFailed", detail: e, occurredAt: new Date().toISOString(), retry: true });
     });
     // The language can change later without re-running the sign-in bootstrap (formatting follows next-intl).
   }, [config]);
@@ -113,6 +124,7 @@ export function Providers({ children, config }: { children: ReactNode; config: P
   useEffect(start, [start]);
 
   function retry() {
+    redirectError = null;
     clearMsalInteraction();
     setState({ kind: "loading" });
     router.replace("/portal");
@@ -135,10 +147,14 @@ export function Providers({ children, config }: { children: ReactNode; config: P
       );
     case "error":
       return (
-        <main className="center">
-          <p className="alert" role="alert">{t(`auth.${state.reason}`, { detail: describeAuthError(state.detail, t("errors.unknownAuth")) })}</p>
-          {state.retry && <button className="primary" onClick={retry}>{t("common.retry")}</button>}
-        </main>
+        <SignInError
+          brand={config.brand}
+          clientId={config.entra.clientId}
+          reason={state.reason}
+          detail={state.detail}
+          occurredAt={state.occurredAt}
+          onRetry={state.retry ? retry : undefined}
+        />
       );
     case "unconfigured":
       return (

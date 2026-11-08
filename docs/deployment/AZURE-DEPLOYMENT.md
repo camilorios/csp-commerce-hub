@@ -60,6 +60,29 @@ flowchart LR
 
 `scripts/bootstrap-azure.sh`: RG, registro de app, credencial federada, rol *Role Based Access Control Administrator* sobre el RG para `id-csp-` y variables del environment `dev`.
 
+## Acceso de clientes (multi-tenant, ADR 0005)
+
+`scripts/enable-customer-self-service.sh` (lo ejecuta un administrador de Entra del tenant del partner; es idempotente):
+
+1. Pone `signInAudience = AzureADMultipleOrgs` en las apps del API y del portal.
+2. Añade el portal (`ed6c0188-0a1a-4053-b307-788e5452229c`) a `api.knownClientApplications` de la app del API (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`), conservando los clientes que ya estén listados (`PATCH` de Graph `applications(appId='…')` con `az rest`), y lo verifica. Es el **consentimiento combinado**: al consentir el portal, Entra crea también el *service principal* del API en el tenant del cliente. Sin este paso, los usuarios de los clientes reciben **AADSTS650052**.
+3. Activa `CUSTOMER_SELF_SERVICE=true` en el environment `dev`; después hay que volver a desplegar.
+
+Comprobación (solo lectura):
+
+```bash
+az rest --method GET --uri "https://graph.microsoft.com/v1.0/applications(appId='260de6b2-077a-4abb-8605-e4c4fd0f8e98')?\$select=api" \
+  --query "api.knownClientApplications"
+```
+
+**Consentimiento del administrador del cliente.** Cada cliente lo da una sola vez para toda su organización. Envía a su administrador de Microsoft 365 (Administrador global, de aplicaciones o de aplicaciones en la nube) este enlace:
+
+```text
+https://login.microsoftonline.com/{tenant-del-cliente}/adminconsent?client_id=ed6c0188-0a1a-4053-b307-788e5452229c
+```
+
+`{tenant-del-cliente}` es el ID del tenant o su dominio (`contoso.onmicrosoft.com`); con `organizations`, el tenant es el de la cuenta con la que entra el administrador. Si un usuario del cliente intenta entrar antes, el portal le muestra este mismo enlace, construido con el tenant del error. Tras el consentimiento, el usuario entra y crea su solicitud de acceso, que aprueba el partner desde *Organizaciones*.
+
 ## Desplegar
 
 ```bash

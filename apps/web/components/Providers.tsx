@@ -10,6 +10,7 @@ import { DevAuthProvider, MsalAuthBridge, usePortalAuth } from "../lib/auth";
 import { isAuthConfigured, isSimulatedAuth, type PortalConfig } from "../lib/config";
 import { DevModeBanner } from "./DevSignIn";
 import { ToastProvider } from "./ui/Toast";
+import { Wordmark } from "./Wordmark";
 
 const ConfigContext = createContext<PortalConfig | null>(null);
 
@@ -125,7 +126,7 @@ export function Providers({ children, config }: { children: ReactNode; config: P
     case "loading":
       return (
         <div className="app-skeleton" role="status" aria-label={t("common.loadingPortal")}>
-          <div className="topbar"><div className="topbar-row"><span className="brand"><span className="brand-mark" aria-hidden="true" />{config.brand.name}</span></div></div>
+          <div className="topbar"><div className="topbar-row"><span className="brand"><Wordmark brand={config.brand} /></span></div></div>
           <main className="content">
             <div className="skeleton skeleton-title" />
             <div className="skeleton-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton skeleton-card" />)}</div>

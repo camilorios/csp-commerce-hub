@@ -19,6 +19,11 @@ export interface PortalConfig {
     primaryColor: string;
     /** Text color for content on the brand color, chosen for WCAG AA contrast (Diagnóstico 5.1-5, A11Y-05). */
     onPrimaryColor: string;
+    /**
+     * Same-origin path of the partner's logo (PORTAL_BRAND_LOGO_PATH, e.g. "/brand/logo.svg" served from `public/`).
+     * Null shows the text wordmark. Only local paths are accepted so the CSP (img-src 'self') keeps holding.
+     */
+    logoPath: string | null;
     supportEmail: string | null;
   };
   /** Regional settings for numbers and dates (Diagnóstico 4.5): the business is multi-country. */
@@ -61,6 +66,17 @@ export function isAuthConfigured(config: PortalConfig): boolean {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
+/** Default brand color: Tigo Business blue (Pantone 294 C). */
+export const DEFAULT_BRAND_COLOR = "#00377B";
+
+/** A local image path ("/brand/logo.svg"): no scheme, no protocol-relative "//", no query, only image extensions. */
+const LOGO_PATH = /^\/(?!\/)[A-Za-z0-9_\-./]+\.(svg|png|jpe?g|webp)$/i;
+
+export function readLogoPath(value: string | undefined): string | null {
+  const path = (value ?? "").trim();
+  return LOGO_PATH.test(path) && !path.includes("..") ? path : null;
+}
+
 /**
  * PORTAL_AUTH_MODE, failing closed: unknown values throw, and the simulated modes throw on a production server
  * (NODE_ENV=production, i.e. `next start` and the container image), so they can only run under `next dev` or tests.
@@ -89,8 +105,9 @@ export function readConfigFromEnv(env: Record<string, string | undefined>): Port
     brand: {
       name: env.PORTAL_BRAND_NAME || "CSP Commerce Hub",
       // Only accept a plain hex color; the value ends up in a CSS custom property.
-      primaryColor: HEX_COLOR.test(color) ? color : "#0f62fe",
-      onPrimaryColor: readableTextOn(HEX_COLOR.test(color) ? color : "#0f62fe"),
+      primaryColor: HEX_COLOR.test(color) ? color : DEFAULT_BRAND_COLOR,
+      onPrimaryColor: readableTextOn(HEX_COLOR.test(color) ? color : DEFAULT_BRAND_COLOR),
+      logoPath: readLogoPath(env.PORTAL_BRAND_LOGO_PATH),
       supportEmail: env.PORTAL_SUPPORT_EMAIL || null,
     },
     locale: /^[a-z]{2}(-[A-Z]{2})?$/.test(env.PORTAL_LOCALE ?? "") ? env.PORTAL_LOCALE! : "es-GT",

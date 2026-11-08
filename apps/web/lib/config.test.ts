@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { customerUser, finance, operator } from "../test/fixtures";
-import { isAuthConfigured, readAuthMode, readConfigFromEnv } from "./config";
+import { isAuthConfigured, readAuthMode, readConfigFromEnv, readLogoPath } from "./config";
 import { formatter } from "../test/intl";
 import { customerNavigation, isConsolePath, partnerNavigation } from "./navigation";
 
@@ -8,7 +8,9 @@ describe("runtime config", () => {
   it("applies defaults and rejects unsafe brand colors", () => {
     const config = readConfigFromEnv({ PORTAL_BRAND_PRIMARY_COLOR: "red;}body{display:none" });
     expect(config.brand.name).toBe("CSP Commerce Hub");
-    expect(config.brand.primaryColor).toBe("#0f62fe");
+    expect(config.brand.primaryColor).toBe("#00377B");
+    expect(config.brand.onPrimaryColor).toBe("#ffffff");
+    expect(config.brand.logoPath).toBeNull();
     expect(isAuthConfigured(config)).toBe(false);
   });
 
@@ -24,6 +26,16 @@ describe("runtime config", () => {
     expect(config.apiBaseUrl).toBe("https://api.example.test");
     expect(config.brand).toMatchObject({ name: "Acme Cloud", primaryColor: "#123ABC" });
     expect(isAuthConfigured(config)).toBe(true);
+  });
+});
+
+describe("brand logo (PORTAL_BRAND_LOGO_PATH)", () => {
+  it("accepts only same-origin image paths, so the CSP img-src 'self' keeps holding", () => {
+    expect(readConfigFromEnv({ PORTAL_BRAND_LOGO_PATH: "/brand/logo.svg" }).brand.logoPath).toBe("/brand/logo.svg");
+    expect(readLogoPath(" /brand/Logo_2.PNG ")).toBe("/brand/Logo_2.PNG");
+    for (const bad of ["https://cdn.example.com/logo.svg", "//cdn.example.com/logo.svg", "javascript:alert(1)", "/brand/../secret.svg", "/logo.svg?x=1", "/logo.gif", "logo.svg", ""]) {
+      expect(readLogoPath(bad), bad).toBeNull();
+    }
   });
 });
 

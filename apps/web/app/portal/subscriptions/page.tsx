@@ -1,5 +1,6 @@
 "use client";
 
+import { PackageOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
@@ -7,6 +8,7 @@ import { ensureDraft } from "../../../lib/api";
 import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { useSession } from "../../../lib/session";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
+import { EmptyState } from "../../../components/ui/EmptyState";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import type { Refundable, Subscription } from "../../../lib/types";
 import { useCartCache, useSubscriptions } from "../../../lib/queries";
@@ -44,7 +46,7 @@ export default function SubscriptionsPage() {
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text} {message.ok && <Link href="/portal/cart">{t("viewCart")}</Link>}</p>}</div>
       {subs.error && <p className="alert" role="alert">{subs.error}</p>}
       {subs.loading && <p className="muted" role="status">{t("loading")}</p>}
-      {subs.data?.length === 0 && <div className="empty card"><h2>{t("emptyTitle")}</h2><p className="muted">{t.rich("emptyText", { link: (chunks) => <Link href="/portal/catalog">{chunks}</Link> })}</p></div>}
+      {subs.data?.length === 0 && <EmptyState icon={PackageOpen} title={t("emptyTitle")}><p className="mt-0">{t.rich("emptyText", { link: (chunks) => <Link href="/portal/catalog">{chunks}</Link> })}</p></EmptyState>}
 
       <div className="sub-grid">
         {active.map((s) => <SubscriptionCard key={s.id} sub={s} onResult={(ok, text) => { setMessage({ ok, text }); if (ok) void cart.invalidate(); }} />)}

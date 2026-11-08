@@ -9,3 +9,6 @@ obj/
 *.log
 *.tsbuildinfo
 TestResults/
+# Playwright (apps/web/e2e)
+playwright-report/
+test-results/

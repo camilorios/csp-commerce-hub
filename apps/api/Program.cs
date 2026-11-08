@@ -31,7 +31,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 // committed copy in apps/api/openapi/v1.json is what the portal's TypeScript client is generated from.
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddPlatformSecurity(builder.Configuration);
+builder.Services.AddPlatformSecurity(builder.Configuration, builder.Environment);
 builder.Services.AddPartnerCenter();
 builder.Services.AddMarketplace();
 builder.Services.AddProvisioning();
@@ -81,6 +81,7 @@ if (args.Contains("--migrate-only"))
 }
 
 await app.MigrateIfConfiguredAsync();
+await app.SeedDevelopmentDataIfConfiguredAsync();
 
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
@@ -124,6 +125,11 @@ app.MapOrderEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();
 app.MapMeEndpoints();
+if (AuthModes.Resolve(app.Configuration, app.Environment) == AuthModes.Dev)
+{
+    app.Logger.LogWarning("Auth:Mode=Dev: simulated sign-in is enabled. Never use this mode outside local development and tests.");
+    app.MapDevAuthEndpoints();
+}
 
 await app.RunAsync();
 

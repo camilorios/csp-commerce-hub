@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AnalysisModeSecurity>All</AnalysisModeSecurity></PropertyGroup><ItemGroup>
   <PackageReference Include="Azure.Identity" Version="1.21.0" />
   <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
-  <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.13" />
-  <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
-  <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.13">
+  <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
+  <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+  <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
     <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     <PrivateAssets>all</PrivateAssets>
   </PackageReference>
-  <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.13" />
+  <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.14" />
   <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   <!-- UX-13: 6.2.x is the last MIT release; 6.5+ is AGPL-3.0-only. Do not upgrade without a license review (Dependabot ignores it). -->
   <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.4" />

@@ -1,28 +1,143 @@
 # CSP Commerce Hub
 
-Modern open-source foundation for Microsoft CSP Direct Bill commerce, customer self-service, and reconciliation.
+Plataforma de comercio para un partner **Microsoft CSP Direct Bill**: marketplace de autoservicio para los clientes, consola del partner, ciclo de vida NCE, aprovisionamiento en Partner Center y conciliación de la facturación.
 
-> Status: Sprint 0 foundation. No live Partner Center provisioning, billing, or production deployment is enabled.
+> **Estado: Sprint 6+ (preparación para producción).** La API, el portal y la infraestructura están desplegados en el entorno `dev` de Azure. La producción **no** está habilitada: las escrituras en Partner Center están deshabilitadas por defecto (`Disabled` o `DryRun`; `Live` solo con allowlist de tenants y autorización explícita), y quedan pendientes de seguridad (ver [Pendientes de seguridad](#pendientes-de-seguridad)). Detalle en [PRODUCTION-READINESS.md](docs/operations/PRODUCTION-READINESS.md) y cambios recientes en [CHANGELOG.md](docs/CHANGELOG.md).
 
-## Architecture
-- `apps/api`: ASP.NET Core API with health and read-only sample catalog.
-- `apps/web`: Next.js customer portal starter.
-- `docs`: roadmap, migration analysis, and deployment plan.
-- `.github/workflows`: build and security checks.
+## Arquitectura
 
-## Local development
-Prerequisites: .NET 10 SDK and Node.js 22+.
-
-```bash
-dotnet test CspCommerceHub.slnx
-dotnet run --project apps/api/CspCommerce.Api.csproj
-cd apps/web && npm ci && npm run dev
+```mermaid
+flowchart LR
+    subgraph Usuarios
+        C[Cliente<br/>CustomerAdmin / CustomerUser]
+        P[Staff del partner<br/>PlatformAdmin · PartnerOperator · FinanceAnalyst]
+    end
+    subgraph Azure Container Apps
+        W[Portal Next.js 16<br/>React 19 · MSAL · TanStack Query]
+        A[API ASP.NET Core .NET 10<br/>minimal APIs · monolito modular]
+        J[Job de migración<br/>--migrate-only]
+    end
+    E[(Microsoft Entra ID<br/>multi-tenant)]
+    DB[(Azure PostgreSQL 17<br/>auth solo Entra)]
+    PC[Partner Center API]
+    G[Microsoft Graph<br/>facturación]
+    C & P --> W
+    W -- token de acceso --> A
+    W -. inicio de sesión .-> E
+    A -. valida emisor y roles .-> E
+    A --> DB
+    J --> DB
+    A -- sincronización / aprovisionamiento NCE --> PC
+    A -- conciliación --> G
 ```
 
-API: http://localhost:5080 (configure with ASPNETCORE_URLS if necessary). Web: http://localhost:3000.
+- `apps/api`: API ASP.NET Core (.NET 10, EF Core + PostgreSQL). Módulos `Organizations`, `Marketplace`, `PartnerCenter`, `Provisioning`, `Billing`, `Security`, `Operations`. Contrato OpenAPI en [`apps/api/openapi/v1.json`](apps/api/openapi/v1.json).
+- `apps/web`: portal Next.js 16 (App Router) con MSAL, TanStack Query y cliente TypeScript generado del contrato OpenAPI.
+- `infra`: Bicep (Container Apps, PostgreSQL Flexible Server, Key Vault, Log Analytics, alertas).
+- `tests/CspCommerce.Api.Tests`: pruebas de la API con SQLite y, en CI, contra PostgreSQL real con las migraciones.
+- `.github/workflows`: CI (formato, build, pruebas, lint, tipos, auditorías), validación de infraestructura y despliegues.
 
-## Security
-Never commit Partner Center secrets, tokens, tenant identifiers, customer PII, or billing exports. Production integrations require Entra ID auth, tenant isolation, least privilege, audit logs, and idempotency.
+## Capacidades
 
-## Upstream
-Inspired by https://github.com/microsoft/Partner-Center-Storefront. No upstream source code has been copied into this repository yet. Audit its licensing and dependencies before reuse.
+**Clientes (portal)**
+- Marketplace con variantes agrupadas por producto, detalle, comparador y recomendaciones por caso de uso; estado en la URL.
+- Carrito por usuario con subtotales por ciclo de facturación y estimado mensual; envío con resumen final.
+- Flujo de aprobación: el pedido de un usuario lo aprueba un administrador de su empresa y después el partner.
+- Suscripciones NCE: subir, bajar o cancelar respetando la ventana de cancelación (con revalidación en vivo de las licencias recientes).
+- Estados de cuenta y línea de tiempo de cada pedido.
+
+**Partner (consola)**
+- Organizaciones, miembros y solicitudes de acceso de usuarios de tenants clientes.
+- Catálogo: ítems, categorías, precios por cliente, listas de precios de Partner Center, guarda contra precios bajo costo con justificación auditada.
+- Revisión y aprobación de pedidos, aprovisionamiento idempotente (`DryRun`/`Live` con allowlist de tenants).
+- Sincronización con Partner Center (clientes, suscripciones, productos), conciliación de facturación y rentabilidad.
+
+**Plataforma**
+- Entra ID multi-tenant con validación explícita del emisor; los roles del partner solo se aceptan del tenant propio y se falla cerrado si falta `tid`.
+- Aislamiento por organización con filtros globales de EF, concurrencia optimista, auditoría e idempotencia.
+- Rate limiting por usuario, cabeceras estrictas, recuperación del trabajo interrumpido tras un reinicio.
+
+## Ejecutar en local con Docker Compose
+
+Requisitos: Docker con Compose v2.
+
+```bash
+docker compose up --build
+```
+
+| Servicio | URL | Notas |
+|----------|-----|-------|
+| Portal | http://localhost:3000 | `next dev` con recarga en caliente |
+| API | http://localhost:5080 | OpenAPI navegable en http://localhost:5080/scalar |
+| PostgreSQL 17 | `localhost:5432` | usuario `cspch`, base `cspch_dev`, contraseña solo local en `docker-compose.yml` |
+
+Al arrancar en `Development`, la API aplica las migraciones y carga **datos semilla de desarrollo** (`Database:SeedDevData=true`): la organización *Contoso Demo S.A.*, un catálogo de Microsoft 365 con complementos y un servicio gestionado, y dos suscripciones (una dentro y otra fuera de la ventana de cancelación). Todos los datos son ficticios. `docker compose down -v` borra la base y la semilla vuelve a cargarse.
+
+### Inicio de sesión simulado (solo Development/Test)
+
+El stack local no necesita Entra ID: la API corre con `Auth:Mode=Dev` y el portal con `PORTAL_AUTH_MODE=dev`. En la portada eliges un usuario de prueba y cada llamada lleva `Authorization: Bearer dev.<usuario>`; la API emite los mismos claims que Entra (`oid`, `tid`, `roles`), así que el aislamiento y los permisos se comportan igual que en producción.
+
+| Usuario | Rol |
+|---------|-----|
+| `partner-admin` | Partner · PlatformAdmin |
+| `partner-operator` | Partner · PartnerOperator |
+| `finance` | Partner · FinanceAnalyst |
+| `customer-admin` | Contoso Demo · administradora (`CustomerAdmin`) |
+| `customer-user` | Contoso Demo · usuario (`CustomerUser`, sus pedidos requieren aprobación) |
+| `customer-new` | Tenant de Contoso sin membresía (genera una solicitud de acceso) |
+
+Guardas: la API **no arranca** con `Auth:Mode=Dev` fuera de los entornos `Development`, `Testing` o `Test` (prueba `DevAuthModeTests`), y el portal rechaza `PORTAL_AUTH_MODE=dev|test` en un servidor de producción (`next start` o la imagen del contenedor). La semilla solo corre en `Development`. El portal muestra un aviso permanente mientras el modo simulado está activo.
+
+### Sin Docker
+
+Requisitos: .NET 10 SDK, Node.js 22+ y un PostgreSQL 17 local.
+
+```bash
+# API (http://localhost:5080)
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5080 \
+ConnectionStrings__Postgres="Host=localhost;Port=5432;Database=cspch_dev;Username=cspch;Password=<local>" \
+Database__MigrateOnStartup=true Database__SeedDevData=true Auth__Mode=Dev \
+Authentication__EntraId__TenantId=00000000-0000-4000-8000-00000000d001 Authentication__EntraId__Audience=api://csp-commerce-hub-local \
+dotnet run --project apps/api --no-launch-profile
+
+# Portal (http://localhost:3000)
+cd apps/web && npm ci && PORTAL_AUTH_MODE=dev PORTAL_API_BASE_URL=http://localhost:5080 npm run dev
+```
+
+Para usar Entra ID real en local, omite `Auth__Mode` y `PORTAL_AUTH_MODE` y sigue [OIDC-SETUP.md](docs/OIDC-SETUP.md).
+
+### Pruebas
+
+```bash
+dotnet format CspCommerceHub.slnx --verify-no-changes
+dotnet test CspCommerceHub.slnx                      # SQLite; CSPCH_TEST_POSTGRES=<cadena> para PostgreSQL
+cd apps/web && npm run lint && npx tsc --noEmit && npx vitest run
+cd apps/web && E2E_POSTGRES="Host=localhost;Port=5432;Database=cspch_e2e;Username=cspch;Password=<local>" npm run e2e   # Playwright + axe
+```
+
+Estrategia completa en [TEST-STRATEGY.md](docs/testing/TEST-STRATEGY.md).
+
+## Documentación
+
+- Arquitectura: [solución](docs/architecture/SOLUTION-ARCHITECTURE.md), [seguridad](docs/architecture/SECURITY-ARCHITECTURE.md), [modelo de amenazas](docs/architecture/THREAT-MODEL.md), [modelo de datos](docs/architecture/DATA-MODEL.md), [portal](docs/architecture/PORTAL.md) y [ADRs](docs/architecture/adr/README.md).
+- Integraciones: [Partner Center](docs/integrations/PARTNER-CENTER.md), [ciclo de vida NCE](docs/integrations/NCE-LIFECYCLE.md), [marketplace](docs/integrations/MARKETPLACE.md), [facturación y FEL](docs/integrations/BILLING-AND-FEL.md).
+- Despliegue: [Azure](docs/deployment/AZURE-DEPLOYMENT.md), [OIDC](docs/OIDC-SETUP.md), [decisiones](docs/DEPLOYMENT-DECISIONS.md).
+- Operación: [preparación para producción](docs/operations/PRODUCTION-READINESS.md), [runbook](docs/operations/RUNBOOK.md).
+- Producto: [guía de usuario](docs/USER-GUIDE.md), [roadmap](docs/ROADMAP.md), [backlog](docs/BACKLOG.md), [changelog](docs/CHANGELOG.md).
+
+## Pendientes de seguridad
+
+Siguen abiertos y **no** deben darse por cerrados (fuente: [PRODUCTION-READINESS.md](docs/operations/PRODUCTION-READINESS.md)):
+
+- ❌ App dedicada de **mínimo privilegio** para Partner Center y Graph (hoy se usa una app compartida con permisos amplios).
+- ❌ **Identidad de despliegue** con alcance solo al grupo de recursos (hoy tiene Contributor en la suscripción, SEC-04).
+- ❌ **Red privada**: PostgreSQL y Key Vault con private endpoints y Container Apps en VNet (requiere recrear el entorno).
+- ❌ **Revisores obligatorios** en los environments `dev` y `prod` de GitHub.
+- ❌ CodeQL o alternativa (Semgrep OSS) en CI.
+- 🟡 CSP del portal con `script-src 'unsafe-inline'`: pasar a nonces y fijar `connect-src` al origen exacto de la API en producción.
+
+Nunca subas secretos de Partner Center, tokens, identificadores de tenants reales, datos personales de clientes ni exportaciones de facturación.
+
+## Origen
+
+Inspirado en [Partner-Center-Storefront](https://github.com/microsoft/Partner-Center-Storefront). No se ha copiado código de ese repositorio ([ADR 0002](docs/architecture/adr/0002-no-upstream-code-reuse.md)).

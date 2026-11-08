@@ -56,6 +56,6 @@ Estado al 2026-11-07. ✅ = hecho y verificado · 🟡 = hecho, pendiente de val
 
 - Primera escritura real en Partner Center sobre el cliente de prueba (requiere autorización).
 - Certificador FEL y NIT de los clientes.
-- Ingesta de facturación real: el permiso `PartnerBilling.Read.All` ya está concedido; falta `BILLING_ENABLED=true`.
+- Ingesta de facturación real: el permiso `PartnerBilling.Read.All` ya está concedido; falta `BILLING_ENABLED=true`. Mientras tanto, Finanzas carga el archivo de conciliación en la consola. La importación mensual automática se activa con `BILLING_AUTO_IMPORT_ENABLED=true` ([BILLING-AND-FEL.md](../integrations/BILLING-AND-FEL.md#importación-automática-mensual-desactivada-por-defecto)).
 - Activar el autoservicio multi-tenant: `scripts/enable-customer-self-service.sh`.
 - Notificaciones: el outbox y los canales existen ([NOTIFICATIONS.md](../integrations/NOTIFICATIONS.md)); falta conceder `Mail.Send` (limitado al buzón remitente) y activar `notificationsEmailEnabled`, o configurar el webhook de Teams.

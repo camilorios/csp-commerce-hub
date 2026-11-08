@@ -14,7 +14,9 @@ let invoices: PartnerInvoice[] = [];
 const billingInvoices = vi.fn(async () => invoices);
 const ingestInvoice = vi.fn(async () => ({}));
 // Stable references: the page reloads when `api` changes.
-const session = { api: { billingInvoices, ingestInvoice }, me: { partnerRoles: ["FinanceAnalyst"] } };
+// The monthly import panel (BILL-02) stays loading: it is not under test here.
+const billingImportRuns = vi.fn(() => new Promise(() => {}));
+const session = { api: { billingInvoices, ingestInvoice, billingImportRuns }, me: { partnerRoles: ["FinanceAnalyst"] } };
 vi.mock("../../../../lib/session", () => ({ useSession: () => session }));
 
 const { default: BillingPage } = await import("./page");

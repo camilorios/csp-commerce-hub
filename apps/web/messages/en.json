@@ -232,7 +232,7 @@
     "azure": "Azure",
     "total": "Total",
     "view": "View",
-    "monthlyInvoice": "Monthly invoice",
+    "monthlyInvoice": "Monthly statement",
     "period": "Period {start} – {end}",
     "issued": "Issued",
     "statement": "Statement",
@@ -1112,6 +1112,37 @@
     "source": {
       "Upload": "Uploaded file: {file}",
       "Graph": "Microsoft Graph"
+    },
+    "auto": {
+      "title": "Monthly automatic import",
+      "on": "On",
+      "off": "Off",
+      "schedule": "Every month from day {day} at {hour}:00 UTC: finds the new invoice in Partner Center, downloads its reconciliation and builds the statements {publish, select, yes {and publishes them in self-service} other {as drafts to approve}}. Retries once a day until month end while the invoice is missing.",
+      "disabled": "Scheduling is off (Billing:AutoImport:Enabled=false). You can run it manually or upload the file.",
+      "needsGraph": "Requires the Microsoft Graph permission PartnerBilling.Read.All and Billing:Enabled=true. Meanwhile, upload the reconciliation file.",
+      "next": "Next attempt: {date}",
+      "runNow": "Import now",
+      "starting": "Starting…",
+      "refresh": "Refresh history",
+      "started": "Import started. Refresh in a few minutes.",
+      "runsCaption": "Import runs",
+      "colStarted": "Started",
+      "colTrigger": "Trigger",
+      "colPeriod": "Month",
+      "colStatus": "Status",
+      "colImported": "Invoices imported",
+      "colDetails": "Details",
+      "trigger": {
+        "Scheduled": "Scheduled",
+        "Manual": "Manual"
+      },
+      "status": {
+        "Running": "Running",
+        "Succeeded": "Completed",
+        "NoNewInvoices": "No new invoices",
+        "CompletedWithErrors": "With errors",
+        "Failed": "Failed"
+      }
     }
   },
   "accessRequest": {

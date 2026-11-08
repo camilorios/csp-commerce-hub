@@ -52,3 +52,14 @@ public sealed class PartnerCenterException(string message, int statusCode, int? 
     public int? ErrorCode { get; } = errorCode;
     public string RequestId { get; } = requestId;
 }
+
+/// <summary>An invoice in <c>GET /v1/invoices</c>. Only the fields the monthly billing import needs.</summary>
+public sealed record PcInvoice(
+    string Id,
+    DateTimeOffset? InvoiceDate,
+    DateTimeOffset? BillingPeriodStartDate,
+    DateTimeOffset? BillingPeriodEndDate,
+    decimal? TotalCharges,
+    string? CurrencyCode,
+    string? InvoiceType,
+    string? DocumentType);

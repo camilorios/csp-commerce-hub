@@ -50,6 +50,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public Dictionary<string, string> Settings { get; init; } = [];
     public RecordingRetryDelay RetryDelay { get; } = new();
 
+    /// <summary>Optional clock for tests of scheduled work (e.g. the monthly billing import).</summary>
+    public TimeProvider? Clock { get; init; }
+
     /// <summary>Host environment; "Testing" unless a test checks environment-specific behaviour.</summary>
     public string EnvironmentName { get; init; } = "Testing";
 
@@ -104,6 +107,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                     o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
                     o.DefaultChallengeScheme = TestAuthHandler.Scheme;
                 });
+            }
+
+            if (Clock is not null)
+            {
+                services.AddSingleton(Clock);
             }
 
             // Partner Center is always simulated in tests: no network, no real credentials.

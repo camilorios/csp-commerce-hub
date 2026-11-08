@@ -32,6 +32,8 @@ describe("customer statement (V2-02)", () => {
     render(<StatementsPage />);
 
     expect(await screen.findByText("Emitido")).toBeInTheDocument();
+    expect(screen.getByText("Estado de cuenta mensual")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Factura mensual/);
     expect(screen.getByText(/Este estado de cuenta no es una factura fiscal\./)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Factura emitida/);
     expect(document.body).not.toHaveTextContent(/FEL/);
@@ -52,6 +54,7 @@ describe("customer statement (V2-02)", () => {
     render(<StatementsPage />, { language: "en" });
 
     expect(await screen.findByText("Issued")).toBeInTheDocument();
+    expect(screen.getByText("Monthly statement")).toBeInTheDocument();
     expect(screen.getByText(/This statement is not a tax invoice\./)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Invoice issued|FEL/);
   });

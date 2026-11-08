@@ -53,6 +53,17 @@ param partnerCenterAttestationAccepted bool = false
 @description('Enable billing ingestion from Microsoft Graph (requires the PartnerBilling.Read.All application permission)')
 param billingEnabled bool = false
 
+@description('Schedule the monthly import of the Microsoft invoice (needs billingEnabled; runs in the API, which needs apiMinReplicas >= 1)')
+param billingAutoImportEnabled bool = false
+
+@description('Day of the month (UTC, 1-28) from which the monthly import is attempted; Microsoft issues new commerce invoices by the 8th')
+@minValue(1)
+@maxValue(28)
+param billingAutoImportDayOfMonth int = 9
+
+@description('Approve the imported statements automatically so customers see them in self-service; false = drafts for Finance to approve')
+param billingAutoImportPublishStatements bool = false
+
 @description('Comma-separated customer tenant IDs for which billing statements may be generated; empty = all customers')
 param billingStatementTenantIds string = ''
 
@@ -375,6 +386,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'PartnerCenter__Enabled', value: string(partnerCenterEnabled) }
             { name: 'Marketplace__LocalCurrency', value: localCurrency }
             { name: 'Billing__Enabled', value: string(billingEnabled) }
+            { name: 'Billing__AutoImport__Enabled', value: string(billingAutoImportEnabled) }
+            { name: 'Billing__AutoImport__DayOfMonth', value: string(billingAutoImportDayOfMonth) }
+            { name: 'Billing__AutoImport__PublishStatements', value: string(billingAutoImportPublishStatements) }
             { name: 'PartnerCenter__TenantId', value: entraTenantId }
             { name: 'PartnerCenter__ClientId', value: partnerCenterClientId }
             { name: 'PartnerCenter__ManagedIdentityClientId', value: apiIdentity.properties.clientId }

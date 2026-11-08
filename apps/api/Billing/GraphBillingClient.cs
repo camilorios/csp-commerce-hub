@@ -28,6 +28,9 @@ public sealed class BillingOptions
     /// </summary>
     public string[]? StatementTenantIds { get; set; }
 
+    /// <summary>Monthly automatic import (off by default). See docs/integrations/BILLING-AND-FEL.md.</summary>
+    public BillingAutoImportOptions AutoImport { get; set; } = new();
+
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>How long Microsoft may take to prepare the asynchronous export before the ingestion gives up.</summary>

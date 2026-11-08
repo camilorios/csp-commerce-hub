@@ -56,6 +56,37 @@ Es el camino por defecto mientras `Billing:Enabled=false`.
 
 Se rechaza con un mensaje concreto: el uso diario calificado (`UsageDate`, `MeterId`, `BillingPreTaxTotal`), la lista de precios, una factura heredada (`D…`), columnas faltantes, una factura distinta de la indicada o líneas de otra factura. La cabecera se valida durante la petición; las líneas se importan en segundo plano para no chocar con el tiempo máximo de 240 s del ingreso de Container Apps. Un número o fecha inválido deja la factura en «Error» con la fila y la columna. Reimportar reemplaza las líneas (en una transacción) mientras los estados de cuenta sigan en borrador.
 
+## Importación automática mensual (desactivada por defecto)
+
+Un `BackgroundService` de la API (`BillingAutoImportWorker`; no es un job aparte, así que hace falta `apiMinReplicas >= 1`, que es el valor por defecto) revisa cada 30 min si toca intentar la importación:
+
+1. Desde el día `DayOfMonth` (9 por defecto) a las `HourUtc` (12:00 UTC = 06:00 en Guatemala) del mes, para el **mes anterior** (`Period`, p. ej. `2026-10`). Microsoft publica las facturas de comercio nuevo hasta el día 8.
+2. **Descubre** la factura nueva: pide `GET /v1/invoices` a Partner Center con la app de Partner Center y la credencial federada existentes, y se queda con las `G…` de los últimos `LookbackDays` (45). Microsoft documenta esa API para comercio nuevo solo hasta el 15/05/2025; si falla o no devuelve nada, queda anotado en la ejecución y se usan las facturas que Finanzas **registró** en la consola y siguen sin ingerir (o fallaron). En la práctica basta con registrar el número de factura: el job hace el resto.
+3. **Importa** cada factura nueva con Microsoft Graph, la conciliación facturada v2 (`POST /reports/partners/billing/reconciliation/billed/export` → operación → blobs `.json.gz`), con el mismo código que el botón «Ingerir».
+4. **Genera** los estados de cuenta en borrador por cliente (`GenerateDrafts`, activo) y, si `PublishStatements=true`, los **aprueba** como sistema para que cada cliente los vea en su autoservicio (con PDF). Por defecto quedan en borrador para que Finanzas los revise y apruebe. En ambos casos son estados de cuenta, no facturas fiscales.
+
+Idempotencia y registro:
+- Una factura ya ingerida, en curso o con estados aprobados no se vuelve a importar.
+- Hay un intento programado por día como máximo, con un índice único `ScheduleKey = "<mes>@<fecha>"` válido para todas las réplicas. Se reintenta a diario hasta fin de mes mientras no haya una ejecución «Completada»; con «Sin facturas nuevas» o «Error» vuelve a intentar al día siguiente.
+- Cada ejecución queda en `billing_import_runs`: origen (programada/manual), mes, estado, facturas encontradas, importadas, omitidas y con error, estados generados y publicados, detalle por factura y errores.
+- Una ejecución huérfana (réplica caída) se marca como error al arrancar.
+- **Relanzar**: botón «Importar ahora» en Facturación (`POST /api/v1/billing/import-runs`, ManageFinance). Funciona aunque la programación esté apagada, pero requiere Graph (`Billing:Enabled`). `GET /api/v1/billing/import-runs` muestra el estado, el próximo intento y las últimas 24 ejecuciones.
+
+### Cómo activarlo
+
+| Qué | Dónde |
+|-----|-------|
+| Permiso de **aplicación** de Microsoft Graph `PartnerBilling.Read.All` con consentimiento de administrador, en la app de Partner Center (`PARTNER_CENTER_CLIENT_ID`, la misma con credencial federada) | Entra ID → Registros de aplicaciones → Permisos de API |
+| La app debe pertenecer al tenant del partner CSP (es la que ya usa la sincronización de Partner Center) | — |
+| `BILLING_ENABLED=true` (Graph) | Variables del environment de GitHub (`dev`/`prod`) |
+| `BILLING_AUTO_IMPORT_ENABLED=true` (programa el job) | Variables del environment |
+| `BILLING_AUTO_IMPORT_DAY` (opcional, 1-28, por defecto 9) | Variables del environment |
+| `BILLING_AUTO_IMPORT_PUBLISH=true` (opcional: publicar sin revisión) | Variables del environment |
+| `PARTNER_CENTER_ENABLED=true` para descubrir facturas (si no, solo importa las registradas en la consola) | Variables del environment |
+| Desplegar (`deploy-dev.yml`) | Actions |
+
+Configuración equivalente: `Billing:Enabled`, `Billing:AutoImport:Enabled|DayOfMonth|HourUtc|CheckInterval|LookbackDays|DiscoverInvoices|GenerateDrafts|PublishStatements`.
+
 ## Reglas de re-facturación
 
 ```
@@ -108,6 +139,7 @@ ingreso_línea = costo_línea_Microsoft × (precio_unitario_cliente / precio_uni
 
 - Elegir y homologar el certificador FEL (Infile, Digifact u otro), y el NIT de los clientes.
 - Facturas no facturadas o consumo diario (unbilled).
+- Validar la importación automática contra el tenant real (descubrimiento con `GET /v1/invoices` y export de Graph): no se ha ejecutado contra Partner Center ni Graph reales.
 - Cola en Service Bus.
 - Notificaciones a clientes.
 - Exportación ERP en el formato específico del ERP elegido.

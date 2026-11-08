@@ -2293,6 +2293,44 @@
         }
       }
     },
+    "/api/v1/billing/import-runs": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Estado de la importación mensual automática y sus últimas ejecuciones.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingAutoImportStatusDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Lanza ahora la importación desde Partner Center/Graph (la misma del job mensual).",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingImportRunDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/billing/invoices/{id}/ingest": {
       "post": {
         "tags": [
@@ -2944,6 +2982,154 @@
             ]
           }
         }
+      },
+      "BillingAutoImportStatusDto": {
+        "required": [
+          "enabled",
+          "graphEnabled",
+          "discoverInvoices",
+          "dayOfMonth",
+          "hourUtc",
+          "generateDrafts",
+          "publishStatements",
+          "nextAttemptAt",
+          "runs"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "graphEnabled": {
+            "type": "boolean"
+          },
+          "discoverInvoices": {
+            "type": "boolean"
+          },
+          "dayOfMonth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hourUtc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "generateDrafts": {
+            "type": "boolean"
+          },
+          "publishStatements": {
+            "type": "boolean"
+          },
+          "nextAttemptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingImportRunDto"
+            }
+          }
+        }
+      },
+      "BillingImportRunDto": {
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "period",
+          "startedAt",
+          "completedAt",
+          "invoicesFound",
+          "invoicesImported",
+          "invoicesSkipped",
+          "invoicesFailed",
+          "statementsGenerated",
+          "statementsPublished",
+          "details",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/BillingImportTrigger"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BillingImportStatus"
+          },
+          "period": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "invoicesFound": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invoicesImported": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invoicesSkipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invoicesFailed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "statementsGenerated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "statementsPublished": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BillingImportStatus": {
+        "enum": [
+          "Running",
+          "Succeeded",
+          "NoNewInvoices",
+          "CompletedWithErrors",
+          "Failed"
+        ]
+      },
+      "BillingImportTrigger": {
+        "enum": [
+          "Scheduled",
+          "Manual"
+        ]
       },
       "CatalogItemAdminDto": {
         "required": [

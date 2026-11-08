@@ -187,7 +187,8 @@ public class CustomerStatement : Entity
         RevenueUsd = Lines.Where(l => !l.IsDeleted).Sum(l => l.RevenueUsd);
     }
 
-    public void Approve(Guid actor, DateTimeOffset now)
+    /// <summary>A null actor means the monthly import published it automatically (Billing:AutoImport:PublishStatements).</summary>
+    public void Approve(Guid? actor, DateTimeOffset now)
     {
         if (Status != StatementStatus.Draft)
         {
@@ -215,4 +216,50 @@ public class StatementLine : Entity
 
     /// <summary>How the customer price was obtained: catalog item, customer price, fallback margin, or manual adjustment.</summary>
     public required string PricingBasis { get; set; }
+}
+
+public enum BillingImportTrigger
+{
+    Scheduled,
+    Manual,
+}
+
+public enum BillingImportStatus
+{
+    Running,
+    Succeeded,
+
+    /// <summary>Nothing new: every invoice found was already imported, or Microsoft has not issued it yet.</summary>
+    NoNewInvoices,
+    CompletedWithErrors,
+    Failed,
+}
+
+/// <summary>One execution of the monthly billing import (Partner Center → Graph reconciliation → statements).</summary>
+public class BillingImportRun : Entity
+{
+    public BillingImportTrigger Trigger { get; set; }
+    public BillingImportStatus Status { get; set; } = BillingImportStatus.Running;
+
+    /// <summary>Billing month the run is for ("2026-10" for the invoice Microsoft issues in November).</summary>
+    public required string Period { get; set; }
+
+    /// <summary>Unique per scheduled attempt ("2026-10@2026-11-09"): at most one scheduled run per day, across replicas.</summary>
+    public string? ScheduleKey { get; set; }
+
+    public Guid? RequestedBy { get; set; }
+    public Guid? OwnerInstanceId { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public int InvoicesFound { get; set; }
+    public int InvoicesImported { get; set; }
+    public int InvoicesSkipped { get; set; }
+    public int InvoicesFailed { get; set; }
+    public int StatementsGenerated { get; set; }
+    public int StatementsPublished { get; set; }
+
+    /// <summary>One line per invoice ("G016907411: importada, 4 líneas"), for the console.</summary>
+    public string? Details { get; set; }
+
+    public string? Error { get; set; }
 }

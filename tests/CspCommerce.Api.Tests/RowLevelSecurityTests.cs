@@ -164,6 +164,8 @@ public class IgnoreQueryFiltersArchitectureTests
         ["PriceListEndpoints.UploadAsync"] = "reemplazo completo de la lista de precios",
         // Self-service onboarding: a customer-tenant user without membership finds their own tenant's organization.
         ["MeEndpoints.MeAsync"] = "alta de solicitud de acceso",
+        // Development-only demo seed (SystemActor): idempotency check that also sees a soft-deleted demo organization.
+        ["DevDataSeeder.SeedAsync"] = "semilla de desarrollo idempotente",
     };
 
     [Fact]

@@ -44,6 +44,8 @@
   --brand-500: var(--brand);
   --brand-700: color-mix(in srgb, var(--brand) 80%, black);
   --brand-900: color-mix(in srgb, var(--brand) 55%, black);
+  /* Brand-colored text on a light brand tint (tags, selected items): AA for small text on --brand-50..200 */
+  --brand-text: var(--brand-700);
 
   /* Commercial accent for ribbons ("Más vendido"); --danger is only for errors */
   --accent: #c2410c;
@@ -59,6 +61,7 @@
   :root:not([data-theme="light"]) {
     --brand-50: color-mix(in srgb, var(--brand) 14%, #0f1115);
     --brand-100: color-mix(in srgb, var(--brand) 22%, #0f1115);
+    --brand-text: color-mix(in srgb, var(--brand) 55%, white);
     --accent: #fb923c;
     --accent-contrast: #1a0f05;
     --kind-m365: #f07150;

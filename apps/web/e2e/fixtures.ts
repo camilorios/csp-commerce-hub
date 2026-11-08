@@ -1,0 +1,80 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+
+/** Users of the API's simulated sign-in (apps/api/Security/DevAuthentication.cs), seeded by DevDataSeeder. */
+export const users = {
+  partnerAdmin: { key: "partner-admin", name: "Ana Admin (partner)" },
+  customerAdmin: { key: "customer-admin", name: "Carla Cliente (admin)" },
+  customerUser: { key: "customer-user", name: "Bruno Comprador" },
+} as const;
+
+type User = (typeof users)[keyof typeof users];
+
+/** Signs in through the portal's simulated sign-in and waits for the portal shell. */
+export async function signInAs(page: Page, user: User, path = "/portal") {
+  await page.goto("/");
+  await expect(page.getByText("Modo de desarrollo: inicio de sesión simulado")).toBeVisible();
+  const select = page.getByLabel("Usuario de prueba");
+  await expect(select).toBeEnabled();
+  await select.selectOption(user.key);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByText(`inicio de sesión simulado como ${user.name}`)).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
+  if (path !== "/portal") await page.goto(path);
+}
+
+const SEVERE = new Set(["serious", "critical"]);
+
+/**
+ * Runs axe (WCAG 2.x A/AA) on the current page and fails on serious or critical violations. Next.js' development
+ * overlay is not part of the product and is excluded.
+ */
+export async function expectAccessible(page: Page, label = page.url()) {
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await expect(page.locator(".skeleton").first()).toHaveCount(0);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .exclude("nextjs-portal")
+    .analyze();
+  const severe = results.violations.filter((v) => SEVERE.has(v.impact ?? ""));
+  const report = severe.map((v) => `${v.impact} ${v.id}: ${v.help}\n${v.nodes.map((n) => `  ${n.target.join(" ")} — ${n.failureSummary?.split("\n").join(" ")}`).join("\n")}`);
+  // Soft: a flow keeps going and the report lists every page with problems; the test still fails.
+  expect.soft(severe.map((v) => v.id), `Violaciones de accesibilidad en ${label}:\n${report.join("\n")}`).toEqual([]);
+}
+
+/** Order number shown in the cart ("Pedido ORD-…"). */
+export async function cartOrderNumber(page: Page): Promise<string> {
+  const text = await page.getByText(/^Pedido ORD-/).first().textContent();
+  return text!.replace("Pedido ", "").trim();
+}
+
+/** Adds one license of a catalog plan from the marketplace. */
+export async function addFromCatalog(page: Page, productName: string) {
+  await page.goto("/portal/catalog");
+  const card = page.locator("article.plan-card").filter({ has: page.getByRole("heading", { name: productName, exact: true }) }).first();
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: /^Agregar/ }).click();
+  await expect(page.getByText(new RegExp(`Agregaste \\d+ × ${productName}`))).toBeVisible();
+}
+
+/** Opens the cart and submits it through the final review dialog. */
+export async function submitCart(page: Page): Promise<string> {
+  await page.goto("/portal/cart");
+  await expect(page.getByRole("heading", { name: "Carrito" })).toBeVisible();
+  await page.getByRole("button", { name: "Revisar y enviar" }).click();
+  const dialog = page.getByRole("dialog", { name: "Revisa tu pedido" });
+  await expect(dialog).toBeVisible();
+  await expectAccessible(page, "diálogo de envío");
+  await dialog.getByLabel(/Acepto los términos/).check();
+  const number = await cartOrderNumber(page);
+  await dialog.getByRole("button", { name: "Enviar pedido" }).click();
+  await expect(page.getByRole("heading", { name: `Pedido ${number} enviado` })).toBeVisible();
+  return number;
+}
+
+export const apiUrl = `http://localhost:${process.env.E2E_API_PORT ?? 5190}`;
+export const DEMO_ORG = "de000000-0000-4000-8000-0000000000a1";
+export const CLOSED_WINDOW_SUBSCRIPTION = "de000000-0000-4000-8000-0000000000c2";
+
+/** Headers of a direct API call as a simulated user, to assert what the API itself allows. */
+export const asUser = (user: User) => ({ Authorization: `Bearer dev.${user.key}` });

@@ -29,15 +29,26 @@ public sealed class EntraIdOptions
 
 public static class SecurityServiceCollectionExtensions
 {
-    public static IServiceCollection AddPlatformSecurity(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddPlatformSecurity(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
+        // Fails at startup when the simulated sign-in is configured outside Development/Test (Diagnóstico 8).
+        var authMode = AuthModes.Resolve(configuration, environment);
+
         services.AddOptions<EntraIdOptions>()
             .Bind(configuration.GetSection(EntraIdOptions.Section))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer();
+        if (authMode == AuthModes.Dev)
+        {
+            services.AddAuthentication(DevAuthHandler.SchemeName)
+                .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, DevAuthHandler>(DevAuthHandler.SchemeName, _ => { });
+        }
+        else
+        {
+            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+                .AddJwtBearer();
+        }
         services.AddSingleton<CustomerTenantDirectory>();
         services.AddSingleton<ICustomerTenantDirectory>(sp => sp.GetRequiredService<CustomerTenantDirectory>());
         services.AddSingleton<CustomerTenantDirectoryRefresher>();

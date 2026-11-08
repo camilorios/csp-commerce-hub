@@ -1088,7 +1088,26 @@
     "approve": "Aprobar",
     "issued": "Emitido como FEL.",
     "issue": "Emitir FEL",
-    "issueRequires": "Requiere un certificador FEL configurado."
+    "issueRequires": "Requiere un certificador FEL configurado.",
+    "upload": {
+      "title": "Cargar la conciliación de Partner Center",
+      "step1": "En Partner Center: <strong>Facturación → Información general de facturación (NCE) → número de factura → Archivo de conciliación → Descargar informe</strong> (luego descárgalo desde Informes (NCE)).",
+      "step2": "Súbelo aquí tal cual (.csv o .zip). El número de factura se lee del archivo; no hace falta abrirlo en Excel.",
+      "file": "Archivo de conciliación de la factura",
+      "invoiceOptional": "Número de factura (opcional)",
+      "action": "Cargar archivo",
+      "uploading": "Cargando…",
+      "started": "Archivo recibido. La importación sigue en segundo plano; actualiza en unos segundos.",
+      "hint": "Se admite el archivo de Partner Center (UTF-8, comas) y el mismo archivo guardado de nuevo por Excel (punto y coma, coma decimal). No sirve el de uso diario calificado ni la lista de precios. Para archivos de más de 100 MB usa el .zip."
+    },
+    "graph": {
+      "title": "Importación desde Microsoft Graph",
+      "lead": "Opcional: requiere el permiso PartnerBilling.Read.All y Billing:Enabled=true. Registra el número de factura y pulsa Ingerir."
+    },
+    "source": {
+      "Upload": "Archivo cargado: {file}",
+      "Graph": "Microsoft Graph"
+    }
   },
   "accessRequest": {
     "sentTitle": "Solicitud enviada",

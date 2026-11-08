@@ -18,6 +18,9 @@ export default function BillingPage() {
   const invoices = useLoader(allowed ? () => api.billingInvoices() : null, [api]);
   const [number, setNumber] = useState("");
   const [selected, setSelected] = useState<PartnerInvoice | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [fileInvoice, setFileInvoice] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const t = useTranslations("billing");
   const format = useFormat();
@@ -40,6 +43,40 @@ export default function BillingPage() {
     <>
       <h1>{t("title")}</h1>
       <p className="muted">{t.rich("lead", { strong: (c) => <strong>{c}</strong> })}</p>
+      <section className="card" aria-labelledby="upload-title">
+        <h2 id="upload-title" className="mt-0">{t("upload.title")}</h2>
+        <ol className="muted small">
+          <li>{t.rich("upload.step1", { strong: (c) => <strong>{c}</strong> })}</li>
+          <li>{t("upload.step2")}</li>
+        </ol>
+        <form
+          className="actions"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!file) return;
+            setUploading(true);
+            void act(() => api.uploadReconciliation(file, fileInvoice), t("upload.started")).finally(() => {
+              setUploading(false);
+              setFile(null);
+              setFileInvoice("");
+              (e.target as HTMLFormElement).reset();
+            });
+          }}
+        >
+          <label>
+            {t("upload.file")}
+            <input type="file" name="file" accept=".csv,.zip,.gz,.json,.jsonl" disabled={uploading} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </label>
+          <label>
+            {t("upload.invoiceOptional")}
+            <input value={fileInvoice} onChange={(e) => setFileInvoice(e.target.value)} placeholder="G016907411" disabled={uploading} />
+          </label>
+          <button type="submit" className="primary" disabled={!file || uploading}>{uploading ? t("upload.uploading") : t("upload.action")}</button>
+        </form>
+        <p className="muted small">{t("upload.hint")}</p>
+      </section>
+      <h2 className="mt-6">{t("graph.title")}</h2>
+      <p className="muted small">{t("graph.lead")}</p>
       <form className="actions" onSubmit={(e) => { e.preventDefault(); void act(() => api.registerInvoice(number), t("registered")); setNumber(""); }}>
         <label>
           {t("invoiceNumber")}
@@ -59,7 +96,11 @@ export default function BillingPage() {
             <tbody>
               {invoices.data.map((i) => (
                 <tr key={i.id}>
-                  <td><strong>{i.invoiceNumber}</strong>{i.error && <div className="alert">{i.error}</div>}</td>
+                  <td>
+                    <strong>{i.invoiceNumber}</strong>
+                    <div className="muted small">{i.source === "Upload" ? t("source.Upload", { file: i.sourceFileName ?? "" }) : t("source.Graph")}</div>
+                    {i.error && <div className="alert">{i.error}</div>}
+                  </td>
                   <td><span className={`badge ${i.ingestStatus === "Ingested" ? "ok" : i.ingestStatus === "Failed" ? "bad" : "warn"}`}>{t(`ingest.${i.ingestStatus}`)}</span></td>
                   <td className="num">{i.lineCount}</td>
                   <td className="num">{format.usd(i.totalCharges)}</td>

@@ -11,7 +11,8 @@ public sealed record RegisterInvoiceRequest(string? InvoiceNumber);
 
 public sealed record PartnerInvoiceDto(
     Guid Id, string InvoiceNumber, InvoiceIngestStatus IngestStatus, int LineCount, decimal TotalCharges, string? Currency,
-    DateTimeOffset? IngestedAt, string? Error, DateTimeOffset CreatedAt);
+    DateTimeOffset? IngestedAt, string? Error, DateTimeOffset CreatedAt, InvoiceSource Source = InvoiceSource.Graph,
+    string? SourceFileName = null, DateTimeOffset? BillingPeriodStart = null, DateTimeOffset? BillingPeriodEnd = null);
 
 public sealed record ReconciliationSummaryDto(
     int Lines, decimal Subtotal, decimal Tax, decimal Total, decimal StatementsCost, decimal Variance,
@@ -41,31 +42,44 @@ public sealed record AdjustmentRequest(string? Description, decimal AmountUsd);
 
 public sealed record StatementActionRequest(Guid ConcurrencyStamp);
 
+/// <summary>An ingestion to run: from Microsoft Graph, or from a file uploaded to this instance's temp folder.</summary>
+public sealed record BillingWork(Guid InvoiceId, string? UploadPath = null, string? FileName = null);
+
 public sealed class BillingQueue
 {
-    private readonly Channel<Guid> _channel = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Channel<BillingWork> _channel = Channel.CreateUnbounded<BillingWork>(new UnboundedChannelOptions { SingleReader = true });
 
-    public ValueTask EnqueueAsync(Guid invoiceId, CancellationToken ct) => _channel.Writer.WriteAsync(invoiceId, ct);
+    public ValueTask EnqueueAsync(Guid invoiceId, CancellationToken ct) => _channel.Writer.WriteAsync(new BillingWork(invoiceId), ct);
 
-    public IAsyncEnumerable<Guid> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
+    public ValueTask EnqueueAsync(BillingWork work, CancellationToken ct) => _channel.Writer.WriteAsync(work, ct);
+
+    public IAsyncEnumerable<BillingWork> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
 }
 
 public sealed class BillingWorker(BillingQueue queue, IServiceScopeFactory scopes, TimeProvider clock, ILogger<BillingWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var invoiceId in queue.ReadAllAsync(stoppingToken))
+        await foreach (var work in queue.ReadAllAsync(stoppingToken))
         {
             try
             {
                 using var scope = scopes.CreateScope();
                 var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
-                await using var db = new AppDbContext(options, new SystemActor(invoiceId.ToString()), clock);
-                await scope.ServiceProvider.GetRequiredService<BillingService>().IngestAsync(db, invoiceId, stoppingToken);
+                await using var db = new AppDbContext(options, new SystemActor(work.InvoiceId.ToString()), clock);
+                var billing = scope.ServiceProvider.GetRequiredService<BillingService>();
+                if (work.UploadPath is { } path)
+                {
+                    await billing.IngestFileAsync(db, work.InvoiceId, path, work.FileName, stoppingToken);
+                }
+                else
+                {
+                    await billing.IngestAsync(db, work.InvoiceId, stoppingToken);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Billing ingestion for invoice {InvoiceId} crashed", invoiceId);
+                logger.LogError(ex, "Billing ingestion for invoice {InvoiceId} crashed", work.InvoiceId);
             }
         }
     }
@@ -109,6 +123,11 @@ public static class BillingEndpoints
         var finance = app.MapGroup("/api/v1/billing").WithTags("Billing");
         finance.MapGet("/invoices", ListInvoicesAsync).Produces<List<PartnerInvoiceDto>>().RequireAuthorization(Policies.PartnerStaff);
         finance.MapPost("/invoices", RegisterInvoiceAsync).Produces<PartnerInvoiceDto>().RequireAuthorization(Policies.ManageFinance);
+        finance.MapPost("/invoices/upload", UploadAsync).Produces<PartnerInvoiceDto>(StatusCodes.Status202Accepted)
+            .RequireAuthorization(Policies.ManageFinance).DisableAntiforgery()
+            .WithSummary("Carga la conciliación de factura (NCE) descargada de Partner Center (.csv, .zip, .gz o JSON lines).")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ReconciliationFile.MaxUploadBytes),
+                new Microsoft.AspNetCore.Mvc.RequestFormLimitsAttribute { MultipartBodyLengthLimit = ReconciliationFile.MaxUploadBytes });
         finance.MapPost("/invoices/{id:guid}/ingest", IngestAsync).Produces<PartnerInvoiceDto>().RequireAuthorization(Policies.ManageFinance);
         finance.MapGet("/invoices/{id:guid}/reconciliation", ReconciliationAsync).Produces<ReconciliationSummaryDto>().RequireAuthorization(Policies.PartnerStaff);
         finance.MapPost("/invoices/{id:guid}/statements", GenerateAsync).Produces<StatementGenerationResult>().RequireAuthorization(Policies.ManageFinance);
@@ -128,7 +147,99 @@ public static class BillingEndpoints
     private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
 
     private static PartnerInvoiceDto ToDto(PartnerInvoice i) =>
-        new(i.Id, i.InvoiceNumber, i.IngestStatus, i.LineCount, i.TotalCharges, i.Currency, i.IngestedAt, i.Error, i.CreatedAt);
+        new(i.Id, i.InvoiceNumber, i.IngestStatus, i.LineCount, i.TotalCharges, i.Currency, i.IngestedAt, i.Error, i.CreatedAt,
+            i.Source, i.SourceFileName, i.BillingPeriodStart, i.BillingPeriodEnd);
+
+    private static readonly System.Text.RegularExpressions.Regex InvoiceNumberPattern = new("^[A-Z0-9-]{4,32}$");
+
+    private static IResult FileProblem(string message) =>
+        Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = [message] });
+
+    /// <summary>
+    /// Manual path (no Graph permission needed): Finance uploads the invoice reconciliation file downloaded from Partner
+    /// Center. The header is checked now, so a wrong file is refused with a precise reason; the lines are imported in
+    /// the background (large files would exceed the ingress timeout), exactly like a Graph ingestion. The invoice is
+    /// registered from the file's InvoiceNumber when it does not exist yet.
+    /// </summary>
+    private static async Task<IResult> UploadAsync(IFormFile? file, [Microsoft.AspNetCore.Mvc.FromForm] string? invoiceNumber, AppDbContext db,
+        BillingQueue queue, Operations.AppInstance instance, ILoggerFactory loggers, CancellationToken ct)
+    {
+        var logger = loggers.CreateLogger("CspCommerce.Api.Billing.Upload");
+        if (file is null || file.Length == 0)
+        {
+            return FileProblem("Selecciona el archivo de conciliación de la factura (.csv o .zip) descargado de Partner Center.");
+        }
+        var folder = Path.Combine(Path.GetTempPath(), "cspch-billing-uploads");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, $"{Guid.NewGuid():N}.upload");
+        var enqueued = false;
+        try
+        {
+            await using (var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
+            {
+                await file.CopyToAsync(target, ct);
+            }
+            ReconciliationFileInfo info;
+            try
+            {
+                info = await ReconciliationFile.InspectAsync(path, ct);
+            }
+            catch (Exception ex) when (ex is ReconciliationFileException or InvalidDataException or System.Text.DecoderFallbackException)
+            {
+                return FileProblem(ex is ReconciliationFileException ? ex.Message : "El archivo está dañado o no es un .csv, .zip o .gz válido.");
+            }
+            if (ReconciliationFile.Problem(info) is { } problem)
+            {
+                return FileProblem(problem);
+            }
+            var fromFile = info.FirstInvoiceNumber?.Trim().ToUpperInvariant();
+            var requested = invoiceNumber?.Trim().ToUpperInvariant();
+            if (!string.IsNullOrEmpty(requested) && !string.IsNullOrEmpty(fromFile) && requested != fromFile)
+            {
+                return FileProblem($"El archivo es de la factura {fromFile}, no de {requested}.");
+            }
+            var number = string.IsNullOrEmpty(requested) ? fromFile ?? "" : requested;
+            if (!InvoiceNumberPattern.IsMatch(number))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["invoiceNumber"] = ["Indica el número de factura de Microsoft (p. ej. G016907411): el archivo no lo incluye."] });
+            }
+            if (number.StartsWith('D'))
+            {
+                return FileProblem("Las facturas heredadas (D…) no se admiten; solo las de comercio nuevo (G…).");
+            }
+
+            var invoice = await db.PartnerInvoices.FirstOrDefaultAsync(i => i.InvoiceNumber == number, ct);
+            if (invoice is null)
+            {
+                invoice = new PartnerInvoice { InvoiceNumber = number, Source = InvoiceSource.Upload };
+                db.PartnerInvoices.Add(invoice);
+            }
+            else if (invoice.IngestStatus == InvoiceIngestStatus.Ingesting)
+            {
+                return Conflict("Ingestion is already running for this invoice.");
+            }
+            else if (await db.CustomerStatements.AnyAsync(s => s.PartnerInvoiceId == invoice.Id && s.Status != StatementStatus.Draft, ct))
+            {
+                return Conflict("Statements for this invoice were already approved; re-ingestion would change their basis.");
+            }
+            invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
+            invoice.Source = InvoiceSource.Upload;
+            invoice.SourceFileName = file.FileName.Length > 256 ? file.FileName[..256] : file.FileName;
+            invoice.Error = null;
+            invoice.OwnerInstanceId = instance.Id;
+            await db.SaveChangesAsync(ct);
+            await queue.EnqueueAsync(new BillingWork(invoice.Id, path, invoice.SourceFileName), ct);
+            enqueued = true;
+            return Results.Accepted("/api/v1/billing/invoices", ToDto(invoice));
+        }
+        finally
+        {
+            if (!enqueued)
+            {
+                BillingService.TryDelete(path, logger);
+            }
+        }
+    }
 
     private static async Task<IResult> ListInvoicesAsync(AppDbContext db, CancellationToken ct)
     {
@@ -157,7 +268,8 @@ public static class BillingEndpoints
     {
         if (!options.Value.Enabled)
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Billing ingestion is not enabled (requires the Graph permission PartnerBilling.Read.All).");
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Billing ingestion from Microsoft Graph is not enabled (requires the Graph permission PartnerBilling.Read.All and Billing:Enabled=true). Upload the reconciliation file instead.");
         }
         var invoice = await db.PartnerInvoices.FirstOrDefaultAsync(i => i.Id == id, ct);
         if (invoice is null)

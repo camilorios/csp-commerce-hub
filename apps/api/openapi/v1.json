@@ -2245,6 +2245,54 @@
         }
       }
     },
+    "/api/v1/billing/invoices/upload": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Carga la conciliación de factura (NCE) descargada de Partner Center (.csv, .zip, .gz o JSON lines).",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "$ref": "#/components/schemas/IFormFile"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "invoiceNumber": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerInvoiceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/billing/invoices/{id}/ingest": {
       "post": {
         "tags": [
@@ -3641,6 +3689,13 @@
           "Failed"
         ]
       },
+      "InvoiceSource": {
+        "enum": [
+          "Graph",
+          "Upload"
+        ],
+        "default": "Graph"
+      },
       "MeDto": {
         "required": [
           "objectId",
@@ -4271,6 +4326,29 @@
           },
           "createdAt": {
             "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/InvoiceSource"
+          },
+          "sourceFileName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "billingPeriodStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "billingPeriodEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }

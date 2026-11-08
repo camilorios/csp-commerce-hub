@@ -128,7 +128,8 @@ public sealed class GraphBillingClient(IHttpClientFactory factory) : IGraphBilli
             {
                 if (!string.IsNullOrWhiteSpace(line))
                 {
-                    yield return JsonSerializer.Deserialize<ReconciliationRecord>(line, Json)!;
+                    // Lenient: Microsoft turns text attributes into JSON over time (ReferenceId since 2026-06-15).
+                    yield return JsonSerializer.Deserialize<ReconciliationRecord>(line, ReconciliationFile.Json)!;
                 }
             }
         }

@@ -2171,6 +2171,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/invoices/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Carga la conciliación de factura (NCE) descargada de Partner Center (.csv, .zip, .gz o JSON lines). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        file?: components["schemas"]["IFormFile"];
+                    } & {
+                        invoiceNumber?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerInvoiceDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/invoices/{id}/ingest": {
         parameters: {
             query?: never;
@@ -2892,6 +2936,11 @@ export interface components {
         IFormFile: string;
         /** @enum {unknown} */
         InvoiceIngestStatus: "NotIngested" | "Ingesting" | "Ingested" | "Failed";
+        /**
+         * @default Graph
+         * @enum {unknown}
+         */
+        InvoiceSource: "Graph" | "Upload";
         MeDto: {
             /** Format: uuid */
             objectId: null | string;
@@ -3060,6 +3109,12 @@ export interface components {
             error: null | string;
             /** Format: date-time */
             createdAt: string;
+            source?: components["schemas"]["InvoiceSource"];
+            sourceFileName?: null | string;
+            /** Format: date-time */
+            billingPeriodStart?: null | string;
+            /** Format: date-time */
+            billingPeriodEnd?: null | string;
         };
         PriceListOfferDto: {
             productId: string;

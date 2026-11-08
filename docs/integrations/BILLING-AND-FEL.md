@@ -30,7 +30,30 @@ sequenceDiagram
 
 Fuentes: [Billed Invoice Reconciliation API v2](https://learn.microsoft.com/en-us/partner-center/developer/billed-invoice-reconciliation) y [Partner billing en Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/resources/partners-billing-api-overview?view=graph-rest-1.0) (verificados el 2026-10-20).
 
+- **Formato real**: desde el 15/06/2026 `ReferenceId` es un objeto JSON (`{"osId":…,"id":…,"v":2}`) y otros atributos (`PriceAdjustmentDescription`, `ProductQualifiers`, `PriceBenefits`) son listas JSON. La lectura los tolera; antes un `ReferenceId` JSON dejaba la factura colgada en «Ingiriendo…».
 - **Descubrimiento de facturas**: `GET /v1/invoices` de Partner Center ya no aplica a comercio moderno posterior al 15/05/2025 ([doc](https://learn.microsoft.com/en-us/partner-center/developer/get-a-collection-of-invoices)). Por eso Finanzas **registra el número de factura** que muestra Partner Center.
+
+## Carga manual del archivo de conciliación (sin permiso de Graph)
+
+Es el camino por defecto mientras `Billing:Enabled=false`.
+
+1. En Partner Center: **Facturación → Información general de facturación (NCE)** → año → número de factura (`G…`) → panel lateral **Archivo de conciliación → Descargar informe**. El archivo se genera en segundo plano; se descarga desde **Informes (NCE)**.
+2. En la consola: **Facturación → Cargar la conciliación de Partner Center** → elegir el archivo (`.csv` o `.zip`, tal cual; no hace falta abrirlo en Excel) → **Cargar archivo**. El número de factura se lee del archivo; si se escribe, debe coincidir.
+3. La factura aparece «Ingiriendo…» y luego «Ingerida» con sus líneas y total. Desde ahí el flujo es el mismo: **Abrir → Generar / recalcular borradores → Aprobar**. El cliente ve el estado de cuenta aprobado (y su PDF) en su autoservicio.
+
+`POST /api/v1/billing/invoices/upload` (multipart: `file`, `invoiceNumber` opcional; política ManageFinance; 202 + la factura). Formatos aceptados y comprobaciones:
+
+| Aspecto | Se acepta |
+|---------|-----------|
+| Archivo | Conciliación de factura de comercio nuevo ([columnas oficiales](https://learn.microsoft.com/en-us/partner-center/billing/modern-invoice-reconciliation-file)); `.csv`, `.zip` con el `.csv`, `.gz`, o JSON lines (formato de la API v2) |
+| Codificación | UTF-8 con o sin BOM, UTF-16 con BOM, Windows-1252 (Excel «CSV delimitado por comas») |
+| Separador | `,` (Partner Center), `;` (Excel en español), tabulador; detectado en la cabecera |
+| Columnas | Sin distinguir mayúsculas, espacios, `_` ni `-` (`CustomerId`, `Customer Id`, `customer_id`). Obligatorias: `CustomerId`, `ProductId`, `Subtotal`, `Currency` (`InvoiceNumber` o el campo del formulario) |
+| Números | `'60.00000000000000000000`, `'0E-20`, hasta 33 decimales (se redondean a 6), coma decimal en archivos con `;` |
+| Fechas | ISO 8601 (UTC si no trae zona); `M/d/yyyy` en archivos con `,`, `d/M/yyyy` en archivos con `;` |
+| Tamaño | Hasta 512 MB por subida (Kestrel y límite multipart elevados en el endpoint). Por encima de ~100 MB, subir el `.zip` |
+
+Se rechaza con un mensaje concreto: el uso diario calificado (`UsageDate`, `MeterId`, `BillingPreTaxTotal`), la lista de precios, una factura heredada (`D…`), columnas faltantes, una factura distinta de la indicada o líneas de otra factura. La cabecera se valida durante la petición; las líneas se importan en segundo plano para no chocar con el tiempo máximo de 240 s del ingreso de Container Apps. Un número o fecha inválido deja la factura en «Error» con la fila y la columna. Reimportar reemplaza las líneas (en una transacción) mientras los estados de cuenta sigan en borrador.
 
 ## Reglas de re-facturación
 

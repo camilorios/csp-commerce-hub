@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+# Partner Center reconciliation fixtures are kept byte for byte (BOM, CRLF, Windows-1252).
+tests/CspCommerce.Api.Tests/Fixtures/** -text

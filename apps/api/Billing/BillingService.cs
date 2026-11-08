@@ -87,33 +87,85 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
 {
     private const int BatchSize = 2000;
 
-    public async Task IngestAsync(AppDbContext db, Guid partnerInvoiceId, CancellationToken ct)
+    /// <summary>Microsoft Graph billed reconciliation export (API v2) for the invoice.</summary>
+    public Task IngestAsync(AppDbContext db, Guid partnerInvoiceId, CancellationToken ct) =>
+        IngestCoreAsync(db, partnerInvoiceId, InvoiceSource.Graph, null, async (invoice, token) =>
+        {
+            var manifest = await WaitForManifestAsync(await graph.StartBilledExportAsync(invoice.InvoiceNumber, token), token);
+            return (graph.ReadRecordsAsync(manifest, token), manifest.ETag);
+        }, token: ct);
+
+    /// <summary>
+    /// The reconciliation file Finance downloaded from Partner Center and uploaded in the console. Every line must be
+    /// of this invoice: a file of another invoice is refused instead of being silently skipped.
+    /// </summary>
+    public async Task IngestFileAsync(AppDbContext db, Guid partnerInvoiceId, string path, string? fileName, CancellationToken ct)
     {
+        try
+        {
+            await IngestCoreAsync(db, partnerInvoiceId, InvoiceSource.Upload, fileName,
+                (_, token) => Task.FromResult((ReconciliationFile.ReadAsync(path, token), (string?)null)), strictInvoice: true, token: ct);
+        }
+        finally
+        {
+            TryDelete(path, logger);
+        }
+    }
+
+    internal static void TryDelete(string path, ILogger logger)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException ex)
+        {
+            logger.LogWarning(ex, "Could not delete the uploaded reconciliation file");
+        }
+    }
+
+    private async Task IngestCoreAsync(AppDbContext db, Guid partnerInvoiceId, InvoiceSource source, string? fileName,
+        Func<PartnerInvoice, CancellationToken, Task<(IAsyncEnumerable<ReconciliationRecord> Records, string? ETag)>> open,
+        bool strictInvoice = false, CancellationToken token = default)
+    {
+        var ct = token;
         var invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
         invoice.IngestStatus = InvoiceIngestStatus.Ingesting;
+        invoice.Source = source;
+        invoice.SourceFileName = source == InvoiceSource.Upload ? Clip(fileName, 256) : null;
         invoice.Error = null;
         await db.SaveChangesAsync(ct);
 
         try
         {
-            var manifest = await WaitForManifestAsync(await graph.StartBilledExportAsync(invoice.InvoiceNumber, ct), ct);
+            var (records, eTag) = await open(invoice, ct);
             var organizations = await db.Organizations.AsNoTracking()
                 .Where(o => o.PartnerCenterTenantId != null)
                 .ToDictionaryAsync(o => o.PartnerCenterTenantId!.Value, o => o.Id, ct);
 
-            // Replace: a re-ingestion (new eTag) supersedes the previous lines entirely.
+            // Replace: a re-ingestion (new eTag or a new file) supersedes the previous lines entirely, in one transaction
+            // so a failed import never leaves the invoice half replaced.
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             await db.ReconciliationLines.Where(l => l.PartnerInvoiceId == invoice.Id).ExecuteDeleteAsync(ct);
 
             var count = 0;
             decimal total = 0;
+            DateTimeOffset? periodStart = null, periodEnd = null;
             var batch = new List<ReconciliationLine>(BatchSize);
-            await foreach (var r in graph.ReadRecordsAsync(manifest, ct))
+            await foreach (var r in records)
             {
                 if (r.InvoiceNumber is { } number && !number.Equals(invoice.InvoiceNumber, StringComparison.OrdinalIgnoreCase))
                 {
+                    if (strictInvoice)
+                    {
+                        throw new ReconciliationFileException($"El archivo contiene líneas de la factura {number}, no de {invoice.InvoiceNumber}. Sube un archivo por factura.");
+                    }
                     continue;
                 }
-                var tenant = Guid.TryParse(r.CustomerId, out var t) ? t : Guid.Empty;
+                if (!Guid.TryParse(r.CustomerId, out var tenant))
+                {
+                    throw new ReconciliationFileException($"Línea {count + 1}: CustomerId «{r.CustomerId}» no es el identificador (GUID) del tenant del cliente.");
+                }
                 batch.Add(new ReconciliationLine
                 {
                     PartnerInvoiceId = invoice.Id,
@@ -128,20 +180,28 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
                     SubscriptionId = Clip(r.SubscriptionId, 64),
                     ChargeType = Clip(r.ChargeType, 64),
                     TermAndBillingCycle = Clip(r.TermAndBillingCycle, 128),
-                    UnitPrice = r.UnitPrice ?? 0,
-                    EffectiveUnitPrice = r.EffectiveUnitPrice ?? r.UnitPrice ?? 0,
-                    BillableQuantity = r.BillableQuantity ?? r.Quantity ?? 0,
-                    Subtotal = r.Subtotal ?? 0,
-                    TaxTotal = r.TaxTotal ?? 0,
-                    Total = r.Total ?? 0,
-                    Currency = Clip(r.Currency, 3),
+                    UnitPrice = Amount(r.UnitPrice ?? 0),
+                    EffectiveUnitPrice = Amount(r.EffectiveUnitPrice ?? r.UnitPrice ?? 0),
+                    BillableQuantity = Amount(r.BillableQuantity ?? r.Quantity ?? 0),
+                    Subtotal = Amount(r.Subtotal ?? 0),
+                    TaxTotal = Amount(r.TaxTotal ?? 0),
+                    Total = Amount(r.Total ?? r.Subtotal ?? 0),
+                    Currency = Clip(r.Currency?.ToUpperInvariant(), 3),
                     ChargeStartDate = r.ChargeStartDate,
                     ChargeEndDate = r.ChargeEndDate,
                     CreditReasonCode = Clip(r.CreditReasonCode, 64),
                     ReferenceId = Clip(r.ReferenceId, 64),
                 });
                 count++;
-                total += r.Total ?? 0;
+                total += Amount(r.Total ?? r.Subtotal ?? 0);
+                if (r.ChargeStartDate is { } start && (periodStart is null || start < periodStart))
+                {
+                    periodStart = start;
+                }
+                if (r.ChargeEndDate is { } end && (periodEnd is null || end > periodEnd))
+                {
+                    periodEnd = end;
+                }
                 if (batch.Count == BatchSize)
                 {
                     db.ReconciliationLines.AddRange(batch);
@@ -153,6 +213,10 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
             db.ReconciliationLines.AddRange(batch);
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
+            if (count == 0)
+            {
+                throw new ReconciliationFileException($"El archivo no tiene líneas de la factura {invoice.InvoiceNumber}.");
+            }
 
             // Re-billing multiplies by USD catalog prices: a reconciliation in another (or mixed) currency would
             // produce wrong amounts labelled with the wrong currency.
@@ -165,24 +229,43 @@ public sealed class BillingService(IGraphBillingClient graph, IOptions<BillingOp
 
             invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
             invoice.IngestStatus = InvoiceIngestStatus.Ingested;
-            invoice.ManifestETag = manifest.ETag;
+            invoice.ManifestETag = eTag;
             invoice.LineCount = count;
             invoice.TotalCharges = total;
-            invoice.Currency = await db.ReconciliationLines.Where(l => l.PartnerInvoiceId == invoice.Id).Select(l => l.Currency).FirstOrDefaultAsync(ct);
+            invoice.Currency = "USD";
+            invoice.BillingPeriodStart = periodStart;
+            invoice.BillingPeriodEnd = periodEnd;
             invoice.IngestedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
-            logger.LogInformation("Ingested {Count} reconciliation lines for invoice {Invoice}", count, invoice.InvoiceNumber);
+            await tx.CommitAsync(ct);
+            logger.LogInformation("Ingested {Count} reconciliation lines for invoice {Invoice} from {Source}", count, invoice.InvoiceNumber, source);
         }
-        catch (Exception ex) when (ex is BillingExportException or HttpRequestException or TimeoutException)
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
+            // Every failure ends the ingestion: before, an unexpected one (e.g. a JSON attribute Microsoft changed)
+            // escaped this method and left the invoice "Ingesting" until the instance restarted.
+            var message = ex switch
+            {
+                ReconciliationFileException or BillingExportException or TimeoutException => ex.Message,
+                HttpRequestException http => $"Microsoft Graph or the reconciliation blob could not be reached ({http.StatusCode?.ToString() ?? http.HttpRequestError.ToString()}).",
+                System.Text.Json.JsonException json => $"The reconciliation data has an unexpected format (line {json.LineNumber}, path {json.Path}).",
+                _ => $"Unexpected error while ingesting ({ex.GetType().Name}). Correlation: {partnerInvoiceId}.",
+            };
+            if (ex is not (ReconciliationFileException or BillingExportException))
+            {
+                logger.LogError(ex, "Reconciliation ingestion crashed for invoice {InvoiceId}", partnerInvoiceId);
+            }
             db.ChangeTracker.Clear();
-            invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
+            invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, CancellationToken.None);
             invoice.IngestStatus = InvoiceIngestStatus.Failed;
-            invoice.Error = Clip(ex.Message, 2000);
-            await db.SaveChangesAsync(ct);
-            logger.LogWarning("Reconciliation ingestion failed for invoice {Invoice}: {Error}", invoice.InvoiceNumber, ex.Message);
+            invoice.Error = Clip(message, 2000);
+            await db.SaveChangesAsync(CancellationToken.None);
+            logger.LogWarning("Reconciliation ingestion failed for invoice {Invoice}: {Error}", invoice.InvoiceNumber, message);
         }
     }
+
+    /// <summary>The columns are numeric(18, 6): round Microsoft's 20-33 decimals the same way on every provider.</summary>
+    private static decimal Amount(decimal value) => decimal.Round(value, 6, MidpointRounding.AwayFromZero);
 
     private async Task<ReconciliationManifest> WaitForManifestAsync(Uri operation, CancellationToken ct)
     {

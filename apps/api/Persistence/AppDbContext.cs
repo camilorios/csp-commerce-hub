@@ -345,6 +345,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Currency).HasMaxLength(3);
             b.Property(x => x.InvoiceType).HasMaxLength(32);
             b.Property(x => x.IngestStatus).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Source).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.SourceFileName).HasMaxLength(256);
             b.Property(x => x.ManifestETag).HasMaxLength(128);
             b.Property(x => x.Error).HasMaxLength(2000);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();

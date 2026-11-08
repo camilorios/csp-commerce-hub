@@ -8,6 +8,16 @@ public enum InvoiceIngestStatus
     Failed,
 }
 
+/// <summary>Where the reconciliation lines of an invoice came from.</summary>
+public enum InvoiceSource
+{
+    /// <summary>Microsoft Graph billed reconciliation export (API v2), with the app permission PartnerBilling.Read.All.</summary>
+    Graph,
+
+    /// <summary>The reconciliation file Finance downloaded from Partner Center and uploaded in the console.</summary>
+    Upload,
+}
+
 /// <summary>A Microsoft invoice to the partner (the partner's cost), discovered from Partner Center.</summary>
 public class PartnerInvoice : Entity
 {
@@ -20,6 +30,12 @@ public class PartnerInvoice : Entity
     public string? InvoiceType { get; set; }
 
     public InvoiceIngestStatus IngestStatus { get; set; } = InvoiceIngestStatus.NotIngested;
+
+    /// <summary>Source of the current (or running) ingestion.</summary>
+    public InvoiceSource Source { get; set; } = InvoiceSource.Graph;
+
+    /// <summary>Name of the uploaded file, for <see cref="InvoiceSource.Upload"/>.</summary>
+    public string? SourceFileName { get; set; }
 
     /// <summary>API instance whose in-process queue holds this work; recovery only touches it once that instance is gone.</summary>
     public Guid? OwnerInstanceId { get; set; }

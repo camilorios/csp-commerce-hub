@@ -189,7 +189,7 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
           {offers.data?.length === 0 && <p className="muted">{query ? t("noResults") : t("noRecommended")}</p>}
           {rows.length > 0 && (
             <div className="table-wrap">
-              <table>
+              <table className="table-compact">
                 <thead>
                   <tr>
                     <th scope="col"><span className="sr-only">{t("select")}</span></th><th scope="col">{t("license")}</th><th scope="col">{t("term")}</th><th scope="col">{t("category")}</th>
@@ -205,7 +205,7 @@ export function PriceListBuilder({ categories, onChanged, onCategoriesChanged }:
                       <tr key={key} className={o.catalogItemId ? "muted" : ""}>
                         <td><input type="checkbox" aria-label={t("selectItem", { name: o.skuTitle })} disabled={!!o.catalogItemId || busy} checked={!o.catalogItemId && chosen.has(key)} onChange={() => toggle(o)} /></td>
                         <td><strong>{o.skuTitle}</strong>{o.segment && o.segment !== "Commercial" && <span className="muted small"> · {o.segment}</span>}</td>
-                        <td>{labels.termAndCycle(o.termDuration, o.billingCycle)}</td>
+                        <td className="nowrap">{labels.termAndCycleShort(o.termDuration, o.billingCycle)}</td>
                         <td>{categoryFor(o)?.name ?? <span className="muted small">—</span>}{o.isAddOn && <span className="tag">{priceText("addOn")}</span>}</td>
                         <td className="num">{format.usd(o.costUsd)}</td>
                         <td className="num">{o.erpPriceUsd !== null ? format.usd(o.erpPriceUsd) : "—"}</td>

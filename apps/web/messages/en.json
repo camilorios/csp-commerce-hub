@@ -180,6 +180,7 @@
       "triennial": "billed every 3 years"
     },
     "termAndCycle": "{term} · {cycle}",
+    "termAndCycleShort": "{term} · {cycle, select, annual {annual} triennial {three-year} other {monthly}}",
     "priceUnit": "{perLicense, select, yes {per license / } other {/ }}{cycle, select, annual {year} triennial {3 years} other {month}}",
     "commitment": {
       "P1M": "Monthly commitment",

@@ -180,6 +180,7 @@
       "triennial": "pago trienal"
     },
     "termAndCycle": "{term} · {cycle}",
+    "termAndCycleShort": "{term} · {cycle, select, annual {anual} triennial {trienal} other {mensual}}",
     "priceUnit": "{perLicense, select, yes {por licencia / } other {/ }}{cycle, select, annual {año} triennial {3 años} other {mes}}",
     "commitment": {
       "P1M": "Compromiso mensual",

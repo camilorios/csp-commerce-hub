@@ -48,6 +48,11 @@ export function useLabels() {
   return useMemo(() => {
     const term = (value: string | null | undefined) => (known(terms, value) ? t(`term.${value}`) : value ?? "");
     const cycle = (value: string | null | undefined) => (known(cycles, value) ? t(`cycle.${value}`) : "");
+    /** "Mensual · pago mensual" from a subscription's term and billing cycle (either may be missing). */
+    const termAndCycle = (termDuration: string | null, billingCycle: string | null) => {
+      const parts = [termDuration ? term(termDuration) : "", billingCycle && billingCycle !== "triennial" ? cycle(billingCycle) : ""].filter(Boolean);
+      return parts.length === 2 ? t("termAndCycle", { term: parts[0], cycle: parts[1] }) : parts.join("");
+    };
     return {
       orderStatus: (s: OrderStatus) => t(`orderStatus.${s}`),
       lineKind: (k: OrderLineKind) => t(`lineKind.${k}`),
@@ -55,11 +60,12 @@ export function useLabels() {
       kind: (k: CatalogItemKind) => t(`kind.${k}`),
       term,
       cycle,
-      /** "Mensual · pago mensual" from a subscription's term and billing cycle (either may be missing). */
-      termAndCycle: (termDuration: string | null, billingCycle: string | null) => {
-        const parts = [termDuration ? term(termDuration) : "", billingCycle && billingCycle !== "triennial" ? cycle(billingCycle) : ""].filter(Boolean);
-        return parts.length === 2 ? t("termAndCycle", { term: parts[0], cycle: parts[1] }) : parts.join("");
-      },
+      termAndCycle,
+      /** Short form for tight columns: "Anual · mensual" ("Annual · monthly"); otherwise as termAndCycle. */
+      termAndCycleShort: (termDuration: string | null, billingCycle: string | null) =>
+        termDuration && (billingCycle === "monthly" || billingCycle === "annual")
+          ? t("termAndCycleShort", { term: term(termDuration), cycle: billingCycle })
+          : termAndCycle(termDuration, billingCycle),
       /** Variant of a product: "Mensual", "Anual · pago mensual" (a monthly term or no cycle shows only the term). */
       variant: (i: Pick<CatalogItem, "termDuration" | "billingCycle">) => {
         const name = known(terms, i.termDuration) ? t(`term.${i.termDuration}`) : t("term.none");

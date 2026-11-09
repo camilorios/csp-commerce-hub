@@ -191,6 +191,16 @@
   --tracking-tight: -0.02em;
   --tracking-caps: 0.06em;
 
+  /* Partner console density (UX-CAT-01): slightly smaller type and tighter table cells, applied only inside .console
+     (globals.css); the customer portal keeps the 16px base. */
+  --console-fs-base: 0.9375rem; /* 15px */
+  --console-fs-cell: var(--fs-sm); /* 14px: compact tables and money boxes in narrow cards */
+  --console-fs-label: 0.6875rem; /* 11px: uppercase headers and money labels */
+  --console-cell-py: 0.55rem;
+  --console-cell-px: 0.75rem;
+  --console-cell-py-compact: 0.45rem;
+  --console-cell-px-compact: 0.5rem;
+
   /* Layout */
   --container: 80rem; /* header, content and console share one width so edges line up */
   --header-h: 7rem; /* top bar plus customer tabs; every sticky offset derives from it */

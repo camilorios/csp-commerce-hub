@@ -4,6 +4,9 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 
 ## Sin publicar
 
+### Corregido
+- **INFRA-01 — el despliegue conserva la fecha de inicio del presupuesto de Azure**: `budgetStartDate` usaba `utcNow('yyyy-MM-01')`; al cambiar de mes, Azure rechaza modificar la fecha de inicio de un presupuesto existente ("Start date of budgets cannot be updated") y `deploy-dev` fallaba en *Deploy infrastructure*. Los workflows de dev y prod leen la fecha del presupuesto existente y la pasan como parámetro; si no existe, se mantiene el valor por defecto.
+
 ### Agregado
 - **AUTH-01 — consentimiento combinado para clientes y pantalla clara de error de inicio de sesión**: un usuario de otro tenant recibía AADSTS650052 (falta el *service principal* de `csp-commerce-hub-api-dev` en su tenant) porque la app del API no listaba al portal en `api.knownClientApplications`, así que el consentimiento del portal no provisionaba el API.
   - **Entra**: `scripts/enable-customer-self-service.sh` y `scripts/register-portal-app.sh` añaden el portal a `api.knownClientApplications` del API con un `PATCH` de Graph (`az rest` sobre `applications(appId='…')`), conservando los clientes ya listados, y lo verifican; son idempotentes (`scripts/lib/entra-known-clients.sh`). `enable-customer-self-service.sh` también verifica `signInAudience` e imprime el enlace de consentimiento del administrador del cliente (`https://login.microsoftonline.com/{tenant}/adminconsent?client_id={portal}`), documentado en el ADR 0005, `docs/deployment/AZURE-DEPLOYMENT.md` y `SECURITY-ARCHITECTURE.md`. No hay Bicep que defina las apps de Entra. Hay que ejecutar el script una vez en el tenant del partner (no se ejecutó contra Entra).

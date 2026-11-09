@@ -20,7 +20,16 @@ if (!builder.Environment.IsDevelopment())
     builder.Logging.AddJsonConsole(o => o.IncludeScopes = true);
 }
 
-builder.Services.AddProblemDetails();
+// Every problem carries the request's correlation ID (PROV-AUTO-01): the exception handler clears the response headers
+// of a 500, so the X-Correlation-ID header alone is lost exactly when support needs it.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+{
+    if (ctx.HttpContext.Items[CorrelationIdMiddleware.ItemKey] is string correlationId)
+    {
+        ctx.ProblemDetails.Extensions["correlationId"] = correlationId;
+        ctx.HttpContext.Response.Headers[CorrelationIdMiddleware.HeaderName] = correlationId;
+    }
+});
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());

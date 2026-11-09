@@ -3,7 +3,7 @@
 import { useFormatter, useTranslations, type NumberFormatOptions } from "next-intl";
 import { useCallback, useMemo } from "react";
 import type { CatalogItem, CatalogItemKind, OrderLineKind, OrderStatus, OrganizationRole, ProductOffer } from "./types";
-import { ApiError, apiErrorKey } from "./api";
+import { ApiError, apiErrorKey, provisioningErrorKey } from "./api";
 
 /**
  * Formatting and shared labels in the active language (Diagnóstico UX-12). Numbers, currencies and dates go through
@@ -101,8 +101,14 @@ export function useErrorMessage(): (e: unknown) => string {
     if (e instanceof ApiError) {
       const details = Object.values(e.problem?.errors ?? {}).flat();
       if (details.length > 0) return details.join(" ");
+      const ref = e.problem?.correlationId ?? e.correlationId;
+      const withRef = (message: string) => (ref ? t("withRef", { message, ref }) : message);
+      // Provisioning refusals say exactly which safeguard is missing (PROV-AUTO-01).
+      const provisioning = provisioningErrorKey(e.problem?.code);
+      if (provisioning) return withRef(t(`provisioning.${provisioning}`));
       if (e.status === 409 && e.problem?.title) return e.problem.title;
-      return t(apiErrorKey(e.status));
+      const key = apiErrorKey(e.status);
+      return key === "unexpected" ? withRef(t(key)) : t(key);
     }
     if (e instanceof Error && e.name === "Error" && e.message) return e.message;
     return t("unexpected");

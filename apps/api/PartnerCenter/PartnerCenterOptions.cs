@@ -89,6 +89,13 @@ public sealed class PartnerCenterWriteOptions
     /// </summary>
     public bool PartnerOnRecordAttestationAccepted { get; set; }
 
+    /// <summary>
+    /// PROV-AUTO-01: when true, a partner's approval of an order queues its live provisioning right away, but only when
+    /// every safeguard above allows a live write for that customer (Live mode, allowlisted tenant, attestation).
+    /// Otherwise the order stays approved and a platform admin can still provision it by hand. Off by default.
+    /// </summary>
+    public bool AutoProvision { get; set; }
+
     public bool IsTenantAllowed(Guid tenantId) =>
         TenantAllowlist?.Any(t => Guid.TryParse(t, out var g) && g == tenantId) == true;
 }

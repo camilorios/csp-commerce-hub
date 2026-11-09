@@ -15,6 +15,9 @@ public sealed record ProvisioningOperationDto(
     string? PartnerCenterOrderId, string? PartnerCenterSubscriptionId, string? RequestPayload, string? Error,
     DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
 
+/// <summary>Answer of a provisioning request that was accepted and queued.</summary>
+public sealed record ProvisioningStartedDto(Guid OrderId, ProvisioningMode Mode, OrderStatus OrderStatus, int Added, int Resumed);
+
 public sealed class ProvisioningQueue
 {
     private readonly Channel<(Guid OrderId, ProvisioningMode Mode)> _channel =
@@ -60,8 +63,9 @@ public static class ProvisioningEndpoints
     public static IEndpointRouteBuilder MapProvisioningEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders/{orderId:guid}").WithTags("Provisioning");
-        g.MapPost("/provision", ProvisionAsync).RequireAuthorization(Policies.PlatformAdmin);
+        g.MapPost("/provision", ProvisionAsync).Produces<ProvisioningStartedDto>(StatusCodes.Status202Accepted).RequireAuthorization(Policies.PlatformAdmin);
         g.MapGet("/provisioning", ListAsync).Produces<List<ProvisioningOperationDto>>();
+        g.MapGet("/provisioning/readiness", ReadinessAsync).Produces<ProvisioningReadinessDto>();
         g.MapPost("/provisioning/{operationId:guid}/reconcile", ReconcileAsync).Produces<ProvisioningOperationDto>().RequireAuthorization(Policies.PlatformAdmin);
         return app;
     }
@@ -88,20 +92,38 @@ public static class ProvisioningEndpoints
         new(p.Id, p.OrderLineId, p.Kind, p.Mode, p.Status, p.Attempts, p.PartnerCenterOrderId, p.PartnerCenterSubscriptionId,
             p.RequestPayload, p.Error, p.CreatedAt, p.CompletedAt);
 
-    private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+    private static IResult Conflict(string title, string? code = null) =>
+        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title,
+            extensions: code is null ? null : new Dictionary<string, object?> { ["code"] = code });
+
+    /// <summary>English title of each blocking code; the portal shows its own Spanish message for the code.</summary>
+    internal static string Describe(string code, PartnerCenterWriteMode mode) => code switch
+    {
+        ProvisioningErrorCodes.WriteDisabled => "Provisioning is disabled (PartnerCenter:Writes:Mode is Disabled).",
+        ProvisioningErrorCodes.WriteDryRun => $"Live provisioning is not enabled (writes are {mode}).",
+        ProvisioningErrorCodes.PartnerCenterDisabled => "Partner Center is not enabled (PartnerCenter:Enabled is false).",
+        ProvisioningErrorCodes.TenantNotLinked => "The organization is not linked to a Partner Center customer.",
+        ProvisioningErrorCodes.TenantNotAllowed => "This customer is not on the Partner Center write allowlist.",
+        ProvisioningErrorCodes.AttestationMissing => "Partner-on-record attestation has not been accepted in configuration.",
+        _ => code,
+    };
 
     /// <summary>
     /// Starts provisioning an approved order. Dry run is the default; live requires writes in Live mode, an allowlisted
-    /// customer, the partner attestation and the order number typed as confirmation.
+    /// customer, the partner attestation and the order number typed as confirmation. Every refusal carries a stable
+    /// <c>code</c> (PROV-AUTO-01) so the portal can say exactly what is missing.
     /// </summary>
     private static async Task<IResult> ProvisionAsync(
         Guid organizationId, Guid orderId, ProvisionRequest request, AppDbContext db, ICurrentUser user,
         IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, TimeProvider clock, Operations.AppInstance instance, CancellationToken ct)
     {
-        var writes = pcOptions.Value.Writes;
+        var options = pcOptions.Value;
+        var writes = options.Writes;
         if (writes.Mode == PartnerCenterWriteMode.Disabled)
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Provisioning is disabled.");
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: Describe(ProvisioningErrorCodes.WriteDisabled, writes.Mode),
+                extensions: new Dictionary<string, object?> { ["code"] = ProvisioningErrorCodes.WriteDisabled });
         }
 
         var order = await db.Orders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct);
@@ -114,79 +136,40 @@ public static class ProvisioningEndpoints
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["confirmOrderNumber"] = ["Type the order number to confirm."] });
         }
-        if (org.PartnerCenterTenantId is not { } tenantId)
+        if (org.PartnerCenterTenantId is null)
         {
-            return Conflict("The organization is not linked to a Partner Center customer.");
+            return Conflict(Describe(ProvisioningErrorCodes.TenantNotLinked, writes.Mode), ProvisioningErrorCodes.TenantNotLinked);
         }
 
         var mode = request.DryRun ? ProvisioningMode.DryRun : ProvisioningMode.Live;
         if (mode == ProvisioningMode.Live)
         {
-            if (writes.Mode != PartnerCenterWriteMode.Live)
+            if (ProvisioningGate.CheckLive(options, org.PartnerCenterTenantId) is { } blocked)
             {
-                return Conflict($"Live provisioning is not enabled (writes are {writes.Mode}).");
-            }
-            if (!writes.IsTenantAllowed(tenantId))
-            {
-                return Conflict("This customer is not on the Partner Center write allowlist.");
-            }
-            if (!writes.PartnerOnRecordAttestationAccepted)
-            {
-                return Conflict("Partner-on-record attestation has not been accepted in configuration.");
+                return Conflict(Describe(blocked, writes.Mode), blocked);
             }
             if (order.Status is not (OrderStatus.Approved or OrderStatus.ProvisioningFailed))
             {
-                return Conflict($"Order is {order.Status}; only approved orders (or failed provisioning) can be provisioned.");
+                return Conflict($"Order is {order.Status}; only approved orders (or failed provisioning) can be provisioned.", ProvisioningErrorCodes.InvalidOrderStatus);
             }
         }
         else if (order.Status != OrderStatus.Approved)
         {
-            return Conflict($"Order is {order.Status}; dry runs are only for approved orders.");
+            return Conflict($"Order is {order.Status}; dry runs are only for approved orders.", ProvisioningErrorCodes.InvalidOrderStatus);
         }
 
         var existing = await db.ProvisioningOperations.Where(p => p.OrderId == orderId && p.Mode == mode).ToListAsync(ct);
         var now = clock.GetUtcNow();
         if (existing.Any(p => p.Status == ProvisioningStatus.InProgress && p.StartedAt > now.AddMinutes(-10)))
         {
-            return Conflict("Provisioning is already running for this order.");
+            return Conflict("Provisioning is already running for this order.", ProvisioningErrorCodes.AlreadyRunning);
         }
 
-        var added = 0;
-        var resumed = 0;
-        foreach (var line in order.Lines.Where(l => !l.IsDeleted))
-        {
-            var latest = existing.Where(p => p.OrderLineId == line.Id).OrderByDescending(p => p.CreatedAt).FirstOrDefault();
-            // Interrupted operations (pending, or stuck in progress after a restart) are resumed, not duplicated.
-            if (latest?.Status is ProvisioningStatus.Pending or ProvisioningStatus.InProgress)
-            {
-                // This instance's queue takes the work over.
-                latest.OwnerInstanceId = instance.Id;
-                resumed++;
-                continue;
-            }
-            // Never repeat a live change that succeeded or whose outcome must be reconciled first.
-            if (mode == ProvisioningMode.Live && latest?.Status is ProvisioningStatus.Succeeded or ProvisioningStatus.Accepted or ProvisioningStatus.NeedsReconciliation)
-            {
-                continue;
-            }
-            db.ProvisioningOperations.Add(new ProvisioningOperation
-            {
-                OrderId = order.Id,
-                OrderLineId = line.Id,
-                OrganizationId = organizationId,
-                Kind = line.Kind,
-                Mode = mode,
-                RequestedBy = user.ObjectId!.Value,
-                // A retried purchase checks out the cart it already created (idempotent) instead of buying again.
-                CartId = mode == ProvisioningMode.Live ? latest?.CartId : null,
-                OwnerInstanceId = instance.Id,
-            });
-            added++;
-        }
+        var (added, resumed) = ProvisioningGate.Stage(db, order, existing, mode, user.ObjectId!.Value, instance.Id);
         // Nothing to send (e.g. every line awaits reconciliation): starting a run would only race with reconciliation.
         if (added == 0 && resumed == 0)
         {
-            return Conflict("Nothing to provision: lines already succeeded or need reconciliation first.");
+            return Conflict("Nothing to provision: lines already succeeded or need reconciliation first.", ProvisioningErrorCodes.NothingToProvision);
         }
 
         if (mode == ProvisioningMode.Live)
@@ -195,7 +178,22 @@ public static class ProvisioningEndpoints
         }
         await db.SaveChangesAsync(ct);
         await queue.EnqueueAsync(order.Id, mode, ct);
-        return Results.Accepted($"/api/v1/organizations/{organizationId}/orders/{orderId}/provisioning");
+        // PROV-AUTO-01: always answer with a JSON body. An empty 202 made the portal's JSON parsing throw, so a run that
+        // had actually started was shown as "Ocurrió un error inesperado".
+        return Results.Accepted($"/api/v1/organizations/{organizationId}/orders/{orderId}/provisioning",
+            new ProvisioningStartedDto(order.Id, mode, order.Status, added, resumed));
+    }
+
+    /// <summary>Whether this order's provisioning is automatic and, if not, which safeguard holds it (PROV-AUTO-01).</summary>
+    private static async Task<IResult> ReadinessAsync(
+        Guid organizationId, Guid orderId, AppDbContext db, IOptions<PartnerCenterOptions> pcOptions, CancellationToken ct)
+    {
+        if (!await db.Orders.AnyAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct))
+        {
+            return Results.NotFound();
+        }
+        var tenantId = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.PartnerCenterTenantId).FirstOrDefaultAsync(ct);
+        return Results.Ok(ProvisioningGate.Readiness(pcOptions.Value, tenantId));
     }
 
     private static async Task<IResult> ListAsync(Guid organizationId, Guid orderId, AppDbContext db, CancellationToken ct)

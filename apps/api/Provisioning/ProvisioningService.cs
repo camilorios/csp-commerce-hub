@@ -94,6 +94,16 @@ public sealed class ProvisioningService(
                     ? "Network error; outcome unknown. Retrying resumes the same cart."
                     : "Network error while the change was in flight; verify the subscription in Partner Center.");
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Anything else (e.g. the Partner Center token could not be obtained) must not leave the operation and the
+            // order "in progress" forever (PROV-AUTO-01). A purchase can be retried (same cart); a change is reconciled.
+            logger.LogError(ex, "Provisioning {Kind} for line {LineId} failed unexpectedly", op.Kind, op.OrderLineId);
+            Finish(op, op.Kind == OrderLineKind.NewSubscription ? ProvisioningStatus.Failed : ProvisioningStatus.NeedsReconciliation,
+                op.Kind == OrderLineKind.NewSubscription
+                    ? $"Unexpected error ({ex.GetType().Name}) talking to Partner Center. Retrying resumes the same cart."
+                    : $"Unexpected error ({ex.GetType().Name}) talking to Partner Center; verify the subscription before retrying.");
+        }
 
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Provisioning {Kind} ({Mode}) for line {LineId} finished with {Status}", op.Kind, op.Mode, op.OrderLineId, op.Status);

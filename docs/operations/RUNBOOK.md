@@ -70,6 +70,7 @@ Una **compra** interrumpida queda `Failed` y **se puede reintentar sin riesgo**:
 | `PARTNER_CENTER_WRITE_MODE=Disabled` | Desactiva el aprovisionamiento |
 | `PARTNER_CENTER_WRITE_MODE=DryRun` | Solo simula: valida y registra el payload sin enviarlo |
 | `PARTNER_CENTER_WRITE_MODE=Live` | Envía de verdad. Requiere también `PARTNER_CENTER_WRITE_TENANT_IDS` y `PARTNER_CENTER_ATTESTATION_ACCEPTED=true` |
+| `PARTNER_CENTER_AUTO_PROVISION=true` | PROV-AUTO-01: al aprobar el partner, el pedido se aprovisiona solo, únicamente para tenants que cumplen todo lo anterior. Por defecto `false` (manual) |
 
 Cualquier cambio de estas variables se aplica al volver a desplegar.
 

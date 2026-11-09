@@ -1,8 +1,11 @@
 using System.Security.Cryptography;
 using CspCommerce.Api.Domain;
+using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
+using CspCommerce.Api.Provisioning;
 using CspCommerce.Api.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CspCommerce.Api.Marketplace;
 
@@ -296,15 +299,43 @@ public static class OrderEndpoints
         return await TransitionAsync(db, order, request.ConcurrencyStamp, () => order.ApproveAsCustomer(user.ObjectId!.Value, clock.GetUtcNow()), ct);
     }
 
+    /// <summary>
+    /// The partner's review. With PartnerCenter:Writes:AutoProvision (PROV-AUTO-01) and every live-write safeguard met for
+    /// this customer, the approval and the provisioning operations are saved together (the persisted operations are the
+    /// outbox) and the order is queued for Partner Center; otherwise it stays Approved for manual provisioning.
+    /// </summary>
     private static async Task<IResult> PartnerApproveAsync(
-        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
+        IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, Operations.AppInstance instance, ILoggerFactory loggers, CancellationToken ct)
     {
         var order = await LoadAsync(db, organizationId, orderId, ct);
         if (order is null)
         {
             return Results.NotFound();
         }
-        return await TransitionAsync(db, order, request.ConcurrencyStamp, () => order.ApproveAsPartner(user.ObjectId!.Value, clock.GetUtcNow()), ct);
+        var options = pcOptions.Value;
+        var tenantId = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.PartnerCenterTenantId).FirstOrDefaultAsync(ct);
+        var auto = options.Writes.AutoProvision && ProvisioningGate.CheckLive(options, tenantId) is null;
+        List<ProvisioningOperation> existing = auto
+            ? await db.ProvisioningOperations.Where(p => p.OrderId == orderId && p.Mode == ProvisioningMode.Live).ToListAsync(ct)
+            : [];
+        var queued = false;
+        var result = await TransitionAsync(db, order, request.ConcurrencyStamp, () =>
+        {
+            order.ApproveAsPartner(user.ObjectId!.Value, clock.GetUtcNow());
+            if (auto && ProvisioningGate.Stage(db, order, existing, ProvisioningMode.Live, user.ObjectId!.Value, instance.Id).Added > 0)
+            {
+                order.StartProvisioning();
+                queued = true;
+            }
+        }, ct);
+        if (queued && order.Status == OrderStatus.Provisioning)
+        {
+            await queue.EnqueueAsync(order.Id, ProvisioningMode.Live, ct);
+            loggers.CreateLogger("CspCommerce.Api.Provisioning.AutoProvision")
+                .LogInformation("Order {OrderId} approved by the partner and queued for automatic provisioning", order.Id);
+        }
+        return result;
     }
 
     private static async Task<IResult> RejectAsync(

@@ -73,6 +73,51 @@ Se evalúan justo antes de escribir, sobre el **recurso vivo** de Partner Center
    - Después, `PARTNER_CENTER_WRITE_MODE=Live`, `PARTNER_CENTER_WRITE_TENANT_IDS=<cliente de prueba>` y `PARTNER_CENTER_ATTESTATION_ACCEPTED=true`, y volver a desplegar.
 3. Aprovisionar desde el portal escribiendo el número del pedido. Verificar en Partner Center y cancelar dentro de la ventana si se quiere revertir.
 
+## Aprovisionamiento automático al aprobar (PROV-AUTO-01)
+
+Con `PARTNER_CENTER_AUTO_PROVISION=true`, cuando el partner aprueba un pedido («Revisado por tu proveedor») la API guarda en la **misma transacción** la aprobación y las operaciones de aprovisionamiento (`provisioning_operations` hace de outbox) y encola el pedido en el `ProvisioningWorker`. Solo ocurre si **todas** las salvaguardas permiten una escritura real para ese cliente; las mismas que el aprovisionamiento manual (`ProvisioningGate.CheckLive`):
+
+1. `PartnerCenter:Writes:Mode` = `Live` (el código acepta `Disabled`, `DryRun` y `Live`; solo `Live` envía, y exige una allowlist no vacía, así que es el modo que **limita la escritura a los tenants listados**);
+2. `PartnerCenter:Enabled` = `true`;
+3. la organización está vinculada a un tenant de Partner Center y ese tenant está en `PartnerCenter:Writes:TenantAllowlist`;
+4. `PartnerCenter:Writes:PartnerOnRecordAttestationAccepted` = `true`.
+
+Luego, al ejecutar cada línea, se validan las reglas NCE (`NceRules`) contra el recurso vivo, igual que en el manual. La idempotencia no cambia: `MS-RequestId` estable por operación, `CartId` persistido antes del checkout (un reintento hace checkout del **mismo** carrito), nada se repite si ya está `Succeeded`/`Accepted`/`NeedsReconciliation`, y un aprovisionamiento manual posterior responde 409. Los 429 y 5xx de lectura se reintentan con backoff (`RetryHandler`); un fallo deja la línea `Failed` y el pedido `ProvisioningFailed`, y el partner pulsa «Reintentar aprovisionamiento».
+
+Si algo falta, el pedido queda **«Aprobado, pendiente de aprovisionamiento»**: el partner ve la causa en la línea de tiempo (`GET …/orders/{id}/provisioning/readiness` devuelve `blockedCode`) y el cliente ve «Tu proveedor completará el aprovisionamiento en Microsoft.». El aprovisionamiento manual (escribir el número del pedido) sigue disponible para el administrador de la plataforma.
+
+> Decisión: con la automatización activa, **aprobar** el pedido (rol de operador del partner o administrador) dispara la compra real; el manual sigue reservado al `PlatformAdmin`.
+
+Línea de tiempo del pedido: Revisado por tu proveedor → Aprovisionando en Microsoft (se actualiza sola cada 5 s) → Listo, o Error con «Reintentar aprovisionamiento».
+
+### Errores claros
+
+Cada rechazo del aprovisionamiento lleva un `code` en el ProblemDetails y el portal lo muestra en español con la referencia de correlación (`(ref. …)`; todo ProblemDetails trae ahora `correlationId`, también los 500):
+
+| `code` | Mensaje |
+|--------|---------|
+| `provisioning-write-disabled` (503) | El modo de escritura de Partner Center está deshabilitado (`PARTNER_CENTER_WRITE_MODE=Disabled`). |
+| `provisioning-write-dry-run` | Partner Center está en modo simulación (`DryRun`). |
+| `provisioning-partner-center-disabled` | La integración no está habilitada (`PARTNER_CENTER_ENABLED`). |
+| `provisioning-tenant-not-linked` | La organización no está vinculada a un cliente de Partner Center. |
+| `provisioning-tenant-not-allowed` | El tenant no está en `PARTNER_CENTER_WRITE_TENANT_IDS`. |
+| `provisioning-attestation-missing` | Falta `PARTNER_CENTER_ATTESTATION_ACCEPTED=true`. |
+| `provisioning-already-running`, `provisioning-nothing-to-do`, `provisioning-invalid-order-status` | Estado del pedido. |
+
+Un error de Partner Center durante la ejecución queda en el detalle de la operación (código HTTP, código de error y request ID) y la línea de tiempo muestra «Error» con reintento. Una excepción inesperada (por ejemplo, no se obtiene el token) ya no deja la operación «En curso» para siempre: la compra queda `Failed` (reintentable, mismo carrito) y un cambio `NeedsReconciliation`.
+
+### Variables para los tenants de prueba (environment `dev` de GitHub)
+
+| Variable | Valor |
+|----------|-------|
+| `PARTNER_CENTER_ENABLED` | `true` |
+| `PARTNER_CENTER_WRITE_MODE` | `Live` (solo escribe en los tenants de la lista; `DryRun` nunca envía y `Disabled` no hace nada) |
+| `PARTNER_CENTER_WRITE_TENANT_IDS` | IDs de tenant de los clientes de prueba, separados por comas (p. ej. `cdffd03c-b908-4c9a-adeb-d236db4e6614`) |
+| `PARTNER_CENTER_ATTESTATION_ACCEPTED` | `true` |
+| `PARTNER_CENTER_AUTO_PROVISION` | `true` (por defecto `false`) |
+
+Bicep: parámetro `partnerCenterAutoProvision` (bool, `false`) → `PartnerCenter__Writes__AutoProvision`. Se aplica al volver a desplegar. **Revertir**: `PARTNER_CENTER_AUTO_PROVISION=false` (vuelve al manual) o `PARTNER_CENTER_WRITE_MODE=DryRun`.
+
 ## Pendiente
 
 - Upgrades y cambios de SKU, conversión de pruebas a pago, y activar o desactivar la renovación automática.

@@ -50,6 +50,9 @@ param partnerCenterWriteTenantIds string = ''
 @description('Partner-on-record attestation required by the cart API; set to true only by explicit partner decision')
 param partnerCenterAttestationAccepted bool = false
 
+@description('PROV-AUTO-01: queue live provisioning as soon as the partner approves an order, only for customers that pass every write safeguard (Live mode, allowlisted tenant, attestation). Default false: provisioning stays manual')
+param partnerCenterAutoProvision bool = false
+
 @description('Enable billing ingestion from Microsoft Graph (requires the PartnerBilling.Read.All application permission)')
 param billingEnabled bool = false
 
@@ -109,6 +112,7 @@ var pcWriteAllowlistEnv = [for (tenantId, i) in pcWriteAllowlist: { name: 'Partn
 var pcWriteEnv = concat([
   { name: 'PartnerCenter__Writes__Mode', value: partnerCenterWriteMode }
   { name: 'PartnerCenter__Writes__PartnerOnRecordAttestationAccepted', value: string(partnerCenterAttestationAccepted) }
+  { name: 'PartnerCenter__Writes__AutoProvision', value: string(partnerCenterAutoProvision) }
 ], pcWriteAllowlistEnv)
 var billingStatementAllowlist = empty(billingStatementTenantIds) ? [] : split(billingStatementTenantIds, ',')
 var billingStatementEnv = [for (tenantId, i) in billingStatementAllowlist: { name: 'Billing__StatementTenantIds__${i}', value: trim(tenantId) }]

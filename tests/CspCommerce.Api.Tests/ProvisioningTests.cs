@@ -22,9 +22,14 @@ public sealed class ProvisioningTests : IDisposable
 
     public void Dispose() => _factory?.Dispose();
 
-    private ApiFactory Create(string mode, bool allowlisted = true, bool attested = true)
+    private ApiFactory Create(string mode, bool allowlisted = true, bool attested = true, bool autoProvision = false, bool enabled = true)
     {
         var settings = new Dictionary<string, string> { ["PartnerCenter:Writes:Mode"] = mode };
+        settings["PartnerCenter:Writes:AutoProvision"] = autoProvision.ToString();
+        if (!enabled)
+        {
+            settings["PartnerCenter:Enabled"] = "false";
+        }
         // Live mode requires a non-empty allowlist; "not allowlisted" means a different customer is on it.
         settings["PartnerCenter:Writes:TenantAllowlist:0"] = allowlisted ? _tenant.ToString() : Guid.NewGuid().ToString();
         settings["PartnerCenter:Writes:PartnerOnRecordAttestationAccepted"] = attested.ToString();
@@ -395,5 +400,145 @@ public sealed class ProvisioningTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
         Assert.Contains("Only 4", await tooMuch.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
+
+    // ---- PROV-AUTO-01: automatic provisioning on partner approval and clear provisioning errors ----
+
+    private static async Task<string?> ProblemCodeAsync(HttpResponseMessage response)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return doc.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null;
+    }
+
+    private async Task<ProvisioningReadinessDto> ReadinessAsync(OrderDto order) =>
+        (await _factory.CreateClientAs(_operator).GetFromJsonAsync<ProvisioningReadinessDto>(
+            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/provisioning/readiness", Json))!;
+
+    [Fact]
+    public async Task AutoProvision_PartnerApproval_QueuesLivePurchase_ThatRunsOnce()
+    {
+        Create("Live", autoProvision: true);
+        var seed = await SeedAsync();
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 3, null, null));
+
+        // The approval itself queued it: no typed confirmation, no second call.
+        Assert.Equal(OrderStatus.Provisioning, order.Status);
+        var op = (await WaitForOperationsAsync(order, 1)).Single();
+        Assert.Equal(ProvisioningMode.Live, op.Mode);
+        Assert.Equal(ProvisioningStatus.Succeeded, op.Status);
+        Assert.Equal(OrderStatus.Provisioned, (await ReloadAsync(order)).Status);
+
+        // A manual attempt afterwards cannot buy again.
+        var again = await ProvisionAsync(order, dryRun: false);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Single(_factory.PartnerCenter.Writes, w => w.PathAndQuery.EndsWith("/carts"));
+        Assert.Equal(1, _factory.PartnerCenter.CheckoutCounts.Values.Single());
+        Assert.True((await ReadinessAsync(order)).Automatic);
+    }
+
+    [Fact]
+    public async Task AutoProvision_FailedCheckout_ShowsError_AndRetryReusesTheSameCart()
+    {
+        Create("Live", autoProvision: true);
+        var seed = await SeedAsync();
+        _factory.PartnerCenter.CheckoutOrderError = "Temporary checkout failure";
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
+
+        var first = (await WaitForOperationsAsync(order, 1)).Single();
+        Assert.Equal(ProvisioningStatus.Failed, first.Status);
+        Assert.Equal(OrderStatus.ProvisioningFailed, (await ReloadAsync(order)).Status);
+
+        _factory.PartnerCenter.CheckoutOrderError = null;
+        Assert.Equal(HttpStatusCode.Accepted, (await ProvisionAsync(order, dryRun: false)).StatusCode);
+        await WaitForOperationsAsync(order, 2);
+
+        Assert.Equal(OrderStatus.Provisioned, (await ReloadAsync(order)).Status);
+        Assert.Single(_factory.PartnerCenter.Writes, w => w.PathAndQuery.EndsWith("/carts"));
+    }
+
+    [Fact]
+    public async Task AutoProvision_TenantOutsideAllowlist_IsNeverTouched()
+    {
+        Create("Live", allowlisted: false, autoProvision: true);
+        var seed = await SeedAsync();
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
+
+        await Task.Delay(200);
+        Assert.Equal(OrderStatus.Approved, (await ReloadAsync(order)).Status);
+        Assert.Empty(await _factory.WithDbAsync(db => db.ProvisioningOperations.Where(p => p.OrderId == order.Id).ToListAsync()));
+        Assert.Empty(_factory.PartnerCenter.Writes);
+        var readiness = await ReadinessAsync(order);
+        Assert.False(readiness.Automatic);
+        Assert.Equal(ProvisioningErrorCodes.TenantNotAllowed, readiness.BlockedCode);
+    }
+
+    [Theory]
+    [InlineData("Disabled", true, true, ProvisioningErrorCodes.WriteDisabled)]
+    [InlineData("DryRun", true, true, ProvisioningErrorCodes.WriteDryRun)]
+    [InlineData("Live", false, true, ProvisioningErrorCodes.AttestationMissing)]
+    [InlineData("Live", true, false, ProvisioningErrorCodes.PartnerCenterDisabled)]
+    public async Task AutoProvision_WithoutEverySafeguard_LeavesOrderApprovedWithReason(string mode, bool attested, bool enabled, string code)
+    {
+        Create(mode, attested: attested, autoProvision: true, enabled: enabled);
+        var seed = await SeedAsync();
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
+
+        Assert.Equal(OrderStatus.Approved, order.Status);
+        Assert.Equal(code, (await ReadinessAsync(order)).BlockedCode);
+        Assert.Empty(_factory.PartnerCenter.Writes);
+    }
+
+    [Fact]
+    public async Task AutoProvisionOff_KeepsManualProvisioning()
+    {
+        Create("Live");
+        var seed = await SeedAsync();
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
+
+        Assert.Equal(OrderStatus.Approved, order.Status);
+        var readiness = await ReadinessAsync(order);
+        Assert.True(readiness.LiveAllowed);
+        Assert.Equal(ProvisioningErrorCodes.AutoProvisionOff, readiness.BlockedCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await ProvisionAsync(order, dryRun: false)).StatusCode);
+        Assert.Equal(ProvisioningStatus.Succeeded, (await WaitForOperationsAsync(order, 1)).Single().Status);
+    }
+
+    [Theory]
+    [InlineData("Disabled", true, true, true, HttpStatusCode.ServiceUnavailable, ProvisioningErrorCodes.WriteDisabled)]
+    [InlineData("DryRun", true, true, true, HttpStatusCode.Conflict, ProvisioningErrorCodes.WriteDryRun)]
+    [InlineData("Live", false, true, true, HttpStatusCode.Conflict, ProvisioningErrorCodes.TenantNotAllowed)]
+    [InlineData("Live", true, false, true, HttpStatusCode.Conflict, ProvisioningErrorCodes.AttestationMissing)]
+    [InlineData("Live", true, true, false, HttpStatusCode.Conflict, ProvisioningErrorCodes.PartnerCenterDisabled)]
+    public async Task ManualProvision_Refusals_CarryAStableCode(string mode, bool allowlisted, bool attested, bool enabled, HttpStatusCode status, string code)
+    {
+        Create(mode, allowlisted, attested, enabled: enabled);
+        var seed = await SeedAsync();
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
+
+        var response = await ProvisionAsync(order, dryRun: false);
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(code, await ProblemCodeAsync(response));
+        Assert.Empty(_factory.PartnerCenter.Writes);
+    }
+
+    [Fact]
+    public async Task Provision_Accepted_AnswersWithJson_AndProblemsCarryTheCorrelationId()
+    {
+        // Root cause of "Ocurrió un error inesperado": the 202 had an empty body and the portal parsed it as JSON.
+        Create("DryRun");
+        var seed = await SeedAsync();
+        var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
+
+        var accepted = await ProvisionAsync(order, dryRun: true);
+        Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+        var started = await accepted.Content.ReadFromJsonAsync<ProvisioningStartedDto>(Json);
+        Assert.Equal(ProvisioningMode.DryRun, started!.Mode);
+        Assert.Equal(1, started.Added);
+
+        var refused = await ProvisionAsync(order, dryRun: false);
+        using var problem = System.Text.Json.JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+        Assert.Equal(ProvisioningErrorCodes.WriteDryRun, problem.RootElement.GetProperty("code").GetString());
+        Assert.Equal(refused.Headers.GetValues("X-Correlation-ID").Single(), problem.RootElement.GetProperty("correlationId").GetString());
     }
 }

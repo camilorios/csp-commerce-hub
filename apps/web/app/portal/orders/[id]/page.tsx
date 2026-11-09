@@ -22,6 +22,12 @@ export default function OrderDetailPage() {
   const [updated, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const order = updated?.id === id ? updated : loaded.data;
+  const status = order?.status;
+  const readiness = useLoader(
+    order && (status === "Approved" || status === "Provisioning" || status === "ProvisioningFailed") ? () => api.provisioningReadiness(order) : null,
+    [api, order?.id, status],
+  );
+  const partner = (me?.partnerRoles.length ?? 0) > 0;
   const t = useTranslations("orders");
   const format = useFormat();
   const labels = useLabels();
@@ -45,7 +51,7 @@ export default function OrderDetailPage() {
     <>
       <p><Link href="/portal/orders">{t("back")}</Link></p>
       <h1>{t("orderNumber", { number: order.number })} <StatusBadge status={order.status} /></h1>
-      <OrderTimeline order={order} />
+      <OrderTimeline order={order} readiness={readiness.data} partner={partner} />
       <dl className="grid">
         <div className="card"><dt className="muted">{t("created")}</dt><dd>{format.date(order.createdAt)}</dd></div>
         <div className="card"><dt className="muted">{t("submitted")}</dt><dd>{format.date(order.submittedAt)}</dd></div>
@@ -93,7 +99,7 @@ export default function OrderDetailPage() {
       {error && <p className="alert" role="alert">{error}</p>}
       <h2>{t("actions")}</h2>
       <OrderActions api={api} me={me} order={order} onChange={setOrder} />
-      <ProvisioningPanel api={api} me={me} order={order} onOrderChange={setOrder} />
+      <ProvisioningPanel api={api} me={me} order={order} automatic={readiness.data?.automatic ?? false} onOrderChange={setOrder} />
     </>
   );
 }

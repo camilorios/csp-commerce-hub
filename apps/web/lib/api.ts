@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -13,6 +13,27 @@ export class ApiError extends Error {
 }
 
 /** Key (in messages/*.json, `errors`) of the generic message for an API error status without details. */
+/** Provisioning refusal codes (ProblemDetails `code`, PROV-AUTO-01) and their message keys in `errors.provisioning`. */
+export const provisioningErrorKeys = {
+  "provisioning-write-disabled": "writeDisabled",
+  "provisioning-write-dry-run": "writeDryRun",
+  "provisioning-partner-center-disabled": "partnerCenterDisabled",
+  "provisioning-tenant-not-linked": "tenantNotLinked",
+  "provisioning-tenant-not-allowed": "tenantNotAllowed",
+  "provisioning-attestation-missing": "attestationMissing",
+  "provisioning-auto-off": "autoOff",
+  "provisioning-partner-center-error": "partnerCenterError",
+  "provisioning-already-running": "alreadyRunning",
+  "provisioning-nothing-to-do": "nothingToDo",
+  "provisioning-invalid-order-status": "invalidOrderStatus",
+} as const;
+
+export type ProvisioningErrorKey = (typeof provisioningErrorKeys)[keyof typeof provisioningErrorKeys];
+
+export function provisioningErrorKey(code: string | null | undefined): ProvisioningErrorKey | null {
+  return code && Object.hasOwn(provisioningErrorKeys, code) ? provisioningErrorKeys[code as keyof typeof provisioningErrorKeys] : null;
+}
+
 export function apiErrorKey(status: number): "sessionExpired" | "forbidden" | "notFound" | "conflict" | "tooManyRequests" | "unexpected" {
   switch (status) {
     case 401: return "sessionExpired";
@@ -52,7 +73,10 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const response = await send(method, path, body);
-    return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+    if (response.status === 204) return undefined as T;
+    // An empty success body (e.g. a bare 202) is "no content", not a JSON error (PROV-AUTO-01).
+    const text = await response.text();
+    return (text.trim() === "" ? undefined : JSON.parse(text)) as T;
   }
 
   const org = (id: string) => `/api/v1/organizations/${encodeURIComponent(id)}`;
@@ -95,7 +119,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     requestCancellation: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string) =>
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, cancel: true }),
     provision: (o: Order, dryRun: boolean, confirmOrderNumber: string) =>
-      request<void>("POST", `${org(o.organizationId)}/orders/${o.id}/provision`, { dryRun, confirmOrderNumber }),
+      request<ProvisioningStarted | undefined>("POST", `${org(o.organizationId)}/orders/${o.id}/provision`, { dryRun, confirmOrderNumber }),
+    provisioningReadiness: (o: Pick<Order, "id" | "organizationId">) =>
+      request<ProvisioningReadiness>("GET", `${org(o.organizationId)}/orders/${o.id}/provisioning/readiness`),
     reconcileOperation: (o: Pick<Order, "id" | "organizationId">, operationId: string) =>
       request<ProvisioningOperation>("POST", `${org(o.organizationId)}/orders/${o.id}/provisioning/${operationId}/reconcile`),
     refundable: (organizationId: string, subscriptionId: string) =>

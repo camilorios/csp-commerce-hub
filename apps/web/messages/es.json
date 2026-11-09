@@ -33,7 +33,21 @@
     "tooManyRequests": "Demasiadas solicitudes. Espera un momento.",
     "unexpected": "Ocurrió un error inesperado. Inténtalo de nuevo.",
     "noActiveSession": "No hay una sesión activa.",
-    "profile": "No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal."
+    "profile": "No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal.",
+    "withRef": "{message} (ref. {ref})",
+    "provisioning": {
+      "writeDisabled": "No se pudo aprovisionar: el modo de escritura de Partner Center está deshabilitado (PARTNER_CENTER_WRITE_MODE=Disabled).",
+      "writeDryRun": "No se pudo aprovisionar: Partner Center está en modo simulación (DryRun) y no envía compras reales.",
+      "partnerCenterDisabled": "No se pudo aprovisionar: la integración con Partner Center no está habilitada (PARTNER_CENTER_ENABLED).",
+      "tenantNotLinked": "No se pudo aprovisionar: la organización no está vinculada a un cliente de Partner Center.",
+      "tenantNotAllowed": "No se pudo aprovisionar: el tenant de este cliente no está en la lista permitida de escritura (PARTNER_CENTER_WRITE_TENANT_IDS).",
+      "attestationMissing": "No se pudo aprovisionar: falta aceptar la atestación de partner de registro (PARTNER_CENTER_ATTESTATION_ACCEPTED).",
+      "autoOff": "El aprovisionamiento automático está desactivado (PARTNER_CENTER_AUTO_PROVISION): un administrador lo inicia a mano.",
+      "partnerCenterError": "Partner Center rechazó la operación. Revisa el detalle en el registro de aprovisionamiento.",
+      "alreadyRunning": "El aprovisionamiento de este pedido ya está en curso.",
+      "nothingToDo": "No hay nada que aprovisionar: las líneas ya se completaron o requieren conciliación.",
+      "invalidOrderStatus": "El pedido no está en un estado que se pueda aprovisionar."
+    }
   },
   "quantity": {
     "required": "Indica una cantidad.",
@@ -388,7 +402,21 @@
     "done": "Listo",
     "cancelled": "Cancelado",
     "rejected": "Rechazado: {reason}",
-    "provisioningFailed": "Hubo un problema; tu proveedor lo está revisando."
+    "provisioningFailed": "Hubo un problema; tu proveedor lo está revisando.",
+    "pendingProvisioning": "Aprobado, pendiente de aprovisionamiento",
+    "pendingCustomer": "Tu proveedor completará el aprovisionamiento en Microsoft.",
+    "pendingReason": "No se aprovisiona automáticamente: {reason}",
+    "provisioningRetry": "El aprovisionamiento falló. Revisa el detalle y pulsa «Reintentar aprovisionamiento»; el reintento reutiliza el mismo carrito y no compra dos veces.",
+    "provisioningAuto": "Se está aprovisionando automáticamente en Microsoft.",
+    "holdReason": {
+      "writeDisabled": "el modo de escritura de Partner Center está deshabilitado (PARTNER_CENTER_WRITE_MODE=Disabled).",
+      "writeDryRun": "Partner Center está en modo simulación (PARTNER_CENTER_WRITE_MODE=DryRun).",
+      "partnerCenterDisabled": "la integración con Partner Center no está habilitada (PARTNER_CENTER_ENABLED).",
+      "tenantNotLinked": "la organización no está vinculada a un cliente de Partner Center.",
+      "tenantNotAllowed": "el tenant del cliente no está en la lista permitida de escritura (PARTNER_CENTER_WRITE_TENANT_IDS).",
+      "attestationMissing": "falta aceptar la atestación de partner de registro (PARTNER_CENTER_ATTESTATION_ACCEPTED).",
+      "autoOff": "el aprovisionamiento automático está desactivado (PARTNER_CENTER_AUTO_PROVISION). Un administrador puede aprovisionarlo a mano."
+    }
   },
   "provisioning": {
     "reconciledApplied": "Conciliado: el cambio sí se aplicó en Microsoft.",
@@ -420,7 +448,9 @@
       "DryRunCompleted": "Simulado",
       "Failed": "Fallido",
       "NeedsReconciliation": "Requiere conciliación"
-    }
+    },
+    "retry": "Reintentar aprovisionamiento",
+    "autoNotice": "Este cliente tiene aprovisionamiento automático: al aprobar el pedido se envía solo a Partner Center."
   },
   "cartSummary": {
     "noCharges": "Sin cargos todavía.",

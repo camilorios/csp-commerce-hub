@@ -2021,12 +2021,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProvisioningStartedDto"];
+                    };
                 };
             };
         };
@@ -2062,6 +2064,44 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ProvisioningOperationDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/orders/{orderId}/provisioning/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                    orderId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProvisioningReadinessDto"];
                     };
                 };
             };
@@ -3195,6 +3235,8 @@ export interface components {
             /** Format: int32 */
             totalCount: number;
         };
+        /** @enum {unknown} */
+        PartnerCenterWriteMode: "Disabled" | "DryRun" | "Live";
         PartnerInvoiceDto: {
             /** Format: uuid */
             id: string;
@@ -3325,6 +3367,23 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             completedAt: null | string;
+        };
+        ProvisioningReadinessDto: {
+            writeMode: components["schemas"]["PartnerCenterWriteMode"];
+            autoProvision: boolean;
+            liveAllowed: boolean;
+            automatic: boolean;
+            blockedCode: null | string;
+        };
+        ProvisioningStartedDto: {
+            /** Format: uuid */
+            orderId: string;
+            mode: components["schemas"]["ProvisioningMode"];
+            orderStatus: components["schemas"]["OrderStatus"];
+            /** Format: int32 */
+            added: number;
+            /** Format: int32 */
+            resumed: number;
         };
         /** @enum {unknown} */
         ProvisioningStatus: "Pending" | "InProgress" | "Succeeded" | "Accepted" | "DryRunCompleted" | "Failed" | "NeedsReconciliation";

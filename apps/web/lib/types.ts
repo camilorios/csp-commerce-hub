@@ -54,6 +54,8 @@ export type Refundable = S["RefundableDto"];
 export type ProvisioningStatus = S["ProvisioningStatus"];
 
 export type ProvisioningOperation = S["ProvisioningOperationDto"];
+export type ProvisioningReadiness = S["ProvisioningReadinessDto"];
+export type ProvisioningStarted = S["ProvisioningStartedDto"];
 
 export type OrderLine = S["OrderLineDto"];
 
@@ -147,6 +149,10 @@ export type GenerationResult = S["StatementGenerationResult"];
 export interface ProblemDetails {
   title?: string;
   status?: number;
+  /** Stable reason code, e.g. `provisioning-tenant-not-allowed` (PROV-AUTO-01). */
+  code?: string;
+  /** Request correlation ID, shown to the user as "ref." for support. */
+  correlationId?: string;
   errors?: Record<string, string[]>;
 }
 

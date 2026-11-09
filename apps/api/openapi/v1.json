@@ -2100,8 +2100,15 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisioningStartedDto"
+                }
+              }
+            }
           }
         }
       }
@@ -2141,6 +2148,45 @@
                   "items": {
                     "$ref": "#/components/schemas/ProvisioningOperationDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationId}/orders/{orderId}/provisioning/readiness": {
+      "get": {
+        "tags": [
+          "Provisioning"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisioningReadinessDto"
                 }
               }
             }
@@ -4468,6 +4514,13 @@
           }
         }
       },
+      "PartnerCenterWriteMode": {
+        "enum": [
+          "Disabled",
+          "DryRun",
+          "Live"
+        ]
+      },
       "PartnerInvoiceDto": {
         "required": [
           "id",
@@ -4974,6 +5027,66 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ProvisioningReadinessDto": {
+        "required": [
+          "writeMode",
+          "autoProvision",
+          "liveAllowed",
+          "automatic",
+          "blockedCode"
+        ],
+        "type": "object",
+        "properties": {
+          "writeMode": {
+            "$ref": "#/components/schemas/PartnerCenterWriteMode"
+          },
+          "autoProvision": {
+            "type": "boolean"
+          },
+          "liveAllowed": {
+            "type": "boolean"
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "blockedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProvisioningStartedDto": {
+        "required": [
+          "orderId",
+          "mode",
+          "orderStatus",
+          "added",
+          "resumed"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ProvisioningMode"
+          },
+          "orderStatus": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resumed": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

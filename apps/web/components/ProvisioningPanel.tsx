@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Api } from "../lib/api";
 import { useErrorMessage, useFormat, useLabels } from "../lib/i18n";
 import { canProvision } from "../lib/permissions";
@@ -16,11 +16,16 @@ interface Props {
   api: Api;
   me: Me;
   order: Order;
+  /** Approving this order provisions it on its own (PROV-AUTO-01). */
+  automatic?: boolean;
   onOrderChange: (order: Order) => void;
 }
 
+/** While Microsoft is being provisioned, the order and its operations refresh on their own. */
+export const PROVISIONING_POLL_MS = 5000;
+
 /** Dry-run and live provisioning for platform admins, plus the operation log for everyone who can see the order. */
-export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
+export function ProvisioningPanel({ api, me, order, automatic = false, onOrderChange }: Props) {
   const ops = useLoader(() => api.provisioning(order), [api, order.id, order.status]);
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,6 +36,16 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
   const format = useFormat();
   const labels = useLabels();
   const errorMessage = useErrorMessage();
+  const reloadOps = ops.reload;
+
+  useEffect(() => {
+    if (order.status !== "Provisioning") return;
+    const timer = setInterval(() => {
+      reloadOps();
+      api.order(order.organizationId, order.id).then(onOrderChange, () => {});
+    }, PROVISIONING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [api, order.id, order.organizationId, order.status, onOrderChange, reloadOps]);
 
   async function reconcile(operationId: string) {
     setBusy(true);
@@ -75,6 +90,7 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
           <p className="muted">
             {t("explanation")}
           </p>
+          {automatic && <p className="notice">{t("autoNotice")}</p>}
           <div className="actions">
             <button disabled={busy || order.status !== "Approved"} onClick={() => run(true)}>{t("dryRun")}</button>
             <label>
@@ -82,7 +98,7 @@ export function ProvisioningPanel({ api, me, order, onOrderChange }: Props) {
               <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
             </label>
             <button className="danger" disabled={busy || confirm.trim() !== order.number} onClick={() => run(false)}>
-              {t("provision")}
+              {order.status === "ProvisioningFailed" ? t("retry") : t("provision")}
             </button>
           </div>
         </div>

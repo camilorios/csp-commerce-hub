@@ -33,7 +33,21 @@
     "tooManyRequests": "Too many requests. Please wait a moment.",
     "unexpected": "Something went wrong. Please try again.",
     "noActiveSession": "There is no active session.",
-    "profile": "Couldn't load your profile. Check that your account has access to the portal."
+    "profile": "Couldn't load your profile. Check that your account has access to the portal.",
+    "withRef": "{message} (ref. {ref})",
+    "provisioning": {
+      "writeDisabled": "Could not provision: Partner Center write mode is disabled (PARTNER_CENTER_WRITE_MODE=Disabled).",
+      "writeDryRun": "Could not provision: Partner Center is in simulation mode (DryRun) and sends no real purchases.",
+      "partnerCenterDisabled": "Could not provision: the Partner Center integration is not enabled (PARTNER_CENTER_ENABLED).",
+      "tenantNotLinked": "Could not provision: the organization is not linked to a Partner Center customer.",
+      "tenantNotAllowed": "Could not provision: this customer's tenant is not on the write allowlist (PARTNER_CENTER_WRITE_TENANT_IDS).",
+      "attestationMissing": "Could not provision: the partner-of-record attestation has not been accepted (PARTNER_CENTER_ATTESTATION_ACCEPTED).",
+      "autoOff": "Automatic provisioning is off (PARTNER_CENTER_AUTO_PROVISION): an administrator starts it by hand.",
+      "partnerCenterError": "Partner Center rejected the operation. See the detail in the provisioning log.",
+      "alreadyRunning": "Provisioning is already running for this order.",
+      "nothingToDo": "Nothing to provision: the lines already completed or need reconciliation.",
+      "invalidOrderStatus": "The order is not in a state that can be provisioned."
+    }
   },
   "quantity": {
     "required": "Enter a quantity.",
@@ -388,7 +402,21 @@
     "done": "Done",
     "cancelled": "Cancelled",
     "rejected": "Rejected: {reason}",
-    "provisioningFailed": "Something went wrong; your provider is looking into it."
+    "provisioningFailed": "Something went wrong; your provider is looking into it.",
+    "pendingProvisioning": "Approved, pending provisioning",
+    "pendingCustomer": "Your provider will complete provisioning in Microsoft.",
+    "pendingReason": "Not provisioned automatically: {reason}",
+    "provisioningRetry": "Provisioning failed. Check the detail and press “Retry provisioning”; the retry reuses the same cart and never buys twice.",
+    "provisioningAuto": "Being provisioned automatically in Microsoft.",
+    "holdReason": {
+      "writeDisabled": "Partner Center write mode is disabled (PARTNER_CENTER_WRITE_MODE=Disabled).",
+      "writeDryRun": "Partner Center is in simulation mode (PARTNER_CENTER_WRITE_MODE=DryRun).",
+      "partnerCenterDisabled": "the Partner Center integration is not enabled (PARTNER_CENTER_ENABLED).",
+      "tenantNotLinked": "the organization is not linked to a Partner Center customer.",
+      "tenantNotAllowed": "the customer's tenant is not on the write allowlist (PARTNER_CENTER_WRITE_TENANT_IDS).",
+      "attestationMissing": "the partner-of-record attestation has not been accepted (PARTNER_CENTER_ATTESTATION_ACCEPTED).",
+      "autoOff": "automatic provisioning is off (PARTNER_CENTER_AUTO_PROVISION). An administrator can provision it by hand."
+    }
   },
   "provisioning": {
     "reconciledApplied": "Reconciled: the change was applied in Microsoft.",
@@ -420,7 +448,9 @@
       "DryRunCompleted": "Simulated",
       "Failed": "Failed",
       "NeedsReconciliation": "Needs reconciliation"
-    }
+    },
+    "retry": "Retry provisioning",
+    "autoNotice": "This customer has automatic provisioning: approving the order sends it to Partner Center on its own."
   },
   "cartSummary": {
     "noCharges": "No charges yet.",

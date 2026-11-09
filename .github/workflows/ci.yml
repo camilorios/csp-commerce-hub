@@ -2,7 +2,10 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**/*.md', 'docs/**']
 permissions:
   contents: read
 concurrency:
@@ -31,6 +34,8 @@ jobs:
           name: api-test-results
           path: TestResults
   api-postgres:
+    # Ahorro de minutos: no corre en PRs en borrador; corre al marcar listo y en main.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Runs the API suite against PostgreSQL, applying the committed EF Core migrations.
     runs-on: ubuntu-latest
     services:
@@ -56,6 +61,8 @@ jobs:
         run: dotnet ef migrations has-pending-model-changes -p apps/api
       - run: dotnet test CspCommerceHub.slnx -c Release
   semgrep:
+    # Ahorro de minutos: no corre en PRs en borrador; corre al marcar listo y en main.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Static analysis with Semgrep OSS (alternative to CodeQL without GitHub Advanced Security).
     # Every finding goes to the SARIF artifact; the job fails only on ERROR severity.
     runs-on: ubuntu-latest
@@ -100,6 +107,8 @@ jobs:
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
   e2e:
+    # Ahorro de minutos: no corre en PRs en borrador; corre al marcar listo y en main.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Diagnóstico 4.6: Playwright + axe against the real API and PostgreSQL with the simulated sign-in
     # (API Auth:Mode=Dev with the demo seed, portal `next dev` with PORTAL_AUTH_MODE=test).
     runs-on: ubuntu-latest

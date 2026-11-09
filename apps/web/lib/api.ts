@@ -32,6 +32,19 @@ export const provisioningErrorKeys = {
 
 export type ProvisioningErrorKey = (typeof provisioningErrorKeys)[keyof typeof provisioningErrorKeys];
 
+/** Order and subscription refusal codes (CART-TERMS-01, SUBS-NEW-01) and their message keys in `errors.codes`. */
+export const orderErrorKeys = {
+  "order-purchase-terms-required": "purchaseTermsRequired",
+  "subscription-cancel-window-closed": "cancelWindowClosed",
+  "subscription-not-yet-synced": "notYetSynced",
+} as const;
+
+export type OrderErrorKey = (typeof orderErrorKeys)[keyof typeof orderErrorKeys];
+
+export function orderErrorKey(code: string | null | undefined): OrderErrorKey | null {
+  return code && Object.hasOwn(orderErrorKeys, code) ? orderErrorKeys[code as keyof typeof orderErrorKeys] : null;
+}
+
 export function provisioningErrorKey(code: string | null | undefined): ProvisioningErrorKey | null {
   return code && Object.hasOwn(provisioningErrorKeys, code) ? provisioningErrorKeys[code as keyof typeof provisioningErrorKeys] : null;
 }
@@ -82,8 +95,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
   }
 
   const org = (id: string) => `/api/v1/organizations/${encodeURIComponent(id)}`;
-  const action = (o: Order, name: string, reason?: string) =>
-    request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/${name}`, { concurrencyStamp: o.concurrencyStamp, reason });
+  const action = (o: Order, name: string, reason?: string, extra: Record<string, unknown> = {}) =>
+    request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/${name}`, { concurrencyStamp: o.concurrencyStamp, reason, ...extra });
 
   return {
     me: () => request<Me>("GET", "/api/v1/me"),
@@ -131,7 +144,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     provisioning: (o: Pick<Order, "id" | "organizationId">) =>
       request<ProvisioningOperation[]>("GET", `${org(o.organizationId)}/orders/${o.id}/provisioning`),
     removeLine: (o: Order, lineId: string) => request<Order>("DELETE", `${org(o.organizationId)}/orders/${o.id}/lines/${lineId}`),
-    submit: (o: Order) => action(o, "submit"),
+    /** `acceptPurchaseTerms`: the customer ticked the purchase conditions (CART-TERMS-01); required for term licenses. */
+    submit: (o: Order, acceptPurchaseTerms = false) => action(o, "submit", undefined, { acceptPurchaseTerms }),
     approveAsCustomer: (o: Order) => action(o, "customer-approval"),
     approveAsPartner: (o: Order) => action(o, "partner-approval"),
     reject: (o: Order, reason: string) => action(o, "reject", reason),

@@ -49,6 +49,15 @@ public sealed record NceDecision(bool Allowed, string? Reason)
 /// </summary>
 public static class NceRules
 {
+    /// <summary>Stable code (ProblemDetails <c>code</c>) when a cancellation is requested after the NCE window (SUBS-NEW-01).</summary>
+    public const string CancellationWindowClosedCode = "subscription-cancel-window-closed";
+
+    /// <summary>The subscription was just bought and Partner Center has not returned its ID yet: it cannot be changed.</summary>
+    public const string SubscriptionNotYetSyncedCode = "subscription-not-yet-synced";
+
+    /// <summary>The order has term licenses and the purchase conditions were not accepted (CART-TERMS-01).</summary>
+    public const string PurchaseTermsRequiredCode = "order-purchase-terms-required";
+
     private static readonly Dictionary<string, string[]> AllowedBillingByTerm = new(StringComparer.OrdinalIgnoreCase)
     {
         ["P1M"] = ["monthly"],
@@ -112,15 +121,19 @@ public static class NceRules
         return NceDecision.Ok;
     }
 
-    public static NceDecision ValidateCancellation(NceSubscriptionState s, DateTimeOffset now)
+    /// <summary>
+    /// Cancellation is allowed until the resource's <c>cancellationAllowedUntilDate</c>; <paramref name="fallbackUntil"/>
+    /// (purchase + 168 h, SUBS-NEW-01) applies only when Partner Center does not return that field.
+    /// </summary>
+    public static NceDecision ValidateCancellation(NceSubscriptionState s, DateTimeOffset now, DateTimeOffset? fallbackUntil = null)
     {
         if (!string.Equals(s.Status, "active", StringComparison.OrdinalIgnoreCase))
         {
             return NceDecision.Deny($"Subscription is {s.Status}; only active subscriptions can be cancelled.");
         }
-        if (s.CancellationAllowedUntil is not { } until || until <= now)
+        if ((s.CancellationAllowedUntil ?? fallbackUntil) is not { } until || until <= now)
         {
-            return NceDecision.Deny("The NCE cancellation window has closed for this subscription.");
+            return NceDecision.Deny($"{CancellationWindowClosedCode}: the NCE cancellation window has closed for this subscription.");
         }
         return NceDecision.Ok;
     }

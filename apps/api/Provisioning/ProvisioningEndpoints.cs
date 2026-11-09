@@ -57,6 +57,7 @@ public static class ProvisioningEndpoints
         services.AddScoped<ProvisioningService>();
         services.AddSingleton<ProvisioningQueue>();
         services.AddHostedService<ProvisioningWorker>();
+        services.AddHostedService<PendingSubscriptionWorker>();
         services.AddHostedService<AutoProvisionActivationService>();
         return services;
     }
@@ -161,6 +162,11 @@ public static class ProvisioningEndpoints
 
         var existing = await db.ProvisioningOperations.Where(p => p.OrderId == orderId && p.Mode == mode).ToListAsync(ct);
         var now = clock.GetUtcNow();
+        // SUBS-NEW-01: a cancellation whose NCE window closed is refused before anything is staged.
+        if (mode == ProvisioningMode.Live && await Marketplace.OrderEndpoints.CancellationWindowClosedAsync(db, order, now, ct) is { } closed)
+        {
+            return closed;
+        }
         if (existing.Any(p => p.Status == ProvisioningStatus.InProgress && p.StartedAt > now.AddMinutes(-10)))
         {
             return Conflict("Provisioning is already running for this order.", ProvisioningErrorCodes.AlreadyRunning);

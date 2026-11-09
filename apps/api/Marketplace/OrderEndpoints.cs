@@ -24,14 +24,19 @@ public sealed record OrderDto(
     decimal TotalUsd, string? LocalCurrency, decimal? TotalLocal, decimal? ExchangeRateUsed, DateOnly? ExchangeRateDate,
     DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
     string? RejectionReason, Guid ConcurrencyStamp, IReadOnlyList<CycleTotalDto> TotalsByCycle, decimal EstimatedMonthlyUsd,
-    DateTimeOffset? CustomerApprovedAt, DateTimeOffset? PartnerReviewedAt);
+    DateTimeOffset? CustomerApprovedAt, DateTimeOffset? PartnerReviewedAt,
+    DateTimeOffset? PurchaseTermsAcceptedAt = null, Guid? PurchaseTermsAcceptedBy = null, string? PurchaseTermsVersion = null);
 
 /// <summary>New item (catalogItemId + quantity), quantity change (subscriptionId + newQuantity) or cancellation (subscriptionId + cancel).</summary>
 public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity, bool Cancel = false);
 /// <summary>New quantity for a line still in the cart (new subscriptions only).</summary>
 public sealed record UpdateOrderLineRequest(int Quantity);
 
-public sealed record OrderActionRequest(Guid ConcurrencyStamp, string? Reason);
+/// <summary>
+/// Workflow action on an order. <paramref name="AcceptPurchaseTerms"/> is required to submit an order with term
+/// licenses (CART-TERMS-01): billing frequency, term and licenses of each line, and the 7-day cancellation window.
+/// </summary>
+public sealed record OrderActionRequest(Guid ConcurrencyStamp, string? Reason, bool AcceptPurchaseTerms = false);
 
 public static class OrderEndpoints
 {
@@ -108,13 +113,35 @@ public static class OrderEndpoints
                 l.ItemName, l.Sku, l.TermDuration, l.BillingCycle)).ToList(),
             o.TotalUsd, o.LocalCurrency, o.TotalLocal, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
             o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp, byCycle, monthly,
-            o.CustomerApprovedAt, o.PartnerReviewedAt);
+            o.CustomerApprovedAt, o.PartnerReviewedAt, o.PurchaseTermsAcceptedAt, o.PurchaseTermsAcceptedBy, o.PurchaseTermsVersion);
     }
 
-    private static IResult Conflict(string title) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+    private static IResult Conflict(string title, string? code = null) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title,
+        extensions: code is null ? null : new Dictionary<string, object?> { ["code"] = code });
 
-    private static IResult Invalid(string field, string message) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
+    private static IResult Invalid(string field, string message, string? code = null) =>
+        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] },
+            extensions: code is null ? null : new Dictionary<string, object?> { ["code"] = code });
+
+    /// <summary>
+    /// SUBS-NEW-01: a cancellation can only move forward while its NCE window is open. Checked when the order is
+    /// submitted and approved (and again on the live subscription when it is provisioned), so a cancellation approved
+    /// too late is refused with a stable code instead of failing in Partner Center.
+    /// </summary>
+    internal static async Task<IResult?> CancellationWindowClosedAsync(AppDbContext db, Order order, DateTimeOffset now, CancellationToken ct)
+    {
+        var targets = order.Lines.Where(l => !l.IsDeleted && l.Kind == OrderLineKind.Cancellation && l.TargetSubscriptionId != null)
+            .Select(l => l.TargetSubscriptionId!.Value).ToList();
+        if (targets.Count == 0)
+        {
+            return null;
+        }
+        var subs = await db.CustomerSubscriptions.AsNoTracking().Where(s => targets.Contains(s.Id)).ToListAsync(ct);
+        var closed = subs.FirstOrDefault(s => !(s.CancelAllowedUntil > now));
+        return closed is null ? null
+            : Conflict($"The NCE cancellation window of {closed.FriendlyName ?? closed.OfferName ?? "a subscription"} closed; the cancellation can no longer be applied. Remove it from the order.",
+                NceRules.CancellationWindowClosedCode);
+    }
 
     /// <summary>The caller's role in the organization, or null for non-members (including partner staff).</summary>
     internal static Task<OrganizationRole?> MemberRoleAsync(AppDbContext db, Guid organizationId, ICurrentUser user, CancellationToken ct) =>
@@ -218,7 +245,7 @@ public static class OrderEndpoints
         OrderUseCaseOutcome.Ok => Results.Ok(ToDto(result.Order!)),
         OrderUseCaseOutcome.NotFound => Results.NotFound(),
         OrderUseCaseOutcome.Conflict => Conflict(result.Message!),
-        _ => Invalid(result.Field!, result.Message!),
+        _ => Invalid(result.Field!, result.Message!, result.Code),
     };
 
     /// <summary>Runs a workflow transition with optimistic concurrency, mapping rule violations to 409.</summary>
@@ -284,8 +311,33 @@ public static class OrderEndpoints
             order.TotalLocal = rate is null ? null : Pricing.ToLocal(order.TotalUsd, rate);
         }
 
+        var now = clock.GetUtcNow();
+        if (order.Status == OrderStatus.Draft)
+        {
+            // CART-TERMS-01: term licenses are only sent once the customer explicitly accepts their conditions; the
+            // acceptance (who, when, which text) is kept on the order for audit.
+            if (PurchaseTerms.AreRequired(order))
+            {
+                if (!request.AcceptPurchaseTerms)
+                {
+                    db.ChangeTracker.Clear();
+                    return Invalid("acceptPurchaseTerms",
+                        "Accept the purchase conditions (billing, term, licenses and the 7-day cancellation window) to submit this order.",
+                        NceRules.PurchaseTermsRequiredCode);
+                }
+                order.PurchaseTermsAcceptedAt = now;
+                order.PurchaseTermsAcceptedBy = user.ObjectId;
+                order.PurchaseTermsVersion = PurchaseTerms.Version;
+            }
+            if (await CancellationWindowClosedAsync(db, order, now, ct) is { } closed)
+            {
+                db.ChangeTracker.Clear();
+                return closed;
+            }
+        }
+
         return await TransitionAsync(db, order, request.ConcurrencyStamp,
-            () => order.Submit(user.ObjectId!.Value, role == OrganizationRole.CustomerAdmin, clock.GetUtcNow()), ct);
+            () => order.Submit(user.ObjectId!.Value, role == OrganizationRole.CustomerAdmin, now), ct);
     }
 
     private static async Task<IResult> CustomerApproveAsync(
@@ -300,6 +352,10 @@ public static class OrderEndpoints
         if (role != OrganizationRole.CustomerAdmin)
         {
             return Results.Forbid();
+        }
+        if (order.Status == OrderStatus.PendingCustomerApproval && await CancellationWindowClosedAsync(db, order, clock.GetUtcNow(), ct) is { } closed)
+        {
+            return closed;
         }
         return await TransitionAsync(db, order, request.ConcurrencyStamp, () => order.ApproveAsCustomer(user.ObjectId!.Value, clock.GetUtcNow()), ct);
     }
@@ -319,6 +375,10 @@ public static class OrderEndpoints
         if (order is null)
         {
             return Results.NotFound();
+        }
+        if (order.Status == OrderStatus.PendingPartnerReview && await CancellationWindowClosedAsync(db, order, clock.GetUtcNow(), ct) is { } closed)
+        {
+            return closed;
         }
         var logger = loggers.CreateLogger("CspCommerce.Api.Provisioning.AutoProvision");
         var options = pcOptions.Value;

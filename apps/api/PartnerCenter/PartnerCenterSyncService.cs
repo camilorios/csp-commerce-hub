@@ -128,10 +128,23 @@ public sealed class PartnerCenterSyncService(
                     .Where(s => s.OrganizationId == org.Id)
                     .ToDictionaryAsync(s => s.PartnerCenterSubscriptionId, ct);
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                // Purchases recorded before Partner Center returned their subscription ID (SUBS-NEW-01), by PC order.
+                var placeholders = local.Values.Where(s => s.HasPlaceholderId && s.PartnerCenterOrderId is not null)
+                    .GroupBy(s => s.PartnerCenterOrderId!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
                 foreach (var pc in items!)
                 {
                     read++;
                     seen.Add(pc.Id);
+                    if (!local.ContainsKey(pc.Id) && pc.OrderId is { } pcOrder && placeholders.TryGetValue(pcOrder, out var candidates) &&
+                        candidates.FirstOrDefault(c => c.OfferId is null || string.Equals(c.OfferId, pc.OfferId, StringComparison.OrdinalIgnoreCase)) is { } pending)
+                    {
+                        // Reconcile the purchase with the real subscription instead of listing it twice.
+                        candidates.Remove(pending);
+                        local.Remove(pending.PartnerCenterSubscriptionId);
+                        pending.PartnerCenterSubscriptionId = pc.Id;
+                        local[pc.Id] = pending;
+                    }
                     if (!local.TryGetValue(pc.Id, out var sub))
                     {
                         sub = new CustomerSubscription { OrganizationId = org.Id, PartnerCenterSubscriptionId = pc.Id };
@@ -147,7 +160,9 @@ public sealed class PartnerCenterSyncService(
                     sub.LastSyncedAt = now;
                 }
 
-                foreach (var missing in local.Values.Where(s => !seen.Contains(s.PartnerCenterSubscriptionId) && s.MissingFromSourceSince is null))
+                // A purchase Microsoft has not listed yet (up to 4 hours) is not missing: it keeps its "syncing" state.
+                foreach (var missing in local.Values.Where(s => !seen.Contains(s.PartnerCenterSubscriptionId) && s.MissingFromSourceSince is null &&
+                                                                !(s.PendingSourceSince > now - Provisioning.PurchasedSubscriptions.ListingGrace)))
                 {
                     missing.MissingFromSourceSince = now;
                     updated++;
@@ -215,7 +230,8 @@ public sealed class PartnerCenterSyncService(
             s.Status != pc.Status || s.BillingCycle != pc.BillingCycle || s.TermDuration != pc.TermDuration ||
             s.AutoRenewEnabled != pc.AutoRenewEnabled || s.IsTrial != pc.IsTrial ||
             s.EffectiveStartDate != pc.EffectiveStartDate || s.CommitmentEndDate != pc.CommitmentEndDate ||
-            s.CancellationAllowedUntilDate != pc.CancellationAllowedUntilDate || s.MissingFromSourceSince is not null;
+            s.CancellationAllowedUntilDate != (pc.CancellationAllowedUntilDate ?? FallbackCancelUntil(s)) ||
+            s.MissingFromSourceSince is not null || s.PendingSourceSince is not null;
 
         s.OfferId = pc.OfferId;
         s.OfferName = Clip(pc.OfferName, 256);
@@ -230,10 +246,16 @@ public sealed class PartnerCenterSyncService(
         s.IsTrial = pc.IsTrial;
         s.EffectiveStartDate = pc.EffectiveStartDate;
         s.CommitmentEndDate = pc.CommitmentEndDate;
-        s.CancellationAllowedUntilDate = pc.CancellationAllowedUntilDate;
+        // Partner Center's date is the source of truth; for a portal purchase without it, purchase + 168 h.
+        s.CancellationAllowedUntilDate = pc.CancellationAllowedUntilDate ?? FallbackCancelUntil(s);
+        s.PartnerCenterOrderId = pc.OrderId ?? s.PartnerCenterOrderId;
         s.MissingFromSourceSince = null;
+        s.PendingSourceSince = null;
         return changed;
     }
+
+    private static DateTimeOffset? FallbackCancelUntil(CustomerSubscription s) =>
+        s.IsTermBased ? s.PurchasedAt?.Add(CustomerSubscription.NceCancellationWindow) : null;
 
     private static string? Clip(string? value, int max) => value is { Length: var l } && l > max ? value[..max] : value;
 

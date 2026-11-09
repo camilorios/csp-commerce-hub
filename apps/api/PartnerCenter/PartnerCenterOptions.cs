@@ -50,6 +50,12 @@ public sealed class PartnerCenterOptions
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(100);
 
     /// <summary>
+    /// How often purchases that Partner Center has not listed yet are read by ID to clear their "syncing" state
+    /// (SUBS-NEW-01). Read-only; runs only when the integration is enabled.
+    /// </summary>
+    public TimeSpan PendingSubscriptionCheckInterval { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
     /// The partner's CSP market (ISO 3166-1 alpha-2). Customer sync assigns it to every Partner Center-linked organization,
     /// because the customer list does not include an address. Guatemala deployments use GT.
     /// </summary>

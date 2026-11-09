@@ -647,17 +647,33 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PartnerCenterOrderId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("PartnerCenterSubscriptionId")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("PendingSourceSince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ProductType")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("PurchasedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("SourceOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceOrderLineId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Status")
                         .HasMaxLength(32)
@@ -683,6 +699,10 @@ namespace CspCommerce.Api.Persistence.Migrations
 
                     b.HasIndex("PartnerCenterSubscriptionId")
                         .IsUnique();
+
+                    b.HasIndex("SourceOrderLineId")
+                        .IsUnique()
+                        .HasFilter("\"SourceOrderLineId\" IS NOT NULL");
 
                     b.ToTable("customer_subscriptions", (string)null);
                 });
@@ -820,6 +840,16 @@ namespace CspCommerce.Api.Persistence.Migrations
 
                     b.Property<Guid?>("PartnerReviewedBy")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("PurchaseTermsAcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PurchaseTermsAcceptedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PurchaseTermsVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(1000)

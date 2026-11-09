@@ -32,7 +32,9 @@ public sealed record PcSubscription(
     bool IsTrial,
     DateTimeOffset? EffectiveStartDate,
     DateTimeOffset? CommitmentEndDate,
-    DateTimeOffset? CancellationAllowedUntilDate);
+    DateTimeOffset? CancellationAllowedUntilDate,
+    // Partner Center order that created the subscription; matches a purchase recorded before its ID was known.
+    string? OrderId = null);
 
 public sealed record PcSku(string Id, string? Title, int MinimumQuantity, int MaximumQuantity, bool IsTrial, IReadOnlyList<string>? SupportedBillingCycles);
 

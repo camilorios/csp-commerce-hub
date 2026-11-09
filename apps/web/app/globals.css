@@ -498,6 +498,26 @@ button, .button { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(64rem, 100%); max-width: 100%; }
 .dialog.center { border-radius: var(--r-lg); width: min(36rem, calc(100% - 2rem)); }
+.dialog.center.wide { width: min(48rem, calc(100% - 2rem)); max-width: none; }
+/* CART-TERMS-01: billing conditions per line and the 7-day cancellation notice in the purchase confirmation. */
+.terms-table { min-width: 0; font-size: var(--fs-sm); }
+.terms-table th, .terms-table td { padding: var(--sp-2) var(--sp-3); }
+.terms-table thead th { white-space: normal; }
+.terms-table tbody th { min-width: 11rem; }
+.terms-table tbody td { background: transparent; }
+.terms-table tbody tr:last-child th { border-bottom: 0; }
+/* The ".center" utility (text-align: center) also matches centered dialogs: their prose and lists read left-aligned. */
+.dialog.center .confirm-body { text-align: left; }
+.terms-table tbody th { text-transform: none; letter-spacing: normal; font-size: inherit; color: var(--text); background: transparent; white-space: normal; }
+.grace-notice { color: var(--text); background: var(--warning-bg); border-left: 4px solid var(--warning); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); }
+.grace-notice strong { color: var(--warning); }
+.grace-notice p { margin: var(--sp-1) 0 0; }
+/* SUBS-NEW-01: purchase details and cancellation window on a just-bought subscription. */
+.sub-window { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--surface-muted); }
+.sub-window strong { color: var(--text); }
+/* The syncing badge is a sentence: it wraps inside the card instead of overflowing it. */
+.badge.sub-sync { white-space: normal; border-radius: var(--radius); align-items: baseline; }
+.badge.sub-sync::before { transform: translateY(-0.1rem); }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: var(--sp-4) var(--sp-6); background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1; }
 .dialog-head h2 { margin: 0; }
 

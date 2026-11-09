@@ -64,10 +64,11 @@ export async function submitCart(page: Page): Promise<string> {
   await page.goto("/portal/cart");
   await expect(page.getByRole("heading", { name: "Carrito" })).toBeVisible();
   await page.getByRole("button", { name: "Revisar y enviar" }).click();
-  const dialog = page.getByRole("dialog", { name: "Revisa tu pedido" });
+  const dialog = page.getByRole("dialog", { name: /¿Estás seguro de tu compra\?/ });
   await expect(dialog).toBeVisible();
   await expectAccessible(page, "diálogo de envío");
-  await dialog.getByLabel(/Acepto los términos/).check();
+  // Term licenses (CART-TERMS-01) are accepted with their billing conditions; other orders with the general terms.
+  await dialog.getByLabel(/Confirmo la compra y acepto las condiciones de cobro|Acepto los términos/).check();
   const number = await cartOrderNumber(page);
   await dialog.getByRole("button", { name: "Enviar pedido" }).click();
   await expect(page.getByRole("heading", { name: `Pedido ${number} enviado` })).toBeVisible();
@@ -77,6 +78,8 @@ export async function submitCart(page: Page): Promise<string> {
 export const apiUrl = `http://localhost:${process.env.E2E_API_PORT ?? 5190}`;
 export const DEMO_ORG = "de000000-0000-4000-8000-0000000000a1";
 export const CLOSED_WINDOW_SUBSCRIPTION = "de000000-0000-4000-8000-0000000000c2";
+/** Seeded purchase made through the portal an hour ago, not yet listed by Microsoft (SUBS-NEW-01). */
+export const RECENT_PURCHASE_SUBSCRIPTION = "de000000-0000-4000-8000-0000000000c3";
 
 /** Headers of a direct API call as a simulated user, to assert what the API itself allows. */
 export const asUser = (user: User) => ({ Authorization: `Bearer dev.${user.key}` });

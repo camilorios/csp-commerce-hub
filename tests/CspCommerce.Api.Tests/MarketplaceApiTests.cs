@@ -75,7 +75,7 @@ public sealed class MarketplaceApiTests : IDisposable
 
     private Task<HttpResponseMessage> ActAsync(TestUser who, OrderDto order, string action, string? reason = null) =>
         _factory.CreateClientAs(who).PostAsJsonAsync(
-            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/{action}", new OrderActionRequest(order.ConcurrencyStamp, reason), Json);
+            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/{action}", new OrderActionRequest(order.ConcurrencyStamp, reason, action == "submit"), Json);
 
     private static async Task<OrderDto> ReadAsync(HttpResponseMessage response)
     {

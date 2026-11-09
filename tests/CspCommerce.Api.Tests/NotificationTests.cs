@@ -106,7 +106,7 @@ public sealed class NotificationTests : IDisposable
     private async Task<OrderDto> ActAsync(TestUser who, OrderDto order, string action, string? reason = null)
     {
         var response = await _factory.CreateClientAs(who).PostAsJsonAsync(
-            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/{action}", new OrderActionRequest(order.ConcurrencyStamp, reason), Json);
+            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/{action}", new OrderActionRequest(order.ConcurrencyStamp, reason, action == "submit"), Json);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<OrderDto>(Json))!;
     }
@@ -155,7 +155,7 @@ public sealed class NotificationTests : IDisposable
         var stale = order with { ConcurrencyStamp = Guid.NewGuid() };
 
         var response = await _factory.CreateClientAs(_admin).PostAsJsonAsync(
-            $"/api/v1/organizations/{org.Id}/orders/{order.Id}/submit", new OrderActionRequest(stale.ConcurrencyStamp, null), Json);
+            $"/api/v1/organizations/{org.Id}/orders/{order.Id}/submit", new OrderActionRequest(stale.ConcurrencyStamp, null, true), Json);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Empty(await OutboxAsync(org.Id));

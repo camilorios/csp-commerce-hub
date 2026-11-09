@@ -17,6 +17,10 @@ public static class DevDataSeeder
     public static readonly Guid OpenWindowSubscriptionId = Guid.Parse("de000000-0000-4000-8000-0000000000c1");
     public static readonly Guid ClosedWindowSubscriptionId = Guid.Parse("de000000-0000-4000-8000-0000000000c2");
 
+    /// <summary>Bought through the portal an hour ago and not yet listed by Microsoft (SUBS-NEW-01).</summary>
+    public static readonly Guid RecentPurchaseSubscriptionId = Guid.Parse("de000000-0000-4000-8000-0000000000c3");
+    public static readonly Guid RecentPurchaseOrderId = Guid.Parse("de000000-0000-4000-8000-0000000000d1");
+
     // Fictitious Partner Center identifiers so subscriptions map to catalog items (offer "{product}:{sku}:{availability}").
     private const string BasicProduct = "DEVPROD0001";
     private const string StandardProduct = "DEVPROD0002";
@@ -180,6 +184,61 @@ public static class DevDataSeeder
                 CancellationAllowedUntilDate = now.AddDays(-113),
                 LastSyncedAt = now,
             });
+
+        // A purchase made through the portal an hour ago: provisioned, recorded from the order data and still waiting for
+        // Microsoft's listing (SUBS-NEW-01), inside its 7-day cancellation window.
+        var purchasedAt = now.AddHours(-1);
+        var recentLine = new OrderLine
+        {
+            Kind = OrderLineKind.NewSubscription,
+            CatalogItemId = premiumAnnual.Id,
+            Quantity = 5,
+            UnitPriceUsd = 253.00m,
+            LineTotalUsd = 1265.00m,
+        };
+        recentLine.SnapshotItem(premiumAnnual);
+        var recentOrder = new Order
+        {
+            Id = RecentPurchaseOrderId,
+            OrganizationId = demo.Id,
+            Number = $"ORD-{purchasedAt:yyyyMMdd}-DE0000D1",
+            Status = OrderStatus.Provisioned,
+            Lines = [recentLine],
+            TotalUsd = recentLine.LineTotalUsd,
+            SubmittedAt = purchasedAt.AddMinutes(-30),
+            SubmittedBy = DevUsers.CustomerAdmin.ObjectId,
+            CustomerApprovedAt = purchasedAt.AddMinutes(-30),
+            CustomerApprovedBy = DevUsers.CustomerAdmin.ObjectId,
+            PurchaseTermsAcceptedAt = purchasedAt.AddMinutes(-30),
+            PurchaseTermsAcceptedBy = DevUsers.CustomerAdmin.ObjectId,
+            PurchaseTermsVersion = PurchaseTerms.Version,
+        };
+        db.Orders.Add(recentOrder);
+        db.CustomerSubscriptions.Add(new CustomerSubscription
+        {
+            Id = RecentPurchaseSubscriptionId,
+            OrganizationId = demo.Id,
+            PartnerCenterSubscriptionId = "dev-sub-0003",
+            OfferId = $"{PremiumProduct}:{DefaultSku}:{premiumAnnual.PartnerCenterAvailabilityId}",
+            OfferName = premiumAnnual.Name,
+            FriendlyName = premiumAnnual.Name,
+            ProductType = "OnlineServicesNCE",
+            Quantity = 5,
+            UnitType = "Licenses",
+            Status = "active",
+            BillingCycle = BillingCycles.Annual,
+            TermDuration = "P1Y",
+            AutoRenewEnabled = true,
+            EffectiveStartDate = purchasedAt,
+            CommitmentEndDate = purchasedAt.AddYears(1),
+            CancellationAllowedUntilDate = purchasedAt.Add(CustomerSubscription.NceCancellationWindow),
+            LastSyncedAt = purchasedAt,
+            SourceOrderId = recentOrder.Id,
+            SourceOrderLineId = recentLine.Id,
+            PartnerCenterOrderId = "dev-pc-order-0003",
+            PurchasedAt = purchasedAt,
+            PendingSourceSince = purchasedAt,
+        });
 
         await db.SaveChangesAsync(ct);
         return true;

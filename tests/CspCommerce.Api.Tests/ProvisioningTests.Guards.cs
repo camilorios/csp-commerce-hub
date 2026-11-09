@@ -27,14 +27,14 @@ public sealed partial class ProvisioningTests
         {
             order = (await (await customer.PostAsJsonAsync($"/api/v1/organizations/{orgId}/orders/{order.Id}/lines", line, Json)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
         }
-        var submitted = await customer.PostAsJsonAsync($"/api/v1/organizations/{orgId}/orders/{order.Id}/submit", new OrderActionRequest(order.ConcurrencyStamp, null), Json);
+        var submitted = await customer.PostAsJsonAsync($"/api/v1/organizations/{orgId}/orders/{order.Id}/submit", new OrderActionRequest(order.ConcurrencyStamp, null, true), Json);
         Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
         return (await submitted.Content.ReadFromJsonAsync<OrderDto>(Json))!;
     }
 
     private Task<HttpResponseMessage> PartnerApproveAsync(OrderDto order) =>
         _factory.CreateClientAs(_operator).PostAsJsonAsync(
-            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/partner-approval", new OrderActionRequest(order.ConcurrencyStamp, null), Json);
+            $"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/partner-approval", new OrderActionRequest(order.ConcurrencyStamp, null, true), Json);
 
     /// <summary>Back-dates when the order was placed without touching its concurrency stamp.</summary>
     private Task BackdateSubmissionAsync(OrderDto order, DateTimeOffset submittedAt) =>
@@ -59,6 +59,15 @@ public sealed partial class ProvisioningTests
         var seed = await SeedAsync();
         var order = await ApprovedOrderAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
         Assert.Equal(OrderStatus.Approved, order.Status);
+
+        // Let the first host (flag off) finish its own start-up sync first: it forgets the activation, and on a busy
+        // runner it could otherwise do so after the second host recorded it (both hosts share this test's database).
+        var startupSync = _factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>()
+            .OfType<AutoProvisionActivationService>().Single().ExecuteTask;
+        if (startupSync is not null)
+        {
+            await startupSync.WaitAsync(TimeSpan.FromSeconds(60));
+        }
 
         // The API restarts with AutoProvision on (no explicit activation time: it records its own).
         using var enabled = _factory.WithWebHostBuilder(b => b.UseSetting("PartnerCenter:Writes:AutoProvision", "true"));

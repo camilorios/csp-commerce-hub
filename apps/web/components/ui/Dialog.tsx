@@ -8,8 +8,8 @@ import { useEffect, useRef, type ReactNode } from "react";
  * Modal built on the native <dialog> (Diagnóstico A11Y-01): showModal() traps focus and makes the page inert, Escape
  * closes it and focus returns to the opener. When `dirty`, closing (button, Escape or backdrop) asks to discard first.
  */
-export function Dialog({ title, open, onClose, dirty = false, variant = "drawer", children }: {
-  title: string; open: boolean; onClose: () => void; dirty?: boolean; variant?: "drawer" | "center"; children: ReactNode;
+export function Dialog({ title, open, onClose, dirty = false, variant = "drawer", wide = false, children }: {
+  title: string; open: boolean; onClose: () => void; dirty?: boolean; variant?: "drawer" | "center"; wide?: boolean; children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
@@ -37,7 +37,7 @@ export function Dialog({ title, open, onClose, dirty = false, variant = "drawer"
   return (
     <dialog
       ref={ref}
-      className={`dialog ${variant}`}
+      className={`dialog ${variant}${wide ? " wide" : ""}`}
       aria-labelledby="dialog-title"
       onCancel={(e) => { e.preventDefault(); requestClose(); }}
       onClick={(e) => { if (e.target === ref.current) requestClose(); }}

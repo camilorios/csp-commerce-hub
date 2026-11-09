@@ -64,6 +64,7 @@ export default function OrderDetailPage() {
         )}
       </dl>
       {order.rejectionReason && <p className="alert">{t("rejectionReason", { reason: order.rejectionReason })}</p>}
+      {order.purchaseTermsAcceptedAt && <p className="muted small">{t("termsAccepted", { date: format.dateTime(order.purchaseTermsAcceptedAt) })}</p>}
 
       <h2>{t("lines")}</h2>
       {order.lines.length === 0 ? (

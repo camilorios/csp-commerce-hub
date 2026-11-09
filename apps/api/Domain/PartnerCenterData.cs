@@ -28,6 +28,48 @@ public class CustomerSubscription : Entity
 
     /// <summary>Set when a sync no longer finds the subscription in Partner Center; cleared if it reappears.</summary>
     public DateTimeOffset? MissingFromSourceSince { get; set; }
+
+    /// <summary>
+    /// Bought through the portal (SUBS-NEW-01): the order and line it came from, and when Partner Center confirmed the
+    /// purchase. Null for subscriptions that were only ever mirrored from Partner Center.
+    /// </summary>
+    public Guid? SourceOrderId { get; set; }
+
+    public Guid? SourceOrderLineId { get; set; }
+
+    /// <summary>Partner Center order of the purchase; matches the subscription's <c>orderId</c> when it is listed.</summary>
+    public string? PartnerCenterOrderId { get; set; }
+
+    public DateTimeOffset? PurchasedAt { get; set; }
+
+    /// <summary>
+    /// Set when the subscription was recorded from the order data right after a successful purchase and Partner Center
+    /// has not listed it yet (Microsoft can take up to 4 hours); cleared when a sync or a read finds it.
+    /// </summary>
+    public DateTimeOffset? PendingSourceSince { get; set; }
+
+    /// <summary>Prefix of <see cref="PartnerCenterSubscriptionId"/> while Partner Center has not returned the real ID yet.</summary>
+    public const string PlaceholderIdPrefix = "pending:";
+
+    /// <summary>Partner Center did not return a subscription ID yet: it cannot be read or changed until it is listed.</summary>
+    public bool HasPlaceholderId => PartnerCenterSubscriptionId.StartsWith(PlaceholderIdPrefix, StringComparison.Ordinal);
+
+    /// <summary>NCE cancellation window used when Partner Center does not give <c>cancellationAllowedUntilDate</c>: 7 calendar days.</summary>
+    public static readonly TimeSpan NceCancellationWindow = TimeSpan.FromHours(168);
+
+    /// <summary>
+    /// Term subscriptions (licenses) have a cancellation window; consumption offers such as Azure plan have no term.
+    /// </summary>
+    public bool IsTermBased => !string.IsNullOrWhiteSpace(TermDuration) &&
+        !string.Equals(ProductType, "Azure", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Until when the subscription can be cancelled: Partner Center's <c>cancellationAllowedUntilDate</c> (source of
+    /// truth); otherwise, for a term purchase made through the portal, the purchase time plus 168 hours. Null for offers
+    /// without a term (Azure plan, which Partner Center gives no date for) or when nothing is known.
+    /// </summary>
+    public DateTimeOffset? CancelAllowedUntil =>
+        CancellationAllowedUntilDate ?? (IsTermBased ? PurchasedAt?.Add(NceCancellationWindow) : null);
 }
 
 /// <summary>

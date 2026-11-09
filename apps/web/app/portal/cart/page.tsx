@@ -11,6 +11,7 @@ import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { roleIn } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
+import { billingFrequency, termLines } from "../../../lib/subscriptions";
 import type { Order } from "../../../lib/types";
 import { useCartCache, useDraft } from "../../../lib/queries";
 
@@ -111,18 +112,25 @@ export default function CartPage() {
           title={t("reviewTitle")}
           open={confirmSubmit}
           confirmLabel={t("submitOrder")}
-          acknowledge={t("acceptTerms")}
+          acknowledge={termLines(order).length > 0 ? t("acceptPurchaseTerms") : t("acceptTerms")}
           busy={busy}
+          wide={termLines(order).length > 0}
           onClose={() => setConfirmSubmit(false)}
-          onConfirm={() => { setConfirmSubmit(false); void run(() => api.submit(order), isAdmin ? t("sentToProvider") : t("sentForApproval")); }}
+          onConfirm={() => {
+            setConfirmSubmit(false);
+            // The ticked box is the explicit acceptance the API records with the user and time (CART-TERMS-01).
+            void run(() => api.submit(order, termLines(order).length > 0), isAdmin ? t("sentToProvider") : t("sentForApproval"));
+          }}
         >
-          <ul className="plain review-lines">
-            {order.lines.map((l) => (
-              <li key={l.id}><span>{l.itemName ?? t("product")} · {labels.lineKind(l.kind)}{l.kind !== "Cancellation" ? ` · ${l.quantity}` : ""}</span><strong>{format.usd(l.lineTotalUsd)}</strong></li>
-            ))}
-          </ul>
+          {termLines(order).length > 0 ? <PurchaseTerms order={order} /> : (
+            <ul className="plain review-lines">
+              {order.lines.map((l) => (
+                <li key={l.id}><span>{l.itemName ?? t("product")} · {labels.lineKind(l.kind)}{l.kind !== "Cancellation" ? ` · ${l.quantity}` : ""}</span><strong>{format.usd(l.lineTotalUsd)}</strong></li>
+              ))}
+            </ul>
+          )}
           <CartSummary order={order} />
-          <p className="muted small">{t("commitmentNote")}</p>
+          {termLines(order).length === 0 && <p className="muted small">{t("commitmentNote")}</p>}
         </ConfirmDialog>
       )}
 
@@ -132,6 +140,53 @@ export default function CartPage() {
           <p>{t.rich("followStatus", { link: (chunks) => <Link href={`/portal/orders/${order.id}`}>{chunks}</Link> })}</p>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * "¿Estás seguro de tu compra?" (CART-TERMS-01): the billing conditions of each term line (licenses, billing frequency
+ * and term length) and the NCE 7-day cancellation period, which the customer accepts with the dialog's checkbox.
+ */
+function PurchaseTerms({ order }: { order: Order }) {
+  const t = useTranslations("cart");
+  const format = useFormat();
+  const labels = useLabels();
+  const lines = termLines(order);
+  return (
+    <>
+      <p className="mt-0">{t("termsLead")}</p>
+      {/* Focusable so the table can be scrolled with the keyboard on narrow screens. */}
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={t("termsCaption")}>
+        <table className="terms-table">
+          <caption className="sr-only">{t("termsCaption")}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t("colProduct")}</th>
+              <th scope="col" className="num">{t("colLicenses")}</th>
+              <th scope="col">{t("colFrequency")}</th>
+              <th scope="col">{t("colTerm")}</th>
+              <th scope="col" className="num">{t("colCharge")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.id}>
+                <th scope="row">{l.itemName ?? t("product")}{l.kind !== "NewSubscription" && <div className="muted small">{labels.lineKind(l.kind)}</div>}</th>
+                <td className="num">{l.kind === "QuantityChange" ? t("licensesChange", { from: l.previousQuantity ?? 0, to: l.quantity }) : l.quantity}</td>
+                <td>{t("frequency", { frequency: billingFrequency(l.termDuration, l.billingCycle) })}</td>
+                <td>{t("termLength", { term: l.termDuration ?? "none" })}</td>
+                <td className="num">{format.usd(l.lineTotalUsd)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {lines.length < order.lines.length && <p className="muted small">{t("otherLines")}</p>}
+      <div className="grace-notice" role="note">
+        <strong>{t("graceTitle")}</strong>
+        <p>{t("graceText")}</p>
+      </div>
     </>
   );
 }

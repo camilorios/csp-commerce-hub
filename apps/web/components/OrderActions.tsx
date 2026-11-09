@@ -1,11 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useState } from "react";
 import type { Api } from "../lib/api";
 import { availableActions } from "../lib/permissions";
 import type { Me, Order } from "../lib/types";
 import { useErrorMessage } from "../lib/i18n";
+import { termLines } from "../lib/subscriptions";
 
 interface Props {
   api: Api;
@@ -44,7 +46,11 @@ export function OrderActions({ api, me, order, onChange }: Props) {
   return (
     <section aria-label={t("label")}>
       <div className="actions">
-        {actions.includes("submit") && (
+        {/* Term licenses are submitted from the cart, where the purchase conditions are shown and accepted (CART-TERMS-01). */}
+        {actions.includes("submit") && termLines(order).length > 0 && (
+          <Link className="button primary" href="/portal/cart">{t("reviewInCart")}</Link>
+        )}
+        {actions.includes("submit") && termLines(order).length === 0 && (
           <button className="primary" disabled={busy} onClick={() => run(() => api.submit(order))}>{t("submit")}</button>
         )}
         {actions.includes("approveAsCustomer") && (

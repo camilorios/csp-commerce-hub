@@ -31,7 +31,7 @@ public sealed class PerUserDraftTests : IDisposable
         var aliceAgain = (await (await alice.PostAsync($"/api/v1/organizations/{org.Id}/orders/draft", null)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
         var bobSeesDrafts = await bob.GetFromJsonAsync<List<OrderDto>>($"/api/v1/organizations/{org.Id}/orders?status=Draft", Json);
         var bobEditsAlice = await bob.PostAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{aliceDraft.Id}/lines", new AddOrderLineRequest(Guid.NewGuid(), 1, null, null), Json);
-        var bobSubmitsAlice = await bob.PostAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{aliceDraft.Id}/submit", new OrderActionRequest(aliceDraft.ConcurrencyStamp, null), Json);
+        var bobSubmitsAlice = await bob.PostAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{aliceDraft.Id}/submit", new OrderActionRequest(aliceDraft.ConcurrencyStamp, null, true), Json);
 
         Assert.NotEqual(aliceDraft.Id, bobDraft.Id);
         Assert.Equal(aliceDraft.Id, aliceAgain.Id);

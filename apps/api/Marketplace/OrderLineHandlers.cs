@@ -20,7 +20,7 @@ public enum OrderUseCaseOutcome
 /// the same responses the endpoints returned before the extraction: 200 with the order, 404, 409 ProblemDetails or a
 /// 400 validation problem on one field.
 /// </summary>
-public sealed record OrderUseCaseResult(OrderUseCaseOutcome Outcome, Order? Order = null, string? Field = null, string? Message = null)
+public sealed record OrderUseCaseResult(OrderUseCaseOutcome Outcome, Order? Order = null, string? Field = null, string? Message = null, string? Code = null)
 {
     public static readonly OrderUseCaseResult NotFound = new(OrderUseCaseOutcome.NotFound);
 
@@ -28,7 +28,8 @@ public sealed record OrderUseCaseResult(OrderUseCaseOutcome Outcome, Order? Orde
 
     public static OrderUseCaseResult Conflict(string title) => new(OrderUseCaseOutcome.Conflict, Message: title);
 
-    public static OrderUseCaseResult Invalid(string field, string message) => new(OrderUseCaseOutcome.Invalid, Field: field, Message: message);
+    public static OrderUseCaseResult Invalid(string field, string message, string? code = null) =>
+        new(OrderUseCaseOutcome.Invalid, Field: field, Message: message, Code: code);
 }
 
 /// <summary>
@@ -84,6 +85,13 @@ public sealed class AddOrderLineHandler(
             {
                 return OrderUseCaseResult.Invalid("subscriptionId", "Subscription not found or not active.");
             }
+            if (sub.HasPlaceholderId)
+            {
+                // Just bought: Partner Center has not returned the subscription ID, so nothing can be sent for it yet.
+                return OrderUseCaseResult.Invalid("subscriptionId",
+                    "Microsoft has not listed this subscription yet (it can take up to 4 hours); try again once it is synced.",
+                    NceRules.SubscriptionNotYetSyncedCode);
+            }
             var item = await FindCatalogItemForSubscriptionAsync(db, sub, ct);
             if (item is null)
             {
@@ -95,10 +103,12 @@ public sealed class AddOrderLineHandler(
             }
             if (request.Cancel)
             {
-                // NCE pre-check; re-validated against the live subscription at provisioning.
-                if (!(sub.CancellationAllowedUntilDate > clock.GetUtcNow()))
+                // NCE pre-check (Partner Center's cancellationAllowedUntilDate, or purchase + 168 h for a portal purchase
+                // not listed yet); re-validated against the live subscription at approval and provisioning.
+                if (!(sub.CancelAllowedUntil > clock.GetUtcNow()))
                 {
-                    return OrderUseCaseResult.Invalid("cancel", "The NCE cancellation window has closed for this subscription.");
+                    return OrderUseCaseResult.Invalid("cancel", "The NCE cancellation window has closed for this subscription.",
+                        NceRules.CancellationWindowClosedCode);
                 }
                 var cancelUnit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
                 line = new OrderLine

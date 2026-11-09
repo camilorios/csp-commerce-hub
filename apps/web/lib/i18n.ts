@@ -3,7 +3,7 @@
 import { useFormatter, useTranslations, type NumberFormatOptions } from "next-intl";
 import { useCallback, useMemo } from "react";
 import type { CatalogItem, CatalogItemKind, OrderLineKind, OrderStatus, OrganizationRole, ProductOffer } from "./types";
-import { ApiError, apiErrorKey, provisioningErrorKey } from "./api";
+import { ApiError, apiErrorKey, orderErrorKey, provisioningErrorKey } from "./api";
 
 /**
  * Formatting and shared labels in the active language (Diagnóstico UX-12). Numbers, currencies and dates go through
@@ -99,6 +99,9 @@ export function useErrorMessage(): (e: unknown) => string {
   const t = useTranslations("errors");
   return useCallback((e: unknown) => {
     if (e instanceof ApiError) {
+      // Order and subscription rules with a stable code are explained in the portal's language (SUBS-NEW-01).
+      const order = orderErrorKey(e.problem?.code);
+      if (order) return t(`codes.${order}`);
       const details = Object.values(e.problem?.errors ?? {}).flat();
       if (details.length > 0) return details.join(" ");
       const ref = e.problem?.correlationId ?? e.correlationId;

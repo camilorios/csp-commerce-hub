@@ -34,7 +34,7 @@ public sealed class UsdOnlyMarketplaceTests : IDisposable
         var order = (await (await client.PostAsync($"/api/v1/organizations/{org.Id}/orders", null)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
         await client.PostAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{order.Id}/lines", new AddOrderLineRequest(item.Id, 3, null, null), Json);
         order = (await client.GetFromJsonAsync<OrderDto>($"/api/v1/organizations/{org.Id}/orders/{order.Id}", Json))!;
-        var submitted = (await (await client.PostAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{order.Id}/submit", new OrderActionRequest(order.ConcurrencyStamp, null), Json)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
+        var submitted = (await (await client.PostAsJsonAsync($"/api/v1/organizations/{org.Id}/orders/{order.Id}/submit", new OrderActionRequest(order.ConcurrencyStamp, null, true), Json)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
 
         var quote = page!.Items.Single().Price!;
         Assert.Equal(7.20m, quote.UnitPriceUsd);

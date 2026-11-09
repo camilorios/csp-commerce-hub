@@ -3,7 +3,7 @@
 import { PackageOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ensureDraft } from "../../../lib/api";
 import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { useSession } from "../../../lib/session";
@@ -12,8 +12,17 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
 import type { Refundable, Subscription } from "../../../lib/types";
 import { useCartCache, useSubscriptions } from "../../../lib/queries";
+import { cancelWindow, isSyncing, remainingParts } from "../../../lib/subscriptions";
 
-const canReduce = (s: Subscription) => s.cancellationAllowedUntilDate !== null && new Date(s.cancellationAllowedUntilDate) > new Date();
+/** The current time, refreshed every minute so the remaining cancellation time stays right while the page is open. */
+function useNow(intervalMs = 60_000) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
 
 export default function SubscriptionsPage() {
   const { organizationId } = useSession();
@@ -77,7 +86,13 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
   const [refundable, setRefundable] = useState<Refundable | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [checking, setChecking] = useState(false);
-  const reducible = canReduce(sub);
+  const now = useNow();
+  // SUBS-NEW-01: Partner Center's cancellationAllowedUntilDate, or purchase + 168 h for a purchase not listed yet.
+  const window = cancelWindow(sub, now);
+  const reducible = window.state === "open";
+  const syncing = isSyncing(sub);
+  const newPurchase = sub.purchasedAt != null;
+  const reasonId = useId();
   const t = useTranslations("subscriptions");
   const format = useFormat();
   const labels = useLabels();
@@ -87,6 +102,8 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
   // After the general window, only licenses added recently (each with its own window) can be removed.
   const minimum = refundable ? refundable.currentQuantity - refundable.reducibleQuantity : sub.quantity;
   const blocked = qty < sub.quantity && !reducible && qty < minimum;
+  const until = "until" in window && window.until ? format.dateTime(window.until) : null;
+  const remaining = window.state === "open" ? t("remaining", remainingParts(window.remainingMs)) : null;
 
   async function checkRefundable() {
     setChecking(true);
@@ -118,25 +135,41 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
         <h3>{sub.friendlyName ?? sub.offerName}</h3>
         <span className="badge ok">{t("active")}</span>
       </div>
+      {syncing && <p><span className="badge info sub-sync">{t("syncingBadge")}</span></p>}
       <p className="muted small">{labels.termAndCycle(sub.termDuration, sub.billingCycle)}{sub.autoRenewEnabled ? t("autoRenewSuffix") : ""}{sub.isTrial ? t("trialSuffix") : ""}</p>
+      {sub.sourceOrderId && sub.sourceOrderNumber && (
+        <p className="muted small">{t.rich("purchasedIn", { number: sub.sourceOrderNumber, link: (chunks) => <Link href={`/portal/orders/${sub.sourceOrderId}`}>{chunks}</Link> })}</p>
+      )}
       {sub.unitPriceUsd != null && (
         <p className="sub-cost">
           <strong>{format.usd(sub.unitPriceUsd * sub.quantity)}</strong> <span className="muted small">{cycleText(sub.billingCycle)} · {t("perLicense", { price: format.usd(sub.unitPriceUsd) })}</span>
         </p>
       )}
-      <div className="sub-qty">
-        <div>
-          <span className="big">{sub.quantity}</span>
-          <span className="muted"> {t("licensesUnit", { count: sub.quantity })}</span>
+      {newPurchase && window.state === "open" && (
+        <div className="sub-window">
+          <strong>{t("cancelUntil", { date: until ?? "" })}</strong>
+          <span className="muted small">{remaining}</span>
         </div>
-        <QuantityInput value={qty} min={sub.minQuantity ?? 1} max={sub.maxQuantity ?? 10_000} label={t("newQuantity")} onChange={setQty} />
-      </div>
+      )}
+      {!sub.awaitingSubscriptionId && (
+        <div className="sub-qty">
+          <div>
+            <span className="big">{sub.quantity}</span>
+            <span className="muted"> {t("licensesUnit", { count: sub.quantity })}</span>
+          </div>
+          <QuantityInput value={qty} min={sub.minQuantity ?? 1} max={sub.maxQuantity ?? 10_000} label={t("newQuantity")} onChange={setQty} />
+        </div>
+      )}
       <p className="muted small">
         {t("commitmentEnd", { date: format.date(sub.commitmentEndDate) })}
-        <br />
-        {reducible ? t("canReduceUntil", { date: format.date(sub.cancellationAllowedUntilDate) }) : t("windowClosed")}
+        {!newPurchase && window.state !== "none" && window.state !== "awaitingId" && (
+          <>
+            <br />
+            {reducible ? t("canReduceUntil", { date: format.date(sub.cancellationAllowedUntilDate) }) : t("windowClosed")}
+          </>
+        )}
       </p>
-      {!reducible && !refundable && (
+      {!reducible && !refundable && !sub.awaitingSubscriptionId && window.state !== "none" && (
         <button className="link small" disabled={checking} onClick={checkRefundable}>{checking ? t("checking") : t("checkRecent")}</button>
       )}
       {refundable && !reducible && (
@@ -154,13 +187,21 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
         </p>
       )}
       {blocked && <p className="alert small">{refundable ? t("belowMinimum", { minimum }) : t("outsideWindow")}</p>}
+      {window.state === "open" && <p className="muted small">{t("approveBefore", { date: until ?? "" })}</p>}
+      {window.state === "closed" && <p id={reasonId} className="muted small">{t("cancelClosedReason", { date: until ?? "" })}</p>}
+      {window.state === "awaitingId" && <p id={reasonId} className="muted small">{t("cancelAwaitingReason")}</p>}
       <div className="actions">
-        <button className="primary" disabled={busy || invalid || qty === sub.quantity || blocked}
-          onClick={() => run((d) => api.requestQuantityChange(d, sub.id, qty), t("changeAdded", { quantity: qty }))}>
-          {qty > sub.quantity ? t("increaseTo", { quantity: qty }) : qty < sub.quantity ? t("decreaseTo", { quantity: qty }) : t("changeLicenses")}
-        </button>
-        {reducible && (
-          <button className="danger" disabled={busy} onClick={() => setConfirmCancel(true)}>{t("cancelEllipsis")}</button>
+        {!sub.awaitingSubscriptionId && (
+          <button className="primary" disabled={busy || invalid || qty === sub.quantity || blocked}
+            onClick={() => run((d) => api.requestQuantityChange(d, sub.id, qty), t("changeAdded", { quantity: qty }))}>
+            {qty > sub.quantity ? t("increaseTo", { quantity: qty }) : qty < sub.quantity ? t("decreaseTo", { quantity: qty }) : t("changeLicenses")}
+          </button>
+        )}
+        {window.state !== "none" && (
+          <button className="danger" disabled={busy || !reducible} aria-describedby={reducible ? undefined : reasonId}
+            onClick={() => setConfirmCancel(true)}>
+            {t("cancelSubscription")}
+          </button>
         )}
       </div>
       <ConfirmDialog
@@ -176,7 +217,8 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
         <ul className="consequences">
           <li>{t("consequenceAccess", { count: sub.quantity })}</li>
           <li>{t("consequenceData")}</li>
-          <li>{t("consequenceRefund", { date: format.date(sub.cancellationAllowedUntilDate) })}</li>
+          <li>{t("consequenceRefund", { date: until ?? "" })}</li>
+          <li><strong>{t("consequenceDeadline", { date: until ?? "", remaining: remaining ?? "" })}</strong></li>
           <li>{t("consequenceApply")}</li>
         </ul>
       </ConfirmDialog>

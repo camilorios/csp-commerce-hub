@@ -23,6 +23,7 @@ const e3: Subscription = {
   status: "active", billingCycle: "monthly", termDuration: "P1Y", autoRenewEnabled: true, isTrial: false,
   commitmentEndDate: new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString(), cancellationAllowedUntilDate: null,
   lastSyncedAt: "2026-11-01T00:00:00Z", missingFromSourceSince: null, minQuantity: null, maxQuantity: null, unitPriceUsd: 36,
+  isTermBased: true, awaitingSubscriptionId: false,
 };
 const copilot = {
   id: "c1", sku: "M365-COPILOT", name: "Microsoft 365 Copilot", description: null, categoryId: "cat", kind: "Microsoft365License", termDuration: "P1Y",

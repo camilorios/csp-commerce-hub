@@ -238,6 +238,38 @@ public sealed class ProvisioningService(
         op.PartnerCenterOrderId = result.OrderId;
         op.PartnerCenterSubscriptionId = result.SubscriptionId;
         Finish(op, ProvisioningStatus.Succeeded, null);
+        await RecordPurchasedSubscriptionAsync(db, line, item, tenantId, result, correlationId, ct);
+    }
+
+    /// <summary>
+    /// SUBS-NEW-01: the purchase shows in "Mis suscripciones" right away, from the order data, instead of waiting for
+    /// Microsoft to list it (up to 4 hours) and for a subscription sync. The live resource is read when Partner Center
+    /// already returns it (its cancellationAllowedUntilDate is the source of truth). Never fails the purchase.
+    /// </summary>
+    private async Task RecordPurchasedSubscriptionAsync(
+        AppDbContext db, OrderLine line, CatalogItem item, Guid tenantId, CheckoutResult result, string correlationId, CancellationToken ct)
+    {
+        try
+        {
+            JsonObject? live = null;
+            if (!string.IsNullOrWhiteSpace(result.SubscriptionId))
+            {
+                try
+                {
+                    live = await client.GetSubscriptionResourceAsync(tenantId, result.SubscriptionId, correlationId, ct);
+                }
+                catch (Exception ex) when (ex is PartnerCenterException or HttpRequestException)
+                {
+                    // Not readable yet while Microsoft finishes the activation: the pending worker confirms it later.
+                }
+            }
+            var order = await db.Orders.SingleAsync(o => o.Id == line.OrderId, ct);
+            await PurchasedSubscriptions.RecordAsync(db, order, line, item, result.OrderId, result.SubscriptionId, live, clock.GetUtcNow(), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not record the purchased subscription of line {LineId}; the next sync will list it", line.Id);
+        }
     }
 
     private async Task ChangeSubscriptionAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, Guid tenantId, string correlationId, CancellationToken ct)
@@ -258,7 +290,8 @@ public sealed class ProvisioningService(
             return;
         }
         var decision = op.Kind == OrderLineKind.Cancellation
-            ? NceRules.ValidateCancellation(state, now)
+            // Partner Center's cancellationAllowedUntilDate decides; purchase + 168 h only when the resource lacks it.
+            ? NceRules.ValidateCancellation(state, now, local.PurchasedAt?.Add(CustomerSubscription.NceCancellationWindow))
             : NceRules.ValidateQuantityChange(state, line.Quantity, now);
         if (!decision.Allowed)
         {
@@ -295,6 +328,18 @@ public sealed class ProvisioningService(
             return;
         }
         Finish(op, result.Accepted202 ? ProvisioningStatus.Accepted : ProvisioningStatus.Succeeded, null);
+        if (!result.Accepted202)
+        {
+            // Applied synchronously: reflect it in "Mis suscripciones" without waiting for the next sync.
+            if (op.Kind == OrderLineKind.Cancellation)
+            {
+                local.Status = "deleted";
+            }
+            else
+            {
+                local.Quantity = line.Quantity;
+            }
+        }
     }
 
     private static CartLine CartLineFor(CatalogItem item, OrderLine line) =>

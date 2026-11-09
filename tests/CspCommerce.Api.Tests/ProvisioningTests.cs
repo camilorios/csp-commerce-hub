@@ -100,7 +100,7 @@ public sealed partial class ProvisioningTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, added.StatusCode);
             order = (await added.Content.ReadFromJsonAsync<OrderDto>(Json))!;
         }
-        order = (await (await customer.PostAsJsonAsync($"/api/v1/organizations/{orgId}/orders/{order.Id}/submit", new OrderActionRequest(order.ConcurrencyStamp, null), Json)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
+        order = (await (await customer.PostAsJsonAsync($"/api/v1/organizations/{orgId}/orders/{order.Id}/submit", new OrderActionRequest(order.ConcurrencyStamp, null, true), Json)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
         var approved = await _factory.CreateClientAs(_operator).PostAsJsonAsync($"/api/v1/organizations/{orgId}/orders/{order.Id}/partner-approval", new OrderActionRequest(order.ConcurrencyStamp, null), Json);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         return (await approved.Content.ReadFromJsonAsync<OrderDto>(Json))!;

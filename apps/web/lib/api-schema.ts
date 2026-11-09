@@ -3121,6 +3121,8 @@ export interface components {
             /** Format: uuid */
             concurrencyStamp: string;
             reason: null | string;
+            /** @default false */
+            acceptPurchaseTerms: boolean;
         };
         OrderDto: {
             /** Format: uuid */
@@ -3161,6 +3163,11 @@ export interface components {
             customerApprovedAt: null | string;
             /** Format: date-time */
             partnerReviewedAt: null | string;
+            /** Format: date-time */
+            purchaseTermsAcceptedAt?: null | string;
+            /** Format: uuid */
+            purchaseTermsAcceptedBy?: null | string;
+            purchaseTermsVersion?: null | string;
         };
         OrderLineDto: {
             /** Format: uuid */
@@ -3558,6 +3565,19 @@ export interface components {
             maxQuantity?: null | number;
             /** Format: double */
             unitPriceUsd?: null | number;
+            /** Format: uuid */
+            sourceOrderId?: null | string;
+            sourceOrderNumber?: null | string;
+            /** Format: date-time */
+            purchasedAt?: null | string;
+            /** Format: date-time */
+            pendingSourceSince?: null | string;
+            /** @default false */
+            isTermBased: boolean;
+            /** Format: date-time */
+            cancelAllowedUntil?: null | string;
+            /** @default false */
+            awaitingSubscriptionId: boolean;
         };
         /** @enum {unknown} */
         SyncKind: "Customers" | "Subscriptions" | "Products";

@@ -26,7 +26,7 @@ async function submittedOrder(request: APIRequestContext): Promise<{ id: string;
   expect(added.ok()).toBeTruthy();
   const withLine = (await added.json()) as { concurrencyStamp: string };
   const submitted = await request.post(`${apiUrl}/api/v1/organizations/${DEMO_ORG}/orders/${orderId}/submit`, {
-    headers, data: { concurrencyStamp: withLine.concurrencyStamp },
+    headers, data: { concurrencyStamp: withLine.concurrencyStamp, acceptPurchaseTerms: true },
   });
   expect(submitted.ok()).toBeTruthy();
   const order = (await submitted.json()) as { id: string; number: string; status: string };

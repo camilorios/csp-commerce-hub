@@ -133,6 +133,13 @@ Decisión: la ventana y el corte solo afectan al **automático**; el manual del 
 
 Bicep: parámetro `partnerCenterAutoProvision` (bool, `false`) → `PartnerCenter__Writes__AutoProvision`. Se aplica al volver a desplegar. **Revertir**: `PARTNER_CENTER_AUTO_PROVISION=false` (vuelve al manual) o `PARTNER_CENTER_WRITE_MODE=DryRun`.
 
+## Compras recién aprovisionadas y ventana de cancelación (SUBS-NEW-01, CART-TERMS-01)
+
+- **Aceptación de condiciones**: `POST …/orders/{id}/submit` con licencias de término (nuevas o aumentos) exige `acceptPurchaseTerms: true`; el pedido guarda `PurchaseTermsAcceptedAt/By/Version`. Sin aceptación: 400 `order-purchase-terms-required`. Azure plan, cancelaciones y reducciones no la requieren.
+- **Visibles de inmediato**: al terminar el checkout, `PurchasedSubscriptions.RecordAsync` crea la suscripción local desde el pedido (`PendingSourceSince`, `PurchasedAt`, `SourceOrderId/LineId`, `PartnerCenterOrderId`) con el `subscriptionId` de la respuesta; si no llegó, usa `pending:<orderId>` y la sincronización la concilia por `orderId`. Microsoft puede tardar hasta 4 horas en listarla.
+- **Confirmación**: `PendingSubscriptionWorker` lee por ID (GET, solo lectura) las compras pendientes cada `PartnerCenter:PendingSubscriptionCheckInterval` (10 min) y la sincronización de suscripciones también las confirma. Durante 24 h una compra no listada no se marca como «No encontrada en Microsoft».
+- **Ventana de cancelación**: `cancellationAllowedUntilDate` de Partner Center es la fuente de verdad; si falta, compra + 168 h (`CustomerSubscription.CancelAllowedUntil`). Se valida al agregar al carrito, enviar, aprobar (cliente y partner), aprovisionar a mano y, sobre el recurso vivo, al aprovisionar. Fuera de plazo: `subscription-cancel-window-closed`. Sin ID aún: `subscription-not-yet-synced`. La cancelación es un PATCH del recurso completo con `status: "deleted"` y pasa por `ProvisioningGate` como cualquier escritura.
+
 ## Pendiente
 
 - Upgrades y cambios de SKU, conversión de pruebas a pago, y activar o desactivar la renovación automática.

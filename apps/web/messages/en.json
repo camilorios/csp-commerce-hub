@@ -49,6 +49,11 @@
       "invalidOrderStatus": "The order is not in a state that can be provisioned.",
       "autoOrderTooOld": "Not provisioned automatically: the order was placed longer ago than the automatic provisioning window (PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS). An administrator can provision it by hand.",
       "autoOrderPredatesActivation": "Not provisioned automatically: the order was placed before automatic provisioning was turned on. An administrator can provision it by hand."
+    },
+    "codes": {
+      "purchaseTermsRequired": "To submit the order you must accept the billing conditions and the 7-day cancellation period.",
+      "cancelWindowClosed": "The 7-day period to cancel this subscription has ended: Microsoft doesn't allow cancelling or reducing it. Remove the cancellation from the order.",
+      "notYetSynced": "Microsoft hasn't confirmed this subscription yet (can take up to 4 hours). You can change or cancel it once it shows as synced."
     }
   },
   "quantity": {
@@ -345,7 +350,6 @@
     "increaseTo": "Increase to {quantity}",
     "decreaseTo": "Reduce to {quantity}",
     "changeLicenses": "Change licenses",
-    "cancelEllipsis": "Cancel…",
     "cancelTitle": "Cancel {name}",
     "cancelTitleGeneric": "Cancel the subscription",
     "addCancellation": "Add cancellation to the cart",
@@ -354,7 +358,16 @@
     "consequenceAccess": "The {count} users lose access when Microsoft processes the cancellation.",
     "consequenceData": "Microsoft keeps the data for about 30 days; after that it may be permanently deleted. Back it up first.",
     "consequenceRefund": "You get a prorated refund because you're within the cancellation window (until {date}).",
-    "consequenceApply": "The cancellation is applied when you submit the order and it's approved."
+    "consequenceApply": "The cancellation is applied when you submit the order and it's approved.",
+    "syncingBadge": "Just purchased · syncing with Microsoft (can take up to 4 hours)",
+    "purchasedIn": "Purchased in order <link>{number}</link>",
+    "cancelUntil": "You have until {date} to cancel if you don't need it.",
+    "remaining": "{days, plural, =0 {{hours} h {minutes} min left} one {# day and {hours} h left} other {# days and {hours} h left}}",
+    "approveBefore": "The cancellation goes to the cart and your provider must approve it before {date}; after that Microsoft no longer accepts it.",
+    "cancelSubscription": "Cancel subscription",
+    "cancelClosedReason": "It can no longer be cancelled: Microsoft's 7-day period ended on {date}.",
+    "cancelAwaitingReason": "You'll be able to cancel it once Microsoft confirms the subscription (can take up to 4 hours).",
+    "consequenceDeadline": "It must be approved before {date} ({remaining}). If it's approved later, Microsoft rejects it and the subscription stays active."
   },
   "orders": {
     "title": "Orders",
@@ -382,7 +395,8 @@
     "action": "Action",
     "removeLineLabel": "Remove line {name}",
     "remove": "Remove",
-    "actions": "Actions"
+    "actions": "Actions",
+    "termsAccepted": "Purchase conditions accepted on {date}."
   },
   "orderActions": {
     "label": "Order actions",
@@ -393,7 +407,8 @@
     "cancel": "Cancel order",
     "reason": "Rejection reason",
     "reasonHint": "The customer will see this reason (at least 10 characters).",
-    "confirmReject": "Confirm rejection"
+    "confirmReject": "Confirm rejection",
+    "reviewInCart": "Review and submit from the cart"
   },
   "timeline": {
     "label": "Order status",
@@ -490,7 +505,7 @@
     "pricesNote": "Prices are confirmed when you submit. Reductions and cancellations only apply within Microsoft's window (usually 7 days).",
     "reviewAndSubmit": "Review and submit",
     "orderNumber": "Order {number}",
-    "reviewTitle": "Review your order",
+    "reviewTitle": "Are you sure about your purchase?",
     "submitOrder": "Submit order",
     "acceptTerms": "I accept the Microsoft (NCE) terms and my provider's purchase conditions",
     "sentToProvider": "Order sent to your provider.",
@@ -499,7 +514,21 @@
     "submittedTitle": "Order {number} submitted",
     "followStatus": "You can follow its status in <link>Orders</link>.",
     "quantity": "Quantity",
-    "save": "Save"
+    "save": "Save",
+    "termsLead": "Review the billing conditions of each line before you submit the order.",
+    "termsCaption": "Billing conditions per line",
+    "colProduct": "Product",
+    "colLicenses": "Licenses",
+    "colFrequency": "Billing frequency",
+    "colTerm": "Term length",
+    "colCharge": "Charge",
+    "frequency": "{frequency, select, monthly {Monthly} annual {Annual} upfront {Paid in full upfront} other {One-time}}",
+    "termLength": "{term, select, P1M {1 month} P1Y {1 year} P3Y {3 years} other {No term}}",
+    "licensesChange": "{from} → {to}",
+    "graceTitle": "7-day grace period to cancel",
+    "graceText": "You can cancel within 7 days (168 hours) of the purchase; Microsoft refunds on a prorated basis and only the time already used is charged. After that, the purchase can't be cancelled, removed or reduced, and you're committed for the whole term.",
+    "acceptPurchaseTerms": "I confirm the purchase and accept the billing conditions and the 7-day cancellation period",
+    "otherLines": "The other lines (cancellations, reductions or Azure consumption) start no new term."
   },
   "catalog": {
     "selectOrganization": "Select an organization to see the marketplace.",

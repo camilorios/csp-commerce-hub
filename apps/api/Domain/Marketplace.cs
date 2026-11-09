@@ -218,6 +218,17 @@ public class Order : Entity
     public decimal? ExchangeRateUsed { get; set; }
     public DateOnly? ExchangeRateDate { get; set; }
 
+    /// <summary>
+    /// When and by whom the purchase conditions were accepted at submission (CART-TERMS-01): billing frequency, term,
+    /// licenses and the NCE 7-day cancellation window of each term line. Kept for audit.
+    /// </summary>
+    public DateTimeOffset? PurchaseTermsAcceptedAt { get; set; }
+
+    public Guid? PurchaseTermsAcceptedBy { get; set; }
+
+    /// <summary>Version of the conditions text the user accepted (<see cref="PurchaseTerms.Version"/>).</summary>
+    public string? PurchaseTermsVersion { get; set; }
+
     private void Require(params OrderStatus[] allowed)
     {
         if (!allowed.Contains(Status))
@@ -303,6 +314,26 @@ public class Order : Entity
         Require(OrderStatus.Draft, OrderStatus.PendingCustomerApproval, OrderStatus.PendingPartnerReview);
         Status = OrderStatus.Cancelled;
     }
+}
+
+/// <summary>
+/// Purchase conditions the customer accepts before submitting an order with term licenses (CART-TERMS-01). NCE lets a
+/// purchase be cancelled within 7 calendar days (168 hours) with a prorated refund; after that it cannot be cancelled
+/// or reduced. Consumption offers (Azure plan) and the partner's own services have no term and need no acceptance.
+/// </summary>
+public static class PurchaseTerms
+{
+    /// <summary>Bump when the conditions text in the portal changes in substance.</summary>
+    public const string Version = "nce-7d-2026-11";
+
+    /// <summary>Lines that commit the customer to a term: new term licenses and license increases.</summary>
+    public static bool IsTermCommitment(OrderLine line) =>
+        !string.IsNullOrWhiteSpace(line.TermDuration) &&
+        !string.Equals(BillingCycles.Normalize(line.BillingCycle), BillingCycles.OneTime, StringComparison.Ordinal) &&
+        (line.Kind == OrderLineKind.NewSubscription ||
+         (line.Kind == OrderLineKind.QuantityChange && line.Quantity > (line.PreviousQuantity ?? 0)));
+
+    public static bool AreRequired(Order order) => order.Lines.Where(l => !l.IsDeleted).Any(IsTermCommitment);
 }
 
 public class OrderLine : Entity

@@ -4096,6 +4096,10 @@
               "null",
               "string"
             ]
+          },
+          "acceptPurchaseTerms": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -4249,6 +4253,26 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "purchaseTermsAcceptedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "purchaseTermsAcceptedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "purchaseTermsVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -5724,6 +5748,48 @@
               "number"
             ],
             "format": "double"
+          },
+          "sourceOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sourceOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purchasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pendingSourceSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isTermBased": {
+            "type": "boolean",
+            "default": false
+          },
+          "cancelAllowedUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "awaitingSubscriptionId": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

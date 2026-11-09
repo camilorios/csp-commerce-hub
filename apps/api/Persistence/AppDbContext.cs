@@ -98,9 +98,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Status).HasMaxLength(32);
             b.Property(x => x.BillingCycle).HasMaxLength(32);
             b.Property(x => x.TermDuration).HasMaxLength(16);
+            b.Property(x => x.PartnerCenterOrderId).HasMaxLength(64);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.PartnerCenterSubscriptionId).IsUnique();
             b.HasIndex(x => x.OrganizationId);
+            // One subscription per purchased order line (SUBS-NEW-01): recording a purchase again updates it.
+            b.HasIndex(x => x.SourceOrderLineId).IsUnique().HasFilter("\"SourceOrderLineId\" IS NOT NULL");
             b.HasOne(x => x.Organization).WithMany()
                 .HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             // Tenant-owned: same isolation rule as organizations, keyed by OrganizationId.
@@ -271,6 +274,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.TotalLocal).HasPrecision(18, 2);
             b.Property(x => x.LocalCurrency).HasMaxLength(3).IsFixedLength();
             b.Property(x => x.ExchangeRateUsed).HasPrecision(18, 6);
+            b.Property(x => x.PurchaseTermsVersion).HasMaxLength(32);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.Number).IsUnique();
             b.HasIndex(x => new { x.OrganizationId, x.Status });

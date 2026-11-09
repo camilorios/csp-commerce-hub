@@ -56,14 +56,22 @@ jobs:
         run: |
           [[ "$(az account show --query id -o tsv)" == "${{ vars.AZURE_SUBSCRIPTION_ID }}" ]]
           [[ "$RESOURCE_GROUP" == *-prod ]] || { echo "::error::Resource group must be a -prod group"; exit 1; }
+      - name: Keep existing budget start date (Azure rejects changing it)
+        run: |
+          start="$(az consumption budget list -g "$RESOURCE_GROUP" --query "[?starts_with(name,'budget-cspch-')].timePeriod.startDate | [0]" -o tsv 2>/dev/null || true)"
+          if [[ -n "$start" ]]; then
+            echo "BUDGET_ARGS=budgetStartDate=${start:0:10}" >> "$GITHUB_ENV"
+          else
+            echo "BUDGET_ARGS=" >> "$GITHUB_ENV"
+          fi
       - name: What-if (review in the log before images are pushed)
         run: |
-          az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep \
+          az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
             -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" --result-format ResourceIdOnly
       - name: Deploy infrastructure
         id: infra
         run: |
-          az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep \
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
             -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" -o none
           echo "acr=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-infra --query properties.outputs.registryName.value -o tsv)" >> "$GITHUB_OUTPUT"
       - name: Build images
@@ -101,7 +109,7 @@ jobs:
       - name: Deploy container apps
         id: apps
         run: |
-          az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep \
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
             -p environment=prod deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" \
                portalClientId="${{ vars.ENTRA_PORTAL_CLIENT_ID }}" \
                partnerCenterEnabled="${{ vars.PARTNER_CENTER_ENABLED || 'false' }}" \

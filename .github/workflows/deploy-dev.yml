@@ -30,15 +30,25 @@ jobs:
           [[ "$actual" == "$EXPECTED_SUBSCRIPTION" ]] || { echo "::error::Logged into '$actual'"; exit 1; }
           az group show -n "$RESOURCE_GROUP" --query "{name:name,location:location}" -o table
 
+      - name: Keep existing budget start date (Azure rejects changing it)
+        run: |
+          start="$(az consumption budget list -g "$RESOURCE_GROUP" --query "[?starts_with(name,'budget-cspch-')].timePeriod.startDate | [0]" -o tsv 2>/dev/null || true)"
+          if [[ -n "$start" ]]; then
+            echo "BUDGET_ARGS=budgetStartDate=${start:0:10}" >> "$GITHUB_ENV"
+            echo "Existing budget starts ${start:0:10}"
+          else
+            echo "BUDGET_ARGS=" >> "$GITHUB_ENV"
+          fi
+
       - name: Infrastructure what-if
         run: |
-          az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep \
+          az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
             -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" --result-format ResourceIdOnly
 
       - name: Deploy infrastructure (without apps)
         id: infra
         run: |
-          az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep \
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
             -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" -o none
           echo "acr=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-infra --query properties.outputs.registryName.value -o tsv)" >> "$GITHUB_OUTPUT"
 
@@ -85,7 +95,7 @@ jobs:
       - name: Deploy container apps
         id: apps
         run: |
-          az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep \
+          az deployment group create -g "$RESOURCE_GROUP" -n cspch-apps -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
             -p deployApps=true apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" portalClientId="${{ vars.ENTRA_PORTAL_CLIENT_ID }}" \
                partnerCenterEnabled="${{ vars.PARTNER_CENTER_ENABLED || 'false' }}" \
                partnerCenterClientId="${{ vars.PARTNER_CENTER_CLIENT_ID }}" \

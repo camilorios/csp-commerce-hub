@@ -46,7 +46,9 @@
       "partnerCenterError": "Partner Center rejected the operation. See the detail in the provisioning log.",
       "alreadyRunning": "Provisioning is already running for this order.",
       "nothingToDo": "Nothing to provision: the lines already completed or need reconciliation.",
-      "invalidOrderStatus": "The order is not in a state that can be provisioned."
+      "invalidOrderStatus": "The order is not in a state that can be provisioned.",
+      "autoOrderTooOld": "Not provisioned automatically: the order was placed longer ago than the automatic provisioning window (PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS). An administrator can provision it by hand.",
+      "autoOrderPredatesActivation": "Not provisioned automatically: the order was placed before automatic provisioning was turned on. An administrator can provision it by hand."
     }
   },
   "quantity": {
@@ -415,7 +417,9 @@
       "tenantNotLinked": "the organization is not linked to a Partner Center customer.",
       "tenantNotAllowed": "the customer's tenant is not on the write allowlist (PARTNER_CENTER_WRITE_TENANT_IDS).",
       "attestationMissing": "the partner-of-record attestation has not been accepted (PARTNER_CENTER_ATTESTATION_ACCEPTED).",
-      "autoOff": "automatic provisioning is off (PARTNER_CENTER_AUTO_PROVISION). An administrator can provision it by hand."
+      "autoOff": "automatic provisioning is off (PARTNER_CENTER_AUTO_PROVISION). An administrator can provision it by hand.",
+      "autoOrderTooOld": "the order was placed longer ago than the automatic provisioning window (PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS). An administrator can provision it by hand.",
+      "autoOrderPredatesActivation": "the order was placed before automatic provisioning was turned on. An administrator can provision it by hand."
     }
   },
   "provisioning": {

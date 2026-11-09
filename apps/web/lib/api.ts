@@ -26,6 +26,8 @@ export const provisioningErrorKeys = {
   "provisioning-already-running": "alreadyRunning",
   "provisioning-nothing-to-do": "nothingToDo",
   "provisioning-invalid-order-status": "invalidOrderStatus",
+  "provisioning-auto-order-too-old": "autoOrderTooOld",
+  "provisioning-auto-order-predates-activation": "autoOrderPredatesActivation",
 } as const;
 
 export type ProvisioningErrorKey = (typeof provisioningErrorKeys)[keyof typeof provisioningErrorKeys];

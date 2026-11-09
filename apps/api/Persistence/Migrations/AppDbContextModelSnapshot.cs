@@ -750,6 +750,20 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.ToTable("exchange_rates", (string)null);
                 });
 
+            modelBuilder.Entity("CspCommerce.Api.Domain.FeatureActivation", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("feature_activations", (string)null);
+                });
+
             modelBuilder.Entity("CspCommerce.Api.Domain.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1423,6 +1437,9 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid?>("IdempotencyKey")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -1488,6 +1505,10 @@ namespace CspCommerce.Api.Persistence.Migrations
 
                     b.HasIndex("RequestId")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "OrderLineId" }, "IX_provisioning_operations_one_active_live_per_line")
+                        .IsUnique()
+                        .HasFilter("\"Mode\" = 'Live' AND \"Status\" IN ('Pending', 'InProgress', 'Succeeded', 'Accepted', 'NeedsReconciliation') AND NOT \"IsDeleted\"");
 
                     b.ToTable("provisioning_operations", (string)null);
                 });

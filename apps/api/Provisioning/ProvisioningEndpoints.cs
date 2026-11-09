@@ -57,6 +57,7 @@ public static class ProvisioningEndpoints
         services.AddScoped<ProvisioningService>();
         services.AddSingleton<ProvisioningQueue>();
         services.AddHostedService<ProvisioningWorker>();
+        services.AddHostedService<AutoProvisionActivationService>();
         return services;
     }
 
@@ -176,7 +177,16 @@ public static class ProvisioningEndpoints
         {
             order.StartProvisioning();
         }
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // PROV-AUTO-02: a concurrent request (double click, another replica) changed the order or already staged this
+            // line's purchase (one active live operation per line, optimistic concurrency on the order). Nothing is queued.
+            return Conflict("Provisioning is already running for this order.", ProvisioningErrorCodes.AlreadyRunning);
+        }
         await queue.EnqueueAsync(order.Id, mode, ct);
         // PROV-AUTO-01: always answer with a JSON body. An empty 202 made the portal's JSON parsing throw, so a run that
         // had actually started was shown as "Ocurrió un error inesperado".
@@ -186,14 +196,26 @@ public static class ProvisioningEndpoints
 
     /// <summary>Whether this order's provisioning is automatic and, if not, which safeguard holds it (PROV-AUTO-01).</summary>
     private static async Task<IResult> ReadinessAsync(
-        Guid organizationId, Guid orderId, AppDbContext db, IOptions<PartnerCenterOptions> pcOptions, CancellationToken ct)
+        Guid organizationId, Guid orderId, AppDbContext db, IOptions<PartnerCenterOptions> pcOptions, TimeProvider clock, CancellationToken ct)
     {
-        if (!await db.Orders.AnyAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct))
+        var order = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct);
+        if (order is null)
         {
             return Results.NotFound();
         }
+        var options = pcOptions.Value;
         var tenantId = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.PartnerCenterTenantId).FirstOrDefaultAsync(ct);
-        return Results.Ok(ProvisioningGate.Readiness(pcOptions.Value, tenantId));
+        string? autoBlocked = null;
+        if (options.Writes.AutoProvision)
+        {
+            // PROV-AUTO-02: judged as at the partner's approval (or now, while it is pending). Never seen on means any
+            // order placed so far predates the activation that the next approval records.
+            var activatedAt = await AutoProvisionActivation.PeekAsync(db, options.Writes, ct);
+            autoBlocked = activatedAt is { } at
+                ? ProvisioningGate.CheckAutoEligibility(order, options.Writes, at, order.PartnerReviewedAt ?? clock.GetUtcNow())
+                : ProvisioningErrorCodes.AutoOrderPredatesActivation;
+        }
+        return Results.Ok(ProvisioningGate.Readiness(options, tenantId, autoBlocked));
     }
 
     private static async Task<IResult> ListAsync(Guid organizationId, Guid orderId, AppDbContext db, CancellationToken ct)

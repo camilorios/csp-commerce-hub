@@ -104,6 +104,7 @@ jobs:
                partnerCenterWriteTenantIds="${{ vars.PARTNER_CENTER_WRITE_TENANT_IDS }}" \
                partnerCenterAttestationAccepted="${{ vars.PARTNER_CENTER_ATTESTATION_ACCEPTED || 'false' }}" \
                partnerCenterAutoProvision="${{ vars.PARTNER_CENTER_AUTO_PROVISION || 'true' }}" \
+               partnerCenterAutoProvisionMaxOrderAgeHours="${{ vars.PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS || '24' }}" \
                billingEnabled="${{ vars.BILLING_ENABLED || 'false' }}" \
                billingAutoImportEnabled="${{ vars.BILLING_AUTO_IMPORT_ENABLED || 'false' }}" \
                billingAutoImportDayOfMonth="${{ vars.BILLING_AUTO_IMPORT_DAY || '9' }}" \

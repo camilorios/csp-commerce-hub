@@ -53,6 +53,15 @@ public sealed class PartnerCenterException(string message, int statusCode, int? 
     public string RequestId { get; } = requestId;
 }
 
+/// <summary>A cart (<c>GET /v1/customers/{id}/carts/{cartId}</c>). Status is "Active" (can be checked out) or "Ordered" (already submitted).</summary>
+public sealed record PcCart(string Id, string? Status, DateTimeOffset? CreationTimestamp, DateTimeOffset? ExpirationTimestamp);
+
+/// <summary>A line of a customer's order. For new commerce <c>OfferId</c> is "product:sku:availability".</summary>
+public sealed record PcOrderLineItem(int LineItemNumber, string? OfferId, string? SubscriptionId, int Quantity);
+
+/// <summary>A customer's order (<c>GET /v1/customers/{id}/orders</c>); orders can take up to 15 minutes to appear there.</summary>
+public sealed record PcOrder(string Id, DateTimeOffset? CreationDate, string? Status, IReadOnlyList<PcOrderLineItem>? LineItems);
+
 /// <summary>An invoice in <c>GET /v1/invoices</c>. Only the fields the monthly billing import needs.</summary>
 public sealed record PcInvoice(
     string Id,

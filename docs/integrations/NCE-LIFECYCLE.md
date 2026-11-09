@@ -106,6 +106,20 @@ Cada rechazo del aprovisionamiento lleva un `code` en el ProblemDetails y el por
 
 Un error de Partner Center durante la ejecución queda en el detalle de la operación (código HTTP, código de error y request ID) y la línea de tiempo muestra «Error» con reintento. Una excepción inesperada (por ejemplo, no se obtiene el token) ya no deja la operación «En curso» para siempre: la compra queda `Failed` (reintentable, mismo carrito) y un cambio `NeedsReconciliation`.
 
+### Guardas contra re-aprovisionamiento (PROV-AUTO-02)
+
+Solo dos caminos encolan una compra: la **aprobación del partner** (con `AutoProvision` y todas las salvaguardas) y el **aprovisionamiento manual** del `PlatformAdmin`. La recuperación al arrancar y su barrido periódico (`StartupRecovery`) solo cierran trabajo huérfano (`Failed` o `NeedsReconciliation`) y nunca reencolan; no hay barridos de pedidos aprobados.
+
+| Regla | Cómo se cumple |
+|-------|----------------|
+| Solo pedidos nuevos | La API guarda cuándo vio el flag activo por primera vez (`feature_activations`, clave `partner-center-auto-provision`; o `PartnerCenter:Writes:AutoProvisionEnabledAt`). Un pedido enviado antes no se aprovisiona al aprobarlo: `provisioning-auto-order-predates-activation`. Al desactivar el flag se olvida la fecha y al reactivarlo empieza un corte nuevo. |
+| Ventana de antigüedad | `PartnerCenter:Writes:AutoProvisionMaxOrderAgeHours` (24 por defecto): un pedido enviado hace más tiempo queda aprobado con `provisioning-auto-order-too-old`. Se mide desde el envío del pedido (`SubmittedAt`; la creación del borrador si no hay envío). |
+| Fallidos | Nunca se reintentan solos; solo el reintento manual del `PlatformAdmin`. |
+| Idempotencia | `IdempotencyKey` por línea como `MS-RequestId` al crear el carrito; índice único parcial (una operación *Live* activa o completada por línea); reclamo con concurrencia optimista; 409 ante doble aprobación o doble clic. |
+| ¿Partner Center ya la tiene? | Antes de recomprar: carrito guardado → `GET …/carts/{id}` (`Ordered`: el checkout idempotente devuelve la orden original; vencido sin enviar: carrito nuevo). Sin carrito y con intento previo → `GET …/customers/{id}/orders` buscando la misma oferta y cantidad desde el primer intento (−15 min, por el retraso del listado). Si aparece, la línea queda `NeedsReconciliation` con el ID de la orden y no se envía nada; el `PlatformAdmin` concilia (`Succeeded` si la orden existe, `Failed` reintentable si no). |
+
+Decisión: la ventana y el corte solo afectan al **automático**; el manual del `PlatformAdmin` es explícito (número de pedido escrito) y no se limita por antigüedad.
+
 ### Variables para los tenants de prueba (environment `dev` de GitHub)
 
 | Variable | Valor |
@@ -115,6 +129,7 @@ Un error de Partner Center durante la ejecución queda en el detalle de la opera
 | `PARTNER_CENTER_WRITE_TENANT_IDS` | IDs de tenant de los clientes de prueba, separados por comas (p. ej. `cdffd03c-b908-4c9a-adeb-d236db4e6614`) |
 | `PARTNER_CENTER_ATTESTATION_ACCEPTED` | `true` |
 | `PARTNER_CENTER_AUTO_PROVISION` | `true` (por defecto `false`) |
+| `PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS` | `24` (por defecto; 1–720) |
 
 Bicep: parámetro `partnerCenterAutoProvision` (bool, `false`) → `PartnerCenter__Writes__AutoProvision`. Se aplica al volver a desplegar. **Revertir**: `PARTNER_CENTER_AUTO_PROVISION=false` (vuelve al manual) o `PARTNER_CENTER_WRITE_MODE=DryRun`.
 

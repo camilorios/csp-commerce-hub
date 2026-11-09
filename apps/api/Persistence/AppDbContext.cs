@@ -25,6 +25,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
     public DbSet<ProvisioningOperation> ProvisioningOperations => Set<ProvisioningOperation>();
+    public DbSet<FeatureActivation> FeatureActivations => Set<FeatureActivation>();
+
+    /// <summary>Live operations that block another purchase of the same line (PROV-AUTO-02). Portable to SQLite and PostgreSQL.</summary>
+    internal const string ActiveLiveOperationFilter =
+        "\"Mode\" = 'Live' AND \"Status\" IN ('Pending', 'InProgress', 'Succeeded', 'Accepted', 'NeedsReconciliation') AND NOT \"IsDeleted\"";
     public DbSet<PartnerInvoice> PartnerInvoices => Set<PartnerInvoice>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
@@ -312,12 +317,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.OrderId);
             b.HasIndex(x => x.RequestId).IsUnique();
+            // PROV-AUTO-02: at most one live operation per order line that is queued, running, done or awaiting
+            // reconciliation. A second purchase of the same line (double click, double approval, two replicas) fails here.
+            b.HasIndex(x => x.OrderLineId);
+            b.HasIndex(x => x.OrderLineId, "IX_provisioning_operations_one_active_live_per_line").IsUnique()
+                .HasFilter(ActiveLiveOperationFilter);
             b.HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<OrderLine>().WithMany().HasForeignKey(x => x.OrderLineId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
                  OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
                      (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<FeatureActivation>(b =>
+        {
+            b.ToTable("feature_activations");
+            b.HasKey(x => x.Key);
+            b.Property(x => x.Key).HasMaxLength(64);
         });
 
         modelBuilder.Entity<AccessRequest>(b =>

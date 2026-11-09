@@ -51,6 +51,21 @@ describe("provisioning (PROV-AUTO-01)", () => {
     expect(screen.queryByText(/lista permitida/)).toBeNull();
   });
 
+  it("explains why an old or pre-activation order was not provisioned automatically (PROV-AUTO-02)", () => {
+    const approved = order({ status: "Approved", submittedAt: "Mon 2026-11-09 5:00 AM (UTC-05:00)", customerApprovedAt: "Mon 2026-11-09 5:00 AM (UTC-05:00)", partnerReviewedAt: "Mon 2026-11-09 6:00 AM (UTC-05:00)" });
+    expect(provisioningErrorKey("provisioning-auto-order-too-old")).toBe("autoOrderTooOld");
+    expect(provisioningErrorKey("provisioning-auto-order-predates-activation")).toBe("autoOrderPredatesActivation");
+
+    const { unmount } = render(<OrderTimeline order={approved} readiness={readiness({ automatic: false, blockedCode: "provisioning-auto-order-too-old" })} partner />);
+    expect(screen.getByText(/No se aprovisiona automáticamente: .*ventana de aprovisionamiento automático/)).toBeInTheDocument();
+    unmount();
+    render(<OrderTimeline order={approved} readiness={readiness({ automatic: false, blockedCode: "provisioning-auto-order-predates-activation" })} partner />);
+    expect(screen.getByText(/No se aprovisiona automáticamente: .*antes de activar el aprovisionamiento automático/)).toBeInTheDocument();
+
+    const { result } = renderHook(() => useErrorMessage());
+    expect(result.current(new ApiError(409, { code: "provisioning-auto-order-too-old" }, null))).toContain("ventana de aprovisionamiento automático");
+  });
+
   it("shows automatic provisioning in progress, then done or failed with retry", () => {
     const base = { submittedAt: "2026-11-09T10:00:00Z", customerApprovedAt: "2026-11-09T10:00:00Z", partnerReviewedAt: "2026-11-09T11:00:00Z" };
     expect(orderTimeline(order({ status: "Provisioning", ...base }), readiness({}))[3])

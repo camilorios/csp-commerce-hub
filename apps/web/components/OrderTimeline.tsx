@@ -59,7 +59,7 @@ export function orderTimeline(o: Order, readiness?: ProvisioningReadiness | null
   return steps;
 }
 
-const holdReasons = ["writeDisabled", "writeDryRun", "partnerCenterDisabled", "tenantNotLinked", "tenantNotAllowed", "attestationMissing", "autoOff"] as const;
+const holdReasons = ["writeDisabled", "writeDryRun", "partnerCenterDisabled", "tenantNotLinked", "tenantNotAllowed", "attestationMissing", "autoOff", "autoOrderTooOld", "autoOrderPredatesActivation"] as const;
 type HoldReason = (typeof holdReasons)[number];
 const isHoldReason = (key: string): key is HoldReason => (holdReasons as readonly string[]).includes(key);
 

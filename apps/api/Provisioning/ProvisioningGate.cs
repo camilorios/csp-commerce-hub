@@ -42,6 +42,15 @@ public static class ProvisioningErrorCodes
 
     /// <summary>The order is not in a state that can be provisioned.</summary>
     public const string InvalidOrderStatus = "provisioning-invalid-order-status";
+
+    /// <summary>
+    /// PROV-AUTO-02: the order was submitted more than PartnerCenter:Writes:AutoProvisionMaxOrderAgeHours before the
+    /// partner's approval, so it is not provisioned automatically; a platform admin decides by hand.
+    /// </summary>
+    public const string AutoOrderTooOld = "provisioning-auto-order-too-old";
+
+    /// <summary>PROV-AUTO-02: the order was submitted before AutoProvision was turned on: activating the flag never sweeps the backlog.</summary>
+    public const string AutoOrderPredatesActivation = "provisioning-auto-order-predates-activation";
 }
 
 /// <summary>Whether provisioning of an order would be automatic, and if not, why (shown on the order timeline).</summary>
@@ -85,13 +94,42 @@ public static class ProvisioningGate
         return null;
     }
 
-    public static ProvisioningReadinessDto Readiness(PartnerCenterOptions options, Guid? tenantId)
+    /// <param name="autoBlocked">Why this particular order is not automatic even with the flag on (PROV-AUTO-02), if so.</param>
+    public static ProvisioningReadinessDto Readiness(PartnerCenterOptions options, Guid? tenantId, string? autoBlocked = null)
     {
         var blocked = CheckLive(options, tenantId);
-        var automatic = blocked is null && options.Writes.AutoProvision;
+        var automatic = blocked is null && options.Writes.AutoProvision && autoBlocked is null;
         return new ProvisioningReadinessDto(options.Writes.Mode, options.Writes.AutoProvision, blocked is null, automatic,
-            blocked ?? (automatic ? null : ProvisioningErrorCodes.AutoProvisionOff));
+            blocked ?? (automatic ? null : options.Writes.AutoProvision ? autoBlocked : ProvisioningErrorCodes.AutoProvisionOff));
     }
+
+    /// <summary>When an order counts as placed for the automatic-provisioning window: its submission (or creation).</summary>
+    public static DateTimeOffset PlacedAt(Order order) => order.SubmittedAt ?? order.CreatedAt;
+
+    /// <summary>
+    /// PROV-AUTO-02: null when the partner's approval at <paramref name="approvedAt"/> may provision the order
+    /// automatically; otherwise the code of the rule that keeps it for a person. Manual provisioning is not affected.
+    /// </summary>
+    public static string? CheckAutoEligibility(Order order, PartnerCenterWriteOptions writes, DateTimeOffset activatedAt, DateTimeOffset approvedAt)
+    {
+        var placedAt = PlacedAt(order);
+        if (placedAt < activatedAt)
+        {
+            return ProvisioningErrorCodes.AutoOrderPredatesActivation;
+        }
+        if (approvedAt - placedAt > TimeSpan.FromHours(writes.AutoProvisionMaxOrderAgeHours))
+        {
+            return ProvisioningErrorCodes.AutoOrderTooOld;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Idempotency key of an order line's purchase (PROV-AUTO-02): derived from the line only, so every attempt to buy
+    /// that line, whoever starts it and however often, creates its cart with the same MS-RequestId.
+    /// </summary>
+    public static Guid LineIdempotencyKey(Guid orderLineId) =>
+        new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{orderLineId:N}:purchase")).AsSpan(0, 16));
 
     /// <summary>
     /// Adds the operations an order still needs, resuming interrupted ones instead of duplicating them and never
@@ -129,6 +167,10 @@ public static class ProvisioningGate
                 RequestedBy = requestedBy,
                 // A retried purchase checks out the cart it already created (idempotent) instead of buying again.
                 CartId = mode == ProvisioningMode.Live ? latest?.CartId : null,
+                // ...and when no cart was recorded, creates it with the line's key, so a lost response is not a second cart.
+                IdempotencyKey = mode == ProvisioningMode.Live && line.Kind == OrderLineKind.NewSubscription
+                    ? latest?.IdempotencyKey ?? LineIdempotencyKey(line.Id)
+                    : null,
                 OwnerInstanceId = instanceId,
             });
             added++;

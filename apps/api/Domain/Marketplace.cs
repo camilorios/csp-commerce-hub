@@ -405,6 +405,13 @@ public class ProvisioningOperation : Entity
     /// <summary>Sent as MS-RequestId on every attempt of the write.</summary>
     public Guid RequestId { get; set; } = Guid.NewGuid();
 
+    /// <summary>
+    /// PROV-AUTO-02: idempotency key of the order line's purchase, shared by every operation (retry) of the line and sent as
+    /// MS-RequestId when the cart is created, so a cart whose creation response was lost is not created twice.
+    /// Null on operations created before PROV-AUTO-02 (their cart was created with <see cref="RequestId"/>).
+    /// </summary>
+    public Guid? IdempotencyKey { get; set; }
+
     public string? CartId { get; set; }
     public string? PartnerCenterOrderId { get; set; }
     public string? PartnerCenterSubscriptionId { get; set; }
@@ -416,4 +423,14 @@ public class ProvisioningOperation : Entity
     public string? Error { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+}
+
+/// <summary>
+/// PROV-AUTO-02: when a platform feature flag was first seen on (e.g. AutoProvision). Work created before it is never
+/// picked up automatically; the row is removed when the flag is turned off, so turning it on again starts a new cutoff.
+/// </summary>
+public class FeatureActivation
+{
+    public required string Key { get; set; }
+    public DateTimeOffset ActivatedAt { get; set; }
 }

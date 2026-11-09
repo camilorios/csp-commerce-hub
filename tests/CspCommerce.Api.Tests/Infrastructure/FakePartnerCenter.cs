@@ -71,6 +71,18 @@ public sealed class FakePartnerCenter : HttpMessageHandler
 
     public ConcurrentDictionary<string, int> CheckoutCounts { get; } = new();
 
+    /// <summary>Carts by ID (status "Active" until checked out, then "Ordered"), served by GET .../carts/{id}.</summary>
+    public ConcurrentDictionary<string, JsonObject> Carts { get; } = new();
+
+    /// <summary>Cart created for each MS-RequestId: a repeated creation with the same ID returns the same cart, like Partner Center.</summary>
+    public ConcurrentDictionary<string, string> CartsByRequestId { get; } = new();
+
+    /// <summary>Customer orders served by GET .../orders; checkout adds one per cart.</summary>
+    public ConcurrentQueue<PcOrder> Orders { get; } = new();
+
+    /// <summary>When set, GET .../orders fails with this status.</summary>
+    public HttpStatusCode? OrdersFailure { get; set; }
+
     /// <summary>When set, checkout returns this order error instead of an order.</summary>
     public string? CheckoutOrderError { get; set; }
 
@@ -145,7 +157,7 @@ public sealed class FakePartnerCenter : HttpMessageHandler
             Interlocked.Decrement(ref _inFlightSubscriptionCalls);
         }
 
-        return HandleGraphBilling(request) ?? HandleWrite(request.Method, request.RequestUri.AbsolutePath, body) ?? Route(request, Header);
+        return HandleGraphBilling(request) ?? HandleWrite(request.Method, request.RequestUri.AbsolutePath, body, Header("MS-RequestId")) ?? Route(request, Header);
     }
 
     private HttpResponseMessage? HandleGraphBilling(HttpRequestMessage request)
@@ -222,20 +234,57 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         return null;
     }
 
-    private HttpResponseMessage? HandleWrite(HttpMethod method, string path, string? body)
+    private HttpResponseMessage? HandleWrite(HttpMethod method, string path, string? body, string? requestId)
     {
         var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (method == HttpMethod.Get && seg is ["v1", "customers", _, "subscriptions", var sid] && SubscriptionResources.TryGetValue(sid, out var resource))
         {
             return JsonResponse(HttpStatusCode.OK, resource.DeepClone());
         }
+        if (method == HttpMethod.Get && seg is ["v1", "customers", _, "carts", var getCart])
+        {
+            return Carts.TryGetValue(getCart, out var cart) ? JsonResponse(HttpStatusCode.OK, cart.DeepClone()) : Error(HttpStatusCode.NotFound, 800002, "Cart not found");
+        }
+        if (method == HttpMethod.Get && seg is ["v1", "customers", _, "orders"])
+        {
+            return OrdersFailure is { } ordersFailure ? Error(ordersFailure, 0, "Orders unavailable") : Page(Orders.ToList(), 0, int.MaxValue, null);
+        }
         if (method == HttpMethod.Post && seg is ["v1", "customers", _, "carts"])
         {
-            return JsonResponse(HttpStatusCode.Created, new JsonObject { ["id"] = Guid.NewGuid().ToString(), ["status"] = "Active" });
+            // Partner Center uses MS-RequestId for idempotency: the same ID gets the same cart back.
+            var id = requestId is not null && CartsByRequestId.TryGetValue(requestId, out var known) ? known : Guid.NewGuid().ToString();
+            var line = JsonNode.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body)?["lineItems"]?[0];
+            var now = DateTimeOffset.UtcNow;
+            var cart = Carts.GetOrAdd(id, _ => new JsonObject
+            {
+                ["id"] = id,
+                ["status"] = "Active",
+                ["creationTimestamp"] = now.ToString("O"),
+                ["expirationTimestamp"] = now.AddDays(7).ToString("O"),
+                ["lineItems"] = line is null ? new JsonArray() : new JsonArray(new JsonObject { ["catalogItemId"] = line["catalogItemId"]?.GetValue<string>(), ["quantity"] = line["quantity"]?.GetValue<int>() ?? 0 }),
+            });
+            if (requestId is not null)
+            {
+                CartsByRequestId.TryAdd(requestId, id);
+            }
+            return JsonResponse(HttpStatusCode.Created, cart.DeepClone());
         }
         if (method == HttpMethod.Post && seg is ["v1", "customers", var customer, "carts", var cartId, "checkout"])
         {
             CheckoutCounts.AddOrUpdate(cartId, 1, (_, n) => n + 1);
+            if (Carts.TryGetValue(cartId, out var checkedOut) && CheckoutOrderError is null)
+            {
+                lock (Orders)
+                {
+                    if (checkedOut["status"]!.GetValue<string>() != "Ordered")
+                    {
+                        checkedOut["status"] = "Ordered";
+                        var item = checkedOut["lineItems"]![0]!;
+                        Orders.Enqueue(new PcOrder("pc-order-" + cartId[..8], DateTimeOffset.UtcNow, "pending",
+                            [new PcOrderLineItem(0, item["catalogItemId"]!.GetValue<string>(), "pc-sub-" + cartId[..8], item["quantity"]!.GetValue<int>())]));
+                    }
+                }
+            }
             if (CheckoutOrderError is { } error)
             {
                 return JsonResponse(HttpStatusCode.Created, new JsonObject

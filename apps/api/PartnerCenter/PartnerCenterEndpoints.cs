@@ -39,6 +39,8 @@ public static class PartnerCenterEndpoints
                 "PartnerCenter:Writes:TenantAllowlist must contain tenant GUIDs.")
             .Validate(o => o.SubscriptionSyncTenantIds is null || o.SubscriptionSyncTenantIds.All(id => Guid.TryParse(id, out _)),
                 "PartnerCenter:SubscriptionSyncTenantIds must contain tenant GUIDs.")
+            .Validate(o => o.Writes.AutoProvisionMaxOrderAgeHours is >= 1 and <= 720,
+                "PartnerCenter:Writes:AutoProvisionMaxOrderAgeHours must be between 1 and 720.")
             .ValidateOnStart();
 
         services.AddSingleton<IPartnerCenterTokenProvider, AzureIdentityTokenProvider>();

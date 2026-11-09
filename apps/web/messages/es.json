@@ -46,7 +46,9 @@
       "partnerCenterError": "Partner Center rechazó la operación. Revisa el detalle en el registro de aprovisionamiento.",
       "alreadyRunning": "El aprovisionamiento de este pedido ya está en curso.",
       "nothingToDo": "No hay nada que aprovisionar: las líneas ya se completaron o requieren conciliación.",
-      "invalidOrderStatus": "El pedido no está en un estado que se pueda aprovisionar."
+      "invalidOrderStatus": "El pedido no está en un estado que se pueda aprovisionar.",
+      "autoOrderTooOld": "No se aprovisionó automáticamente: el pedido se hizo hace más tiempo que la ventana de aprovisionamiento automático (PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS). Un administrador puede aprovisionarlo a mano.",
+      "autoOrderPredatesActivation": "No se aprovisionó automáticamente: el pedido se hizo antes de activar el aprovisionamiento automático. Un administrador puede aprovisionarlo a mano."
     }
   },
   "quantity": {
@@ -415,7 +417,9 @@
       "tenantNotLinked": "la organización no está vinculada a un cliente de Partner Center.",
       "tenantNotAllowed": "el tenant del cliente no está en la lista permitida de escritura (PARTNER_CENTER_WRITE_TENANT_IDS).",
       "attestationMissing": "falta aceptar la atestación de partner de registro (PARTNER_CENTER_ATTESTATION_ACCEPTED).",
-      "autoOff": "el aprovisionamiento automático está desactivado (PARTNER_CENTER_AUTO_PROVISION). Un administrador puede aprovisionarlo a mano."
+      "autoOff": "el aprovisionamiento automático está desactivado (PARTNER_CENTER_AUTO_PROVISION). Un administrador puede aprovisionarlo a mano.",
+      "autoOrderTooOld": "el pedido se hizo hace más tiempo que la ventana de aprovisionamiento automático (PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS). Un administrador puede aprovisionarlo a mano.",
+      "autoOrderPredatesActivation": "el pedido se hizo antes de activar el aprovisionamiento automático. Un administrador puede aprovisionarlo a mano."
     }
   },
   "provisioning": {

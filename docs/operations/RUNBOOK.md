@@ -71,6 +71,7 @@ Una **compra** interrumpida queda `Failed` y **se puede reintentar sin riesgo**:
 | `PARTNER_CENTER_WRITE_MODE=DryRun` | Solo simula: valida y registra el payload sin enviarlo |
 | `PARTNER_CENTER_WRITE_MODE=Live` | Envía de verdad. Requiere también `PARTNER_CENTER_WRITE_TENANT_IDS` y `PARTNER_CENTER_ATTESTATION_ACCEPTED=true` |
 | `PARTNER_CENTER_AUTO_PROVISION=true` | PROV-AUTO-01: al aprobar el partner, el pedido se aprovisiona solo, únicamente para tenants que cumplen todo lo anterior. Por defecto `false` (manual) |
+| `PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS=24` | PROV-AUTO-02: el automático solo toma pedidos enviados hace menos de estas horas y después de activar el flag; el resto queda para el aprovisionamiento manual |
 
 Cualquier cambio de estas variables se aplica al volver a desplegar.
 

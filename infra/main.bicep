@@ -53,6 +53,11 @@ param partnerCenterAttestationAccepted bool = false
 @description('PROV-AUTO-01: queue live provisioning as soon as the partner approves an order, only for customers that pass every write safeguard (Live mode, allowlisted tenant, attestation). Default false: provisioning stays manual')
 param partnerCenterAutoProvision bool = false
 
+@description('PROV-AUTO-02: automatic provisioning only takes orders submitted within this many hours of the partner approval; older orders stay approved for a platform admin')
+@minValue(1)
+@maxValue(720)
+param partnerCenterAutoProvisionMaxOrderAgeHours int = 24
+
 @description('Enable billing ingestion from Microsoft Graph (requires the PartnerBilling.Read.All application permission)')
 param billingEnabled bool = false
 
@@ -113,6 +118,7 @@ var pcWriteEnv = concat([
   { name: 'PartnerCenter__Writes__Mode', value: partnerCenterWriteMode }
   { name: 'PartnerCenter__Writes__PartnerOnRecordAttestationAccepted', value: string(partnerCenterAttestationAccepted) }
   { name: 'PartnerCenter__Writes__AutoProvision', value: string(partnerCenterAutoProvision) }
+  { name: 'PartnerCenter__Writes__AutoProvisionMaxOrderAgeHours', value: string(partnerCenterAutoProvisionMaxOrderAgeHours) }
 ], pcWriteAllowlistEnv)
 var billingStatementAllowlist = empty(billingStatementTenantIds) ? [] : split(billingStatementTenantIds, ',')
 var billingStatementEnv = [for (tenantId, i) in billingStatementAllowlist: { name: 'Billing__StatementTenantIds__${i}', value: trim(tenantId) }]

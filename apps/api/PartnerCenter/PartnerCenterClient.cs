@@ -32,6 +32,12 @@ public interface IPartnerCenterClient
     Task<CheckoutResult> CheckoutCartAsync(Guid customerTenantId, string cartId, string requestId, string correlationId, CancellationToken ct);
 
     Task<PatchResult> PatchSubscriptionAsync(Guid customerTenantId, string subscriptionId, JsonObject resource, string requestId, string correlationId, CancellationToken ct);
+
+    /// <summary>PROV-AUTO-02: the cart a purchase created, to tell an already submitted ("Ordered") cart from an active one. Null when it no longer exists.</summary>
+    Task<PcCart?> GetCartAsync(Guid customerTenantId, string cartId, string correlationId, CancellationToken ct);
+
+    /// <summary>PROV-AUTO-02: the customer's orders, to find a purchase Partner Center already holds before buying again.</summary>
+    IAsyncEnumerable<PcOrder> GetOrdersAsync(Guid customerTenantId, string correlationId, CancellationToken ct);
 }
 
 public sealed record CartLine(string CatalogItemId, int Quantity, string TermDuration, string BillingCycle);
@@ -106,6 +112,23 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
             order?["lineItems"]?.AsArray().FirstOrDefault()?["subscriptionId"]?.GetValue<string>(),
             error is null ? null : $"{error["code"]}: {error["description"]}");
     }
+
+    public async Task<PcCart?> GetCartAsync(Guid customerTenantId, string cartId, string correlationId, CancellationToken ct)
+    {
+        using var request = Build(HttpMethod.Get, $"customers/{customerTenantId}/carts/{Uri.EscapeDataString(cartId)}", correlationId, null);
+        try
+        {
+            using var response = await SendOrThrowAsync(request, ct);
+            return await response.Content.ReadFromJsonAsync<PcCart>(Json, ct);
+        }
+        catch (PartnerCenterException ex) when (ex.StatusCode == 404)
+        {
+            return null;
+        }
+    }
+
+    public IAsyncEnumerable<PcOrder> GetOrdersAsync(Guid customerTenantId, string correlationId, CancellationToken ct) =>
+        PageAsync<PcOrder>($"customers/{customerTenantId}/orders", correlationId, ct);
 
     public async Task<PatchResult> PatchSubscriptionAsync(Guid customerTenantId, string subscriptionId, JsonObject resource, string requestId, string correlationId, CancellationToken ct)
     {

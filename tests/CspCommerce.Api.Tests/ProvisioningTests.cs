@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CspCommerce.Api.Tests;
 
 /// <summary>NCE provisioning end to end against the Partner Center simulator. Nothing here reaches Microsoft.</summary>
-public sealed class ProvisioningTests : IDisposable
+public sealed partial class ProvisioningTests : IDisposable
 {
     private static readonly System.Text.Json.JsonSerializerOptions Json = HttpClientJson.Options;
 
@@ -22,10 +22,17 @@ public sealed class ProvisioningTests : IDisposable
 
     public void Dispose() => _factory?.Dispose();
 
-    private ApiFactory Create(string mode, bool allowlisted = true, bool attested = true, bool autoProvision = false, bool enabled = true)
+    private ApiFactory Create(string mode, bool allowlisted = true, bool attested = true, bool autoProvision = false, bool enabled = true,
+        Action<Dictionary<string, string>>? configure = null)
     {
         var settings = new Dictionary<string, string> { ["PartnerCenter:Writes:Mode"] = mode };
         settings["PartnerCenter:Writes:AutoProvision"] = autoProvision.ToString();
+        if (autoProvision)
+        {
+            // PROV-AUTO-02: orders placed before the activation are never automatic; tests turn the flag on an hour ago.
+            settings["PartnerCenter:Writes:AutoProvisionEnabledAt"] = DateTimeOffset.UtcNow.AddHours(-1).ToString("O");
+        }
+        configure?.Invoke(settings);
         if (!enabled)
         {
             settings["PartnerCenter:Enabled"] = "false";

@@ -96,6 +96,20 @@ public sealed class PartnerCenterWriteOptions
     /// </summary>
     public bool AutoProvision { get; set; }
 
+    /// <summary>
+    /// PROV-AUTO-02: automatic provisioning only takes orders submitted within this many hours of the partner's approval.
+    /// An older order stays approved (code <c>provisioning-auto-order-too-old</c>) and a platform admin decides by hand.
+    /// </summary>
+    [Range(1, 720)]
+    public int AutoProvisionMaxOrderAgeHours { get; set; } = 24;
+
+    /// <summary>
+    /// PROV-AUTO-02: optional explicit moment AutoProvision was turned on. Orders submitted before it are never provisioned
+    /// automatically (code <c>provisioning-auto-order-predates-activation</c>). When unset, the API records the first
+    /// moment it runs with AutoProvision on (table <c>feature_activations</c>) and forgets it when the flag is turned off.
+    /// </summary>
+    public DateTimeOffset? AutoProvisionEnabledAt { get; set; }
+
     public bool IsTenantAllowed(Guid tenantId) =>
         TenantAllowlist?.Any(t => Guid.TryParse(t, out var g) && g == tenantId) == true;
 }

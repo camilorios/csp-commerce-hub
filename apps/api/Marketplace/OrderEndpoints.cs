@@ -239,6 +239,11 @@ public static class OrderEndpoints
         {
             return Conflict("The order was modified by someone else. Reload and retry.");
         }
+        catch (DbUpdateException)
+        {
+            // PROV-AUTO-02: e.g. a concurrent approval already staged this line's purchase (one active live operation per line).
+            return Conflict("The order was modified by someone else. Reload and retry.");
+        }
         return Results.Ok(ToDto(order));
     }
 
@@ -303,6 +308,8 @@ public static class OrderEndpoints
     /// The partner's review. With PartnerCenter:Writes:AutoProvision (PROV-AUTO-01) and every live-write safeguard met for
     /// this customer, the approval and the provisioning operations are saved together (the persisted operations are the
     /// outbox) and the order is queued for Partner Center; otherwise it stays Approved for manual provisioning.
+    /// PROV-AUTO-02: only this transition queues anything, and only for an order placed after AutoProvision was turned on
+    /// and within PartnerCenter:Writes:AutoProvisionMaxOrderAgeHours; the order is queued only once the approval is saved.
     /// </summary>
     private static async Task<IResult> PartnerApproveAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
@@ -313,27 +320,38 @@ public static class OrderEndpoints
         {
             return Results.NotFound();
         }
+        var logger = loggers.CreateLogger("CspCommerce.Api.Provisioning.AutoProvision");
         var options = pcOptions.Value;
+        var now = clock.GetUtcNow();
         var tenantId = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.PartnerCenterTenantId).FirstOrDefaultAsync(ct);
-        var auto = options.Writes.AutoProvision && ProvisioningGate.CheckLive(options, tenantId) is null;
+        var auto = options.Writes.AutoProvision && order.Status == OrderStatus.PendingPartnerReview && ProvisioningGate.CheckLive(options, tenantId) is null;
+        if (auto)
+        {
+            var activatedAt = await AutoProvisionActivation.CutoffAsync(db, options.Writes, now, ct);
+            if (ProvisioningGate.CheckAutoEligibility(order, options.Writes, activatedAt, now) is { } refused)
+            {
+                auto = false;
+                logger.LogWarning("Order {OrderId} approved without automatic provisioning: {Code}", order.Id, refused);
+            }
+        }
         List<ProvisioningOperation> existing = auto
             ? await db.ProvisioningOperations.Where(p => p.OrderId == orderId && p.Mode == ProvisioningMode.Live).ToListAsync(ct)
             : [];
-        var queued = false;
+        var staged = false;
         var result = await TransitionAsync(db, order, request.ConcurrencyStamp, () =>
         {
-            order.ApproveAsPartner(user.ObjectId!.Value, clock.GetUtcNow());
+            order.ApproveAsPartner(user.ObjectId!.Value, now);
             if (auto && ProvisioningGate.Stage(db, order, existing, ProvisioningMode.Live, user.ObjectId!.Value, instance.Id).Added > 0)
             {
                 order.StartProvisioning();
-                queued = true;
+                staged = true;
             }
         }, ct);
-        if (queued && order.Status == OrderStatus.Provisioning)
+        // Queue only what was actually saved: a refused or conflicting approval (409) must not enqueue anything.
+        if (staged && result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
         {
             await queue.EnqueueAsync(order.Id, ProvisioningMode.Live, ct);
-            loggers.CreateLogger("CspCommerce.Api.Provisioning.AutoProvision")
-                .LogInformation("Order {OrderId} approved by the partner and queued for automatic provisioning", order.Id);
+            logger.LogInformation("Order {OrderId} approved by the partner and queued for automatic provisioning", order.Id);
         }
         return result;
     }

@@ -25,6 +25,18 @@ public sealed class ProvisioningService(
 
     public async Task RunAsync(AppDbContext db, Guid orderId, ProvisioningMode mode, CancellationToken ct)
     {
+        try
+        {
+            await RunCoreAsync(db, orderId, mode, ct);
+        }
+        catch (ProvisioningClaimLostException)
+        {
+            // Another runner owns this order's work and finishes it (including the order status).
+        }
+    }
+
+    private async Task RunCoreAsync(AppDbContext db, Guid orderId, ProvisioningMode mode, CancellationToken ct)
+    {
         var order = await db.Orders.Include(o => o.Lines).SingleAsync(o => o.Id == orderId, ct);
         var org = await db.Organizations.SingleAsync(o => o.Id == order.OrganizationId, ct);
         var tenantId = org.PartnerCenterTenantId
@@ -59,17 +71,40 @@ public sealed class ProvisioningService(
             return;
         }
 
+        // PROV-AUTO-02: when this line was already attempted (a retry, a restart, a duplicate queue message), Partner
+        // Center may hold the purchase even though no result was recorded here: it is checked before buying again.
+        DateTimeOffset? priorAttemptSince = null;
+        if (op.Mode == ProvisioningMode.Live && op.Kind == OrderLineKind.NewSubscription)
+        {
+            // In memory: DateTimeOffset aggregates are not portable to SQLite.
+            var starts = await db.ProvisioningOperations.AsNoTracking()
+                .Where(p => p.OrderLineId == op.OrderLineId && p.Mode == ProvisioningMode.Live && p.StartedAt != null)
+                .Select(p => p.StartedAt).ToListAsync(ct);
+            priorAttemptSince = starts.Min();
+        }
+
         op.Status = ProvisioningStatus.InProgress;
         op.Attempts++;
         op.StartedAt ??= clock.GetUtcNow();
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            // Claiming is optimistic (concurrency stamp): if another runner (a duplicate message, another replica) took
+            // the operation first, this one stops instead of sending the write a second time.
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            logger.LogWarning("Provisioning operation {OperationId} was claimed by another runner; skipping", op.Id);
+            db.ChangeTracker.Clear();
+            throw new ProvisioningClaimLostException(op.Id);
+        }
 
         try
         {
             switch (op.Kind)
             {
                 case OrderLineKind.NewSubscription:
-                    await PurchaseAsync(db, op, line, tenantId, correlationId, ct);
+                    await PurchaseAsync(db, op, line, tenantId, correlationId, priorAttemptSince, ct);
                     break;
                 case OrderLineKind.QuantityChange:
                 case OrderLineKind.Cancellation:
@@ -109,7 +144,8 @@ public sealed class ProvisioningService(
         logger.LogInformation("Provisioning {Kind} ({Mode}) for line {LineId} finished with {Status}", op.Kind, op.Mode, op.OrderLineId, op.Status);
     }
 
-    private async Task PurchaseAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, Guid tenantId, string correlationId, CancellationToken ct)
+    private async Task PurchaseAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, Guid tenantId, string correlationId,
+        DateTimeOffset? priorAttemptSince, CancellationToken ct)
     {
         var item = await db.CatalogItems.SingleAsync(i => i.Id == line.CatalogItemId, ct);
         // The partner's own services are delivered outside Microsoft: nothing to send to Partner Center.
@@ -125,9 +161,7 @@ public sealed class ProvisioningService(
             return;
         }
 
-        var cartLine = new CartLine(
-            $"{item.PartnerCenterProductId}:{item.PartnerCenterSkuId}:{item.PartnerCenterAvailabilityId}",
-            line.Quantity, item.TermDuration!, item.BillingCycle!);
+        var cartLine = CartLineFor(item, line);
         op.RequestPayload = JsonSerializer.Serialize(cartLine, Json);
 
         if (op.Mode == ProvisioningMode.DryRun)
@@ -143,9 +177,53 @@ public sealed class ProvisioningService(
             return;
         }
 
+        // PROV-AUTO-02: never buy again what Partner Center may already hold.
+        if (op.CartId is { } knownCart)
+        {
+            var cart = await client.GetCartAsync(tenantId, knownCart, correlationId, ct);
+            if (cart is null)
+            {
+                Finish(op, ProvisioningStatus.NeedsReconciliation,
+                    $"Cart {knownCart} no longer exists in Partner Center; check the customer's orders and reconcile before buying again.");
+                return;
+            }
+            if (!string.Equals(cart.Status, "Ordered", StringComparison.OrdinalIgnoreCase) && cart.ExpirationTimestamp is { } expires && expires <= clock.GetUtcNow())
+            {
+                // Never submitted and expired (carts last seven days): a new cart, with a new key, is the only way to buy.
+                logger.LogInformation("Cart {CartId} of line {LineId} expired unsubmitted; creating a new one", knownCart, op.OrderLineId);
+                op.CartId = null;
+                op.IdempotencyKey = Guid.Parse(DeriveRequestId(op.RequestId, "cart"));
+            }
+            // An "Ordered" cart was already checked out: checkout is idempotent and answers the original order again.
+        }
+        else if (priorAttemptSince is { } since)
+        {
+            // A previous attempt left no cart ID (e.g. the process stopped before saving it): look for the order itself.
+            PcOrder? existing;
+            try
+            {
+                existing = await FindMatchingOrderAsync(tenantId, cartLine, since, null, correlationId, ct);
+            }
+            catch (PartnerCenterException ex)
+            {
+                Finish(op, ProvisioningStatus.Failed,
+                    $"Could not verify in Partner Center whether this line was already bought (HTTP {ex.StatusCode}, request {ex.RequestId}); nothing was sent. Retry later.");
+                return;
+            }
+            if (existing is not null)
+            {
+                op.PartnerCenterOrderId = existing.Id;
+                Finish(op, ProvisioningStatus.NeedsReconciliation,
+                    $"Partner Center already has order {existing.Id} for this product and quantity since the first attempt; no new purchase was sent. Verify it and reconcile.");
+                return;
+            }
+        }
+
         if (op.CartId is null)
         {
-            op.CartId = await client.CreateCartAsync(tenantId, cartLine, writes.PartnerOnRecordAttestationAccepted, op.RequestId.ToString(), correlationId, ct);
+            // The line's idempotency key (stable across attempts) lets Partner Center recognise a repeated cart creation.
+            var cartRequestId = (op.IdempotencyKey ?? op.RequestId).ToString();
+            op.CartId = await client.CreateCartAsync(tenantId, cartLine, writes.PartnerOnRecordAttestationAccepted, cartRequestId, correlationId, ct);
             // Persist immediately: a retry must check out this cart instead of creating another purchase.
             await db.SaveChangesAsync(ct);
         }
@@ -219,6 +297,36 @@ public sealed class ProvisioningService(
         Finish(op, result.Accepted202 ? ProvisioningStatus.Accepted : ProvisioningStatus.Succeeded, null);
     }
 
+    private static CartLine CartLineFor(CatalogItem item, OrderLine line) =>
+        new($"{item.PartnerCenterProductId}:{item.PartnerCenterSkuId}:{item.PartnerCenterAvailabilityId}",
+            line.Quantity, item.TermDuration!, item.BillingCycle!);
+
+    /// <summary>Partner Center lists an order up to 15 minutes after it is placed: searches back that far before the first attempt.</summary>
+    internal static readonly TimeSpan OrderListingLag = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// PROV-AUTO-02: a customer order placed since <paramref name="since"/> with this offer and quantity (preferring
+    /// <paramref name="knownOrderId"/>), i.e. the purchase of this line if it already went through.
+    /// </summary>
+    private async Task<PcOrder?> FindMatchingOrderAsync(Guid tenantId, CartLine cartLine, DateTimeOffset since, string? knownOrderId, string correlationId, CancellationToken ct)
+    {
+        PcOrder? match = null;
+        await foreach (var order in client.GetOrdersAsync(tenantId, correlationId, ct))
+        {
+            if (knownOrderId is not null && string.Equals(order.Id, knownOrderId, StringComparison.OrdinalIgnoreCase))
+            {
+                return order;
+            }
+            if (match is null && order.CreationDate is { } created && created >= since - OrderListingLag &&
+                !string.Equals(order.Status, "cancelled", StringComparison.OrdinalIgnoreCase) &&
+                order.LineItems?.Any(l => string.Equals(l.OfferId, cartLine.CatalogItemId, StringComparison.OrdinalIgnoreCase) && l.Quantity == cartLine.Quantity) == true)
+            {
+                match = order;
+            }
+        }
+        return match;
+    }
+
     /// <summary>Server errors and gateway timeouts leave a write's outcome unknown; 4xx means it was rejected.</summary>
     internal static bool IsOutcomeUncertain(int statusCode) => statusCode >= 500 || statusCode == 408;
 
@@ -236,6 +344,13 @@ public sealed class ProvisioningService(
         var order = await db.Orders.Include(o => o.Lines).SingleAsync(o => o.Id == op.OrderId, ct);
         var line = order.Lines.Single(l => l.Id == op.OrderLineId);
         var org = await db.Organizations.SingleAsync(o => o.Id == order.OrganizationId, ct);
+        if (op.Kind == OrderLineKind.NewSubscription)
+        {
+            await ReconcilePurchaseAsync(db, op, line, org.PartnerCenterTenantId!.Value, order.Id.ToString(), ct);
+            await CompleteOrderIfDoneAsync(db, order, ct);
+            await db.SaveChangesAsync(ct);
+            return op;
+        }
         var local = await db.CustomerSubscriptions.SingleAsync(s => s.Id == line.TargetSubscriptionId, ct);
         var resource = await client.GetSubscriptionResourceAsync(org.PartnerCenterTenantId!.Value, local.PartnerCenterSubscriptionId, order.Id.ToString(), ct);
         var state = NceSubscriptionState.FromResource(resource);
@@ -249,6 +364,37 @@ public sealed class ProvisioningService(
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Reconciled provisioning operation {OperationId}: applied={Applied}", op.Id, applied);
         return op;
+    }
+
+    /// <summary>
+    /// PROV-AUTO-02: settles a purchase whose outcome was unknown. If Partner Center holds the order (the recorded cart was
+    /// submitted, or a matching order exists since the first attempt) the line is done; otherwise it can be bought again.
+    /// </summary>
+    private async Task ReconcilePurchaseAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, Guid tenantId, string correlationId, CancellationToken ct)
+    {
+        var item = await db.CatalogItems.SingleAsync(i => i.Id == line.CatalogItemId, ct);
+        var starts = await db.ProvisioningOperations.AsNoTracking()
+            .Where(p => p.OrderLineId == op.OrderLineId && p.Mode == ProvisioningMode.Live && p.StartedAt != null)
+            .Select(p => p.StartedAt).ToListAsync(ct);
+        var since = starts.Min() ?? op.CreatedAt;
+        var found = await FindMatchingOrderAsync(tenantId, CartLineFor(item, line), since, op.PartnerCenterOrderId, correlationId, ct);
+        if (found is null && op.CartId is { } cartId &&
+            string.Equals((await client.GetCartAsync(tenantId, cartId, correlationId, ct))?.Status, "Ordered", StringComparison.OrdinalIgnoreCase))
+        {
+            // Submitted but not listed yet: checkout is idempotent and answers the original order.
+            var result = await client.CheckoutCartAsync(tenantId, cartId, DeriveRequestId(op.RequestId, "checkout"), correlationId, ct);
+            found = result.OrderId is null ? null : new PcOrder(result.OrderId, null, null,
+                result.SubscriptionId is null ? null : [new PcOrderLineItem(0, null, result.SubscriptionId, line.Quantity)]);
+        }
+        if (found is null)
+        {
+            Finish(op, ProvisioningStatus.Failed, "Reconciled: Partner Center has no order for this line. It can be provisioned again.");
+            return;
+        }
+        op.PartnerCenterOrderId = found.Id;
+        op.PartnerCenterSubscriptionId ??= found.LineItems?.FirstOrDefault(l => l.SubscriptionId is not null)?.SubscriptionId;
+        Finish(op, ProvisioningStatus.Succeeded, null);
+        logger.LogInformation("Reconciled purchase {OperationId}: Partner Center order {PcOrderId}", op.Id, found.Id);
     }
 
     private static async Task CompleteOrderIfDoneAsync(AppDbContext db, Order order, CancellationToken ct)
@@ -285,3 +431,7 @@ public sealed class ProvisioningService(
 
     private static string Truncate(string value, int max = 2000) => value.Length > max ? value[..max] : value;
 }
+
+/// <summary>Another runner claimed the operation first (PROV-AUTO-02): this run stops without sending anything.</summary>
+public sealed class ProvisioningClaimLostException(Guid operationId)
+    : Exception($"Provisioning operation {operationId} was claimed by another runner.");

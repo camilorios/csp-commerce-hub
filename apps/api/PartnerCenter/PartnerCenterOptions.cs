@@ -116,6 +116,16 @@ public sealed class PartnerCenterWriteOptions
     /// </summary>
     public DateTimeOffset? AutoProvisionEnabledAt { get; set; }
 
+    /// <summary>
+    /// SUBS-QTY-01: hours after a purchase during which the portal accepts cancellations and license reductions (144 h =
+    /// 6 days). Microsoft allows 168 h; the difference is the safety margin also taken off Partner Center's
+    /// cancellationAllowedUntilDate (see <see cref="Domain.CancellationWindow"/>).
+    /// </summary>
+    [Range(1, Domain.CancellationWindow.MicrosoftHours)]
+    public int CancellationWindowHours { get; set; } = Domain.CancellationWindow.DefaultPortalHours;
+
+    public TimeSpan CancellationWindow => TimeSpan.FromHours(Math.Clamp(CancellationWindowHours, 1, Domain.CancellationWindow.MicrosoftHours));
+
     public bool IsTenantAllowed(Guid tenantId) =>
         TenantAllowlist?.Any(t => Guid.TryParse(t, out var g) && g == tenantId) == true;
 }

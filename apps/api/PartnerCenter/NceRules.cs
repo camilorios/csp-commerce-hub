@@ -58,6 +58,41 @@ public static class NceRules
     /// <summary>The order has term licenses and the purchase conditions were not accepted (CART-TERMS-01).</summary>
     public const string PurchaseTermsRequiredCode = "order-purchase-terms-required";
 
+    // SUBS-QTY-01: license changes requested from "Mis suscripciones".
+
+    /// <summary>A reduction outside the portal's window (6 days) and beyond the licenses still refundable.</summary>
+    public const string QuantityWindowClosedCode = "subscription-quantity-window-closed";
+
+    /// <summary>The new quantity would be below 1 (use Cancelar to remove the subscription) or the plan's minimum.</summary>
+    public const string QuantityBelowMinimumCode = "subscription-quantity-below-minimum";
+
+    /// <summary>The new quantity exceeds the plan's maximum.</summary>
+    public const string QuantityAboveMaximumCode = "subscription-quantity-above-maximum";
+
+    /// <summary>The new quantity equals the current one.</summary>
+    public const string QuantityUnchangedCode = "subscription-quantity-unchanged";
+
+    /// <summary>Another change of this subscription is still pending approval or being applied.</summary>
+    public const string QuantityChangePendingCode = "subscription-quantity-change-pending";
+
+    /// <summary>The subscription has no license quantity the portal can change (Azure plan, non-NCE, the partner's own service).</summary>
+    public const string QuantityNotSupportedCode = "subscription-quantity-not-supported";
+
+    /// <summary>The subscription is not active (suspended, deleted, missing in Microsoft) or is a trial.</summary>
+    public const string QuantityNotActiveCode = "subscription-quantity-not-active";
+
+    /// <summary>Partner Center could not be read to confirm which licenses can still be removed; nothing was changed.</summary>
+    public const string QuantityVerificationFailedCode = "subscription-quantity-verification-failed";
+
+    /// <summary>Status of an applied change: Partner Center rejected it (see the provisioning detail).</summary>
+    public const string QuantityApplyFailedCode = "subscription-quantity-apply-failed";
+
+    /// <summary>Status of an applied change: its outcome is unknown and a platform admin must reconcile it.</summary>
+    public const string QuantityNeedsReconciliationCode = "subscription-quantity-needs-reconciliation";
+
+    /// <summary>Status of a change: the partner rejected the request.</summary>
+    public const string QuantityRejectedCode = "subscription-quantity-rejected";
+
     private static readonly Dictionary<string, string[]> AllowedBillingByTerm = new(StringComparer.OrdinalIgnoreCase)
     {
         ["P1M"] = ["monthly"],
@@ -87,11 +122,14 @@ public static class NceRules
         return NceDecision.Ok;
     }
 
-    /// <summary>Licenses that can still be removed: refundable quantities whose window has not expired.</summary>
-    public static int ReducibleQuantity(NceSubscriptionState s, DateTimeOffset now) =>
-        s.Refundable.Where(d => d.AllowedUntil > now).Sum(d => d.Quantity);
+    /// <summary>
+    /// Licenses that can still be removed: refundable quantities whose window, closed <paramref name="margin"/> earlier
+    /// than Microsoft's (SUBS-QTY-01, <see cref="CancellationWindow.Margin"/>), has not expired.
+    /// </summary>
+    public static int ReducibleQuantity(NceSubscriptionState s, DateTimeOffset now, TimeSpan margin = default) =>
+        s.Refundable.Where(d => d.AllowedUntil - margin > now).Sum(d => d.Quantity);
 
-    public static NceDecision ValidateQuantityChange(NceSubscriptionState s, int newQuantity, DateTimeOffset now)
+    public static NceDecision ValidateQuantityChange(NceSubscriptionState s, int newQuantity, DateTimeOffset now, TimeSpan margin = default)
     {
         if (!string.Equals(s.Status, "active", StringComparison.OrdinalIgnoreCase))
         {
@@ -112,26 +150,29 @@ public static class NceRules
         if (newQuantity < s.Quantity)
         {
             var reduction = s.Quantity - newQuantity;
-            var reducible = ReducibleQuantity(s, now);
+            var reducible = ReducibleQuantity(s, now, margin);
             if (reduction > reducible)
             {
-                return NceDecision.Deny($"Only {reducible} license(s) can be removed now; NCE allows reductions only within 7 days of purchase, renewal or mid-term additions.");
+                return NceDecision.Deny($"{QuantityWindowClosedCode}: Only {reducible} license(s) can be removed now; the portal allows reductions only within {CancellationWindow.MicrosoftHours - (int)margin.TotalHours} hours of a purchase, renewal or mid-term addition.");
             }
         }
         return NceDecision.Ok;
     }
 
     /// <summary>
-    /// Cancellation is allowed until the resource's <c>cancellationAllowedUntilDate</c>; <paramref name="fallbackUntil"/>
-    /// (purchase + 168 h, SUBS-NEW-01) applies only when Partner Center does not return that field.
+    /// Cancellation is allowed until the resource's <c>cancellationAllowedUntilDate</c> minus <paramref name="margin"/>
+    /// or <paramref name="portalUntil"/> (purchase + the portal window, SUBS-QTY-01), whichever comes first; either alone
+    /// when the other is unknown (<see cref="CancellationWindow"/>).
     /// </summary>
-    public static NceDecision ValidateCancellation(NceSubscriptionState s, DateTimeOffset now, DateTimeOffset? fallbackUntil = null)
+    public static NceDecision ValidateCancellation(NceSubscriptionState s, DateTimeOffset now, DateTimeOffset? portalUntil = null, TimeSpan margin = default)
     {
         if (!string.Equals(s.Status, "active", StringComparison.OrdinalIgnoreCase))
         {
             return NceDecision.Deny($"Subscription is {s.Status}; only active subscriptions can be cancelled.");
         }
-        if ((s.CancellationAllowedUntil ?? fallbackUntil) is not { } until || until <= now)
+        var fromPartnerCenter = s.CancellationAllowedUntil?.Subtract(margin);
+        var until = fromPartnerCenter is { } pc ? (portalUntil is { } p && p < pc ? p : pc) : portalUntil;
+        if (until is null || until <= now)
         {
             return NceDecision.Deny($"{CancellationWindowClosedCode}: the NCE cancellation window has closed for this subscription.");
         }

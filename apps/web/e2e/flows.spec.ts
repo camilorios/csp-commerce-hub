@@ -65,7 +65,7 @@ test("reducción fuera de la ventana de cancelación bloqueada", async ({ page, 
   const closed = page.locator("article.sub-card").filter({ has: page.getByRole("heading", { name: "Microsoft 365 Business Standard" }) });
   await expect(closed.getByText("Ventana de reducción cerrada: solo puedes subir licencias.")).toBeVisible();
   await closed.getByRole("textbox", { name: "Nueva cantidad" }).fill("20");
-  await expect(closed.getByText(/Fuera de la ventana de Microsoft solo puedes subir licencias/)).toBeVisible();
+  await expect(closed.getByText(/Pasados los 6 días solo puedes subir licencias/)).toBeVisible();
   await expect(closed.getByRole("button", { name: "Bajar a 20" })).toBeDisabled();
   // Raising is still allowed.
   await closed.getByRole("textbox", { name: "Nueva cantidad" }).fill("30");

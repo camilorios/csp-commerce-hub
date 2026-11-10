@@ -9,7 +9,7 @@ function sub(id: string, name: string, overrides: Partial<Subscription> = {}): S
     id, partnerCenterSubscriptionId: `pc-${id}`, offerId: null, offerName: name, friendlyName: null, productType: null, quantity: 10,
     status: "active", billingCycle: "monthly", termDuration: "P1Y", autoRenewEnabled: true, isTrial: false, commitmentEndDate: null,
     cancellationAllowedUntilDate: null, lastSyncedAt: "2026-11-01T00:00:00Z", missingFromSourceSince: null, minQuantity: null, maxQuantity: null,
-    unitPriceUsd: null, isTermBased: true, awaitingSubscriptionId: false, ...overrides,
+    unitPriceUsd: null, isTermBased: true, awaitingSubscriptionId: false, supportsQuantityChange: true, cancellationWindowHours: 144, ...overrides,
   };
 }
 

@@ -220,7 +220,7 @@ public class Order : Entity
 
     /// <summary>
     /// When and by whom the purchase conditions were accepted at submission (CART-TERMS-01): billing frequency, term,
-    /// licenses and the NCE 7-day cancellation window of each term line. Kept for audit.
+    /// licenses and the cancellation window of each term line (6 days in the portal since SUBS-QTY-01). Kept for audit.
     /// </summary>
     public DateTimeOffset? PurchaseTermsAcceptedAt { get; set; }
 
@@ -318,13 +318,18 @@ public class Order : Entity
 
 /// <summary>
 /// Purchase conditions the customer accepts before submitting an order with term licenses (CART-TERMS-01). NCE lets a
-/// purchase be cancelled within 7 calendar days (168 hours) with a prorated refund; after that it cannot be cancelled
-/// or reduced. Consumption offers (Azure plan) and the partner's own services have no term and need no acceptance.
+/// purchase be cancelled within 7 calendar days (168 hours) with a prorated refund; the portal closes its own window
+/// earlier, 6 days (144 hours) by default, as a safety margin (SUBS-QTY-01, <see cref="CancellationWindow"/>). After it the
+/// purchase cannot be cancelled or reduced. Consumption offers (Azure plan) and the partner's own services have no term
+/// and need no acceptance.
 /// </summary>
 public static class PurchaseTerms
 {
-    /// <summary>Bump when the conditions text in the portal changes in substance.</summary>
-    public const string Version = "nce-7d-2026-11";
+    /// <summary>
+    /// Bump when the conditions text in the portal changes in substance. <c>nce-6d-2026-11</c> (SUBS-QTY-01): the portal's
+    /// 6-day window; orders accepted before it keep <c>nce-7d-2026-11</c>.
+    /// </summary>
+    public const string Version = "nce-6d-2026-11";
 
     /// <summary>Lines that commit the customer to a term: new term licenses and license increases.</summary>
     public static bool IsTermCommitment(OrderLine line) =>

@@ -6,14 +6,14 @@ import {
 /**
  * CART-TERMS-01 and SUBS-NEW-01 against the real API and PostgreSQL (Partner Center disabled: nothing reaches Microsoft).
  * The demo seed includes a Business Premium purchase made through the portal an hour ago that Microsoft has not listed
- * yet, Business Basic inside its window (5 days left) and Business Standard past it.
+ * yet, Business Basic inside its window (4 days left in the portal: Microsoft's date − 24 h) and Business Standard past it.
  */
 test.describe.configure({ mode: "serial" });
 
 const CUSTOMER_ADMIN_OID = "de000000-0000-4000-8000-000000000011";
 const orders = `${apiUrl}/api/v1/organizations/${DEMO_ORG}/orders`;
 
-test("carrito: «¿Estás seguro de tu compra?» con las condiciones de cobro, el plazo de 7 días y aceptación obligatoria", async ({ page, request }) => {
+test("carrito: «¿Estás seguro de tu compra?» con las condiciones de cobro, el plazo de 6 días y aceptación obligatoria", async ({ page, request }) => {
   await signInAs(page, users.customerAdmin);
   await addFromCatalog(page, "Microsoft 365 Business Premium");
   await page.goto("/portal/cart");
@@ -24,13 +24,13 @@ test("carrito: «¿Estás seguro de tu compra?» con las condiciones de cobro, e
   const row = dialog.getByRole("table", { name: "Condiciones de cobro por línea" }).getByRole("row", { name: /Microsoft 365 Business Premium/ });
   await expect(row).toContainText("Pago total por adelantado"); // annual term billed annually
   await expect(row).toContainText("1 año");
-  await expect(dialog.getByRole("note")).toContainText("Puedes cancelar dentro de los 7 días (168 horas) siguientes a la compra");
+  await expect(dialog.getByRole("note")).toContainText("Puedes cancelar o reducir dentro de los 6 días (144 horas) siguientes a la compra");
   await expect(dialog.getByRole("note")).toContainText("no se puede cancelar, eliminar ni reducir");
   await expectAccessible(page, "confirmación de compra");
 
   const send = dialog.getByRole("button", { name: "Enviar pedido" });
   await expect(send).toBeDisabled();
-  await dialog.getByLabel("Confirmo la compra y acepto las condiciones de cobro y el plazo de cancelación de 7 días").check();
+  await dialog.getByLabel("Confirmo la compra y acepto las condiciones de cobro y el plazo de cancelación de 6 días").check();
   await expect(send).toBeEnabled();
   const number = await cartOrderNumber(page);
   await send.click();
@@ -71,22 +71,22 @@ test("Mis suscripciones: recién comprada con insignia de sincronización y bot�
   const premium = card("Microsoft 365 Business Premium");
   await expect(premium.getByText("Recién comprada · sincronizando con Microsoft (puede tardar hasta 4 horas)")).toBeVisible();
   await expect(premium.getByText(/^Tienes hasta el .+ para cancelar si no la necesitas\.$/)).toBeVisible();
-  await expect(premium.getByText(/^Quedan 6 días y 2[23] h$/)).toBeVisible();
+  await expect(premium.getByText(/^Quedan 5 días y 2[23] h$/)).toBeVisible();
   await expect(premium.getByText(/debe aprobarla antes del/)).toBeVisible();
   await expect(premium.getByRole("link", { name: /^ORD-/ })).toBeVisible();
   await expect(premium.getByRole("button", { name: "Cancelar suscripción" })).toBeEnabled();
 
-  // Inside the window (5 days left): enabled. Past it: disabled, with the reason.
+  // Inside the window (4 days left): enabled. Past it: disabled, with the reason.
   await expect(card("Microsoft 365 Business Basic").getByRole("button", { name: "Cancelar suscripción" })).toBeEnabled();
   const closed = card("Microsoft 365 Business Standard").getByRole("button", { name: "Cancelar suscripción" });
   await expect(closed).toBeDisabled();
-  await expect(card("Microsoft 365 Business Standard").getByText(/^Ya no se puede cancelar: el plazo de 7 días de Microsoft terminó el/)).toBeVisible();
+  await expect(card("Microsoft 365 Business Standard").getByText(/^Ya no se puede cancelar: el plazo de 6 días terminó el/)).toBeVisible();
   await expectAccessible(page, "suscripciones con compra reciente");
 
   // The cancellation goes to the cart, warning that it must be approved before the window closes.
   await premium.getByRole("button", { name: "Cancelar suscripción" }).click();
   const dialog = page.getByRole("dialog", { name: "Cancelar Microsoft 365 Business Premium" });
-  await expect(dialog.getByText(/^Debe aprobarse antes del .+\(Quedan 6 días y 2[23] h\)/)).toBeVisible();
+  await expect(dialog.getByText(/^Debe aprobarse antes del .+\(Quedan 5 días y 2[23] h\)/)).toBeVisible();
   await dialog.getByLabel("Entiendo que pierdo el acceso a estas licencias").check();
   await dialog.getByRole("button", { name: "Agregar cancelación al carrito" }).click();
   await expect(page.getByText("Cancelación agregada al carrito.")).toBeVisible();

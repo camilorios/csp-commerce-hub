@@ -329,6 +329,55 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationId}/subscriptions/{subscriptionId}/quantity-change": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionQuantityChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organizationId}/statements": {
       "get": {
         "tags": [
@@ -5623,6 +5672,14 @@
         "type": "string",
         "format": "binary"
       },
+      "SubscriptionChangeState": {
+        "enum": [
+          "PendingApproval",
+          "Applying",
+          "Applied",
+          "Failed"
+        ]
+      },
       "SubscriptionDto": {
         "required": [
           "id",
@@ -5788,6 +5845,87 @@
             "format": "date-time"
           },
           "awaitingSubscriptionId": {
+            "type": "boolean",
+            "default": false
+          },
+          "supportsQuantityChange": {
+            "type": "boolean",
+            "default": false
+          },
+          "cancellationWindowHours": {
+            "type": "integer",
+            "format": "int32",
+            "default": 144
+          },
+          "quantityChange": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SubscriptionQuantityChangeDto"
+              }
+            ]
+          }
+        }
+      },
+      "SubscriptionQuantityChangeDto": {
+        "required": [
+          "orderId",
+          "orderNumber",
+          "orderStatus",
+          "previousQuantity",
+          "newQuantity",
+          "state",
+          "code",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderStatus": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "previousQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SubscriptionChangeState"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubscriptionQuantityChangeRequest": {
+        "required": [
+          "newQuantity"
+        ],
+        "type": "object",
+        "properties": {
+          "newQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acceptPurchaseTerms": {
             "type": "boolean",
             "default": false
           }

@@ -17,10 +17,14 @@ public sealed record SubscriptionDto(
     DateTimeOffset? CommitmentEndDate, DateTimeOffset? CancellationAllowedUntilDate, DateTimeOffset LastSyncedAt,
     DateTimeOffset? MissingFromSourceSince, int? MinQuantity = null, int? MaxQuantity = null, decimal? UnitPriceUsd = null,
     // SUBS-NEW-01: bought through the portal (order and purchase time), still waiting for Microsoft's listing, and the
-    // effective end of the cancellation window (Partner Center's date, or purchase + 168 h). Null when not applicable.
+    // effective end of the portal's cancellation window (SUBS-QTY-01: Partner Center's date − margin, capped at
+    // purchase + 144 h). Null when not applicable.
     Guid? SourceOrderId = null, string? SourceOrderNumber = null, DateTimeOffset? PurchasedAt = null,
     DateTimeOffset? PendingSourceSince = null, bool IsTermBased = false, DateTimeOffset? CancelAllowedUntil = null,
-    bool AwaitingSubscriptionId = false);
+    bool AwaitingSubscriptionId = false,
+    // SUBS-QTY-01: whether its licenses can be changed from the portal, the portal's window in hours, and the latest change.
+    bool SupportsQuantityChange = false, int CancellationWindowHours = CancellationWindow.DefaultPortalHours,
+    Marketplace.SubscriptionQuantityChangeDto? QuantityChange = null);
 
 /// <summary>A purchasable combination for building a catalog item: SKU + availability + term + billing cycle.</summary>
 public sealed record ProductOfferDto(
@@ -150,11 +154,15 @@ public static class PartnerCenterEndpoints
         var state = NceSubscriptionState.FromResource(
             await client.GetSubscriptionResourceAsync(tenant, sub.PartnerCenterSubscriptionId, http.TraceIdentifier, ct));
         var now = clock.GetUtcNow();
-        return Results.Ok(new RefundableDto(state.Quantity, NceRules.ReducibleQuantity(state, now),
-            state.Refundable.Where(d => d.AllowedUntil > now).OrderBy(d => d.AllowedUntil).ToList()));
+        // SUBS-QTY-01: each window closes the same margin earlier than Microsoft's (6 days instead of 7 by default).
+        var margin = CancellationWindow.Margin(options.Value.Writes.CancellationWindow);
+        return Results.Ok(new RefundableDto(state.Quantity, NceRules.ReducibleQuantity(state, now, margin),
+            state.Refundable.Where(d => d.AllowedUntil - margin > now).OrderBy(d => d.AllowedUntil)
+                .Select(d => d with { AllowedUntil = d.AllowedUntil - margin }).ToList()));
     }
 
-    private static async Task<IResult> ListSubscriptionsAsync(Guid id, AppDbContext db, Marketplace.PricingService pricing, CancellationToken ct)
+    private static async Task<IResult> ListSubscriptionsAsync(
+        Guid id, AppDbContext db, Marketplace.PricingService pricing, IOptions<PartnerCenterOptions> options, TimeProvider clock, CancellationToken ct)
     {
         // Organization visibility check first so another tenant's ID yields 404, not an empty list.
         if (!await db.Organizations.AnyAsync(o => o.Id == id, ct))
@@ -176,6 +184,8 @@ public static class PartnerCenterEndpoints
         var orderIds = subs.Where(s => s.SourceOrderId != null).Select(s => s.SourceOrderId!.Value).Distinct().ToList();
         var orderNumbers = orderIds.Count == 0 ? []
             : await db.Orders.AsNoTracking().Where(o => orderIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number, ct);
+        var window = options.Value.Writes.CancellationWindow;
+        var changes = await Marketplace.SubscriptionChangeRules.LatestChangesAsync(db, id, subs.ToDictionary(s => s.Id, s => s.Quantity), clock.GetUtcNow(), ct);
         var items = subs.Select(s =>
         {
             var parts = s.OfferId?.Split(':') ?? [];
@@ -187,7 +197,9 @@ public static class PartnerCenterEndpoints
                 s.CancellationAllowedUntilDate, s.LastSyncedAt, s.MissingFromSourceSince, item?.MinQuantity, item?.MaxQuantity,
                 item is null ? null : Marketplace.Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id)),
                 s.SourceOrderId, s.SourceOrderId is { } o ? orderNumbers.GetValueOrDefault(o) : null, s.PurchasedAt,
-                s.PendingSourceSince, s.IsTermBased, s.CancelAllowedUntil, s.HasPlaceholderId);
+                s.PendingSourceSince, s.IsTermBased, s.CancelAllowedUntil(window), s.HasPlaceholderId,
+                Marketplace.SubscriptionChangeRules.SupportsQuantity(s, item), options.Value.Writes.CancellationWindowHours,
+                changes.GetValueOrDefault(s.Id));
         }).ToList();
         return Results.Ok(items);
     }

@@ -26,7 +26,7 @@ public sealed record OrderUseCaseResult(OrderUseCaseOutcome Outcome, Order? Orde
 
     public static OrderUseCaseResult Ok(Order order) => new(OrderUseCaseOutcome.Ok, order);
 
-    public static OrderUseCaseResult Conflict(string title) => new(OrderUseCaseOutcome.Conflict, Message: title);
+    public static OrderUseCaseResult Conflict(string title, string? code = null) => new(OrderUseCaseOutcome.Conflict, Message: title, Code: code);
 
     public static OrderUseCaseResult Invalid(string field, string message, string? code = null) =>
         new(OrderUseCaseOutcome.Invalid, Field: field, Message: message, Code: code);
@@ -80,86 +80,12 @@ public sealed class AddOrderLineHandler(
         }
         else if (request.SubscriptionId is { } subscriptionId)
         {
-            var sub = await db.CustomerSubscriptions.FirstOrDefaultAsync(s => s.Id == subscriptionId && s.OrganizationId == organizationId, ct);
-            if (sub is null || sub.MissingFromSourceSince is not null || !string.Equals(sub.Status, "active", StringComparison.OrdinalIgnoreCase))
+            var built = await BuildSubscriptionLineAsync(organizationId, order, subscriptionId, request.NewQuantity, request.Cancel, traceId, ct);
+            if (built.Error is { } error)
             {
-                return OrderUseCaseResult.Invalid("subscriptionId", "Subscription not found or not active.");
+                return error;
             }
-            if (sub.HasPlaceholderId)
-            {
-                // Just bought: Partner Center has not returned the subscription ID, so nothing can be sent for it yet.
-                return OrderUseCaseResult.Invalid("subscriptionId",
-                    "Microsoft has not listed this subscription yet (it can take up to 4 hours); try again once it is synced.",
-                    NceRules.SubscriptionNotYetSyncedCode);
-            }
-            var item = await FindCatalogItemForSubscriptionAsync(db, sub, ct);
-            if (item is null)
-            {
-                return OrderUseCaseResult.Invalid("subscriptionId", "No catalog item is mapped to this subscription's offer.");
-            }
-            if (order.Lines.Any(l => !l.IsDeleted && l.TargetSubscriptionId == sub.Id))
-            {
-                return OrderUseCaseResult.Conflict("This order already changes that subscription.");
-            }
-            if (request.Cancel)
-            {
-                // NCE pre-check (Partner Center's cancellationAllowedUntilDate, or purchase + 168 h for a portal purchase
-                // not listed yet); re-validated against the live subscription at approval and provisioning.
-                if (!(sub.CancelAllowedUntil > clock.GetUtcNow()))
-                {
-                    return OrderUseCaseResult.Invalid("cancel", "The NCE cancellation window has closed for this subscription.",
-                        NceRules.CancellationWindowClosedCode);
-                }
-                var cancelUnit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
-                line = new OrderLine
-                {
-                    Kind = OrderLineKind.Cancellation,
-                    CatalogItemId = item.Id,
-                    TargetSubscriptionId = sub.Id,
-                    Quantity = 0,
-                    PreviousQuantity = sub.Quantity,
-                    UnitPriceUsd = cancelUnit,
-                    LineTotalUsd = -cancelUnit * sub.Quantity,
-                };
-            }
-            else
-            {
-                var newQuantity = request.NewQuantity ?? 0;
-                if (newQuantity == sub.Quantity || newQuantity < item.MinQuantity || newQuantity > item.MaxQuantity)
-                {
-                    return OrderUseCaseResult.Invalid("newQuantity", $"New quantity must differ from {sub.Quantity} and be between {item.MinQuantity} and {item.MaxQuantity}.");
-                }
-                // NCE pre-check: inside the general cancellation window any reduction is allowed; after it, only licenses
-                // added recently (each with its own refundable window) can be removed, read live. Re-validated at provisioning.
-                if (newQuantity < sub.Quantity && !(sub.CancellationAllowedUntilDate > clock.GetUtcNow()))
-                {
-                    var tenant = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.PartnerCenterTenantId).SingleAsync(ct);
-                    if (!pcOptions.Value.Enabled || tenant is null)
-                    {
-                        return OrderUseCaseResult.Invalid("newQuantity", "Quantity reductions are only allowed within the subscription's cancellation window.");
-                    }
-                    var state = NceSubscriptionState.FromResource(
-                        await partnerCenter.GetSubscriptionResourceAsync(tenant.Value, sub.PartnerCenterSubscriptionId, traceId, ct));
-                    var reducible = NceRules.ReducibleQuantity(state, clock.GetUtcNow());
-                    if (sub.Quantity - newQuantity > reducible)
-                    {
-                        return OrderUseCaseResult.Invalid("newQuantity", reducible == 0
-                            ? "The cancellation window has closed and no recently added licenses can be removed."
-                            : $"Only {reducible} recently added licenses can still be removed (minimum quantity {sub.Quantity - reducible}).");
-                    }
-                }
-                var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
-                line = new OrderLine
-                {
-                    Kind = OrderLineKind.QuantityChange,
-                    CatalogItemId = item.Id,
-                    TargetSubscriptionId = sub.Id,
-                    Quantity = newQuantity,
-                    PreviousQuantity = sub.Quantity,
-                    UnitPriceUsd = unit,
-                    LineTotalUsd = unit * (newQuantity - sub.Quantity),
-                };
-            }
+            line = built.Line!;
         }
         else
         {
@@ -172,6 +98,111 @@ public sealed class AddOrderLineHandler(
         order.TotalUsd = order.Lines.Where(l => !l.IsDeleted).Sum(l => l.LineTotalUsd);
         await db.SaveChangesAsync(ct);
         return OrderUseCaseResult.Ok(order);
+    }
+
+    /// <summary>
+    /// The quantity change or cancellation line of an existing subscription, with the NCE rules (SUBS-NEW-01, SUBS-QTY-01):
+    /// active and synced subscription, a license offer, no other open change, the plan's quantity range (at least 1),
+    /// and reductions or cancellations only within the portal's window. Shared by the cart and by "Mis suscripciones".
+    /// </summary>
+    internal async Task<(OrderLine? Line, OrderUseCaseResult? Error)> BuildSubscriptionLineAsync(
+        Guid organizationId, Order order, Guid subscriptionId, int? requestedQuantity, bool cancel, string traceId, CancellationToken ct)
+    {
+        var sub = await db.CustomerSubscriptions.FirstOrDefaultAsync(s => s.Id == subscriptionId && s.OrganizationId == organizationId, ct);
+        if (sub is null || !SubscriptionChangeRules.IsActive(sub))
+        {
+            return (null, OrderUseCaseResult.Invalid("subscriptionId", "Subscription not found or not active.",
+                sub is null ? null : NceRules.QuantityNotActiveCode));
+        }
+        if (sub.HasPlaceholderId)
+        {
+            // Just bought: Partner Center has not returned the subscription ID, so nothing can be sent for it yet.
+            return (null, OrderUseCaseResult.Invalid("subscriptionId",
+                "Microsoft has not listed this subscription yet (it can take up to 4 hours); try again once it is synced.",
+                NceRules.SubscriptionNotYetSyncedCode));
+        }
+        var item = await FindCatalogItemForSubscriptionAsync(db, sub, ct);
+        if (item is null)
+        {
+            return (null, OrderUseCaseResult.Invalid("subscriptionId", "No catalog item is mapped to this subscription's offer.",
+                cancel ? null : NceRules.QuantityNotSupportedCode));
+        }
+        if (order.Lines.Any(l => !l.IsDeleted && l.TargetSubscriptionId == sub.Id))
+        {
+            return (null, OrderUseCaseResult.Conflict("This order already changes that subscription.", NceRules.QuantityChangePendingCode));
+        }
+        if (await SubscriptionChangeRules.HasPendingChangeAsync(db, sub.Id, order.Id, ct))
+        {
+            return (null, OrderUseCaseResult.Conflict(
+                "Another change of this subscription is still pending approval or being applied; wait until it finishes.",
+                NceRules.QuantityChangePendingCode));
+        }
+        var now = clock.GetUtcNow();
+        var prices = await pricing.CustomerPricesAsync(organizationId, ct);
+        var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
+        if (cancel)
+        {
+            // NCE pre-check (the portal's window: Partner Center's cancellationAllowedUntilDate − margin, or purchase + 144 h);
+            // re-validated at submission, approval and against the live subscription at provisioning.
+            if (!(sub.CancelAllowedUntil(pcOptions.Value.Writes.CancellationWindow) > now))
+            {
+                return (null, OrderUseCaseResult.Invalid("cancel", "The NCE cancellation window has closed for this subscription.",
+                    NceRules.CancellationWindowClosedCode));
+            }
+            return (new OrderLine
+            {
+                Kind = OrderLineKind.Cancellation,
+                CatalogItemId = item.Id,
+                TargetSubscriptionId = sub.Id,
+                Quantity = 0,
+                PreviousQuantity = sub.Quantity,
+                UnitPriceUsd = unit,
+                LineTotalUsd = -unit * sub.Quantity,
+            }, null);
+        }
+
+        if (!SubscriptionChangeRules.SupportsQuantity(sub, item))
+        {
+            return (null, OrderUseCaseResult.Invalid("newQuantity", "The licenses of this subscription cannot be changed in the portal.",
+                NceRules.QuantityNotSupportedCode));
+        }
+        if (sub.IsTrial)
+        {
+            return (null, OrderUseCaseResult.Invalid("newQuantity", "Trial subscriptions cannot change quantity.", NceRules.QuantityNotActiveCode));
+        }
+        var newQuantity = requestedQuantity ?? 0;
+        var range = $"New quantity must differ from {sub.Quantity} and be between {Math.Max(1, item.MinQuantity)} and {item.MaxQuantity}.";
+        if (newQuantity == sub.Quantity)
+        {
+            return (null, OrderUseCaseResult.Invalid("newQuantity", range, NceRules.QuantityUnchangedCode));
+        }
+        if (newQuantity < 1 || newQuantity < item.MinQuantity)
+        {
+            // Bringing a subscription to 0 is a cancellation (Cancelar), with its own window and confirmation.
+            return (null, OrderUseCaseResult.Invalid("newQuantity", range, NceRules.QuantityBelowMinimumCode));
+        }
+        if (newQuantity > item.MaxQuantity)
+        {
+            return (null, OrderUseCaseResult.Invalid("newQuantity", range, NceRules.QuantityAboveMaximumCode));
+        }
+        // NCE pre-check: inside the portal's window any reduction is allowed; after it, only licenses added recently (each
+        // with its own refundable window, minus the same margin) can be removed, read live. Re-validated at approval and
+        // provisioning.
+        if (newQuantity < sub.Quantity &&
+            await SubscriptionChangeRules.ReductionRefusalAsync(db, partnerCenter, pcOptions.Value, sub, sub.Quantity - newQuantity, now, traceId, ct) is { } refusal)
+        {
+            return (null, OrderUseCaseResult.Invalid("newQuantity", refusal.Message, refusal.Code));
+        }
+        return (new OrderLine
+        {
+            Kind = OrderLineKind.QuantityChange,
+            CatalogItemId = item.Id,
+            TargetSubscriptionId = sub.Id,
+            Quantity = newQuantity,
+            PreviousQuantity = sub.Quantity,
+            UnitPriceUsd = unit,
+            LineTotalUsd = unit * (newQuantity - sub.Quantity),
+        }, null);
     }
 
     /// <summary>Catalog item of a subscription's exact offer (offer IDs are "{productId}:{skuId}:{availabilityId}"): product, SKU and availability or term/billing cycle.</summary>

@@ -133,6 +133,7 @@ app.MapPriceListEndpoints();
 app.MapUseCaseEndpoints();
 app.MapQuoteEndpoints();
 app.MapOrderEndpoints();
+app.MapSubscriptionChangeEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();
 app.MapMeEndpoints();

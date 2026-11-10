@@ -18,8 +18,8 @@ Se evalúan justo antes de escribir, sobre el **recurso vivo** de Partner Center
 
 - **Compra**: el mapeo debe estar completo (producto, SKU y disponibilidad); combinaciones de término y ciclo válidas: P1M→mensual; P1Y→mensual/anual; P3Y→mensual/anual/trienal. La cantidad debe estar en el rango del ítem.
 - **Aumento**: suscripción activa y que no sea de prueba.
-- **Reducción**: solo hasta la `refundableQuantity` cuyo `allowedUntilDateTime` siga vigente. Así se cubre la regla de 7 días desde la compra, la renovación o las altas a mitad de término.
-- **Cancelación**: suscripción activa y `cancellationAllowedUntilDate` posterior a ahora.
+- **Reducción**: solo hasta la `refundableQuantity` cuyo `allowedUntilDateTime` − margen siga vigente (SUBS-QTY-01: el portal cierra 24 h antes que Microsoft). Así se cubre la regla de los 6 días del portal (7 de Microsoft) desde la compra, la renovación o las altas a mitad de término. Nunca por debajo de 1.
+- **Cancelación**: suscripción activa y plazo del portal posterior a ahora (ver «Plazo de 6 días»).
 - Partner Center tiene la última palabra (p. ej. el error 800090 al reducir); estas comprobaciones evitan enviar peticiones que se sabe que fallarán.
 
 ## Compuertas de seguridad (en capas)
@@ -49,7 +49,7 @@ Se evalúan justo antes de escribir, sobre el **recurso vivo** de Partner Center
 ## Portal
 
 - **Detalle del pedido**: panel *Aprovisionamiento en Microsoft* con "Simular (sin cambios)" y "Aprovisionar en Microsoft". El botón real exige escribir el número del pedido. Incluye el registro de operaciones con su payload.
-- **Suscripciones**: botón "Solicitar cancelación", visible mientras la ventana de cancelación esté abierta.
+- **Suscripciones**: botón "Cancelar suscripción", habilitado mientras el plazo de 6 días esté abierto, y selector de licencias con confirmación (SUBS-QTY-01).
 
 ## Pruebas (98 API / 17 web)
 
@@ -138,7 +138,26 @@ Bicep: parámetro `partnerCenterAutoProvision` (bool, `false`) → `PartnerCente
 - **Aceptación de condiciones**: `POST …/orders/{id}/submit` con licencias de término (nuevas o aumentos) exige `acceptPurchaseTerms: true`; el pedido guarda `PurchaseTermsAcceptedAt/By/Version`. Sin aceptación: 400 `order-purchase-terms-required`. Azure plan, cancelaciones y reducciones no la requieren.
 - **Visibles de inmediato**: al terminar el checkout, `PurchasedSubscriptions.RecordAsync` crea la suscripción local desde el pedido (`PendingSourceSince`, `PurchasedAt`, `SourceOrderId/LineId`, `PartnerCenterOrderId`) con el `subscriptionId` de la respuesta; si no llegó, usa `pending:<orderId>` y la sincronización la concilia por `orderId`. Microsoft puede tardar hasta 4 horas en listarla.
 - **Confirmación**: `PendingSubscriptionWorker` lee por ID (GET, solo lectura) las compras pendientes cada `PartnerCenter:PendingSubscriptionCheckInterval` (10 min) y la sincronización de suscripciones también las confirma. Durante 24 h una compra no listada no se marca como «No encontrada en Microsoft».
-- **Ventana de cancelación**: `cancellationAllowedUntilDate` de Partner Center es la fuente de verdad; si falta, compra + 168 h (`CustomerSubscription.CancelAllowedUntil`). Se valida al agregar al carrito, enviar, aprobar (cliente y partner), aprovisionar a mano y, sobre el recurso vivo, al aprovisionar. Fuera de plazo: `subscription-cancel-window-closed`. Sin ID aún: `subscription-not-yet-synced`. La cancelación es un PATCH del recurso completo con `status: "deleted"` y pasa por `ProvisioningGate` como cualquier escritura.
+- **Ventana de cancelación**: desde SUBS-QTY-01 es el plazo de 6 días del portal (ver abajo); antes, `cancellationAllowedUntilDate` o compra + 168 h. Se valida al agregar al carrito, enviar, aprobar (cliente y partner), aprovisionar a mano y, sobre el recurso vivo, al aprovisionar. Fuera de plazo: `subscription-cancel-window-closed`. Sin ID aún: `subscription-not-yet-synced`. La cancelación es un PATCH del recurso completo con `status: "deleted"` y pasa por `ProvisioningGate` como cualquier escritura.
+
+## Plazo de 6 días (SUBS-QTY-01)
+
+Microsoft permite cancelar o reducir durante 7 días (168 h) tras la compra, la renovación o una alta. El portal cierra antes, a las **144 h** (`PartnerCenter:Writes:CancellationWindowHours`, 1–168), para que una solicitud aprobada al final del plazo todavía llegue a Partner Center a tiempo.
+
+- **Regla** (`CancellationWindow.Deadline`): `plazo = min(cancellationAllowedUntilDate − margen, compra por el portal + ventana)`, con `margen = 168 h − ventana` (24 h por defecto). Si Partner Center no da fecha, cuenta solo la compra; si la suscripción no se compró por el portal, solo la fecha de Partner Center. Sin término (Azure plan): sin plazo. Ejemplos: compra a las 10:00 del día 1 → cierre a las 10:00 del día 7; renovación con `cancellationAllowedUntilDate` el día 20 a las 12:00 → cierre el día 19 a las 12:00.
+- Las altas recientes (`refundableQuantity.details`) usan el mismo margen sobre su `allowedUntilDateTime`.
+- Se comprueba al agregar al carrito, al enviar, en cada aprobación (la aprobación debe ocurrir antes del cierre), al aprovisionar a mano y sobre el recurso vivo al aprovisionar. Códigos: `subscription-cancel-window-closed` y `subscription-quantity-window-closed`.
+- La versión de condiciones aceptadas pasa a `nce-6d-2026-11`.
+
+## Cambio de licencias desde «Mis suscripciones» (SUBS-QTY-01)
+
+1. El cliente elige la nueva cantidad y confirma (aumento: acepta las condiciones de compra; reducción: confirma las licencias que quedan).
+2. `POST /api/v1/organizations/{org}/subscriptions/{sub}/quantity-change` crea un pedido con **una línea `QuantityChange`** (las mismas reglas que el carrito) y lo envía en el mismo guardado: `PendingPartnerReview` si lo pide un administrador del cliente, `PendingCustomerApproval` si lo pide un usuario.
+3. El partner lo aprueba. Con `AutoProvision` y todas las guardas (modo `Live`, allowlist, atestación, corte de activación, antigüedad ≤ `AutoProvisionMaxOrderAgeHours`), la aprobación guarda la operación y la encola; si falta alguna, queda «Aprobado» para el aprovisionamiento manual.
+4. `ProvisioningService` lee el recurso vivo, exige que la cantidad viva sea la aprobada como base (si cambió, falla sin escribir), valida con `NceRules` y envía el **PATCH del recurso completo con `quantity`** (`MS-RequestId` = la operación). 200 → `Succeeded` y `customer_subscriptions.Quantity` se actualiza; 202 → `Accepted`; 5xx/408/red → `NeedsReconciliation` sin reintento ciego.
+5. La tarjeta muestra el estado (`quantityChange`): `PendingApproval`, `Applying`, `Applied` o `Failed` con `code` (`subscription-quantity-apply-failed`, `-needs-reconciliation`, `-rejected`).
+
+Reglas: aumento siempre (activa, no de prueba); reducción solo dentro del plazo o de altas recientes; mínimo 1 (`-below-minimum`); máximo del plan (`-above-maximum`); distinta de la actual (`-unchanged`); sin otro cambio abierto (`-change-pending`: pendiente, aprobado, aplicándose, 202 sin reflejar o por conciliar); solo licencias NCE mapeadas (`-not-supported`); sincronizada (`subscription-not-yet-synced`). Partner Center sigue teniendo la última palabra.
 
 ## Pendiente
 

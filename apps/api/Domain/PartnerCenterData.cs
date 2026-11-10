@@ -54,8 +54,8 @@ public class CustomerSubscription : Entity
     /// <summary>Partner Center did not return a subscription ID yet: it cannot be read or changed until it is listed.</summary>
     public bool HasPlaceholderId => PartnerCenterSubscriptionId.StartsWith(PlaceholderIdPrefix, StringComparison.Ordinal);
 
-    /// <summary>NCE cancellation window used when Partner Center does not give <c>cancellationAllowedUntilDate</c>: 7 calendar days.</summary>
-    public static readonly TimeSpan NceCancellationWindow = TimeSpan.FromHours(168);
+    /// <summary>Microsoft's NCE cancellation window: 7 calendar days (168 hours) after a purchase, renewal or addition.</summary>
+    public static readonly TimeSpan NceCancellationWindow = TimeSpan.FromHours(CancellationWindow.MicrosoftHours);
 
     /// <summary>
     /// Term subscriptions (licenses) have a cancellation window; consumption offers such as Azure plan have no term.
@@ -64,12 +64,50 @@ public class CustomerSubscription : Entity
         !string.Equals(ProductType, "Azure", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Until when the subscription can be cancelled: Partner Center's <c>cancellationAllowedUntilDate</c> (source of
-    /// truth); otherwise, for a term purchase made through the portal, the purchase time plus 168 hours. Null for offers
-    /// without a term (Azure plan, which Partner Center gives no date for) or when nothing is known.
+    /// SUBS-QTY-01: until when the portal lets this subscription be cancelled or reduced (see
+    /// <see cref="CancellationWindow.Deadline"/>): the earlier of Partner Center's <c>cancellationAllowedUntilDate</c> minus
+    /// the safety margin and, for a term purchase made through the portal, the purchase time plus the portal window
+    /// (<paramref name="portalWindow"/>, 144 hours by default). Null for offers without a term (Azure plan) or when nothing is known.
     /// </summary>
-    public DateTimeOffset? CancelAllowedUntil =>
-        CancellationAllowedUntilDate ?? (IsTermBased ? PurchasedAt?.Add(NceCancellationWindow) : null);
+    public DateTimeOffset? CancelAllowedUntil(TimeSpan portalWindow) =>
+        CancellationWindow.Deadline(CancellationAllowedUntilDate, PurchasedAt, IsTermBased, portalWindow);
+}
+
+/// <summary>
+/// SUBS-QTY-01: the portal's own deadline to cancel or reduce a term subscription. Microsoft allows 7 days (168 h); the
+/// portal closes earlier (PartnerCenter:Writes:CancellationWindowHours, 144 h = 6 days by default) so a request approved
+/// on the last day still reaches Partner Center before Microsoft's window closes.
+/// Rule: deadline = min(Partner Center's cancellationAllowedUntilDate − margin, purchase + portal window), where
+/// margin = 168 h − portal window; either term alone when the other is unknown.
+/// </summary>
+public static class CancellationWindow
+{
+    public const int MicrosoftHours = 168;
+
+    public const int DefaultPortalHours = 144;
+
+    public static readonly TimeSpan DefaultPortal = TimeSpan.FromHours(DefaultPortalHours);
+
+    /// <summary>How much earlier than Microsoft the portal closes: 168 h minus the portal window (24 h by default), never negative.</summary>
+    public static TimeSpan Margin(TimeSpan portalWindow)
+    {
+        var margin = TimeSpan.FromHours(MicrosoftHours) - portalWindow;
+        return margin > TimeSpan.Zero ? margin : TimeSpan.Zero;
+    }
+
+    /// <param name="partnerCenterUntil">Partner Center's <c>cancellationAllowedUntilDate</c> (Microsoft's own deadline).</param>
+    /// <param name="purchasedAt">When the portal bought it; null for subscriptions only mirrored from Partner Center.</param>
+    /// <param name="isTermBased">Only term subscriptions get the purchase-based deadline.</param>
+    public static DateTimeOffset? Deadline(DateTimeOffset? partnerCenterUntil, DateTimeOffset? purchasedAt, bool isTermBased, TimeSpan portalWindow)
+    {
+        var own = isTermBased ? purchasedAt?.Add(portalWindow) : null;
+        var fromPartnerCenter = partnerCenterUntil?.Subtract(Margin(portalWindow));
+        if (fromPartnerCenter is not { } pc)
+        {
+            return own;
+        }
+        return own is { } o && o < pc ? o : pc;
+    }
 }
 
 /// <summary>

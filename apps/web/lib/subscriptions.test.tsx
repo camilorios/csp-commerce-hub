@@ -4,7 +4,7 @@ import { order } from "../test/fixtures";
 import { render, renderHook } from "../test/intl";
 import { ApiError, createApi, orderErrorKey } from "./api";
 import { useErrorMessage } from "./i18n";
-import { billingFrequency, cancelWindow, isSyncing, isTermCommitment, NCE_CANCEL_WINDOW_MS, remainingParts, termLines } from "./subscriptions";
+import { billingFrequency, cancelWindow, isSyncing, isTermCommitment, minimumQuantity, PORTAL_CANCEL_WINDOW_MS, quantityChangeCheck, remainingParts, termLines } from "./subscriptions";
 import type { Order, Subscription } from "./types";
 
 const NOW = new Date("2026-11-09T16:00:00Z");
@@ -15,22 +15,22 @@ export function subscription(overrides: Partial<Subscription> = {}): Subscriptio
     quantity: 1, status: "active", billingCycle: "monthly", termDuration: "P1Y", autoRenewEnabled: true, isTrial: false, commitmentEndDate: null,
     cancellationAllowedUntilDate: null, lastSyncedAt: NOW.toISOString(), missingFromSourceSince: null, minQuantity: null, maxQuantity: null,
     unitPriceUsd: null, sourceOrderId: null, sourceOrderNumber: null, purchasedAt: null, pendingSourceSince: null, isTermBased: true,
-    cancelAllowedUntil: null, awaitingSubscriptionId: false, ...overrides,
+    cancelAllowedUntil: null, awaitingSubscriptionId: false, supportsQuantityChange: true, cancellationWindowHours: 144, quantityChange: null, ...overrides,
   };
 }
 
 describe("cancellation window (SUBS-NEW-01)", () => {
-  it("uses the API's effective date (Partner Center's, or purchase + 168 h)", () => {
+  it("uses the API's effective date (Partner Center's − 24 h, capped at purchase + 144 h)", () => {
     const until = new Date(NOW.getTime() + 3 * 3600_000).toISOString();
     expect(cancelWindow(subscription({ cancelAllowedUntil: until }), NOW)).toEqual({ state: "open", until: new Date(until), remainingMs: 3 * 3600_000 });
     expect(cancelWindow(subscription({ cancelAllowedUntil: new Date(NOW.getTime() - 1).toISOString() }), NOW).state).toBe("closed");
   });
 
-  it("falls back to purchase + 168 hours when no date came from the API", () => {
+  it("falls back to purchase + 144 hours (the portal's 6 days) when no date came from the API", () => {
     const purchasedAt = new Date(NOW.getTime() - 3600_000).toISOString();
     const window = cancelWindow(subscription({ purchasedAt }), NOW);
-    expect(window).toMatchObject({ state: "open", remainingMs: NCE_CANCEL_WINDOW_MS - 3600_000 });
-    expect(cancelWindow(subscription({ purchasedAt: new Date(NOW.getTime() - NCE_CANCEL_WINDOW_MS - 1).toISOString() }), NOW).state).toBe("closed");
+    expect(window).toMatchObject({ state: "open", remainingMs: PORTAL_CANCEL_WINDOW_MS - 3600_000 });
+    expect(cancelWindow(subscription({ purchasedAt: new Date(NOW.getTime() - PORTAL_CANCEL_WINDOW_MS - 1).toISOString() }), NOW).state).toBe("closed");
   });
 
   it("has no window for Azure plan (no term) and waits while Microsoft has not returned the ID", () => {
@@ -87,8 +87,8 @@ describe("purchase conditions (CART-TERMS-01)", () => {
 
     expect(orderErrorKey("subscription-cancel-window-closed")).toBe("cancelWindowClosed");
     expect(orderErrorKey("something-else")).toBeNull();
-    expect(es(problem("subscription-cancel-window-closed"))).toContain("El plazo de 7 días para cancelar esta suscripción ya terminó");
-    expect(en(problem("subscription-cancel-window-closed"))).toContain("The 7-day period to cancel this subscription has ended");
+    expect(es(problem("subscription-cancel-window-closed"))).toContain("El plazo de 6 días para cancelar esta suscripción ya terminó");
+    expect(en(problem("subscription-cancel-window-closed"))).toContain("The 6-day period to cancel this subscription has ended");
     expect(es(problem("order-purchase-terms-required"))).toContain("debes aceptar las condiciones de cobro");
     expect(en(problem("subscription-not-yet-synced", 400))).toContain("Microsoft hasn't confirmed this subscription yet");
   });
@@ -96,7 +96,8 @@ describe("purchase conditions (CART-TERMS-01)", () => {
 
 // ---- Pages --------------------------------------------------------------------------------------------------------------
 
-const api = { submit: vi.fn(), requestCancellation: vi.fn(), myDraft: vi.fn(), refundable: vi.fn() };
+const api = { submit: vi.fn(), requestCancellation: vi.fn(), myDraft: vi.fn(), refundable: vi.fn(), changeSubscriptionQuantity: vi.fn() };
+const invalidateSubscriptions = vi.fn(async () => {});
 let draft: Order | null = null;
 let subs: Subscription[] = [];
 vi.mock("./session", () => ({
@@ -107,6 +108,7 @@ vi.mock("./queries", () => ({
   useDraft: () => ({ data: draft, error: null, loading: false, reload: () => {} }),
   useCartCache: () => ({ set: () => {}, invalidate: async () => {} }),
   useSubscriptions: () => ({ data: subs, error: null, loading: false, reload: () => {} }),
+  useSubscriptionsCache: () => ({ invalidate: invalidateSubscriptions }),
 }));
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), ensureDraft: async () => ({ id: "d1", organizationId: "o" }) }));
 
@@ -124,7 +126,7 @@ describe("cart confirmation (CART-TERMS-01)", () => {
     });
   });
 
-  it("asks '¿Estás seguro de tu compra?' with each line's conditions and the 7-day notice, and requires the checkbox", async () => {
+  it("asks '¿Estás seguro de tu compra?' with each line's conditions and the 6-day notice, and requires the checkbox", async () => {
     render(<CartPage />);
     fireEvent.click(screen.getByRole("button", { name: "Revisar y enviar" }));
     const dialog = screen.getByRole("dialog", { name: "¿Estás seguro de tu compra?" });
@@ -135,14 +137,14 @@ describe("cart confirmation (CART-TERMS-01)", () => {
     expect(e5).toHaveTextContent("Pago total por adelantado");
     expect(e5).toHaveTextContent("1 año");
     expect(within(table).getByRole("row", { name: /Enterprise Mobility/ })).toHaveTextContent(/1.*Mensual.*1 mes/);
-    expect(within(dialog).getByRole("note")).toHaveTextContent("Período de gracia de 7 días para cancelar");
-    expect(within(dialog).getByRole("note")).toHaveTextContent("Puedes cancelar dentro de los 7 días (168 horas) siguientes a la compra");
+    expect(within(dialog).getByRole("note")).toHaveTextContent("Período de gracia de 6 días para cancelar");
+    expect(within(dialog).getByRole("note")).toHaveTextContent("Puedes cancelar o reducir dentro de los 6 días (144 horas) siguientes a la compra");
     expect(within(dialog).getByRole("note")).toHaveTextContent("no se puede cancelar, eliminar ni reducir");
     expect(dialog).not.toHaveTextContent(/hábiles|sin ningún cargo/);
 
     const send = within(dialog).getByRole("button", { name: "Enviar pedido" });
     expect(send).toBeDisabled();
-    fireEvent.click(within(dialog).getByLabelText(/Confirmo la compra y acepto las condiciones de cobro y el plazo de cancelación de 7 días/));
+    fireEvent.click(within(dialog).getByLabelText(/Confirmo la compra y acepto las condiciones de cobro y el plazo de cancelación de 6 días/));
     expect(send).toBeEnabled();
     fireEvent.click(send);
 
@@ -153,7 +155,7 @@ describe("cart confirmation (CART-TERMS-01)", () => {
     render(<CartPage />, { language: "en" });
     fireEvent.click(screen.getByRole("button", { name: "Review and submit" }));
     const dialog = screen.getByRole("dialog", { name: "Are you sure about your purchase?" });
-    expect(within(dialog).getByRole("note")).toHaveTextContent("You can cancel within 7 days (168 hours) of the purchase");
+    expect(within(dialog).getByRole("note")).toHaveTextContent("You can cancel or reduce within 6 days (144 hours) of the purchase");
     expect(within(dialog).getByRole("row", { name: /Microsoft 365 E5/ })).toHaveTextContent("Paid in full upfront");
   });
 });
@@ -164,7 +166,7 @@ describe("Mis suscripciones: new purchases and the cancel button (SUBS-NEW-01)",
     subs = [
       subscription({
         id: "new", offerName: "Microsoft 365 E5", purchasedAt, pendingSourceSince: purchasedAt, sourceOrderId: "o1", sourceOrderNumber: "ORD-20261109-C843CC95",
-        cancelAllowedUntil: new Date(Date.parse(purchasedAt) + NCE_CANCEL_WINDOW_MS).toISOString(),
+        cancelAllowedUntil: new Date(Date.parse(purchasedAt) + PORTAL_CANCEL_WINDOW_MS).toISOString(),
       }),
       subscription({ id: "old", offerName: "Microsoft 365 Business Standard", cancelAllowedUntil: new Date(Date.now() - 86_400_000).toISOString(),
         cancellationAllowedUntilDate: new Date(Date.now() - 86_400_000).toISOString() }),
@@ -178,7 +180,7 @@ describe("Mis suscripciones: new purchases and the cancel button (SUBS-NEW-01)",
 
     expect(within(card).getByText("Recién comprada · sincronizando con Microsoft (puede tardar hasta 4 horas)")).toBeInTheDocument();
     expect(within(card).getByText(/^Tienes hasta el .+ para cancelar si no la necesitas\.$/)).toBeInTheDocument();
-    expect(within(card).getByText(/^Quedan 6 días y 2[23] h$/)).toBeInTheDocument();
+    expect(within(card).getByText(/^Quedan 5 días y 2[23] h$/)).toBeInTheDocument();
     expect(within(card).getByText(/debe aprobarla antes del/)).toBeInTheDocument();
     expect(within(card).getByRole("link", { name: "ORD-20261109-C843CC95" })).toHaveAttribute("href", "/portal/orders/o1");
     expect(within(card).getByRole("button", { name: "Cancelar suscripción" })).toBeEnabled();
@@ -190,7 +192,7 @@ describe("Mis suscripciones: new purchases and the cancel button (SUBS-NEW-01)",
     const button = within(closed).getByRole("button", { name: "Cancelar suscripción" });
 
     expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription(/Ya no se puede cancelar: el plazo de 7 días de Microsoft terminó el/);
+    expect(button).toHaveAccessibleDescription(/Ya no se puede cancelar: el plazo de 6 días terminó el/);
     expect(within(closed).queryByText(/Recién comprada/)).toBeNull();
 
     const azure = screen.getByRole("heading", { name: "Azure plan" }).closest("article")!;
@@ -203,12 +205,161 @@ describe("Mis suscripciones: new purchases and the cancel button (SUBS-NEW-01)",
     fireEvent.click(within(card).getByRole("button", { name: "Cancelar suscripción" }));
 
     const dialog = screen.getByRole("dialog", { name: "Cancelar Microsoft 365 E5" });
-    expect(dialog).toHaveTextContent(/Debe aprobarse antes del .+ \(Quedan 6 días y 2[23] h\)/);
+    expect(dialog).toHaveTextContent(/Debe aprobarse antes del .+ \(Quedan 5 días y 2[23] h\)/);
   });
 
   it("shows the badge in English", () => {
     render(<SubscriptionsPage />, { language: "en" });
     expect(screen.getByText("Just purchased · syncing with Microsoft (can take up to 4 hours)")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Cancel subscription" })[0]).toBeEnabled();
+  });
+});
+
+describe("license changes from Mis suscripciones (SUBS-QTY-01)", () => {
+  const change = (state: "PendingApproval" | "Applying" | "Applied" | "Failed", code: string | null = null) => ({
+    orderId: "o9", orderNumber: "ORD-20261109-QTY00001", orderStatus: "PendingPartnerReview" as const, previousQuantity: 10, newQuantity: 12,
+    state, code, requestedAt: NOW.toISOString(),
+  });
+
+  it("allows a change only on synced license subscriptions without another one in progress", () => {
+    expect(quantityChangeCheck(subscription())).toEqual({ allowed: true });
+    expect(quantityChangeCheck(subscription({ supportsQuantityChange: false }))).toEqual({ allowed: false, reason: "notSupported" });
+    expect(quantityChangeCheck(subscription({ isTrial: true }))).toEqual({ allowed: false, reason: "notSupported" });
+    expect(quantityChangeCheck(subscription({ awaitingSubscriptionId: true }))).toEqual({ allowed: false, reason: "notSynced" });
+    expect(quantityChangeCheck(subscription({ quantityChange: change("PendingApproval") }))).toEqual({ allowed: false, reason: "pending" });
+    expect(quantityChangeCheck(subscription({ quantityChange: change("Applying") }))).toEqual({ allowed: false, reason: "pending" });
+    expect(quantityChangeCheck(subscription({ quantityChange: change("Failed", "subscription-quantity-needs-reconciliation") })).allowed).toBe(false);
+    expect(quantityChangeCheck(subscription({ quantityChange: change("Failed", "subscription-quantity-apply-failed") })).allowed).toBe(true);
+    expect(quantityChangeCheck(subscription({ quantityChange: change("Applied") })).allowed).toBe(true);
+  });
+
+  it("goes down to 1 inside the window and only by recent licenses after it", () => {
+    expect(minimumQuantity(10, true, null)).toBe(1);
+    expect(minimumQuantity(10, true, 3)).toBe(3);
+    expect(minimumQuantity(10, false, null)).toBe(10);
+    expect(minimumQuantity(10, false, null, { currentQuantity: 10, reducibleQuantity: 4 })).toBe(6);
+  });
+
+  it("explains the quantity codes in Spanish and English", () => {
+    const problem = (code: string) => new ApiError(400, { title: "x", code, errors: { newQuantity: ["x"] } }, null);
+    const es = renderHook(() => useErrorMessage()).result.current;
+    const en = renderHook(() => useErrorMessage(), { language: "en" }).result.current;
+
+    expect(es(problem("subscription-quantity-window-closed"))).toContain("El plazo de 6 días para reducir licencias");
+    expect(en(problem("subscription-quantity-window-closed"))).toContain("The 6-day period to reduce licenses");
+    expect(es(problem("subscription-quantity-below-minimum"))).toContain("«Cancelar suscripción»");
+    expect(es(problem("subscription-quantity-change-pending"))).toContain("ya tiene un cambio pendiente");
+    expect(en(problem("subscription-quantity-not-supported"))).toContain("can't be changed from the portal");
+    for (const code of ["above-maximum", "unchanged", "not-active", "verification-failed", "apply-failed", "needs-reconciliation", "rejected"]) {
+      expect(orderErrorKey(`subscription-quantity-${code}`)).not.toBeNull();
+    }
+  });
+
+  describe("card and confirmation", () => {
+    const purchasedAt = new Date(Date.now() - 3600_000).toISOString();
+    const openUntil = new Date(Date.parse(purchasedAt) + PORTAL_CANCEL_WINDOW_MS).toISOString();
+    beforeEach(() => {
+      api.changeSubscriptionQuantity.mockReset().mockResolvedValue(order({ number: "ORD-20261109-QTY00001", status: "PendingPartnerReview" }));
+      invalidateSubscriptions.mockClear();
+      subs = [
+        subscription({ id: "e5", offerName: "Microsoft 365 E5", quantity: 10, unitPriceUsd: 57, billingCycle: "monthly", termDuration: "P1Y",
+          purchasedAt, cancelAllowedUntil: openUntil, commitmentEndDate: "2027-11-09T16:00:00Z" }),
+        subscription({ id: "bs", offerName: "Microsoft 365 Business Standard", quantity: 5, unitPriceUsd: 12.5,
+          cancelAllowedUntil: new Date(Date.now() - 86_400_000).toISOString() }),
+        subscription({ id: "pending", offerName: "Microsoft 365 Business Basic", quantity: 10, quantityChange: change("PendingApproval") }),
+        subscription({ id: "failed", offerName: "Exchange Online", quantity: 10, quantityChange: change("Failed", "subscription-quantity-apply-failed") }),
+        subscription({ id: "azure", offerName: "Azure plan", isTermBased: false, termDuration: null, productType: "Azure", supportsQuantityChange: false }),
+      ];
+    });
+    const card = (name: string) => screen.getByRole("heading", { name }).closest("article")!;
+    const setQuantity = (article: HTMLElement, value: string) =>
+      fireEvent.change(within(article).getByRole("textbox", { name: "Nueva cantidad" }), { target: { value } });
+
+    it("confirms an increase with current → new, billing, proration and the purchase terms checkbox", async () => {
+      render(<SubscriptionsPage />);
+      const e5 = card("Microsoft 365 E5");
+      setQuantity(e5, "12");
+      expect(within(e5).getByText(/Cargo adicional estimado:/)).toHaveTextContent(/\+\s?US?D?\$?\s?114\.00/);
+      fireEvent.click(within(e5).getByRole("button", { name: "Subir a 12" }));
+
+      const dialog = screen.getByRole("dialog", { name: "¿Confirmas el cambio de licencias?" });
+      const row = within(within(dialog).getByRole("table", { name: "Cambio de licencias" })).getByRole("row", { name: /Microsoft 365 E5/ });
+      expect(row).toHaveTextContent("10 → 12");
+      expect(row).toHaveTextContent("Mensual");
+      expect(row).toHaveTextContent("1 año");
+      expect(row).toHaveTextContent(/\+\s?US?D?\$?\s?114\.00/);
+      expect(dialog).toHaveTextContent("prorrateado");
+      expect(within(dialog).getByRole("note")).toHaveTextContent("Período de gracia de 6 días para cancelar");
+      const send = within(dialog).getByRole("button", { name: "Enviar aumento a 12" });
+      expect(send).toBeDisabled();
+      fireEvent.click(within(dialog).getByLabelText(/acepto las condiciones de cobro y el plazo de cancelación de 6 días/));
+      fireEvent.click(send);
+
+      expect(api.changeSubscriptionQuantity).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "e5", 12, true);
+      expect(await screen.findByText(/Solicitud ORD-20261109-QTY00001 enviada: 10 → 12 licencias/)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Ver carrito →" })).toBeNull();
+      expect(invalidateSubscriptions).toHaveBeenCalled();
+    });
+
+    it("confirms a reduction with the 6-day notice and its own acknowledgement, without purchase terms", async () => {
+      render(<SubscriptionsPage />);
+      const e5 = card("Microsoft 365 E5");
+      setQuantity(e5, "7");
+      fireEvent.click(within(e5).getByRole("button", { name: "Bajar a 7" }));
+
+      const dialog = screen.getByRole("dialog", { name: "¿Confirmas el cambio de licencias?" });
+      expect(within(dialog).getByRole("row", { name: /Microsoft 365 E5/ })).toHaveTextContent("10 → 7");
+      expect(within(dialog).getByRole("note")).toHaveTextContent("Reducción solo dentro del plazo de 6 días");
+      expect(within(dialog).getByRole("note")).toHaveTextContent(/debe aprobar esta antes del/);
+      fireEvent.click(within(dialog).getByLabelText("Entiendo que quedarán 7 licencias y que los usuarios sin licencia pierden el acceso"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Enviar reducción a 7" }));
+
+      expect(api.changeSubscriptionQuantity).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "e5", 7, false);
+      await screen.findByText(/Solicitud ORD-20261109-QTY00001 enviada/);
+    });
+
+    it("never goes below 1, and blocks reductions once the 6 days are over", () => {
+      render(<SubscriptionsPage />);
+      const e5 = card("Microsoft 365 E5");
+      setQuantity(e5, "0");
+      expect(within(e5).getByRole("alert")).toBeInTheDocument(); // below the stepper's minimum of 1
+      expect(within(e5).getByRole("button", { name: "Cambiar licencias" })).toBeDisabled();
+      setQuantity(e5, "1");
+      expect(within(e5).getByText(/Para quitar todas las licencias usa «Cancelar suscripción»/)).toBeInTheDocument();
+
+      const bs = card("Microsoft 365 Business Standard");
+      setQuantity(bs, "4");
+      expect(within(bs).getByText(/Pasados los 6 días solo puedes subir licencias/)).toBeInTheDocument();
+      expect(within(bs).getByRole("button", { name: "Bajar a 4" })).toBeDisabled();
+      setQuantity(bs, "6");
+      expect(within(bs).getByRole("button", { name: "Subir a 6" })).toBeEnabled();
+    });
+
+    it("shows the state of a pending or failed change and hides the control while one is in progress", () => {
+      render(<SubscriptionsPage />);
+      const pending = card("Microsoft 365 Business Basic");
+      expect(within(pending).getByRole("status")).toHaveTextContent("Cambio a 12 licencias pendiente de aprobación");
+      expect(within(pending).getByRole("link", { name: "ORD-20261109-QTY00001" })).toHaveAttribute("href", "/portal/orders/o9");
+      expect(within(pending).queryByRole("textbox")).toBeNull();
+      expect(within(pending).getByText("Hay un cambio en curso; podrás hacer otro cuando termine.")).toBeInTheDocument();
+
+      const failed = card("Exchange Online");
+      expect(within(failed).getByRole("status")).toHaveTextContent("No se aplicó el cambio a 12 licencias");
+      expect(within(failed).getByRole("status")).toHaveTextContent("Microsoft rechazó el cambio de licencias");
+      expect(within(failed).getByRole("textbox", { name: "Nueva cantidad" })).toBeInTheDocument();
+
+      expect(within(card("Azure plan")).queryByRole("textbox")).toBeNull();
+    });
+
+    it("reads in English", () => {
+      render(<SubscriptionsPage />, { language: "en" });
+      const e5 = screen.getByRole("heading", { name: "Microsoft 365 E5" }).closest("article")!;
+      fireEvent.change(within(e5).getByRole("textbox", { name: "New quantity" }), { target: { value: "8" } });
+      fireEvent.click(within(e5).getByRole("button", { name: "Reduce to 8" }));
+      const dialog = screen.getByRole("dialog", { name: "Confirm the license change?" });
+      expect(within(dialog).getByRole("note")).toHaveTextContent("Reductions only within the 6-day period");
+      expect(within(screen.getByRole("heading", { name: "Microsoft 365 Business Basic" }).closest("article")!).getByRole("status"))
+        .toHaveTextContent("Change to 12 licenses pending approval");
+    });
   });
 });

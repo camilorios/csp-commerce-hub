@@ -82,6 +82,15 @@ export function useSubscriptions() {
   return useLoaded(q, !!organizationId);
 }
 
+/** Reloads "Mis suscripciones" after a change requested from it (SUBS-QTY-01: the card shows the change's state). */
+export function useSubscriptionsCache() {
+  const queryClient = useQueryClient();
+  const { organizationId } = useSession();
+  return {
+    invalidate: () => queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions(organizationId ?? "") }),
+  };
+}
+
 /** Cart cache helpers for pages that change the cart through other endpoints. */
 export function useCartCache() {
   const queryClient = useQueryClient();

@@ -1,7 +1,11 @@
 import type { Order, OrderLine, Subscription } from "./types";
 
-/** NCE cancellation window when Partner Center gives no date: 7 calendar days (168 hours) after the purchase. */
-export const NCE_CANCEL_WINDOW_MS = 168 * 60 * 60 * 1000;
+/**
+ * The portal's cancellation and reduction window after a purchase (SUBS-QTY-01): 6 days (144 hours), a day earlier than
+ * Microsoft's 7 as a safety margin. The API sends its configured value (`cancellationWindowHours`); this is the default.
+ */
+export const PORTAL_WINDOW_HOURS = 144;
+export const PORTAL_CANCEL_WINDOW_MS = PORTAL_WINDOW_HOURS * 60 * 60 * 1000;
 
 export type CancelWindow =
   /** No term (Azure plan) or nothing known: no cancel button. */
@@ -12,12 +16,14 @@ export type CancelWindow =
   | { state: "closed"; until: Date };
 
 /**
- * Cancellation window of a subscription (SUBS-NEW-01). The API's `cancelAllowedUntil` is Partner Center's
- * cancellationAllowedUntilDate (source of truth) or, for a portal purchase without it, the purchase time + 168 h.
+ * Cancellation window of a subscription (SUBS-NEW-01, SUBS-QTY-01). The API's `cancelAllowedUntil` is the portal's
+ * deadline: the earlier of Partner Center's cancellationAllowedUntilDate minus the margin (24 h) and, for a portal
+ * purchase, the purchase time + 144 h. Without it, the purchase time + the portal window.
  */
-export function cancelWindow(sub: Pick<Subscription, "isTermBased" | "cancelAllowedUntil" | "cancellationAllowedUntilDate" | "purchasedAt" | "awaitingSubscriptionId">, now: Date): CancelWindow {
-  const iso = sub.cancelAllowedUntil ?? sub.cancellationAllowedUntilDate
-    ?? (sub.isTermBased && sub.purchasedAt ? new Date(new Date(sub.purchasedAt).getTime() + NCE_CANCEL_WINDOW_MS).toISOString() : null);
+export function cancelWindow(sub: Pick<Subscription, "isTermBased" | "cancelAllowedUntil" | "purchasedAt" | "awaitingSubscriptionId"> & { cancellationWindowHours?: number }, now: Date): CancelWindow {
+  const windowMs = (sub.cancellationWindowHours ?? PORTAL_WINDOW_HOURS) * 3_600_000;
+  const iso = sub.cancelAllowedUntil
+    ?? (sub.isTermBased && sub.purchasedAt ? new Date(new Date(sub.purchasedAt).getTime() + windowMs).toISOString() : null);
   if (!sub.isTermBased && !iso) return { state: "none" };
   const until = iso ? new Date(iso) : null;
   if (sub.awaitingSubscriptionId) return { state: "awaitingId", until };
@@ -55,4 +61,34 @@ export function billingFrequency(termDuration: string | null | undefined, billin
   if (billingCycle === "triennial" || (billingCycle === "annual" && termDuration === "P1Y")) return "upfront";
   if (billingCycle === "annual") return "annual";
   return "none";
+}
+
+export type QuantityChangeCheck =
+  /** The card shows no license control (Azure plan, non-NCE, not active). */
+  | { allowed: false; reason: "notSupported" | "notSynced" | "pending" }
+  | { allowed: true };
+
+/**
+ * Whether the licenses of a subscription can be changed from "Mis suscripciones" (SUBS-QTY-01), as the API decides:
+ * NCE license subscriptions that are active and synced, without another change in progress.
+ */
+export function quantityChangeCheck(sub: Pick<Subscription, "supportsQuantityChange" | "awaitingSubscriptionId" | "quantityChange" | "isTrial">): QuantityChangeCheck {
+  if (!sub.supportsQuantityChange || sub.isTrial) return { allowed: false, reason: "notSupported" };
+  if (sub.awaitingSubscriptionId) return { allowed: false, reason: "notSynced" };
+  const state = sub.quantityChange?.state;
+  if (state === "PendingApproval" || state === "Applying" || (state === "Failed" && sub.quantityChange?.code === "subscription-quantity-needs-reconciliation")) {
+    return { allowed: false, reason: "pending" };
+  }
+  return { allowed: true };
+}
+
+/**
+ * The quantity a reduction may go down to: 1 inside the portal's window (Cancelar removes the subscription); after it,
+ * only the licenses added recently (read from Partner Center on request), otherwise the current quantity.
+ */
+export function minimumQuantity(current: number, windowOpen: boolean, planMinimum: number | null | undefined, refundable?: { currentQuantity: number; reducibleQuantity: number } | null): number {
+  const floor = Math.max(1, planMinimum ?? 1);
+  if (windowOpen) return floor;
+  if (refundable) return Math.max(floor, refundable.currentQuantity - refundable.reducibleQuantity);
+  return current;
 }

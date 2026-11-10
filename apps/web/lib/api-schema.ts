@@ -294,6 +294,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/subscriptions/{subscriptionId}/quantity-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                    subscriptionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubscriptionQuantityChangeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/statements": {
         parameters: {
             query?: never;
@@ -3536,6 +3578,8 @@ export interface components {
         };
         /** Format: binary */
         Stream: string;
+        /** @enum {unknown} */
+        SubscriptionChangeState: "PendingApproval" | "Applying" | "Applied" | "Failed";
         SubscriptionDto: {
             /** Format: uuid */
             id: string;
@@ -3578,6 +3622,34 @@ export interface components {
             cancelAllowedUntil?: null | string;
             /** @default false */
             awaitingSubscriptionId: boolean;
+            /** @default false */
+            supportsQuantityChange: boolean;
+            /**
+             * Format: int32
+             * @default 144
+             */
+            cancellationWindowHours: number;
+            quantityChange?: null | components["schemas"]["SubscriptionQuantityChangeDto"];
+        };
+        SubscriptionQuantityChangeDto: {
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            orderStatus: components["schemas"]["OrderStatus"];
+            /** Format: int32 */
+            previousQuantity: number;
+            /** Format: int32 */
+            newQuantity: number;
+            state: components["schemas"]["SubscriptionChangeState"];
+            code: null | string;
+            /** Format: date-time */
+            requestedAt: string;
+        };
+        SubscriptionQuantityChangeRequest: {
+            /** Format: int32 */
+            newQuantity: number;
+            /** @default false */
+            acceptPurchaseTerms: boolean;
         };
         /** @enum {unknown} */
         SyncKind: "Customers" | "Subscriptions" | "Products";

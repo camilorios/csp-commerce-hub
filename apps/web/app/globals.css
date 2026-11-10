@@ -682,3 +682,8 @@ tr[aria-current="true"] td { background: var(--brand-50); }
 .pre-line {
   white-space: pre-line;
 }
+/* SUBS-QTY-01: state of the latest license change on a subscription card. */
+.sub-change { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--surface-muted); border-left: 4px solid var(--info, var(--border)); }
+.sub-change.applied { border-left-color: var(--success); }
+.sub-change.failed { border-left-color: var(--danger, var(--warning)); }
+.sub-change strong { color: var(--text); }

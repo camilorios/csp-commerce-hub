@@ -67,6 +67,22 @@ public class NceRulesTests
     }
 
     [Fact]
+    public void Reduction_WindowsCloseTheSafetyMarginEarlier()
+    {
+        // SUBS-QTY-01: with the portal's 144 h window, each refundable window closes 24 h before Microsoft's.
+        var margin = CancellationWindow.Margin(CancellationWindow.DefaultPortal);
+        var state = State(13, null, "active", false, (10, Now.AddHours(30)), (3, Now.AddHours(12)));
+
+        Assert.Equal(13, NceRules.ReducibleQuantity(state, Now));
+        Assert.Equal(10, NceRules.ReducibleQuantity(state, Now, margin));
+        Assert.True(NceRules.ValidateQuantityChange(state, 3, Now, margin).Allowed);
+        var denied = NceRules.ValidateQuantityChange(state, 2, Now, margin);
+        Assert.False(denied.Allowed);
+        Assert.StartsWith(NceRules.QuantityWindowClosedCode, denied.Reason);
+        Assert.Contains("144 hours", denied.Reason);
+    }
+
+    [Fact]
     public void Cancellation_RequiresOpenWindow()
     {
         Assert.True(NceRules.ValidateCancellation(State(5, Now.AddHours(1)), Now).Allowed);

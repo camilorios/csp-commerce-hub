@@ -117,7 +117,8 @@ public static class ProvisioningEndpoints
     /// </summary>
     private static async Task<IResult> ProvisionAsync(
         Guid organizationId, Guid orderId, ProvisionRequest request, AppDbContext db, ICurrentUser user,
-        IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, TimeProvider clock, Operations.AppInstance instance, CancellationToken ct)
+        IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, TimeProvider clock, Operations.AppInstance instance,
+        IPartnerCenterClient partnerCenter, HttpContext http, CancellationToken ct)
     {
         var options = pcOptions.Value;
         var writes = options.Writes;
@@ -162,8 +163,9 @@ public static class ProvisioningEndpoints
 
         var existing = await db.ProvisioningOperations.Where(p => p.OrderId == orderId && p.Mode == mode).ToListAsync(ct);
         var now = clock.GetUtcNow();
-        // SUBS-NEW-01: a cancellation whose NCE window closed is refused before anything is staged.
-        if (mode == ProvisioningMode.Live && await Marketplace.OrderEndpoints.CancellationWindowClosedAsync(db, order, now, ct) is { } closed)
+        // SUBS-NEW-01 / SUBS-QTY-01: a cancellation or reduction whose window closed is refused before anything is staged.
+        if (mode == ProvisioningMode.Live &&
+            await Marketplace.OrderEndpoints.ChangeWindowClosedAsync(db, partnerCenter, options, order, now, http.TraceIdentifier, ct) is { } closed)
         {
             return closed;
         }

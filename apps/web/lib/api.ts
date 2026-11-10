@@ -32,11 +32,22 @@ export const provisioningErrorKeys = {
 
 export type ProvisioningErrorKey = (typeof provisioningErrorKeys)[keyof typeof provisioningErrorKeys];
 
-/** Order and subscription refusal codes (CART-TERMS-01, SUBS-NEW-01) and their message keys in `errors.codes`. */
+/** Order and subscription refusal codes (CART-TERMS-01, SUBS-NEW-01, SUBS-QTY-01) and their message keys in `errors.codes`. */
 export const orderErrorKeys = {
   "order-purchase-terms-required": "purchaseTermsRequired",
   "subscription-cancel-window-closed": "cancelWindowClosed",
   "subscription-not-yet-synced": "notYetSynced",
+  "subscription-quantity-window-closed": "quantityWindowClosed",
+  "subscription-quantity-below-minimum": "quantityBelowMinimum",
+  "subscription-quantity-above-maximum": "quantityAboveMaximum",
+  "subscription-quantity-unchanged": "quantityUnchanged",
+  "subscription-quantity-change-pending": "quantityChangePending",
+  "subscription-quantity-not-supported": "quantityNotSupported",
+  "subscription-quantity-not-active": "quantityNotActive",
+  "subscription-quantity-verification-failed": "quantityVerificationFailed",
+  "subscription-quantity-apply-failed": "quantityApplyFailed",
+  "subscription-quantity-needs-reconciliation": "quantityNeedsReconciliation",
+  "subscription-quantity-rejected": "quantityRejected",
 } as const;
 
 export type OrderErrorKey = (typeof orderErrorKeys)[keyof typeof orderErrorKeys];
@@ -129,8 +140,12 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     myDraft: (organizationId: string) => request<Order>("POST", `${org(organizationId)}/orders/draft`),
     addItem: (o: Pick<Order, "id" | "organizationId">, catalogItemId: string, quantity: number) =>
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { catalogItemId, quantity }),
-    requestQuantityChange: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string, newQuantity: number) =>
-      request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, newQuantity }),
+    /**
+     * SUBS-QTY-01: asks for a new license quantity from "Mis suscripciones". The API submits a one-line order at once
+     * (applied in Microsoft when approved); `acceptPurchaseTerms` is required for increases.
+     */
+    changeSubscriptionQuantity: (organizationId: string, subscriptionId: string, newQuantity: number, acceptPurchaseTerms: boolean) =>
+      request<Order>("POST", `${org(organizationId)}/subscriptions/${subscriptionId}/quantity-change`, { newQuantity, acceptPurchaseTerms }),
     requestCancellation: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string) =>
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, cancel: true }),
     provision: (o: Order, dryRun: boolean, confirmOrderNumber: string) =>

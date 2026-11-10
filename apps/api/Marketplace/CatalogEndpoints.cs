@@ -58,6 +58,7 @@ public static class CatalogEndpoints
         services.AddScoped<PricingService>();
         // Order use cases (Diagnóstico BE-08).
         services.AddScoped<AddOrderLineHandler>();
+        services.AddScoped<SubscriptionQuantityChangeHandler>();
         services.AddScoped<RemoveOrderLineHandler>();
         services.AddScoped<UpdateOrderLineHandler>();
         return services;

@@ -289,10 +289,13 @@ public sealed class ProvisioningService(
                 $"The subscription now has {state.Quantity} licenses but the order was approved from {approvedBase}. Create a new order from the current quantity.");
             return;
         }
+        // SUBS-QTY-01: the portal's window (6 days by default): Partner Center's dates minus the safety margin, and for a
+        // portal purchase no later than purchase + the window.
+        var window = options.Value.Writes.CancellationWindow;
+        var margin = CancellationWindow.Margin(window);
         var decision = op.Kind == OrderLineKind.Cancellation
-            // Partner Center's cancellationAllowedUntilDate decides; purchase + 168 h only when the resource lacks it.
-            ? NceRules.ValidateCancellation(state, now, local.PurchasedAt?.Add(CustomerSubscription.NceCancellationWindow))
-            : NceRules.ValidateQuantityChange(state, line.Quantity, now);
+            ? NceRules.ValidateCancellation(state, now, local.IsTermBased ? local.PurchasedAt?.Add(window) : null, margin)
+            : NceRules.ValidateQuantityChange(state, line.Quantity, now, margin);
         if (!decision.Allowed)
         {
             Finish(op, ProvisioningStatus.Failed, decision.Reason);

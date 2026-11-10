@@ -14,7 +14,7 @@ namespace CspCommerce.Api.Tests;
 
 /// <summary>
 /// CART-TERMS-01 (purchase conditions accepted before submitting) and SUBS-NEW-01 (purchased subscriptions show at once,
-/// reconcile with Partner Center, and can be cancelled only within the NCE 7-day window). Partner Center is the simulator.
+/// reconcile with Partner Center, and can be cancelled only within the portal's 6-day window, SUBS-QTY-01). Partner Center is the simulator.
 /// </summary>
 public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
 {
@@ -241,9 +241,10 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
         Assert.NotNull(sub.PendingSourceSince);
         Assert.True(sub.IsTermBased);
         Assert.False(sub.AwaitingSubscriptionId);
-        // Partner Center did not return the resource yet: purchase + 168 hours.
+        // Partner Center did not return the resource yet: the portal's window, purchase + 144 hours (SUBS-QTY-01).
         Assert.True(sub.PurchasedAt >= before);
-        Assert.Equal(sub.PurchasedAt!.Value.AddHours(168), sub.CancelAllowedUntil);
+        Assert.Equal(sub.PurchasedAt!.Value.AddHours(144), sub.CancelAllowedUntil);
+        Assert.Equal(144, sub.CancellationWindowHours);
     }
 
     [Fact]
@@ -253,7 +254,9 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
         var seed = await SeedAsync();
         var draft = await DraftWithAsync(seed.OrgId, new AddOrderLineRequest(seed.ItemId, 1, null, null));
         var submitted = (await (await SubmitAsync(draft, accept: true)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
-        var pcUntil = new DateTimeOffset(2030, 1, 8, 15, 30, 0, TimeSpan.Zero);
+        // Microsoft's date is earlier than purchase + 144 h (e.g. a renewal): it decides, minus the 24 h margin.
+        var soon = DateTimeOffset.UtcNow.AddHours(100);
+        var pcUntil = new DateTimeOffset(soon.Year, soon.Month, soon.Day, soon.Hour, soon.Minute, soon.Second, TimeSpan.Zero);
         var order = await WaitProvisionedAsync(await ApproveAsync(submitted));
         // Microsoft starts returning the subscription (the simulator 404s it until now).
         var listed = Assert.Single(await SubscriptionsAsync(seed.OrgId));
@@ -268,7 +271,7 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
         Assert.Equal(1, confirmed);
         var sub = Assert.Single(await SubscriptionsAsync(seed.OrgId));
         Assert.Null(sub.PendingSourceSince);
-        Assert.Equal(pcUntil, sub.CancelAllowedUntil);
+        Assert.Equal(pcUntil.AddHours(-24), sub.CancelAllowedUntil);
         Assert.DoesNotContain(_factory.PartnerCenter.Writes, w => w.Method == HttpMethod.Patch);
     }
 
@@ -324,8 +327,8 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
         Assert.Null(reconciled.PendingSourceSince);
         Assert.False(reconciled.AwaitingSubscriptionId);
         Assert.NotNull(reconciled.PurchasedAt);
-        // No cancellationAllowedUntilDate from Partner Center: purchase + 168 h still applies.
-        Assert.Equal(reconciled.PurchasedAt!.Value.AddHours(168), reconciled.CancelAllowedUntil);
+        // No cancellationAllowedUntilDate from Partner Center: the portal's purchase + 144 h applies.
+        Assert.Equal(reconciled.PurchasedAt!.Value.AddHours(144), reconciled.CancelAllowedUntil);
     }
 
     [Fact]
@@ -349,8 +352,9 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
         Create("Disabled");
         var seed = await SeedAsync();
         var closed = await SeedSubscriptionAsync(seed.OrgId, "closed-1", DateTimeOffset.UtcNow.AddMinutes(-1));
-        // No Partner Center date: purchase + 168 h decides (8 days ago is outside, 1 hour ago inside).
-        var oldPurchase = await SeedSubscriptionAsync(seed.OrgId, "old-1", null, DateTimeOffset.UtcNow.AddDays(-8));
+        // No Partner Center date: purchase + 144 h decides (6.5 days ago is outside although Microsoft's 7 days are not over,
+        // 1 hour ago inside).
+        var oldPurchase = await SeedSubscriptionAsync(seed.OrgId, "old-1", null, DateTimeOffset.UtcNow.AddHours(-156));
         var newPurchase = await SeedSubscriptionAsync(seed.OrgId, "new-1", null, DateTimeOffset.UtcNow.AddHours(-1));
         var draft = await DraftWithAsync(seed.OrgId);
         Task<HttpResponseMessage> Cancel(Guid id) => Customer.PostAsJsonAsync($"/api/v1/organizations/{seed.OrgId}/orders/{draft.Id}/lines",
@@ -371,7 +375,7 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
     {
         Create("Live", autoProvision: true);
         var seed = await SeedAsync();
-        var subId = await SeedSubscriptionAsync(seed.OrgId, "pc-sub-1", DateTimeOffset.UtcNow.AddDays(1));
+        var subId = await SeedSubscriptionAsync(seed.OrgId, "pc-sub-1", DateTimeOffset.UtcNow.AddDays(2));
         var draft = await DraftWithAsync(seed.OrgId, new AddOrderLineRequest(null, null, subId, null, Cancel: true));
         var submitted = (await (await SubmitAsync(draft, accept: false)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
         Assert.Equal(OrderStatus.PendingPartnerReview, submitted.Status); // a cancellation alone needs no purchase acceptance
@@ -424,11 +428,17 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
         Assert.False(denied.Allowed);
         Assert.StartsWith(NceRules.CancellationWindowClosedCode, denied.Reason);
         Assert.False(NceRules.ValidateCancellation(State(null), now).Allowed);
+        // SUBS-QTY-01: Partner Center's date minus the margin, and never later than the portal's own deadline.
+        var margin = TimeSpan.FromHours(24);
+        Assert.False(NceRules.ValidateCancellation(State(now.AddHours(23)), now, null, margin).Allowed);
+        Assert.True(NceRules.ValidateCancellation(State(now.AddHours(25)), now, null, margin).Allowed);
+        Assert.False(NceRules.ValidateCancellation(State(now.AddDays(5)), now, now.AddMinutes(-1), margin).Allowed);
     }
 
     [Fact]
-    public void CancelAllowedUntil_IsPartnerCentersDate_OrPurchasePlus168Hours_ForTermSubscriptionsOnly()
+    public void CancelAllowedUntil_IsTheEarlierOf_PartnerCentersDateMinus24h_AndPurchasePlus144h_ForTermSubscriptionsOnly()
     {
+        var window = CancellationWindow.DefaultPortal;
         var purchased = new DateTimeOffset(2026, 11, 9, 10, 0, 0, TimeSpan.Zero);
         CustomerSubscription Sub(string? term, string? type, DateTimeOffset? pc) => new()
         {
@@ -439,9 +449,24 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
             CancellationAllowedUntilDate = pc,
         };
 
-        Assert.Equal(purchased.AddDays(7), Sub("P1M", "OnlineServicesNCE", null).CancelAllowedUntil);
-        Assert.Equal(purchased.AddDays(2), Sub("P1Y", "OnlineServicesNCE", purchased.AddDays(2)).CancelAllowedUntil);
-        Assert.Null(Sub(null, "Azure", null).CancelAllowedUntil);
-        Assert.Null(Sub("P1M", "Azure", null).CancelAllowedUntil);
+        Assert.Equal(purchased.AddDays(6), Sub("P1M", "OnlineServicesNCE", null).CancelAllowedUntil(window));
+        // Partner Center's date earlier than the purchase rule (e.g. after a renewal): its date minus the 24 h margin.
+        Assert.Equal(purchased.AddDays(1), Sub("P1Y", "OnlineServicesNCE", purchased.AddDays(2)).CancelAllowedUntil(window));
+        // Partner Center's 7 days (or later): the portal still closes at purchase + 144 h.
+        Assert.Equal(purchased.AddHours(144), Sub("P1Y", "OnlineServicesNCE", purchased.AddHours(168)).CancelAllowedUntil(window));
+        Assert.Equal(purchased.AddHours(144), Sub("P1Y", "OnlineServicesNCE", purchased.AddDays(30)).CancelAllowedUntil(window));
+        // Mirrored from Partner Center only (no portal purchase): its date minus the margin.
+        Assert.Equal(purchased.AddDays(4), new CustomerSubscription
+        {
+            PartnerCenterSubscriptionId = "y",
+            TermDuration = "P1Y",
+            CancellationAllowedUntilDate = purchased.AddDays(5),
+        }.CancelAllowedUntil(window));
+        Assert.Null(Sub(null, "Azure", null).CancelAllowedUntil(window));
+        Assert.Null(Sub("P1M", "Azure", null).CancelAllowedUntil(window));
+        // Configurable: a 168 h portal window has no margin.
+        Assert.Equal(purchased.AddDays(7), Sub("P1M", "OnlineServicesNCE", null).CancelAllowedUntil(TimeSpan.FromHours(168)));
+        Assert.Equal(TimeSpan.FromHours(24), CancellationWindow.Margin(window));
+        Assert.Equal(TimeSpan.Zero, CancellationWindow.Margin(TimeSpan.FromHours(200)));
     }
 }

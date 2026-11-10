@@ -34,7 +34,7 @@ public sealed record UpdateOrderLineRequest(int Quantity);
 
 /// <summary>
 /// Workflow action on an order. <paramref name="AcceptPurchaseTerms"/> is required to submit an order with term
-/// licenses (CART-TERMS-01): billing frequency, term and licenses of each line, and the 7-day cancellation window.
+/// licenses (CART-TERMS-01): billing frequency, term and licenses of each line, and the portal's 6-day cancellation window.
 /// </summary>
 public sealed record OrderActionRequest(Guid ConcurrencyStamp, string? Reason, bool AcceptPurchaseTerms = false);
 
@@ -124,24 +124,17 @@ public static class OrderEndpoints
             extensions: code is null ? null : new Dictionary<string, object?> { ["code"] = code });
 
     /// <summary>
-    /// SUBS-NEW-01: a cancellation can only move forward while its NCE window is open. Checked when the order is
-    /// submitted and approved (and again on the live subscription when it is provisioned), so a cancellation approved
-    /// too late is refused with a stable code instead of failing in Partner Center.
+    /// SUBS-NEW-01 / SUBS-QTY-01: cancellations and license reductions only move forward while the portal's window is open
+    /// (see <see cref="SubscriptionChangeRules.WindowClosedAsync"/>).
     /// </summary>
-    internal static async Task<IResult?> CancellationWindowClosedAsync(AppDbContext db, Order order, DateTimeOffset now, CancellationToken ct)
-    {
-        var targets = order.Lines.Where(l => !l.IsDeleted && l.Kind == OrderLineKind.Cancellation && l.TargetSubscriptionId != null)
-            .Select(l => l.TargetSubscriptionId!.Value).ToList();
-        if (targets.Count == 0)
-        {
-            return null;
-        }
-        var subs = await db.CustomerSubscriptions.AsNoTracking().Where(s => targets.Contains(s.Id)).ToListAsync(ct);
-        var closed = subs.FirstOrDefault(s => !(s.CancelAllowedUntil > now));
-        return closed is null ? null
-            : Conflict($"The NCE cancellation window of {closed.FriendlyName ?? closed.OfferName ?? "a subscription"} closed; the cancellation can no longer be applied. Remove it from the order.",
-                NceRules.CancellationWindowClosedCode);
-    }
+    internal static Task<IResult?> ChangeWindowClosedAsync(
+        AppDbContext db, IPartnerCenterClient partnerCenter, PartnerCenterOptions options, Order order, DateTimeOffset now, string traceId,
+        CancellationToken ct) =>
+        SubscriptionChangeRules.WindowClosedAsync(db, partnerCenter, options, order, now, traceId, ct);
+
+    /// <summary>A new, unique order number: creation date (sortable, the paging cursor) plus random hex.</summary>
+    internal static string NewOrderNumber(TimeProvider clock) =>
+        $"ORD-{clock.GetUtcNow():yyyyMMdd}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4))}";
 
     /// <summary>The caller's role in the organization, or null for non-members (including partner staff).</summary>
     internal static Task<OrganizationRole?> MemberRoleAsync(AppDbContext db, Guid organizationId, ICurrentUser user, CancellationToken ct) =>
@@ -198,7 +191,7 @@ public static class OrderEndpoints
         var order = new Order
         {
             OrganizationId = organizationId,
-            Number = $"ORD-{clock.GetUtcNow():yyyyMMdd}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4))}",
+            Number = NewOrderNumber(clock),
         };
         db.Orders.Add(order);
         try
@@ -244,7 +237,7 @@ public static class OrderEndpoints
     {
         OrderUseCaseOutcome.Ok => Results.Ok(ToDto(result.Order!)),
         OrderUseCaseOutcome.NotFound => Results.NotFound(),
-        OrderUseCaseOutcome.Conflict => Conflict(result.Message!),
+        OrderUseCaseOutcome.Conflict => Conflict(result.Message!, result.Code),
         _ => Invalid(result.Field!, result.Message!, result.Code),
     };
 
@@ -276,7 +269,7 @@ public static class OrderEndpoints
 
     private static async Task<IResult> SubmitAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, PricingService pricing,
-        TimeProvider clock, CancellationToken ct)
+        TimeProvider clock, IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http, CancellationToken ct)
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
@@ -322,14 +315,14 @@ public static class OrderEndpoints
                 {
                     db.ChangeTracker.Clear();
                     return Invalid("acceptPurchaseTerms",
-                        "Accept the purchase conditions (billing, term, licenses and the 7-day cancellation window) to submit this order.",
+                        "Accept the purchase conditions (billing, term, licenses and the 6-day cancellation window) to submit this order.",
                         NceRules.PurchaseTermsRequiredCode);
                 }
                 order.PurchaseTermsAcceptedAt = now;
                 order.PurchaseTermsAcceptedBy = user.ObjectId;
                 order.PurchaseTermsVersion = PurchaseTerms.Version;
             }
-            if (await CancellationWindowClosedAsync(db, order, now, ct) is { } closed)
+            if (await ChangeWindowClosedAsync(db, partnerCenter, pcOptions.Value, order, now, http.TraceIdentifier, ct) is { } closed)
             {
                 db.ChangeTracker.Clear();
                 return closed;
@@ -341,7 +334,8 @@ public static class OrderEndpoints
     }
 
     private static async Task<IResult> CustomerApproveAsync(
-        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
+        IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http, CancellationToken ct)
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
@@ -353,7 +347,8 @@ public static class OrderEndpoints
         {
             return Results.Forbid();
         }
-        if (order.Status == OrderStatus.PendingCustomerApproval && await CancellationWindowClosedAsync(db, order, clock.GetUtcNow(), ct) is { } closed)
+        if (order.Status == OrderStatus.PendingCustomerApproval &&
+            await ChangeWindowClosedAsync(db, partnerCenter, pcOptions.Value, order, clock.GetUtcNow(), http.TraceIdentifier, ct) is { } closed)
         {
             return closed;
         }
@@ -369,14 +364,17 @@ public static class OrderEndpoints
     /// </summary>
     private static async Task<IResult> PartnerApproveAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
-        IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, Operations.AppInstance instance, ILoggerFactory loggers, CancellationToken ct)
+        IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, Operations.AppInstance instance, ILoggerFactory loggers,
+        IPartnerCenterClient partnerCenter, HttpContext http, CancellationToken ct)
     {
         var order = await LoadAsync(db, organizationId, orderId, ct);
         if (order is null)
         {
             return Results.NotFound();
         }
-        if (order.Status == OrderStatus.PendingPartnerReview && await CancellationWindowClosedAsync(db, order, clock.GetUtcNow(), ct) is { } closed)
+        // SUBS-QTY-01: the approval itself must happen before the portal's window closes for cancellations and reductions.
+        if (order.Status == OrderStatus.PendingPartnerReview &&
+            await ChangeWindowClosedAsync(db, partnerCenter, pcOptions.Value, order, clock.GetUtcNow(), http.TraceIdentifier, ct) is { } closed)
         {
             return closed;
         }

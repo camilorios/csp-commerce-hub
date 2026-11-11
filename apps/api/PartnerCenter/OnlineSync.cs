@@ -172,6 +172,13 @@ public sealed class PendingChangesReconciler(
                     confirmed++;
                 }
             }
+            catch (DbUpdateException ex)
+            {
+                // CHANGELOG-APPLIED-01: another confirmer (a sync, another replica) settled the operation at the same time; its
+                // "Aplicado" row stands. The claim expires and the next pass finds it confirmed.
+                logger.LogInformation("Provisioning operation {OperationId} was settled by another process meanwhile ({Error})", item.Id, ex.GetType().Name);
+                db.ChangeTracker.Clear();
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // The claim expires and the check is retried; nothing was written to Partner Center.
@@ -187,22 +194,28 @@ public sealed class PendingChangesReconciler(
         var o = options.Value.OnlineSync;
         var sync = services.GetRequiredService<PartnerCenterSyncService>();
         var correlationId = $"confirm-{operationId}";
+        const ChangeSource confirmer = ChangeSource.PendingReconciler;
         var snapshot = await db.ProvisioningOperations.AsNoTracking().SingleAsync(p => p.Id == operationId, ct);
         var tenant = await db.Organizations.AsNoTracking().Where(x => x.Id == snapshot.OrganizationId).Select(x => x.PartnerCenterTenantId).FirstOrDefaultAsync(ct);
         if (snapshot.Kind == OrderLineKind.NewSubscription && tenant is { } t &&
             await db.CustomerSubscriptions.AsNoTracking().AnyAsync(s => s.SourceOrderLineId == snapshot.OrderLineId && s.PartnerCenterSubscriptionId.StartsWith(CustomerSubscription.PlaceholderIdPrefix), ct))
         {
             // No subscription ID yet: only the customer's list can match it (by Partner Center order). It saves on its own.
-            await sync.SyncSubscriptionsAsync(db, correlationId, SubscriptionSyncTarget.Organization(snapshot.OrganizationId), ct);
+            await sync.SyncSubscriptionsAsync(db, correlationId, SubscriptionSyncTarget.Organization(snapshot.OrganizationId, confirmer), ct);
             db.ChangeTracker.Clear();
         }
 
         var op = await db.ProvisioningOperations.SingleAsync(p => p.Id == operationId, ct);
         var line = await db.OrderLines.SingleAsync(l => l.Id == op.OrderLineId, ct);
         var now = clock.GetUtcNow();
+        if (op.SourceConfirmedAt is not null)
+        {
+            // CHANGELOG-APPLIED-01: already confirmed by another process (a sync, the customer's "Actualizar"): nothing to read.
+            op.SourceCheckDueAtMs = null;
+            await db.SaveChangesAsync(ct);
+            return false;
+        }
         CustomerSubscription? sub;
-        int? quantityBefore = null;
-        string? statusBefore = null;
         var reflected = false;
         if (op.Kind == OrderLineKind.NewSubscription)
         {
@@ -218,21 +231,14 @@ public sealed class PendingChangesReconciler(
             sub = await db.CustomerSubscriptions.FirstOrDefaultAsync(s => s.Id == line.TargetSubscriptionId, ct);
             if (sub is not null && tenant is { } tenantId)
             {
-                (quantityBefore, statusBefore) = (sub.Quantity, sub.Status);
                 reflected = await sync.RefreshSubscriptionAsync(db, sub, tenantId, correlationId, ct) && ProvisioningService.Reflects(op, line, sub);
             }
         }
 
         if (reflected)
         {
-            op.SourceCheckDueAtMs = null;
-            op.SourceConfirmedAt = now;
-            if (op.Status == ProvisioningStatus.Accepted)
-            {
-                op.Status = ProvisioningStatus.Succeeded;
-            }
-            await ChangeLog.AddResultAsync(db, op, line, sub, quantityBefore ?? line.PreviousQuantity, statusBefore, ChangeResult.Succeeded, null,
-                op.Kind == OrderLineKind.NewSubscription ? null : op.RequestId.ToString(), now, correlationId, ct);
+            // CHANGELOG-APPLIED-01: settles the operation and adds its single "Aplicado" row (before: the "Enviado" row's quantity).
+            await ChangeLog.ConfirmAppliedAsync(db, op, line, sub, confirmer, now, ct);
             logger.LogInformation("Partner Center reflects provisioning operation {OperationId} after {Checks} checks", op.Id, op.SourceChecks + 1);
         }
         else
@@ -241,8 +247,10 @@ public sealed class PendingChangesReconciler(
             var age = now - (op.CompletedAt ?? op.CreatedAt);
             if (tenant is null || age >= o.PendingMaxAge)
             {
-                // Left to the periodic sync (and, for purchases, to the slower pending check): the card keeps "Aplicando".
+                // Left to the periodic sync (and, for purchases, to the slower pending check): the card keeps "Aplicando". The
+                // log says so once ("No confirmado"); a later confirmation by a sync still adds "Aplicado".
                 op.SourceCheckDueAtMs = null;
+                await ChangeLog.AddNotConfirmedAsync(db, op, line, sub, confirmer, now, o.PendingMaxAge, ct);
                 logger.LogWarning("Partner Center did not reflect provisioning operation {OperationId} within {MaxAge}; the periodic sync keeps checking",
                     op.Id, o.PendingMaxAge);
             }

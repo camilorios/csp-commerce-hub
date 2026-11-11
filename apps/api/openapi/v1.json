@@ -1073,6 +1073,13 @@
             }
           },
           {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -1158,6 +1165,20 @@
           },
           {
             "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lang",
             "in": "query",
             "schema": {
               "type": "string"
@@ -3880,7 +3901,14 @@
         "enum": [
           "Pending",
           "Succeeded",
-          "Failed"
+          "Failed",
+          "Rejected",
+          "Withdrawn",
+          "Requested",
+          "Sent",
+          "Applied",
+          "NotConfirmed",
+          "Detected"
         ]
       },
       "ChangeSource": {
@@ -3888,7 +3916,10 @@
           "SelfServicePortal",
           "AdminConsole",
           "AutoProvisioning",
-          "PartnerCenterSync"
+          "PartnerCenterSync",
+          "ProvisioningReadBack",
+          "PendingReconciler",
+          "CustomerRefresh"
         ]
       },
       "ChargeTypeTotal": {

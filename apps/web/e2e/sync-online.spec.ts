@@ -61,6 +61,14 @@ test("el registro de cambios muestra la solicitud del cliente al partner, con fi
   await expect(page.getByRole("heading", { name: "Registro de cambios de suscripciones" })).toBeVisible();
   const table = page.getByRole("table", { name: "Registro de cambios de suscripciones" });
   await expect(table.getByRole("row").filter({ hasText: "Portal autoservicio" }).filter({ hasText: "Aumento" }).first()).toBeVisible();
+  // CHANGELOG-APPLIED-01: each step has its own label ("Solicitado"…), and an order's steps can be seen together.
+  const requestRow = table.getByRole("row").filter({ hasText: "Aumento" }).filter({ has: page.locator(".badge", { hasText: /^Solicitado$/ }) }).first();
+  await expect(requestRow).toBeVisible();
+  const orderButton = requestRow.getByRole("button", { name: /^ORD-/ });
+  const orderNumber = (await orderButton.textContent())!.trim();
+  await orderButton.click();
+  await expect(page.getByRole("rowgroup", { name: `Pedido ${orderNumber}` })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Agrupar por pedido" })).toBeChecked();
   await expect(page.getByRole("button", { name: "Exportar CSV" })).toBeEnabled();
   await expectAccessible(page, "registro de cambios");
 });

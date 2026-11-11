@@ -28,8 +28,20 @@ public enum ChangeSource
     /// <summary>Automatic provisioning after the partner's approval (PROV-AUTO-01).</summary>
     AutoProvisioning,
 
-    /// <summary>Detected by a sync with Partner Center: the subscription changed outside the portal.</summary>
+    /// <summary>
+    /// The periodic sync with Partner Center (scheduled or started from the console): a change detected outside the portal,
+    /// or the confirmation of a write the portal sent itself.
+    /// </summary>
     PartnerCenterSync,
+
+    /// <summary>CHANGELOG-APPLIED-01: the read of the subscription right after the write (same provisioning run).</summary>
+    ProvisioningReadBack,
+
+    /// <summary>CHANGELOG-APPLIED-01: the reconciler of pending writes (reads with backoff for up to PendingMaxAge).</summary>
+    PendingReconciler,
+
+    /// <summary>CHANGELOG-APPLIED-01: the customer's "Actualizar" in "Mis suscripciones" (a sync of their organization).</summary>
+    CustomerRefresh,
 }
 
 public enum ChangeAction
@@ -43,12 +55,47 @@ public enum ChangeAction
     StatusChange,
 }
 
+/// <summary>
+/// The step of a change each row records. A portal write is three rows of the same order: <see cref="Requested"/> (who asked,
+/// from where), <see cref="Sent"/> (the write sent to Microsoft, with its MS-RequestId) and then exactly one of
+/// <see cref="Applied"/> (a read of Microsoft shows the requested result) or <see cref="NotConfirmed"/> (it did not within the
+/// reconciler's window); or a single <see cref="Failed"/>, <see cref="Rejected"/> or <see cref="Withdrawn"/>. Stored as text, so
+/// new values need no migration.
+/// </summary>
 public enum ChangeResult
 {
-    /// <summary>Requested (waiting for approval or for Partner Center), or accepted by Partner Center and not reflected yet.</summary>
+    /// <summary>Before CHANGELOG-APPLIED-01: requested, or accepted by Partner Center and not reflected yet. No longer written.</summary>
     Pending,
+
+    /// <summary>Before CHANGELOG-APPLIED-01: a write answered by Partner Center, or a change detected by a sync. No longer written.</summary>
     Succeeded,
+
+    /// <summary>The write failed or its outcome is unknown (needs reconciliation): shown as "Error".</summary>
     Failed,
+
+    /// <summary>
+    /// QTY-REJECT-01: the request was rejected (by the partner or by a customer admin) before anything was sent to Partner
+    /// Center. The subscription did not change: quantity and status before and after are the same.
+    /// </summary>
+    Rejected,
+
+    /// <summary>QTY-REJECT-01: the requester withdrew the request before it was applied; the subscription did not change.</summary>
+    Withdrawn,
+
+    /// <summary>CHANGELOG-APPLIED-01: the request as the user made it ("Solicitado"): the requested quantity, IP and user agent.</summary>
+    Requested,
+
+    /// <summary>CHANGELOG-APPLIED-01: the write was sent to Microsoft and answered (200 or 202); its result is not confirmed yet.</summary>
+    Sent,
+
+    /// <summary>CHANGELOG-APPLIED-01: a read of Microsoft shows the requested result. Written once per operation.</summary>
+    Applied,
+
+    /// <summary>CHANGELOG-APPLIED-01: the reconciler's window ended without Microsoft showing the result. Written once per operation.</summary>
+    NotConfirmed,
+
+    /// <summary>CHANGELOG-APPLIED-01: a sync found the subscription changed in Microsoft by something other than the portal.</summary>
+    Detected,
 }
 
 /// <summary>
@@ -106,4 +153,10 @@ public class SubscriptionChangeLogEntry
     public string? CorrelationId { get; set; }
     public string? IpAddress { get; set; }
     public string? UserAgent { get; set; }
+
+    /// <summary>
+    /// CHANGELOG-APPLIED-01: unique when set, so a step that must be recorded once per provisioning operation ("Aplicado",
+    /// "No confirmado") is inserted once even when several processes or replicas confirm it at the same time.
+    /// </summary>
+    public string? IdempotencyKey { get; set; }
 }

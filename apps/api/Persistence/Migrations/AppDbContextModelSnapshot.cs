@@ -1864,6 +1864,10 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("IpAddress")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -1937,7 +1941,12 @@ namespace CspCommerce.Api.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
                     b.HasIndex("OccurredAtMs");
+
+                    b.HasIndex("OrderId");
 
                     b.HasIndex("OrganizationId", "OccurredAtMs");
 

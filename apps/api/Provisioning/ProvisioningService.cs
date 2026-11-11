@@ -49,6 +49,19 @@ public sealed class ProvisioningService(
                         (p.Status == ProvisioningStatus.Pending || p.Status == ProvisioningStatus.InProgress))
             .ToListAsync(ct);
 
+        // QTY-REJECT-01: a rejected, withdrawn or never approved order sends nothing, whatever operations it may have.
+        if (ProvisioningWriteGuard.CheckOrder(order, options.Value.Writes.SelfServiceDirectCancellation) is { } refused)
+        {
+            foreach (var op in operations)
+            {
+                Finish(op, op.Status == ProvisioningStatus.InProgress && op.Kind != OrderLineKind.NewSubscription
+                    ? ProvisioningStatus.NeedsReconciliation : ProvisioningStatus.Failed, refused);
+            }
+            await db.SaveChangesAsync(ct);
+            logger.LogWarning("Provisioning of order {OrderId} refused by the write guard: {Reason}", orderId, refused);
+            return;
+        }
+
         foreach (var op in operations.OrderBy(p => p.CreatedAt))
         {
             var line = order.Lines.Single(l => l.Id == op.OrderLineId);
@@ -68,6 +81,14 @@ public sealed class ProvisioningService(
         if (op.Status == ProvisioningStatus.InProgress && op.Mode == ProvisioningMode.Live && op.Kind != OrderLineKind.NewSubscription)
         {
             Finish(op, ProvisioningStatus.NeedsReconciliation, "Interrupted while the change was in flight; verify the subscription in Partner Center before retrying.");
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        // QTY-REJECT-01: the operation must do exactly what its line says.
+        if (ProvisioningWriteGuard.CheckOperation(op, line) is { } mismatch)
+        {
+            Finish(op, ProvisioningStatus.Failed, mismatch);
             await db.SaveChangesAsync(ct);
             return;
         }
@@ -149,7 +170,11 @@ public sealed class ProvisioningService(
         logger.LogInformation("Provisioning {Kind} ({Mode}) for line {LineId} finished with {Status}", op.Kind, op.Mode, op.OrderLineId, op.Status);
     }
 
-    /// <summary>SYNC-ONLINE-01: the change log entry of a live write's outcome, saved with the operation.</summary>
+    /// <summary>
+    /// SYNC-ONLINE-01: the change log entries of a live write's outcome, saved with the operation. CHANGELOG-APPLIED-01: a write
+    /// Microsoft answered is "Enviado a Microsoft" with the requested quantity; when the read right after it already shows the
+    /// result, its "Aplicado" row follows in the same save (otherwise the reconciler or a sync adds it later).
+    /// </summary>
     private async Task LogResultAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, string correlationId, CancellationToken ct)
     {
         try
@@ -157,16 +182,27 @@ public sealed class ProvisioningService(
             var sub = line.TargetSubscriptionId is { } target
                 ? db.CustomerSubscriptions.Local.FirstOrDefault(s => s.Id == target) ?? await db.CustomerSubscriptions.FirstOrDefaultAsync(s => s.Id == target, ct)
                 : db.CustomerSubscriptions.Local.FirstOrDefault(s => s.SourceOrderLineId == line.Id);
+            var now = clock.GetUtcNow();
+            if (_deliveredOutsideMicrosoft)
+            {
+                // The partner's own service: nothing is sent to Microsoft, it is applied as soon as it is provisioned.
+                await ChangeLog.AddAppliedAsync(db, op, line, sub, ChangeLog.SourceOf(op.Trigger), now, ct,
+                    $"Aplicado: servicio del partner ({line.Quantity}), sin envío a Microsoft");
+                return;
+            }
             var (result, code) = op.Status switch
             {
-                ProvisioningStatus.Succeeded when op.SourceCheckDueAtMs is null => (ChangeResult.Succeeded, (string?)null),
-                ProvisioningStatus.Succeeded or ProvisioningStatus.Accepted => (ChangeResult.Pending, op.Status == ProvisioningStatus.Accepted ? "partner-center-accepted" : "partner-center-not-reflected"),
+                ProvisioningStatus.Accepted => (ChangeResult.Sent, (string?)ChangeLog.SentAcceptedCode),
+                ProvisioningStatus.Succeeded => (ChangeResult.Sent, op.SourceConfirmedAt is null ? ChangeLog.SentNotReflectedCode : null),
                 ProvisioningStatus.NeedsReconciliation => (ChangeResult.Failed, NceRules.QuantityNeedsReconciliationCode),
                 _ => (ChangeResult.Failed, NceRules.QuantityApplyFailedCode),
             };
-            var requestId = op.Kind == OrderLineKind.NewSubscription ? DeriveRequestId(op.RequestId, "checkout") : op.RequestId.ToString();
-            await ChangeLog.AddResultAsync(db, op, line, sub, _quantityBefore ?? line.PreviousQuantity, _statusBefore, result, code, requestId,
-                clock.GetUtcNow(), correlationId, ct);
+            var quantityBefore = line.Kind == OrderLineKind.NewSubscription ? 0 : _quantityBefore ?? line.PreviousQuantity;
+            await ChangeLog.AddResultAsync(db, op, line, sub, quantityBefore, _statusBefore, result, code, ChangeLog.RequestIdOf(op), now, correlationId, ct);
+            if (result == ChangeResult.Sent && _appliedOnReadBack)
+            {
+                await ChangeLog.AddAppliedAsync(db, op, line, sub, ChangeSource.ProvisioningReadBack, now, ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -177,12 +213,20 @@ public sealed class ProvisioningService(
         {
             _quantityBefore = null;
             _statusBefore = null;
+            _appliedOnReadBack = false;
+            _deliveredOutsideMicrosoft = false;
         }
     }
 
     // Before-state of the subscription a change is about to modify, for its change log entry.
     private int? _quantityBefore;
     private string? _statusBefore;
+
+    // CHANGELOG-APPLIED-01: the read right after the write showed its result (the operation is settled; "Aplicado" follows "Enviado").
+    private bool _appliedOnReadBack;
+
+    // A partner service purchase: nothing goes to Microsoft.
+    private bool _deliveredOutsideMicrosoft;
 
     /// <summary>
     /// SYNC-ONLINE-01: after a write is answered, read the affected subscription from Partner Center and, when it does not
@@ -202,6 +246,11 @@ public sealed class ProvisioningService(
         if (item.IsPartnerService)
         {
             Finish(op, op.Mode == ProvisioningMode.DryRun ? ProvisioningStatus.DryRunCompleted : ProvisioningStatus.Succeeded, null);
+            if (op.Mode == ProvisioningMode.Live)
+            {
+                op.SourceConfirmedAt = clock.GetUtcNow();
+                _deliveredOutsideMicrosoft = true;
+            }
             return;
         }
         var decision = NceRules.ValidatePurchase(item, line.Quantity);
@@ -297,6 +346,7 @@ public sealed class ProvisioningService(
         else
         {
             op.SourceConfirmedAt = clock.GetUtcNow();
+            _appliedOnReadBack = true;
         }
     }
 
@@ -341,6 +391,12 @@ public sealed class ProvisioningService(
 
         // Always decide on the live resource: refundableQuantity and the cancellation window change over time.
         var resource = await client.GetSubscriptionResourceAsync(tenantId, local.PartnerCenterSubscriptionId, correlationId, ct);
+        // QTY-GUARD-01: write only the subscription the line targets, as Partner Center itself identifies it.
+        if (ProvisioningWriteGuard.CheckTarget(op, line, local, resource) is { } wrongTarget)
+        {
+            Finish(op, ProvisioningStatus.Failed, wrongTarget);
+            return;
+        }
         var state = NceSubscriptionState.FromResource(resource);
         var now = clock.GetUtcNow();
         // The order was approved against a base quantity. If the subscription changed since (another order, the
@@ -373,6 +429,13 @@ public sealed class ProvisioningService(
             resource["quantity"] = line.Quantity;
         }
         op.RequestPayload = Truncate(resource.ToJsonString(), 20000);
+        // QTY-REJECT-01: a license change only sends a quantity of at least 1 and never a status; only an approved
+        // cancellation line sends status "deleted".
+        if (ProvisioningWriteGuard.CheckPatch(line, state.Status, state.Quantity, resource) is { } unsafeBody)
+        {
+            Finish(op, ProvisioningStatus.Failed, unsafeBody);
+            return;
+        }
 
         if (op.Mode == ProvisioningMode.DryRun)
         {
@@ -435,6 +498,7 @@ public sealed class ProvisioningService(
             {
                 op.Status = ProvisioningStatus.Succeeded;
             }
+            _appliedOnReadBack = true;
         }
         else if (op.SourceCheckDueAtMs is null)
         {
@@ -448,6 +512,16 @@ public sealed class ProvisioningService(
         op.Kind == OrderLineKind.Cancellation
             ? string.Equals(sub.Status, "deleted", StringComparison.OrdinalIgnoreCase)
             : sub.Quantity == line.Quantity;
+
+    /// <summary>Mirrors what a reconciliation read (quantity and status) onto the local row, so the log and the card agree.</summary>
+    private static void MirrorState(CustomerSubscription local, NceSubscriptionState state)
+    {
+        local.Quantity = state.Quantity;
+        if (!string.IsNullOrEmpty(state.Status))
+        {
+            local.Status = state.Status;
+        }
+    }
 
     private static CartLine CartLineFor(CatalogItem item, OrderLine line) =>
         new($"{item.PartnerCenterProductId}:{item.PartnerCenterSkuId}:{item.PartnerCenterAvailabilityId}",
@@ -512,6 +586,12 @@ public sealed class ProvisioningService(
             : state.Quantity == line.Quantity;
         Finish(op, applied ? ProvisioningStatus.Succeeded : ProvisioningStatus.Failed,
             applied ? null : $"Reconciled: the change was not applied (live quantity {state.Quantity}, status {state.Status}). It can be provisioned again.");
+        if (applied && op.Mode == ProvisioningMode.Live)
+        {
+            // CHANGELOG-APPLIED-01: the partner's reconciliation read Microsoft and found the change applied.
+            MirrorState(local, state);
+            await ChangeLog.ConfirmAppliedAsync(db, op, line, local, ChangeSource.AdminConsole, clock.GetUtcNow(), ct);
+        }
         await CompleteOrderIfDoneAsync(db, order, ct);
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Reconciled provisioning operation {OperationId}: applied={Applied}", op.Id, applied);

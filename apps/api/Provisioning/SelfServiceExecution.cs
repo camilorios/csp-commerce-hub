@@ -36,6 +36,11 @@ public static class SelfServiceExecution
         {
             return new SelfServiceDecision(false, blocked);
         }
+        if (!options.Writes.SelfServiceDirectCancellation && order.Lines.Any(l => !l.IsDeleted && l.Kind == OrderLineKind.Cancellation))
+        {
+            // QTY-REJECT-01: cancelling deletes the subscription in Microsoft; it always waits for the partner's explicit approval.
+            return new SelfServiceDecision(false, ProvisioningErrorCodes.CancellationNeedsPartnerApproval);
+        }
         if (order.SubmittedAt is { } placed && now - placed > TimeSpan.FromHours(options.Writes.AutoProvisionMaxOrderAgeHours))
         {
             // A request a customer admin approves days later is reviewed by the partner, as PROV-AUTO-02 does for approvals.

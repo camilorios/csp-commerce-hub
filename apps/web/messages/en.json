@@ -64,7 +64,7 @@
       "quantityVerificationFailed": "We couldn't confirm with Microsoft how many licenses can be removed; nothing was changed. Try again later.",
       "quantityApplyFailed": "Microsoft rejected the license change. Your provider will review the details; you can request it again.",
       "quantityNeedsReconciliation": "We don't know whether Microsoft applied the change: your provider is verifying it. Don't send another change until it finishes.",
-      "quantityRejected": "Your provider rejected the license change.",
+      "quantityRejected": "The change was rejected: your subscription did not change and keeps its licenses and status.",
       "refreshTooSoon": "Your subscriptions were refreshed moments ago. Wait a couple of minutes to refresh again.",
       "refreshUnavailable": "Refreshing from Microsoft is not available for your organization right now."
     }
@@ -399,6 +399,9 @@
     "qtySentForApproval": "Request {number} sent to an administrator of your organization for approval: {from} → {to} licenses.",
     "qtyStatus": "{state, select, PendingApproval {Change to {to} licenses pending approval} Applying {Applying change to {to} licenses in Microsoft} Applied {Change to {to} licenses applied} other {The change to {to} licenses was not applied}}",
     "qtyStatusOrder": "Order <link>{number}</link>",
+    "qtyRejected": "Change to {to} licenses rejected: your subscription still has {current, plural, one {# license} other {# licenses}}, unchanged.",
+    "cancelConfirmDirect": "Yes, cancel the subscription",
+    "keepSubscription": "No, keep the subscription",
     "qtyPendingBlocked": "A change is in progress; you can make another one when it finishes.",
     "qtyNotSyncedReason": "You can change the licenses once Microsoft confirms the subscription (can take up to 4 hours).",
     "qtyMinimumOne": "To remove all licenses use “Cancel subscription”.",
@@ -426,7 +429,7 @@
     "directCancel": "Cancel",
     "directNoticeTitle": "Applied in Microsoft right away",
     "directNoticeText": "When you confirm, the change is sent to Microsoft immediately and may not be reversible. Removing licenses or cancelling is only possible within the 6-day window.",
-    "consequenceApplyDirect": "The cancellation is applied in Microsoft as soon as you confirm it.",
+    "consequenceApplyDirect": "The cancellation request goes to your provider and is only applied in Microsoft once they approve it.",
     "historyTitle": "Change history",
     "historyEmpty": "No changes recorded yet.",
     "historyWhen": "Date",
@@ -446,12 +449,22 @@
       "SelfServicePortal": "Portal",
       "AdminConsole": "Your provider",
       "AutoProvisioning": "Automatic provisioning",
-      "PartnerCenterSync": "Detected in Microsoft"
+      "PartnerCenterSync": "Microsoft",
+      "ProvisioningReadBack": "Microsoft",
+      "PendingReconciler": "Microsoft",
+      "CustomerRefresh": "Refresh"
     },
     "historyResultValue": {
+      "Requested": "Requested",
+      "Sent": "Sent to Microsoft",
+      "Applied": "Applied",
+      "NotConfirmed": "Awaiting confirmation from Microsoft",
+      "Rejected": "Rejected — no change to the subscription",
+      "Failed": "Not applied",
+      "Withdrawn": "Withdrawn — no change to the subscription",
+      "Detected": "Changed in Microsoft",
       "Pending": "Pending",
-      "Succeeded": "Applied",
-      "Failed": "Not applied"
+      "Succeeded": "Applied"
     }
   },
   "orders": {
@@ -834,9 +847,13 @@
   },
   "approvals": {
     "title": "Partner approvals",
-    "lead": "Orders approved by the customer and waiting for review. Approving doesn't provision in Microsoft.",
+    "lead": "Orders approved by the customer and waiting for review. When automatic provisioning is on for the customer, approving sends the order to Microsoft right away; rejecting never changes their subscriptions.",
     "empty": "There are no pending orders.",
-    "summary": "Submitted {date} · {lines} lines · {total}"
+    "summary": "Submitted {date} · {lines} lines · {total}",
+    "linesLabel": "Lines of order {number}",
+    "quantityDetail": "from {from} to {to} licenses",
+    "newDetail": "{quantity} licenses",
+    "cancellationWarning": "This order includes a cancellation ({items}): approving it deletes that subscription in Microsoft. Rejecting it changes no subscription."
   },
   "quotes": {
     "title": "Quotes",
@@ -1392,7 +1409,7 @@
   },
   "changeLog": {
     "title": "Subscription change log",
-    "lead": "Every purchase, increase, reduction or cancellation of customers: who asked for it, from where, its result in Microsoft and the changes detected when syncing with Partner Center. It is read-only and cannot be changed or deleted.",
+    "lead": "Every customer purchase, increase, reduction or cancellation, step by step: who requested it and from where, how it was sent to Microsoft (with its MS-RequestId) and the confirmation that Microsoft applied it, plus the changes detected when syncing with Partner Center. It is read-only and cannot be changed or deleted.",
     "filters": "Filters",
     "organization": "Customer",
     "allOrganizations": "All customers",
@@ -1432,18 +1449,32 @@
       "SelfServicePortal": "Self-service portal",
       "AdminConsole": "Admin console",
       "AutoProvisioning": "Automatic provisioning",
-      "PartnerCenterSync": "Detected while syncing with Partner Center"
+      "PartnerCenterSync": "Partner Center sync",
+      "ProvisioningReadBack": "Read-back after the write",
+      "PendingReconciler": "Pending changes reconciler",
+      "CustomerRefresh": "Refresh (customer)"
     },
     "resultValue": {
-      "Pending": "Pending",
-      "Succeeded": "Succeeded",
-      "Failed": "Failed"
+      "Requested": "Requested",
+      "Sent": "Sent to Microsoft",
+      "Applied": "Applied",
+      "NotConfirmed": "Not confirmed",
+      "Rejected": "Rejected",
+      "Failed": "Error",
+      "Withdrawn": "Withdrawn",
+      "Detected": "Detected in Microsoft",
+      "Pending": "Pending (earlier entry)",
+      "Succeeded": "Completed (earlier entry)"
     },
     "roleValue": {
       "Customer": "Customer",
       "Operator": "Operator",
       "Admin": "Administrator",
       "System": "System"
-    }
+    },
+    "order": "Order (number or ID)",
+    "groupByOrder": "Group by order",
+    "orderGroup": "Order {order}",
+    "showOrder": "See every step of order {order}"
   }
 }

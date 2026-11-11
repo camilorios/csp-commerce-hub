@@ -64,7 +64,7 @@
       "quantityVerificationFailed": "No pudimos confirmar con Microsoft cuántas licencias se pueden quitar; no se cambió nada. Inténtalo más tarde.",
       "quantityApplyFailed": "Microsoft rechazó el cambio de licencias. Tu proveedor revisará el detalle; puedes solicitarlo de nuevo.",
       "quantityNeedsReconciliation": "No sabemos si Microsoft aplicó el cambio: tu proveedor lo está verificando. No envíes otro cambio hasta que termine.",
-      "quantityRejected": "Tu proveedor rechazó el cambio de licencias.",
+      "quantityRejected": "El cambio fue rechazado: tu suscripción no cambió y conserva sus licencias y su estado.",
       "refreshTooSoon": "Tus suscripciones se actualizaron hace un momento. Espera un par de minutos para volver a actualizar.",
       "refreshUnavailable": "La actualización desde Microsoft no está disponible para tu organización en este momento."
     }
@@ -399,6 +399,9 @@
     "qtySentForApproval": "Solicitud {number} enviada a un administrador de tu organización para aprobación: {from} → {to} licencias.",
     "qtyStatus": "{state, select, PendingApproval {Cambio a {to} licencias pendiente de aprobación} Applying {Aplicando cambio a {to} licencias en Microsoft} Applied {Cambio a {to} licencias aplicado} other {No se aplicó el cambio a {to} licencias}}",
     "qtyStatusOrder": "Pedido <link>{number}</link>",
+    "qtyRejected": "Cambio a {to} licencias rechazado: tu suscripción sigue con {current, plural, one {# licencia} other {# licencias}}, sin cambios.",
+    "cancelConfirmDirect": "Sí, cancelar la suscripción",
+    "keepSubscription": "No, mantener la suscripción",
     "qtyPendingBlocked": "Hay un cambio en curso; podrás hacer otro cuando termine.",
     "qtyNotSyncedReason": "Podrás cambiar las licencias cuando Microsoft confirme la suscripción (puede tardar hasta 4 horas).",
     "qtyMinimumOne": "Para quitar todas las licencias usa «Cancelar suscripción».",
@@ -426,7 +429,7 @@
     "directCancel": "Cancelar",
     "directNoticeTitle": "Se aplica en Microsoft de inmediato",
     "directNoticeText": "Al confirmar, el cambio se envía a Microsoft en este momento y puede no ser reversible. Reducir licencias o cancelar solo es posible dentro del plazo de 6 días.",
-    "consequenceApplyDirect": "La cancelación se aplica en Microsoft en cuanto la confirmas.",
+    "consequenceApplyDirect": "La solicitud de cancelación va a tu proveedor y solo se aplica en Microsoft cuando él la aprueba.",
     "historyTitle": "Historial de cambios",
     "historyEmpty": "Aún no hay cambios registrados.",
     "historyWhen": "Fecha",
@@ -446,12 +449,22 @@
       "SelfServicePortal": "Portal",
       "AdminConsole": "Tu proveedor",
       "AutoProvisioning": "Aprovisionamiento automático",
-      "PartnerCenterSync": "Detectado en Microsoft"
+      "PartnerCenterSync": "Microsoft",
+      "ProvisioningReadBack": "Microsoft",
+      "PendingReconciler": "Microsoft",
+      "CustomerRefresh": "Actualizar"
     },
     "historyResultValue": {
+      "Requested": "Solicitado",
+      "Sent": "Enviado a Microsoft",
+      "Applied": "Aplicado",
+      "NotConfirmed": "Pendiente de confirmar en Microsoft",
+      "Rejected": "Rechazado — sin cambios en la suscripción",
+      "Failed": "No aplicado",
+      "Withdrawn": "Retirado — sin cambios en la suscripción",
+      "Detected": "Cambio hecho en Microsoft",
       "Pending": "Pendiente",
-      "Succeeded": "Aplicado",
-      "Failed": "No aplicado"
+      "Succeeded": "Aplicado"
     }
   },
   "orders": {
@@ -834,9 +847,13 @@
   },
   "approvals": {
     "title": "Aprobaciones del partner",
-    "lead": "Pedidos aprobados por el cliente y pendientes de revisión. Aprobar no aprovisiona en Microsoft.",
+    "lead": "Pedidos aprobados por el cliente y pendientes de revisión. Si el aprovisionamiento automático está activo para el cliente, aprobar envía el pedido a Microsoft de inmediato; rechazar nunca cambia sus suscripciones.",
     "empty": "No hay pedidos pendientes.",
-    "summary": "Enviado {date} · {lines} líneas · {total}"
+    "summary": "Enviado {date} · {lines} líneas · {total}",
+    "linesLabel": "Líneas del pedido {number}",
+    "quantityDetail": "de {from} a {to} licencias",
+    "newDetail": "{quantity} licencias",
+    "cancellationWarning": "Este pedido incluye una cancelación ({items}): aprobarlo elimina esa suscripción en Microsoft. Rechazarlo no cambia ninguna suscripción."
   },
   "quotes": {
     "title": "Cotizaciones",
@@ -1392,7 +1409,7 @@
   },
   "changeLog": {
     "title": "Registro de cambios de suscripciones",
-    "lead": "Cada compra, aumento, reducción o cancelación de los clientes: quién la pidió, desde dónde, su resultado en Microsoft y los cambios detectados al sincronizar con Partner Center. Es de solo lectura y no se puede modificar ni borrar.",
+    "lead": "Cada compra, aumento, reducción o cancelación de los clientes, paso a paso: quién la solicitó y desde dónde, su envío a Microsoft (con el MS-RequestId) y la confirmación de que Microsoft la aplicó, además de los cambios detectados al sincronizar con Partner Center. Es de solo lectura y no se puede modificar ni borrar.",
     "filters": "Filtros",
     "organization": "Cliente",
     "allOrganizations": "Todos los clientes",
@@ -1432,18 +1449,32 @@
       "SelfServicePortal": "Portal autoservicio",
       "AdminConsole": "Consola admin",
       "AutoProvisioning": "Aprovisionamiento automático",
-      "PartnerCenterSync": "Detectado en sincronización con Partner Center"
+      "PartnerCenterSync": "Sincronización con Partner Center",
+      "ProvisioningReadBack": "Lectura tras el envío",
+      "PendingReconciler": "Reconciliador de pendientes",
+      "CustomerRefresh": "Actualizar (cliente)"
     },
     "resultValue": {
-      "Pending": "Pendiente",
-      "Succeeded": "Éxito",
-      "Failed": "Fallido"
+      "Requested": "Solicitado",
+      "Sent": "Enviado a Microsoft",
+      "Applied": "Aplicado",
+      "NotConfirmed": "No confirmado",
+      "Rejected": "Rechazado",
+      "Failed": "Error",
+      "Withdrawn": "Retirado",
+      "Detected": "Detectado en Microsoft",
+      "Pending": "Pendiente (registro anterior)",
+      "Succeeded": "Completado (registro anterior)"
     },
     "roleValue": {
       "Customer": "Cliente",
       "Operator": "Operador",
       "Admin": "Administrador",
       "System": "Sistema"
-    }
+    },
+    "order": "Pedido (número o ID)",
+    "groupByOrder": "Agrupar por pedido",
+    "orderGroup": "Pedido {order}",
+    "showOrder": "Ver todos los pasos del pedido {order}"
   }
 }

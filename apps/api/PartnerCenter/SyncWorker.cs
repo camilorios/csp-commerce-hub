@@ -57,7 +57,8 @@ public sealed class SyncRunner(
     }
 
     private SubscriptionSyncTarget TargetOf(SyncRun run) =>
-        run.OrganizationId is { } org ? SubscriptionSyncTarget.Organization(org)
+        run.OrganizationId is { } org
+            ? SubscriptionSyncTarget.Organization(org, run.Trigger == SyncTrigger.Customer ? ChangeSource.CustomerRefresh : ChangeSource.PartnerCenterSync)
         : run.Trigger == SyncTrigger.Scheduled && options.Value.OnlineSync.ActiveTenantsOnly ? new SubscriptionSyncTarget(ActiveTenantsOnly: true)
         : SubscriptionSyncTarget.All;
 

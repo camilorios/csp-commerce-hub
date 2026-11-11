@@ -9,11 +9,13 @@ namespace CspCommerce.Api.PartnerCenter;
 public sealed record SyncCounts(int Read, int Created, int Updated, int Failed, string? Error = null);
 
 /// <summary>Which customers a subscription sync reads (SYNC-ONLINE-01).</summary>
-public sealed record SubscriptionSyncTarget(Guid? OrganizationId = null, bool ActiveTenantsOnly = false)
+/// <param name="Confirmer">CHANGELOG-APPLIED-01: the process the change log names when this sync confirms a portal write.</param>
+public sealed record SubscriptionSyncTarget(Guid? OrganizationId = null, bool ActiveTenantsOnly = false, ChangeSource Confirmer = ChangeSource.PartnerCenterSync)
 {
     public static readonly SubscriptionSyncTarget All = new();
 
-    public static SubscriptionSyncTarget Organization(Guid organizationId) => new(organizationId);
+    public static SubscriptionSyncTarget Organization(Guid organizationId, ChangeSource confirmer = ChangeSource.PartnerCenterSync) =>
+        new(organizationId, Confirmer: confirmer);
 }
 
 /// <summary>A customer as the subscription sync sees it.</summary>
@@ -156,7 +158,7 @@ public sealed class PartnerCenterSyncService(
 
                 try
                 {
-                    var counts = await UpsertOrganizationAsync(db, org, items!, now, correlationId, ct);
+                    var counts = await UpsertOrganizationAsync(db, org, items!, now, correlationId, target.Confirmer, ct);
                     read += counts.Read;
                     created += counts.Created;
                     updated += counts.Updated;
@@ -179,7 +181,8 @@ public sealed class PartnerCenterSyncService(
 
     /// <summary>One customer's subscriptions: upserts what Partner Center lists and marks what it no longer lists.</summary>
     private async Task<SyncCounts> UpsertOrganizationAsync(
-        AppDbContext db, SyncedOrganization org, List<PcSubscription> items, DateTimeOffset now, string correlationId, CancellationToken ct)
+        AppDbContext db, SyncedOrganization org, List<PcSubscription> items, DateTimeOffset now, string correlationId, ChangeSource confirmer,
+        CancellationToken ct)
     {
         int read = 0, created = 0, updated = 0;
         var local = await db.CustomerSubscriptions
@@ -191,7 +194,9 @@ public sealed class PartnerCenterSyncService(
             .GroupBy(s => s.PartnerCenterOrderId!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         // SYNC-ONLINE-01: results of the portal's own writes still being confirmed are not "changes detected in Partner Center".
-        var expected = await ChangeLog.ExpectedResultsAsync(db, org.Id, ct);
+        var expected = await ChangeLog.ExpectedResultsAsync(db, org.Id, now, options.Value.OnlineSync.LateConfirmationWindow, ct);
+        // Subscriptions whose values this run read from Microsoft (listed, or read by ID): only those can confirm a write.
+        var readFromSource = new HashSet<CustomerSubscription>();
         foreach (var pc in items)
         {
             read++;
@@ -222,23 +227,128 @@ public sealed class PartnerCenterSyncService(
                     // A purchase still being listed is not a change made in Partner Center.
                     if (before.PendingSourceSince is null && !expected.Matches(sub))
                     {
-                        ChangeLog.AddDetected(db, org, sub, before.Quantity, before.Status, now, correlationId);
+                        ChangeLog.AddDetected(db, org, sub, before.Quantity, before.Status, now, correlationId, confirmer);
                     }
                 }
             }
             sub.LastSyncedAt = now;
+            readFromSource.Add(sub);
         }
 
-        // A purchase Microsoft has not listed yet (up to 4 hours) is not missing: it keeps its "syncing" state.
-        foreach (var missing in local.Values.Where(s => !seen.Contains(s.PartnerCenterSubscriptionId) && s.MissingFromSourceSince is null &&
-                                                        !(s.PendingSourceSince > now - Provisioning.PurchasedSubscriptions.ListingGrace)))
+        // QTY-REJECT-01: a subscription the list does not show is not "cancelled" because of that. Microsoft's list lags (a
+        // new NCE subscription can take hours to appear), so each one is read by ID first: Partner Center's own answer wins
+        // (an active subscription stays or comes back active with its quantity; one it reports deleted mirrors deleted), and
+        // only a 404 marks it missing. When the read fails for any other reason nothing is changed. Only this organization's
+        // rows are ever considered (a partial sync never touches subscriptions outside its scope).
+        var absent = local.Values.Where(s => !seen.Contains(s.PartnerCenterSubscriptionId) &&
+                                             !(s.PendingSourceSince > now - Provisioning.PurchasedSubscriptions.ListingGrace))
+            .OrderBy(s => s.MissingFromSourceSince is null ? 0 : 1).ToList();
+        var checkedById = 0;
+        foreach (var missing in absent)
         {
-            missing.MissingFromSourceSince = now;
-            updated++;
+            if (missing.HasPlaceholderId)
+            {
+                // Never returned an ID and still not listed after the grace: nothing to read by ID.
+                if (missing.MissingFromSourceSince is null)
+                {
+                    missing.MissingFromSourceSince = now;
+                    updated++;
+                }
+                continue;
+            }
+            if (checkedById++ >= MaxAbsentReadsPerOrganization)
+            {
+                // Left as they are; the next run reads them.
+                continue;
+            }
+            switch (await ReadAbsentAsync(org.TenantId, missing.PartnerCenterSubscriptionId, correlationId, ct))
+            {
+                case { Resource: { } resource }:
+                    readFromSource.Add(missing);
+                    var before = (missing.Quantity, missing.Status, missing.MissingFromSourceSince);
+                    if (ApplyResource(missing, resource, now))
+                    {
+                        updated++;
+                        if (!expected.Matches(missing))
+                        {
+                            ChangeLog.AddDetected(db, org, missing, before.Quantity, before.Status, now, correlationId, confirmer);
+                        }
+                        if (before.MissingFromSourceSince is not null)
+                        {
+                            logger.LogInformation("Subscription {SubscriptionId} was marked missing but Partner Center returns it ({Status}); restored",
+                                missing.Id, missing.Status);
+                        }
+                    }
+                    break;
+                case { NotFound: true } when missing.MissingFromSourceSince is null:
+                    missing.MissingFromSourceSince = now;
+                    ChangeLog.AddMissing(db, org, missing, now, correlationId, confirmer);
+                    updated++;
+                    break;
+            }
         }
 
         await db.SaveChangesAsync(ct);
+
+        // CHANGELOG-APPLIED-01: the portal's own writes this read shows in Microsoft are confirmed here too ("Aplicado"),
+        // each in its own save so that losing the race to another confirmer (the reconciler, another replica) skips only it.
+        foreach (var pending in expected.Pending)
+        {
+            if (readFromSource.FirstOrDefault(s => s.Id == pending.SubscriptionId) is { } shown && pending.IsShownBy(shown))
+            {
+                await ConfirmFromSyncAsync(db, pending.OperationId, shown, confirmer, now, ct);
+            }
+        }
         return new SyncCounts(read, created, updated, 0);
+    }
+
+    /// <summary>Settles one portal write a sync saw in Microsoft and adds its "Aplicado" row, unless another process already did.</summary>
+    private async Task ConfirmFromSyncAsync(AppDbContext db, Guid operationId, CustomerSubscription sub, ChangeSource confirmer, DateTimeOffset now, CancellationToken ct)
+    {
+        try
+        {
+            var op = await db.ProvisioningOperations.FirstOrDefaultAsync(p => p.Id == operationId, ct);
+            var line = op is null ? null : await db.OrderLines.FirstOrDefaultAsync(l => l.Id == op.OrderLineId, ct);
+            if (op is null || line is null || !await ChangeLog.ConfirmAppliedAsync(db, op, line, sub, confirmer, now, ct))
+            {
+                return;
+            }
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Subscription sync confirmed provisioning operation {OperationId} in Partner Center", operationId);
+        }
+        catch (DbUpdateException ex)
+        {
+            // Another confirmer settled it first (concurrency stamp or the unique "Aplicado" key): its row stands.
+            logger.LogInformation("Provisioning operation {OperationId} was confirmed by another process ({Error})", operationId, ex.GetType().Name);
+            foreach (var entry in db.ChangeTracker.Entries().Where(e => e.Entity is ProvisioningOperation || e.Entity is SubscriptionChangeLogEntry).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+        }
+    }
+
+    /// <summary>How many subscriptions absent from the list one organization's sync reads by ID (the rest wait for the next run).</summary>
+    internal const int MaxAbsentReadsPerOrganization = 50;
+
+    private sealed record AbsentRead(JsonObject? Resource, bool NotFound);
+
+    /// <summary>Read-only GET by ID of a subscription the list did not show: the resource, a 404, or unknown (null).</summary>
+    private async Task<AbsentRead?> ReadAbsentAsync(Guid tenantId, string subscriptionId, string correlationId, CancellationToken ct)
+    {
+        try
+        {
+            return new AbsentRead(await client.GetSubscriptionResourceAsync(tenantId, subscriptionId, correlationId, ct), false);
+        }
+        catch (PartnerCenterException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
+        {
+            return new AbsentRead(null, true);
+        }
+        catch (Exception ex) when (ex is PartnerCenterException or HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or FormatException)
+        {
+            logger.LogInformation("Subscription {PartnerCenterSubscriptionId} is not listed and could not be read ({Error}); left unchanged",
+                subscriptionId, ex is PartnerCenterException pce ? $"HTTP {pce.StatusCode}" : ex.GetType().Name);
+            return null;
+        }
     }
 
     /// <summary>

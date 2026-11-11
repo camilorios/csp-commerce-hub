@@ -401,7 +401,10 @@ public sealed class PurchaseTermsAndNewSubscriptionTests : IDisposable
         var seed = await SeedAsync();
         var until = DateTimeOffset.UtcNow.AddDays(6);
         var subId = await SeedSubscriptionAsync(seed.OrgId, "pc-sub-1", until);
-        _factory.PartnerCenter.SubscriptionResources["pc-sub-1"] = FakePartnerCenter.SubscriptionResource("pc-sub-1", 1, until);
+        var resource = FakePartnerCenter.SubscriptionResource("pc-sub-1", 1, until);
+        // QTY-GUARD-01: the live resource is the same product as the local subscription (the target guard checks it).
+        resource["offerId"] = "CFQ7TTC0LFLZ:0002:CFQ7TTC0LFK5";
+        _factory.PartnerCenter.SubscriptionResources["pc-sub-1"] = resource;
         var draft = await DraftWithAsync(seed.OrgId, new AddOrderLineRequest(null, null, subId, null, Cancel: true));
         var submitted = (await (await SubmitAsync(draft, accept: false)).Content.ReadFromJsonAsync<OrderDto>(Json))!;
 

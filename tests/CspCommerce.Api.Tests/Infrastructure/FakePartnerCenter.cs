@@ -103,6 +103,9 @@ public sealed class FakePartnerCenter : HttpMessageHandler
 
     private readonly ConcurrentDictionary<string, bool> _patched = new();
 
+    /// <summary>QTY-REJECT-01: subscriptions whose GET by ID answers 500 (an unknown outcome, not a 404).</summary>
+    public ConcurrentDictionary<string, bool> FailingSubscriptionReads { get; } = new();
+
     /// <summary>Makes every 202 change visible now (Partner Center finished applying it).</summary>
     public void CompleteAcceptedPatches()
     {
@@ -261,6 +264,10 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     private HttpResponseMessage? HandleWrite(HttpMethod method, string path, string? body, string? requestId)
     {
         var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (method == HttpMethod.Get && seg is ["v1", "customers", _, "subscriptions", var unreadable] && FailingSubscriptionReads.ContainsKey(unreadable))
+        {
+            return Error(HttpStatusCode.InternalServerError, 0, "Upstream error");
+        }
         if (method == HttpMethod.Get && FailSubscriptionReadsAfterPatch && seg is ["v1", "customers", _, "subscriptions", var failing] && _patched.ContainsKey(failing))
         {
             return Error(HttpStatusCode.InternalServerError, 0, "Upstream error");

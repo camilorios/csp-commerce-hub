@@ -359,6 +359,19 @@ describe("license changes from Mis suscripciones (SUBS-QTY-01)", () => {
       expect(within(card("Azure plan")).queryByRole("textbox")).toBeNull();
     });
 
+    it("says a rejected change left the subscription as it was (QTY-REJECT-01)", () => {
+      subs = [subscription({ id: "e5", offerName: "Microsoft 365 E5 (no Teams) without Audio Conferencing", quantity: 1,
+        quantityChange: { ...change("Failed", "subscription-quantity-rejected"), previousQuantity: 1, newQuantity: 2 } })];
+      render(<SubscriptionsPage />);
+      const article = card("Microsoft 365 E5 (no Teams) without Audio Conferencing");
+      expect(within(article).getByRole("status")).toHaveTextContent("Cambio a 2 licencias rechazado: tu suscripción sigue con 1 licencia, sin cambios.");
+      expect(within(article).getByRole("status")).toHaveTextContent("tu suscripción no cambió y conserva sus licencias y su estado");
+      // Still an active subscription with its license, and a new change can be requested.
+      expect(within(article).getByText("Activa")).toBeInTheDocument();
+      expect(within(article).getByRole("textbox", { name: "Nueva cantidad" })).toBeInTheDocument();
+      expect(screen.queryByText("Inactivas")).toBeNull();
+    });
+
     it("reads in English", () => {
       render(<SubscriptionsPage />, { language: "en" });
       const e5 = screen.getByRole("heading", { name: "Microsoft 365 E5" }).closest("article")!;
@@ -422,7 +435,8 @@ describe("online sync of Mis suscripciones (SYNC-ONLINE-01)", () => {
       api.refreshSubscriptions.mockReset().mockResolvedValue({});
       api.subscriptionHistory.mockReset().mockResolvedValue({ items: [], page: 1, pageSize: 10, totalCount: 0 });
       api.changeSubscriptionQuantity.mockReset().mockResolvedValue(order({ number: "ORD-20261110-DIRECT01", status: "Provisioning", selfServiceApproved: true }));
-      api.cancelSubscription.mockReset().mockResolvedValue(order({ number: "ORD-20261110-DIRECT02", status: "Provisioning", selfServiceApproved: true }));
+      api.cancelSubscription.mockReset().mockResolvedValue(order({ number: "ORD-20261110-DIRECT02", status: "PendingPartnerReview", selfServiceApproved: false,
+        selfServiceHoldCode: "provisioning-cancellation-needs-partner-approval" }));
       api.requestCancellation.mockReset();
     });
     afterEach(() => { syncStatus = null; });
@@ -475,11 +489,17 @@ describe("online sync of Mis suscripciones (SYNC-ONLINE-01)", () => {
       render(<SubscriptionsPage />);
       fireEvent.click(within(card("Microsoft 365 E5")).getByRole("button", { name: "Cancelar suscripción" }));
       const dialog = screen.getByRole("dialog", { name: /Cancelar Microsoft 365 E5|¿Cancelar/ });
+      // QTY-REJECT-01: the buttons say what they do; "Cancelar" alone is never next to cancelling a subscription.
+      expect(within(dialog).queryByRole("button", { name: "Cancelar" })).toBeNull();
+      expect(within(dialog).getByRole("button", { name: "No, mantener la suscripción" })).toBeEnabled();
+      expect(dialog).not.toHaveTextContent("Se aplica en Microsoft de inmediato");
+      expect(dialog).toHaveTextContent("solo se aplica en Microsoft cuando él la aprueba");
       fireEvent.click(within(dialog).getByRole("checkbox"));
-      fireEvent.click(within(dialog).getByRole("button", { name: "Sí, aplicar cambio" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Sí, cancelar la suscripción" }));
       expect(api.cancelSubscription).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "e5");
       expect(api.requestCancellation).not.toHaveBeenCalled();
-      expect(await screen.findByText(/Tu cambio fue enviado a Microsoft/)).toBeInTheDocument();
+      // QTY-REJECT-01: even with direct execution, a cancellation waits for the partner's explicit approval.
+      expect(await screen.findByText("Solicitud de cancelación ORD-20261110-DIRECT02 enviada. Se aplicará en Microsoft al aprobarse.")).toBeInTheDocument();
     });
 
     it("shows on the card that a change sent to Microsoft can take a few minutes", () => {

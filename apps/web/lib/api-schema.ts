@@ -1002,6 +1002,7 @@ export interface paths {
                     source?: components["schemas"]["ChangeSource"];
                     result?: components["schemas"]["ChangeResult"];
                     user?: string;
+                    order?: string;
                     page?: number;
                     pageSize?: number;
                 };
@@ -1047,6 +1048,8 @@ export interface paths {
                     source?: components["schemas"]["ChangeSource"];
                     result?: components["schemas"]["ChangeResult"];
                     user?: string;
+                    order?: string;
+                    lang?: string;
                 };
                 header?: never;
                 path?: never;
@@ -3282,9 +3285,9 @@ export interface components {
         /** @enum {unknown} */
         ChangeActorRole: "Customer" | "Operator" | "Admin" | "System";
         /** @enum {unknown} */
-        ChangeResult: "Pending" | "Succeeded" | "Failed";
+        ChangeResult: "Pending" | "Succeeded" | "Failed" | "Rejected" | "Withdrawn" | "Requested" | "Sent" | "Applied" | "NotConfirmed" | "Detected";
         /** @enum {unknown} */
-        ChangeSource: "SelfServicePortal" | "AdminConsole" | "AutoProvisioning" | "PartnerCenterSync";
+        ChangeSource: "SelfServicePortal" | "AdminConsole" | "AutoProvisioning" | "PartnerCenterSync" | "ProvisioningReadBack" | "PendingReconciler" | "CustomerRefresh";
         ChargeTypeTotal: {
             chargeType: string;
             /** Format: int32 */

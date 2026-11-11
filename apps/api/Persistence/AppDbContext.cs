@@ -374,6 +374,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.CorrelationId).HasMaxLength(64);
             b.Property(x => x.IpAddress).HasMaxLength(64);
             b.Property(x => x.UserAgent).HasMaxLength(512);
+            // CHANGELOG-APPLIED-01: one "Aplicado" / "No confirmado" per operation, whichever process or replica records it.
+            b.Property(x => x.IdempotencyKey).HasMaxLength(80);
+            b.HasIndex(x => x.IdempotencyKey).IsUnique();
+            b.HasIndex(x => x.OrderId);
             b.HasIndex(x => new { x.OrganizationId, x.OccurredAtMs });
             b.HasIndex(x => x.OccurredAtMs);
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);

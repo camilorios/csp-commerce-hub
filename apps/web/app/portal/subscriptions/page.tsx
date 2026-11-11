@@ -349,7 +349,10 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
       )}
       {change && (
         <div className={`sub-change ${change.state.toLowerCase()}`} role="status">
-          <strong>{t("qtyStatus", { state: change.state, to: change.newQuantity })}</strong>
+          {/* QTY-REJECT-01: a rejected change never touches the subscription; say so plainly. */}
+          <strong>{change.code === "subscription-quantity-rejected"
+            ? t("qtyRejected", { to: change.newQuantity, current: sub.quantity })
+            : t("qtyStatus", { state: change.state, to: change.newQuantity })}</strong>
           <span className="muted small">{t.rich("qtyStatusOrder", { number: change.orderNumber, link: (chunks) => <Link href={`/portal/orders/${change.orderId}`}>{chunks}</Link> })}</span>
           {changeCode && <span className="small">{errors(`codes.${changeCode}`)}</span>}
           {isPropagating(sub) && <span className="small">{t("propagating", { minutes })}</span>}
@@ -432,8 +435,9 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
         title={name ? t("cancelTitle", { name }) : t("cancelTitleGeneric")}
         open={confirmCancel}
         danger
-        confirmLabel={direct ? t("directConfirm") : t("addCancellation")}
-        cancelLabel={direct ? t("directCancel") : undefined}
+        // QTY-REJECT-01: "Cancelar" must never be ambiguous next to cancelling a subscription.
+        confirmLabel={direct ? t("cancelConfirmDirect") : t("addCancellation")}
+        cancelLabel={t("keepSubscription")}
         acknowledge={t("cancelAcknowledge")}
         busy={busy}
         onClose={() => setConfirmCancel(false)}
@@ -453,7 +457,7 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
           <li><strong>{t("consequenceDeadline", { date: until ?? "", remaining: remaining ?? "" })}</strong></li>
           <li>{direct ? t("consequenceApplyDirect") : t("consequenceApply")}</li>
         </ul>
-        {direct && <DirectNotice />}
+        {/* QTY-REJECT-01: a cancellation is never applied by the customer's own confirmation: the partner approves it. */}
       </ConfirmDialog>
     </article>
   );

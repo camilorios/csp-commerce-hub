@@ -49,6 +49,9 @@ public static class ProvisioningErrorCodes
     /// </summary>
     public const string AutoOrderTooOld = "provisioning-auto-order-too-old";
 
+    /// <summary>QTY-REJECT-01: a cancellation is never executed by the customer's own confirmation; the partner approves it.</summary>
+    public const string CancellationNeedsPartnerApproval = "provisioning-cancellation-needs-partner-approval";
+
     /// <summary>PROV-AUTO-02: the order was submitted before AutoProvision was turned on: activating the flag never sweeps the backlog.</summary>
     public const string AutoOrderPredatesActivation = "provisioning-auto-order-predates-activation";
 }

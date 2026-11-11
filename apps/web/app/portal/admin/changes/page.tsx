@@ -1,18 +1,20 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { useState, type FormEvent } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Fragment, useState, type FormEvent } from "react";
+import { languageOf } from "../../../../i18n/config";
 import type { ChangeLogFilters } from "../../../../lib/api";
 import { useErrorMessage, useFormat } from "../../../../lib/i18n";
 import { isPartnerManager } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
-import type { ChangeAction, ChangeResult, ChangeSource, OrganizationSummary } from "../../../../lib/types";
+import { changeResults as results, groupByOrder, resultTone } from "../../../../lib/changeLog";
+import type { ChangeAction, ChangeSource, OrganizationSummary, SubscriptionChange } from "../../../../lib/types";
 import { useLoader } from "../../../../lib/useLoader";
 
 const actions: ChangeAction[] = ["Purchase", "Increase", "Decrease", "Cancellation", "StatusChange"];
-const sources: ChangeSource[] = ["SelfServicePortal", "AdminConsole", "AutoProvisioning", "PartnerCenterSync"];
-const results: ChangeResult[] = ["Pending", "Succeeded", "Failed"];
-const resultTone: Record<ChangeResult, string> = { Pending: "warn", Succeeded: "ok", Failed: "bad" };
+const sources: ChangeSource[] = [
+  "SelfServicePortal", "AdminConsole", "AutoProvisioning", "PartnerCenterSync", "ProvisioningReadBack", "PendingReconciler", "CustomerRefresh",
+];
 const PAGE_SIZE = 50;
 
 /**
@@ -31,6 +33,8 @@ export default function ChangeLogPage() {
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [grouped, setGrouped] = useState(false);
+  const lang = languageOf(useLocale()) === "en" ? "en" : "es";
   const rows = useLoader(allowed ? () => api.subscriptionChanges(filters, page, PAGE_SIZE) : null, [api, JSON.stringify(filters), page]);
   const orgs = useLoader(allowed ? async () => {
     const all: OrganizationSummary[] = [];
@@ -53,11 +57,50 @@ export default function ChangeLogPage() {
     setFilters(draft);
   }
 
+  /** Every step of one order, grouped (CHANGELOG-APPLIED-01). */
+  function showOrder(orderNumber: string) {
+    const next = { organizationId: draft.organizationId, order: orderNumber };
+    setDraft(next);
+    setFilters(next);
+    setPage(1);
+    setGrouped(true);
+  }
+
+  const row = (r: SubscriptionChange) => (
+    <tr key={r.id}>
+      <td><time dateTime={r.occurredAt}>{format.dateTime(r.occurredAt)}</time></td>
+      <td>{r.organizationName ?? "—"}{r.customerTenantId && <><br /><span className="muted small">{r.customerTenantId}</span></>}</td>
+      <td>
+        {r.actorName ?? t(`roleValue.${r.actorRole}`)}
+        {r.actorUpn && <><br /><span className="muted small">{r.actorUpn}</span></>}
+        {r.actorObjectId && <><br /><span className="muted small">{r.actorObjectId}</span></>}
+        <br /><span className="badge">{t(`roleValue.${r.actorRole}`)}</span>
+      </td>
+      <td>{t(`sourceValue.${r.source}`)}</td>
+      <td>{t(`actionValue.${r.action}`)}</td>
+      <td>{r.productName ?? "—"}{r.partnerCenterSubscriptionId && <><br /><span className="muted small">{r.partnerCenterSubscriptionId}</span></>}</td>
+      <td className="num">{r.quantityBefore ?? "—"} → {r.quantityAfter ?? "—"}{r.statusAfter && r.statusAfter !== r.statusBefore && <><br /><span className="muted small">{r.statusBefore ?? "—"} → {r.statusAfter}</span></>}</td>
+      <td>
+        <span className={`badge ${resultTone[r.result]}`}>{t(`resultValue.${r.result}`)}</span>
+        {r.detail && <><br /><span className="small">{r.detail}</span></>}
+        {r.resultCode && <><br /><span className="muted small">{r.resultCode}</span></>}
+      </td>
+      <td className="small">
+        {r.orderNumber
+          ? <button type="button" className="link" onClick={() => showOrder(r.orderNumber!)} title={t("showOrder", { order: r.orderNumber })}>{r.orderNumber}</button>
+          : "—"}
+        {r.partnerCenterRequestId && <><br /><span className="muted">{t("requestId", { id: r.partnerCenterRequestId })}</span></>}
+        {r.correlationId && <><br /><span className="muted">{t("correlationId", { id: r.correlationId })}</span></>}
+        {r.ipAddress && <><br /><span className="muted" title={r.userAgent ?? undefined}>{t("client", { ip: r.ipAddress })}</span></>}
+      </td>
+    </tr>
+  );
+
   async function exportCsv() {
     setExporting(true);
     setExportError(null);
     try {
-      const blob = await api.subscriptionChangesCsv(filters);
+      const blob = await api.subscriptionChangesCsv(filters, lang);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -103,9 +146,11 @@ export default function ChangeLogPage() {
           </select>
         </label>
         <label>{t("user")}<input type="search" value={draft.user ?? ""} onChange={set("user")} /></label>
+        <label>{t("order")}<input type="search" value={draft.order ?? ""} onChange={set("order")} placeholder="ORD-…" /></label>
+        <label className="inline"><input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />{t("groupByOrder")}</label>
         <div className="actions">
           <button type="submit" className="primary">{t("apply")}</button>
-          <button type="button" onClick={() => { setDraft({}); setFilters({}); setPage(1); }}>{t("clear")}</button>
+          <button type="button" onClick={() => { setDraft({}); setFilters({}); setPage(1); setGrouped(false); }}>{t("clear")}</button>
           <button type="button" disabled={exporting} onClick={() => void exportCsv()}>{exporting ? t("exporting") : t("export")}</button>
         </div>
       </form>
@@ -132,35 +177,23 @@ export default function ChangeLogPage() {
                   <th scope="col">{t("orderAndRefs")}</th>
                 </tr>
               </thead>
-              <tbody>
-                {rows.data.items.map((r) => (
-                  <tr key={r.id}>
-                    <td><time dateTime={r.occurredAt}>{format.dateTime(r.occurredAt)}</time></td>
-                    <td>{r.organizationName ?? "—"}{r.customerTenantId && <><br /><span className="muted small">{r.customerTenantId}</span></>}</td>
-                    <td>
-                      {r.actorName ?? t(`roleValue.${r.actorRole}`)}
-                      {r.actorUpn && <><br /><span className="muted small">{r.actorUpn}</span></>}
-                      {r.actorObjectId && <><br /><span className="muted small">{r.actorObjectId}</span></>}
-                      <br /><span className="badge">{t(`roleValue.${r.actorRole}`)}</span>
-                    </td>
-                    <td>{t(`sourceValue.${r.source}`)}</td>
-                    <td>{t(`actionValue.${r.action}`)}</td>
-                    <td>{r.productName ?? "—"}{r.partnerCenterSubscriptionId && <><br /><span className="muted small">{r.partnerCenterSubscriptionId}</span></>}</td>
-                    <td className="num">{r.quantityBefore ?? "—"} → {r.quantityAfter ?? "—"}{r.statusAfter && r.statusAfter !== r.statusBefore && <><br /><span className="muted small">{r.statusBefore ?? "—"} → {r.statusAfter}</span></>}</td>
-                    <td>
-                      <span className={`badge ${resultTone[r.result]}`}>{t(`resultValue.${r.result}`)}</span>
-                      {r.resultCode && <><br /><span className="muted small">{r.resultCode}</span></>}
-                      {r.detail && <><br /><span className="muted small">{r.detail}</span></>}
-                    </td>
-                    <td className="small">
-                      {r.orderNumber ?? "—"}
-                      {r.partnerCenterRequestId && <><br /><span className="muted">{t("requestId", { id: r.partnerCenterRequestId })}</span></>}
-                      {r.correlationId && <><br /><span className="muted">{t("correlationId", { id: r.correlationId })}</span></>}
-                      {r.ipAddress && <><br /><span className="muted" title={r.userAgent ?? undefined}>{t("client", { ip: r.ipAddress })}</span></>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+              {grouped
+                ? groupByOrder(rows.data.items).map((g) => (
+                  <Fragment key={g.key}>
+                    <tbody aria-label={g.orderNumber ? t("orderGroup", { order: g.orderNumber }) : undefined}>
+                      {g.orderNumber && (
+                        <tr className="group-row">
+                          <th scope="rowgroup" colSpan={9}>
+                            {t("orderGroup", { order: g.orderNumber })}
+                            <span className="muted small"> · {g.rows.map((r) => t(`resultValue.${r.result}`)).join(" → ")}</span>
+                          </th>
+                        </tr>
+                      )}
+                      {g.rows.map(row)}
+                    </tbody>
+                  </Fragment>
+                ))
+                : <tbody>{rows.data.items.map(row)}</tbody>}
             </table>
           </div>
           <nav className="pager" aria-label={t("page", { page, pages })}>

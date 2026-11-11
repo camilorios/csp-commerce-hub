@@ -137,6 +137,14 @@ public sealed class SyncOnlineTests : IDisposable
         throw new TimeoutException("Provisioning did not finish.");
     }
 
+    private async Task WaitForOrderSettledAsync(Guid orderId)
+    {
+        for (var i = 0; i < 200 && await _factory.WithDbAsync(db => db.Orders.AsNoTracking().AnyAsync(o => o.Id == orderId && o.Status == OrderStatus.Provisioning)); i++)
+        {
+            await Task.Delay(50);
+        }
+    }
+
     private Task<CustomerSubscription> SubscriptionAsync(Guid id) =>
         _factory.WithDbAsync(db => db.CustomerSubscriptions.AsNoTracking().SingleAsync(s => s.Id == id));
 
@@ -170,15 +178,20 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.True(sub.LastSyncedAt > DateTimeOffset.UtcNow.AddMinutes(-5));
 
         var log = await LogAsync(seed.OrgId);
-        var requested = Assert.Single(log, e => e.Result == ChangeResult.Pending && e.Source == ChangeSource.SelfServicePortal);
+        var requested = Assert.Single(log, e => e.Result == ChangeResult.Requested && e.Source == ChangeSource.SelfServicePortal);
         Assert.Equal(ChangeAction.Increase, requested.Action);
         Assert.Equal((10, 12), (requested.QuantityBefore, requested.QuantityAfter));
         Assert.Equal(_customerAdmin.ObjectId, requested.ActorObjectId);
         Assert.Equal(("Test User", "test.user@example.test", ChangeActorRole.Customer), (requested.ActorName, requested.ActorUpn, requested.ActorRole));
         Assert.Equal(order.Number, requested.OrderNumber);
         var result = Assert.Single(log, e => e.Source == ChangeSource.AutoProvisioning);
-        Assert.Equal((ChangeResult.Succeeded, 10, 12), (result.Result, result.QuantityBefore, result.QuantityAfter));
+        Assert.Equal((ChangeResult.Sent, 10, 12), (result.Result, result.QuantityBefore, result.QuantityAfter));
         Assert.Equal(op.RequestId.ToString(), result.PartnerCenterRequestId);
+        // CHANGELOG-APPLIED-01: the read right after the write showed it, so "Aplicado" follows in the same save.
+        var applied = Assert.Single(log, e => e.Result == ChangeResult.Applied);
+        Assert.Equal((ChangeSource.ProvisioningReadBack, 10, 12, op.RequestId.ToString()),
+            (applied.Source, applied.QuantityBefore, applied.QuantityAfter, applied.PartnerCenterRequestId));
+        Assert.True(applied.OccurredAtMs > result.OccurredAtMs);
     }
 
     [Fact]
@@ -195,7 +208,7 @@ public sealed class SyncOnlineTests : IDisposable
 
         Assert.Equal(ProvisioningStatus.Succeeded, op.Status);
         Assert.Equal("deleted", (await SubscriptionAsync(seed.SubscriptionId)).Status);
-        Assert.Contains(await LogAsync(seed.OrgId), e => e.Action == ChangeAction.Cancellation && e.Result == ChangeResult.Succeeded && e.StatusAfter == "deleted");
+        Assert.Contains(await LogAsync(seed.OrgId), e => e.Action == ChangeAction.Cancellation && e.Result == ChangeResult.Applied && e.StatusAfter == "deleted");
     }
 
     [Fact]
@@ -215,7 +228,8 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.NotNull(op.SourceCheckDueAtMs);
         Assert.Null(op.SourceConfirmedAt);
         Assert.Equal(11, (await SubscriptionAsync(seed.SubscriptionId)).Quantity);
-        Assert.Contains(await LogAsync(seed.OrgId), e => e.Result == ChangeResult.Pending && e.ResultCode == "partner-center-not-reflected");
+        Assert.Contains(await LogAsync(seed.OrgId), e => e.Result == ChangeResult.Sent && e.ResultCode == "partner-center-not-reflected" && e.QuantityAfter == 11);
+        Assert.DoesNotContain(await LogAsync(seed.OrgId), e => e.Result == ChangeResult.Applied);
     }
 
     [Fact]
@@ -249,7 +263,10 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.Null(confirmed.SourceCheckDueAtMs);
         var sub = await _factory.WithDbAsync(db => db.CustomerSubscriptions.AsNoTracking().SingleAsync(s => s.SourceOrderLineId == op.OrderLineId));
         Assert.Null(sub.PendingSourceSince);
-        Assert.Contains(await LogAsync(seed.OrgId), e => e.Action == ChangeAction.Purchase && e.Result == ChangeResult.Succeeded);
+        var purchaseLog = await LogAsync(seed.OrgId);
+        Assert.Contains(purchaseLog, e => e.Action == ChangeAction.Purchase && e.Result == ChangeResult.Sent && e.QuantityAfter == 2);
+        var appliedPurchase = Assert.Single(purchaseLog, e => e.Action == ChangeAction.Purchase && e.Result == ChangeResult.Applied);
+        Assert.Equal((ChangeSource.PendingReconciler, 0, 2), (appliedPurchase.Source, appliedPurchase.QuantityBefore, appliedPurchase.QuantityAfter));
     }
 
     // ---------------------------------------------------------------- reconciler (202)
@@ -291,8 +308,8 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.Null(settled.SourceCheckDueAtMs);
         Assert.Equal(12, (await SubscriptionAsync(seed.SubscriptionId)).Quantity);
         var log = await LogAsync(seed.OrgId);
-        Assert.Contains(log, e => e.Result == ChangeResult.Pending && e.ResultCode == "partner-center-accepted");
-        Assert.Contains(log, e => e.Result == ChangeResult.Succeeded && e.QuantityAfter == 12);
+        Assert.Contains(log, e => e.Result == ChangeResult.Sent && e.ResultCode == "partner-center-accepted" && e.QuantityAfter == 12);
+        Assert.Contains(log, e => e.Result == ChangeResult.Applied && e.QuantityBefore == 10 && e.QuantityAfter == 12);
         Assert.DoesNotContain(log, e => e.Source == ChangeSource.PartnerCenterSync);
         Assert.Single(_factory.PartnerCenter.Writes); // only the original PATCH: the reconciler only reads
     }
@@ -349,6 +366,7 @@ public sealed class SyncOnlineTests : IDisposable
         // The change made in Partner Center is in the log, as detected by the sync.
         var detected = Assert.Single(await LogAsync(seed.OrgId));
         Assert.Equal((ChangeSource.PartnerCenterSync, ChangeAction.Increase, 10, 14), (detected.Source, detected.Action, detected.QuantityBefore, detected.QuantityAfter));
+        Assert.Equal((ChangeResult.Detected, ChangeLog.DetectedCode), (detected.Result, detected.ResultCode));
 
         // The console shows it as automatic, and the next slot.
         var runs = (await As(_operator).GetFromJsonAsync<List<SyncRunDto>>("/api/v1/partner-center/sync/runs", Json))!;
@@ -466,7 +484,7 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.True(all.TotalCount >= 2);
         Assert.Single(all.Items);
         var mine = (await As(_platformAdmin).GetFromJsonAsync<PagedResult<SubscriptionChangeLogDto>>(
-            $"/api/v1/subscription-changes?organizationId={seed.OrgId}&action=Increase&source=SelfServicePortal&result=Pending&user=test.user", Json))!;
+            $"/api/v1/subscription-changes?organizationId={seed.OrgId}&action=Increase&source=SelfServicePortal&result=Requested&user=test.user", Json))!;
         var row = Assert.Single(mine.Items);
         Assert.Equal(seed.OrgId, row.OrganizationId);
         Assert.Equal(_tenant, row.CustomerTenantId);
@@ -524,12 +542,21 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.Equal((ProvisioningStatus.Succeeded, ProvisioningTrigger.SelfService), (op.Status, op.Trigger));
         Assert.Equal(12, (await SubscriptionAsync(seed.SubscriptionId)).Quantity);
         var log = await LogAsync(seed.OrgId);
-        Assert.Contains(log, e => e.Source == ChangeSource.SelfServicePortal && e.Result == ChangeResult.Succeeded && e.ActorName == "Test User");
+        Assert.Contains(log, e => e.Source == ChangeSource.SelfServicePortal && e.Result == ChangeResult.Sent && e.ActorName == "Test User");
+        Assert.Single(log, e => e.Result == ChangeResult.Applied && e.OrderId == order.Id);
+        // The operation is saved before the order leaves "Provisioning" (a separate save): wait for it, or the next request
+        // still sees a change in progress (409).
+        await WaitForOrderSettledAsync(order.Id);
 
         // A second change while nothing is pending, then a reduction: the same guards (one at a time, the window) still hold.
         var cancel = await As(_customerAdmin).PostAsync($"/api/v1/organizations/{seed.OrgId}/subscriptions/{seed.SubscriptionId}/cancellation", null);
         var cancelled = (await cancel.Content.ReadFromJsonAsync<OrderDto>(Json))!;
-        Assert.True(cancelled.SelfServiceApproved);
+        // QTY-REJECT-01: a cancellation is never executed by the customer's own confirmation; the partner approves it.
+        Assert.False(cancelled.SelfServiceApproved);
+        Assert.Equal((OrderStatus.PendingPartnerReview, ProvisioningErrorCodes.CancellationNeedsPartnerApproval), (cancelled.Status, cancelled.SelfServiceHoldCode));
+        Assert.Equal("active", (await SubscriptionAsync(seed.SubscriptionId)).Status);
+        Assert.DoesNotContain(_factory.PartnerCenter.Writes, w => w.Body?.Contains("\"deleted\"", StringComparison.Ordinal) == true);
+        await ApproveAsync(cancelled);
         await WaitForOperationAsync(cancelled.Id);
         Assert.Equal("deleted", (await SubscriptionAsync(seed.SubscriptionId)).Status);
     }
@@ -590,5 +617,298 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.Equal(OrderStatus.PendingPartnerReview, order.Status);
         Assert.Equal(ProvisioningErrorCodes.WriteDryRun, order.SelfServiceHoldCode);
         Assert.Empty(_factory.PartnerCenter.Writes);
+    }
+
+    // ---------------------------------------------------------------- CHANGELOG-APPLIED-01: "Aplicado" once Microsoft shows it
+
+    private async Task<(OrderDto Order, ProvisioningOperation Op)> IncreaseAcceptedAsync(Seeded seed, int to, int visibleAfterReads)
+    {
+        _factory.PartnerCenter.PatchReturnsAccepted = true;
+        _factory.PartnerCenter.AcceptedPatchVisibleAfterReads = visibleAfterReads;
+        var order = await RequestChangeAsync(seed, to);
+        Assert.Equal(OrderStatus.Provisioning, order.Status); // self-service direct execution, as in Alber's test in dev
+        var op = await WaitForOperationAsync(order.Id);
+        Assert.Equal(ProvisioningStatus.Accepted, op.Status);
+        return (order, op);
+    }
+
+    private async Task<List<SubscriptionChangeLogEntry>> OrderLogAsync(Guid orgId, Guid orderId) =>
+        (await LogAsync(orgId)).Where(e => e.OrderId == orderId).ToList();
+
+    private Task<ProvisioningOperation> OperationAsync(Guid id) =>
+        _factory.WithDbAsync(db => db.ProvisioningOperations.AsNoTracking().SingleAsync(p => p.Id == id));
+
+    private static void AssertSentAndApplied(List<SubscriptionChangeLogEntry> log, ProvisioningOperation op, OrderDto order, int before, int after, ChangeSource confirmer)
+    {
+        var requested = Assert.Single(log, e => e.Result == ChangeResult.Requested);
+        var sent = Assert.Single(log, e => e.Result == ChangeResult.Sent);
+        var applied = Assert.Single(log, e => e.Result == ChangeResult.Applied);
+        // Solicitado: the user, with the requested quantity.
+        Assert.Equal((before, after, ChangeAction.Increase), (requested.QuantityBefore, requested.QuantityAfter, requested.Action));
+        // Enviado a Microsoft: the requested quantity, never the value read before Microsoft applied it; same person and role.
+        Assert.Equal((before, after, "partner-center-accepted"), (sent.QuantityBefore, sent.QuantityAfter, sent.ResultCode));
+        Assert.Equal((requested.ActorObjectId, requested.ActorName, requested.ActorRole), (sent.ActorObjectId, sent.ActorName, sent.ActorRole));
+        Assert.Equal(op.RequestId.ToString(), sent.PartnerCenterRequestId);
+        Assert.Null(sent.IpAddress);
+        // Aplicado: the process that read Microsoft, the real before and the confirmed after, and the same references as the send.
+        Assert.Equal((confirmer, ChangeActorRole.System), (applied.Source, applied.ActorRole));
+        Assert.Equal((before, after, "active", "active"), (applied.QuantityBefore, applied.QuantityAfter, applied.StatusBefore, applied.StatusAfter));
+        Assert.Equal((sent.OrderId, sent.OrderNumber, sent.CorrelationId, sent.PartnerCenterRequestId),
+            (applied.OrderId, applied.OrderNumber, applied.CorrelationId, applied.PartnerCenterRequestId));
+        Assert.Equal(order.Number, applied.OrderNumber);
+        Assert.Equal($"Aplicado en Microsoft: {before} → {after} licencias", applied.Detail);
+        Assert.Equal(ChangeLog.AppliedKey(op.Id), applied.IdempotencyKey);
+        Assert.True(applied.OccurredAtMs > sent.OccurredAtMs);
+        Assert.DoesNotContain(log, e => e.Result is ChangeResult.NotConfirmed or ChangeResult.Detected or ChangeResult.Pending or ChangeResult.Succeeded);
+    }
+
+    [Fact]
+    public async Task Increase_SentThenApplied_ByTheReconciler_OnceMicrosoftShowsIt()
+    {
+        Create(direct: true);
+        var seed = await SeedAsync(1);
+        var (order, op) = await IncreaseAcceptedAsync(seed, 2, visibleAfterReads: 2);
+
+        // Right after the write: "Solicitado" and "Enviado a Microsoft" (1 → 2), nothing applied yet.
+        var early = await OrderLogAsync(seed.OrgId, order.Id);
+        Assert.Equal(2, early.Count);
+        Assert.Equal((1, 2), (early.Single(e => e.Result == ChangeResult.Sent).QuantityBefore, early.Single(e => e.Result == ChangeResult.Sent).QuantityAfter));
+
+        var reconciler = _factory.Services.GetRequiredService<PendingChangesReconciler>();
+        _clock.Now = _clock.Now.AddSeconds(31);
+        Assert.Equal(0, await reconciler.RunOnceAsync(default)); // Microsoft still shows 1
+        Assert.DoesNotContain(await OrderLogAsync(seed.OrgId, order.Id), e => e.Result == ChangeResult.Applied);
+        _clock.Now = _clock.Now.AddSeconds(61);
+        Assert.Equal(1, await reconciler.RunOnceAsync(default));
+
+        AssertSentAndApplied(await OrderLogAsync(seed.OrgId, order.Id), op, order, 1, 2, ChangeSource.PendingReconciler);
+        Assert.Equal(ProvisioningStatus.Succeeded, (await OperationAsync(op.Id)).Status);
+
+        // Every later confirmer finds it settled: no second "Aplicado", nothing written to Partner Center.
+        _clock.Now = _clock.Now.AddMinutes(30);
+        Assert.Equal(0, await reconciler.RunOnceAsync(default));
+        _factory.PartnerCenter.Subscriptions[_tenant] = [FakePartnerCenter.Subscription("pc-sub-1", "Microsoft 365 Business Standard", 2)];
+        var refresh = await As(_customerAdmin).PostAsync($"/api/v1/organizations/{seed.OrgId}/subscriptions/refresh", null);
+        Assert.Equal(HttpStatusCode.Accepted, refresh.StatusCode);
+        await WaitForSyncsAsync();
+        Assert.Single(await OrderLogAsync(seed.OrgId, order.Id), e => e.Result == ChangeResult.Applied);
+        Assert.DoesNotContain(await LogAsync(seed.OrgId), e => e.Result == ChangeResult.Detected);
+        Assert.Single(_factory.PartnerCenter.Writes);
+    }
+
+    [Fact]
+    public async Task Increase_ConfirmedFirstByTheCustomersRefresh_IsAppliedOnce_AndTheReconcilerStops()
+    {
+        Create(direct: true);
+        var seed = await SeedAsync(1);
+        var (order, op) = await IncreaseAcceptedAsync(seed, 2, visibleAfterReads: 1);
+        _factory.PartnerCenter.CompleteAcceptedPatches();
+        _factory.PartnerCenter.Subscriptions[_tenant] = [FakePartnerCenter.Subscription("pc-sub-1", "Microsoft 365 Business Standard", 2)];
+
+        var refresh = await As(_customerAdmin).PostAsync($"/api/v1/organizations/{seed.OrgId}/subscriptions/refresh", null);
+        Assert.Equal(HttpStatusCode.Accepted, refresh.StatusCode);
+        await WaitForSyncsAsync();
+
+        AssertSentAndApplied(await OrderLogAsync(seed.OrgId, order.Id), op, order, 1, 2, ChangeSource.CustomerRefresh);
+        var settled = await OperationAsync(op.Id);
+        Assert.Equal(ProvisioningStatus.Succeeded, settled.Status);
+        Assert.Null(settled.SourceCheckDueAtMs);
+        Assert.NotNull(settled.SourceConfirmedAt);
+        // The reconciler has nothing left to read.
+        var reads = SubscriptionReads("pc-sub-1");
+        _clock.Now = _clock.Now.AddMinutes(5);
+        Assert.Equal(0, await _factory.Services.GetRequiredService<PendingChangesReconciler>().RunOnceAsync(default));
+        Assert.Equal(reads, SubscriptionReads("pc-sub-1"));
+        Assert.Single(await OrderLogAsync(seed.OrgId, order.Id), e => e.Result == ChangeResult.Applied);
+    }
+
+    [Fact]
+    public async Task Increase_ConfirmedByTheReconcilerAndASyncAtTheSameTime_HasOneApplied()
+    {
+        Create(direct: true);
+        var seed = await SeedAsync(1);
+        var (order, op) = await IncreaseAcceptedAsync(seed, 2, visibleAfterReads: 1);
+        _factory.PartnerCenter.CompleteAcceptedPatches();
+        _factory.PartnerCenter.Subscriptions[_tenant] = [FakePartnerCenter.Subscription("pc-sub-1", "Microsoft 365 Business Standard", 2)];
+        _clock.Now = _clock.Now.AddSeconds(31);
+
+        // Two processes (as on two replicas) read Microsoft and confirm the same operation concurrently.
+        var reconciler = _factory.Services.GetRequiredService<PendingChangesReconciler>();
+        async Task SyncAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<CspCommerce.Api.Persistence.AppDbContext>>();
+            await using var db = new CspCommerce.Api.Persistence.AppDbContext(options, new CspCommerce.Api.Security.SystemActor("test-sync"), _clock);
+            await scope.ServiceProvider.GetRequiredService<PartnerCenterSyncService>()
+                .SyncSubscriptionsAsync(db, "test-sync", SubscriptionSyncTarget.Organization(seed.OrgId), default);
+        }
+        await Task.WhenAll(Task.Run(() => reconciler.RunOnceAsync(default)), Task.Run(SyncAsync), Task.Run(SyncAsync));
+        _clock.Now = _clock.Now.AddMinutes(3); // a claim left by a reconciler that lost the race expires
+        await reconciler.RunOnceAsync(default);
+        await SyncAsync();
+
+        var log = await OrderLogAsync(seed.OrgId, order.Id);
+        var applied = Assert.Single(log, e => e.Result == ChangeResult.Applied);
+        Assert.Contains(applied.Source, new[] { ChangeSource.PendingReconciler, ChangeSource.PartnerCenterSync });
+        Assert.Equal((1, 2), (applied.QuantityBefore, applied.QuantityAfter));
+        Assert.DoesNotContain(await LogAsync(seed.OrgId), e => e.Result == ChangeResult.Detected);
+        var settled = await OperationAsync(op.Id);
+        Assert.Equal((ProvisioningStatus.Succeeded, (long?)null), (settled.Status, settled.SourceCheckDueAtMs));
+    }
+
+    [Fact]
+    public async Task Applied_IsUniquePerOperation_EvenWhenTwoContextsConfirmIt()
+    {
+        Create(direct: true);
+        var seed = await SeedAsync(1);
+        var (_, op) = await IncreaseAcceptedAsync(seed, 2, visibleAfterReads: 1);
+
+        // Two replicas load the operation before either saves: the second save loses (concurrency stamp).
+        using var scope = _factory.Services.CreateScope();
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<CspCommerce.Api.Persistence.AppDbContext>>();
+        await using var a = new CspCommerce.Api.Persistence.AppDbContext(options, new CspCommerce.Api.Security.SystemActor("replica-a"), _clock);
+        await using var b = new CspCommerce.Api.Persistence.AppDbContext(options, new CspCommerce.Api.Security.SystemActor("replica-b"), _clock);
+        async Task<bool> ConfirmAsync(CspCommerce.Api.Persistence.AppDbContext db, ChangeSource source)
+        {
+            var tracked = await db.ProvisioningOperations.SingleAsync(p => p.Id == op.Id);
+            var line = await db.OrderLines.SingleAsync(l => l.Id == tracked.OrderLineId);
+            var sub = await db.CustomerSubscriptions.AsNoTracking().SingleAsync(s => s.Id == seed.SubscriptionId);
+            sub.Quantity = 2;
+            return await ChangeLog.ConfirmAppliedAsync(db, tracked, line, sub, source, _clock.Now, default);
+        }
+        Assert.True(await ConfirmAsync(a, ChangeSource.PendingReconciler));
+        Assert.True(await ConfirmAsync(b, ChangeSource.PartnerCenterSync));
+        await a.SaveChangesAsync();
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => b.SaveChangesAsync());
+
+        // Even a writer that does not touch the operation cannot add a second "Aplicado": the key is unique.
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => _factory.WithDbAsync(async db =>
+        {
+            db.SubscriptionChangeLog.Add(new SubscriptionChangeLogEntry
+            {
+                OccurredAt = _clock.Now,
+                OccurredAtMs = _clock.Now.ToUnixTimeMilliseconds(),
+                OrganizationId = seed.OrgId,
+                ActorRole = ChangeActorRole.System,
+                Source = ChangeSource.PartnerCenterSync,
+                Action = ChangeAction.Increase,
+                Result = ChangeResult.Applied,
+                IdempotencyKey = ChangeLog.AppliedKey(op.Id),
+            });
+            return await db.SaveChangesAsync();
+        }));
+        Assert.Single(await LogAsync(seed.OrgId), e => e.Result == ChangeResult.Applied);
+    }
+
+    [Fact]
+    public async Task Increase_NotShownWithinTheWindow_IsNotConfirmedOnce_ThenAppliedWhenASyncSeesIt()
+    {
+        Create(direct: true, extra: new() { ["PartnerCenter:OnlineSync:PendingMaxAge"] = "00:02:00" });
+        var seed = await SeedAsync(1);
+        var (order, op) = await IncreaseAcceptedAsync(seed, 2, visibleAfterReads: 100);
+        var reconciler = _factory.Services.GetRequiredService<PendingChangesReconciler>();
+
+        _clock.Now = _clock.Now.AddSeconds(31);
+        Assert.Equal(0, await reconciler.RunOnceAsync(default)); // within the window: nothing logged
+        Assert.DoesNotContain(await OrderLogAsync(seed.OrgId, order.Id), e => e.Result == ChangeResult.NotConfirmed);
+        _clock.Now = _clock.Now.AddMinutes(3);
+        Assert.Equal(0, await reconciler.RunOnceAsync(default));
+        _clock.Now = _clock.Now.AddMinutes(30);
+        Assert.Equal(0, await reconciler.RunOnceAsync(default));
+
+        var log = await OrderLogAsync(seed.OrgId, order.Id);
+        var notConfirmed = Assert.Single(log, e => e.Result == ChangeResult.NotConfirmed);
+        Assert.Equal((ChangeSource.PendingReconciler, 1, 1), (notConfirmed.Source, notConfirmed.QuantityBefore, notConfirmed.QuantityAfter));
+        Assert.Equal("No confirmado en Microsoft tras 2 minutos: Microsoft muestra 1 licencia (se esperaban 2). La sincronización periódica sigue comprobándolo.",
+            notConfirmed.Detail);
+        Assert.Equal(op.RequestId.ToString(), notConfirmed.PartnerCenterRequestId);
+        Assert.DoesNotContain(log, e => e.Result == ChangeResult.Applied);
+        Assert.Null((await OperationAsync(op.Id)).SourceCheckDueAtMs);
+
+        // Later Microsoft shows it: the periodic sync records "Aplicado" (not a change detected in Microsoft).
+        _factory.PartnerCenter.CompleteAcceptedPatches();
+        _factory.PartnerCenter.Subscriptions[_tenant] = [FakePartnerCenter.Subscription("pc-sub-1", "Microsoft 365 Business Standard", 2)];
+        var started = await As(_operator).PostAsync("/api/v1/partner-center/sync/subscriptions", null);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        await WaitForSyncsAsync();
+        log = await OrderLogAsync(seed.OrgId, order.Id);
+        var applied = Assert.Single(log, e => e.Result == ChangeResult.Applied);
+        Assert.Equal((ChangeSource.PartnerCenterSync, 1, 2), (applied.Source, applied.QuantityBefore, applied.QuantityAfter));
+        Assert.Single(log, e => e.Result == ChangeResult.NotConfirmed);
+        Assert.DoesNotContain(await LogAsync(seed.OrgId), e => e.Result == ChangeResult.Detected);
+    }
+
+    [Fact]
+    public async Task Sync_MicrosoftReportsDeleted_IsDetectedNotACancellation()
+    {
+        Create();
+        var seed = await SeedAsync(1);
+        _factory.PartnerCenter.Subscriptions[_tenant] = [FakePartnerCenter.Subscription("pc-sub-1", "Microsoft 365 Business Standard", 1, "deleted")];
+        var started = await As(_operator).PostAsync("/api/v1/partner-center/sync/subscriptions", null);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        await WaitForSyncsAsync();
+
+        var row = Assert.Single(await LogAsync(seed.OrgId));
+        Assert.Equal((ChangeAction.StatusChange, ChangeResult.Detected, ChangeLog.DetectedDeletedCode), (row.Action, row.Result, row.ResultCode));
+        Assert.Equal(("active", "deleted", 1, 1), (row.StatusBefore, row.StatusAfter, row.QuantityBefore, row.QuantityAfter));
+        Assert.StartsWith("Detectado en Microsoft: eliminada", row.Detail);
+        Assert.Empty(_factory.PartnerCenter.Writes); // the sync only reads
+    }
+
+    [Fact]
+    public async Task ChangeLog_GroupsAnOrdersSteps_AndExportsTheirLabels()
+    {
+        Create(direct: true);
+        var seed = await SeedAsync(1);
+        _factory.PartnerCenter.AcceptedPatchVisibleAfterReads = 0;
+        var order = await RequestChangeAsync(seed, 2);
+        await WaitForOperationAsync(order.Id);
+
+        var steps = (await As(_operator).GetFromJsonAsync<PagedResult<SubscriptionChangeLogDto>>(
+            $"/api/v1/subscription-changes?order={order.Number}", Json))!;
+        Assert.Equal([ChangeResult.Applied, ChangeResult.Sent, ChangeResult.Requested], steps.Items.Select(i => i.Result).ToArray());
+        Assert.Equal(3, (await As(_operator).GetFromJsonAsync<PagedResult<SubscriptionChangeLogDto>>(
+            $"/api/v1/subscription-changes?order={order.Id}", Json))!.TotalCount);
+
+        var es = await (await As(_operator).GetAsync($"/api/v1/subscription-changes/export?order={order.Number}")).Content.ReadAsStringAsync();
+        var lines = es.TrimStart('\uFEFF').Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(",result,resultValue,resultCode,", lines[0]);
+        Assert.Contains(",Aplicado,Applied,partner-center-confirmed,", lines[1]);
+        Assert.Contains(",Enviado a Microsoft,Sent,", lines[2]);
+        Assert.Contains(",Solicitado,Requested,", lines[3]);
+        Assert.Contains("Aplicado en Microsoft: 1 → 2 licencias", lines[1]);
+        var en = await (await As(_operator).GetAsync($"/api/v1/subscription-changes/export?order={order.Number}&lang=en")).Content.ReadAsStringAsync();
+        Assert.Contains(",Sent to Microsoft,Sent,", en);
+        Assert.Equal("No confirmado", OnlineSyncEndpoints.ResultLabel(ChangeResult.NotConfirmed));
+        Assert.Equal("Rechazado", OnlineSyncEndpoints.ResultLabel(ChangeResult.Rejected));
+        Assert.Equal("Error", OnlineSyncEndpoints.ResultLabel(ChangeResult.Failed));
+    }
+
+    [Fact]
+    public async Task PartnerAdminActingInTheCustomerPortal_KeepsOneRoleOnEveryRowOfTheOrder()
+    {
+        Create(direct: true);
+        var seed = await SeedAsync(1, admin: _platformAdmin);
+        _factory.PartnerCenter.PatchReturnsAccepted = true;
+        var order = await RequestChangeAsync(seed, 2, _platformAdmin);
+        await WaitForOperationAsync(order.Id);
+
+        var log = await OrderLogAsync(seed.OrgId, order.Id);
+        var requested = Assert.Single(log, e => e.Result == ChangeResult.Requested);
+        var sent = Assert.Single(log, e => e.Result == ChangeResult.Sent);
+        // One row per step (Solicitado with IP and user agent, Enviado with the MS-RequestId), and the same person and role on both.
+        Assert.Equal(ChangeActorRole.Admin, requested.ActorRole);
+        Assert.Equal((requested.ActorObjectId, requested.ActorRole), (sent.ActorObjectId, sent.ActorRole));
+        Assert.Null(requested.PartnerCenterRequestId);
+        Assert.NotNull(sent.PartnerCenterRequestId);
+        Assert.Equal((1, 2), (sent.QuantityBefore, sent.QuantityAfter));
+    }
+
+    private async Task WaitForSyncsAsync()
+    {
+        for (var i = 0; i < 200 && await _factory.WithDbAsync(db => db.SyncRuns.AnyAsync(r => r.Status == SyncStatus.Pending || r.Status == SyncStatus.Running)); i++)
+        {
+            await Task.Delay(50);
+        }
     }
 }

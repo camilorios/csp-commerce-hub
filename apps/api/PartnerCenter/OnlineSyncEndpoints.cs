@@ -191,7 +191,7 @@ public static class OnlineSyncEndpoints
 
     private static IQueryable<SubscriptionChangeLogEntry> Filter(
         IQueryable<SubscriptionChangeLogEntry> query, Guid? organizationId, DateOnly? from, DateOnly? to, ChangeAction? action,
-        ChangeSource? source, ChangeResult? result, string? user)
+        ChangeSource? source, ChangeResult? result, string? user, string? order = null)
     {
         if (organizationId is { } org)
         {
@@ -219,6 +219,14 @@ public static class OnlineSyncEndpoints
         {
             query = query.Where(e => e.Result == r);
         }
+        if (!string.IsNullOrWhiteSpace(order))
+        {
+            // CHANGELOG-APPLIED-01: every step of one order (Solicitado, Enviado a Microsoft, Aplicado…), by number or ID.
+            var o = order.Trim();
+            query = Guid.TryParse(o, out var orderId)
+                ? query.Where(e => e.OrderId == orderId)
+                : query.Where(e => e.OrderNumber == o.ToUpperInvariant());
+        }
         if (!string.IsNullOrWhiteSpace(user))
         {
             var term = user.Trim();
@@ -239,28 +247,65 @@ public static class OnlineSyncEndpoints
     /// <summary>The change log across customers, newest first, for platform admins and operators.</summary>
     private static async Task<IResult> ListAsync(
         AppDbContext db, Guid? organizationId = null, DateOnly? from = null, DateOnly? to = null, ChangeAction? action = null,
-        ChangeSource? source = null, ChangeResult? result = null, string? user = null, int page = 1, int pageSize = 50, CancellationToken ct = default)
+        ChangeSource? source = null, ChangeResult? result = null, string? user = null, string? order = null, int page = 1, int pageSize = 50,
+        CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, OrganizationEndpoints.MaxPageSize);
-        var query = Filter(db.SubscriptionChangeLog.AsNoTracking(), organizationId, from, to, action, source, result, user);
+        var query = Filter(db.SubscriptionChangeLog.AsNoTracking(), organizationId, from, to, action, source, result, user, order);
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(e => e.OccurredAtMs).ThenByDescending(e => e.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return Results.Ok(new PagedResult<SubscriptionChangeLogDto>(items.Select(ToDto).ToList(), page, pageSize, total));
     }
 
-    /// <summary>The same rows as a CSV file (UTC times, at most <see cref="MaxExportRows"/>), safe to open in a spreadsheet.</summary>
+    /// <summary>
+    /// CHANGELOG-APPLIED-01: the label of each step, as the console shows it ("Solicitado", "Enviado a Microsoft", "Aplicado",
+    /// "No confirmado", "Rechazado", "Error"…), in Spanish or English. The CSV carries it next to the stable code.
+    /// </summary>
+    public static string ResultLabel(ChangeResult result, bool english = false) => (result, english) switch
+    {
+        (ChangeResult.Requested, false) => "Solicitado",
+        (ChangeResult.Requested, true) => "Requested",
+        (ChangeResult.Sent, false) => "Enviado a Microsoft",
+        (ChangeResult.Sent, true) => "Sent to Microsoft",
+        (ChangeResult.Applied, false) => "Aplicado",
+        (ChangeResult.Applied, true) => "Applied",
+        (ChangeResult.NotConfirmed, false) => "No confirmado",
+        (ChangeResult.NotConfirmed, true) => "Not confirmed",
+        (ChangeResult.Rejected, false) => "Rechazado",
+        (ChangeResult.Rejected, true) => "Rejected",
+        (ChangeResult.Failed, false) => "Error",
+        (ChangeResult.Failed, true) => "Error",
+        (ChangeResult.Withdrawn, false) => "Retirado",
+        (ChangeResult.Withdrawn, true) => "Withdrawn",
+        (ChangeResult.Detected, false) => "Detectado en Microsoft",
+        (ChangeResult.Detected, true) => "Detected in Microsoft",
+        (ChangeResult.Pending, false) => "Pendiente (registro anterior)",
+        (ChangeResult.Pending, true) => "Pending (earlier entry)",
+        (ChangeResult.Succeeded, false) => "Completado (registro anterior)",
+        (ChangeResult.Succeeded, true) => "Completed (earlier entry)",
+        _ => result.ToString(),
+    };
+
+    /// <summary>
+    /// The same rows as a CSV file (UTC times, at most <see cref="MaxExportRows"/>), safe to open in a spreadsheet. The
+    /// <c>result</c> column carries the label in <paramref name="lang"/> (es by default; en); the
+    /// stable value (e.g. Applied) is in <c>resultValue</c>.
+    /// </summary>
     private static async Task<IResult> ExportAsync(
         AppDbContext db, Guid? organizationId = null, DateOnly? from = null, DateOnly? to = null, ChangeAction? action = null,
-        ChangeSource? source = null, ChangeResult? result = null, string? user = null, CancellationToken ct = default)
+        ChangeSource? source = null, ChangeResult? result = null, string? user = null, string? order = null, string? lang = null,
+        CancellationToken ct = default)
     {
-        var rows = await Filter(db.SubscriptionChangeLog.AsNoTracking(), organizationId, from, to, action, source, result, user)
+        var english = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase);
+        var rows = await Filter(db.SubscriptionChangeLog.AsNoTracking(), organizationId, from, to, action, source, result, user, order)
             .OrderByDescending(e => e.OccurredAtMs).ThenByDescending(e => e.Id).Take(MaxExportRows).ToListAsync(ct);
         var csv = new StringBuilder();
         csv.AppendLine(string.Join(',', "occurredAtUtc", "organization", "customerTenantId", "userName", "userUpn", "userObjectId", "role",
             "source", "action", "product", "subscriptionId", "partnerCenterSubscriptionId", "quantityBefore", "quantityAfter", "statusBefore",
-            "statusAfter", "result", "resultCode", "detail", "partnerCenterRequestId", "orderNumber", "orderId", "correlationId", "ipAddress", "userAgent"));
+            "statusAfter", "result", "resultValue", "resultCode", "detail", "partnerCenterRequestId", "orderNumber", "orderId", "correlationId",
+            "ipAddress", "userAgent"));
         foreach (var e in rows)
         {
             csv.AppendLine(string.Join(',', new[]
@@ -268,8 +313,8 @@ public static class OnlineSyncEndpoints
                 e.OccurredAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture), e.OrganizationName, e.CustomerTenantId?.ToString(),
                 e.ActorName, e.ActorUpn, e.ActorObjectId?.ToString(), e.ActorRole.ToString(), e.Source.ToString(), e.Action.ToString(), e.ProductName,
                 e.SubscriptionId?.ToString(), e.PartnerCenterSubscriptionId, e.QuantityBefore?.ToString(CultureInfo.InvariantCulture),
-                e.QuantityAfter?.ToString(CultureInfo.InvariantCulture), e.StatusBefore, e.StatusAfter, e.Result.ToString(), e.ResultCode, e.Detail,
-                e.PartnerCenterRequestId, e.OrderNumber, e.OrderId?.ToString(), e.CorrelationId, e.IpAddress, e.UserAgent,
+                e.QuantityAfter?.ToString(CultureInfo.InvariantCulture), e.StatusBefore, e.StatusAfter, ResultLabel(e.Result, english), e.Result.ToString(),
+                e.ResultCode, e.Detail, e.PartnerCenterRequestId, e.OrderNumber, e.OrderId?.ToString(), e.CorrelationId, e.IpAddress, e.UserAgent,
             }.Select(Csv)));
         }
         return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8",

@@ -477,12 +477,21 @@ public static class OrderEndpoints
         {
             return Results.Forbid();
         }
-        return await TransitionAsync(db, order, request.ConcurrencyStamp,
-            () => order.Reject(user.ObjectId!.Value, byPartner, request.Reason ?? "", clock.GetUtcNow()), ct);
+        // QTY-REJECT-01: a rejection only closes the request. It never touches the subscription it targets (quantity and
+        // status stay as they are) and sends nothing to Partner Center; the change log records exactly that.
+        var now = clock.GetUtcNow();
+        var source = byPartner ? ChangeSource.AdminConsole : ChangeSource.SelfServicePortal;
+        var entries = await ChangeLog.ClosedWithoutChangeAsync(db, ChangeLogActor.FromHttp(http, user, source), order, ChangeResult.Rejected, now, ct);
+        return await TransitionAsync(db, order, request.ConcurrencyStamp, () =>
+        {
+            order.Reject(user.ObjectId!.Value, byPartner, request.Reason ?? "", now);
+            db.SubscriptionChangeLog.AddRange(entries);
+        }, ct);
     }
 
     private static async Task<IResult> CancelAsync(
-        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, CancellationToken ct)
+        Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
+        HttpContext http, CancellationToken ct)
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
@@ -495,6 +504,14 @@ public static class OrderEndpoints
         {
             return Results.Forbid();
         }
-        return await TransitionAsync(db, order, request.ConcurrencyStamp, order.Cancel, ct);
+        // QTY-REJECT-01: withdrawing a submitted request never touches the subscription; drafts were never logged.
+        var entries = order.Status == OrderStatus.Draft ? []
+            : await ChangeLog.ClosedWithoutChangeAsync(db, ChangeLogActor.FromHttp(http, user, ChangeSource.SelfServicePortal), order,
+                ChangeResult.Withdrawn, clock.GetUtcNow(), ct);
+        return await TransitionAsync(db, order, request.ConcurrencyStamp, () =>
+        {
+            order.Cancel();
+            db.SubscriptionChangeLog.AddRange(entries);
+        }, ct);
     }
 }

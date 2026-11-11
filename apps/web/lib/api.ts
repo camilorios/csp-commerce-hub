@@ -271,9 +271,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     /** SYNC-ONLINE-01: the change log (partner console), newest first. */
     subscriptionChanges: (filters: ChangeLogFilters, page = 1, pageSize = 50) =>
       request<PagedResult<SubscriptionChange>>("GET", `/api/v1/subscription-changes?${changeLogQuery(filters, { page: String(page), pageSize: String(pageSize) })}`),
-    /** The same rows as a CSV file. */
-    subscriptionChangesCsv: async (filters: ChangeLogFilters): Promise<Blob> =>
-      (await send("GET", `/api/v1/subscription-changes/export?${changeLogQuery(filters)}`)).blob(),
+    /** The same rows as a CSV file; its `result` column carries the labels in `lang` (CHANGELOG-APPLIED-01). */
+    subscriptionChangesCsv: async (filters: ChangeLogFilters, lang: "es" | "en" = "es"): Promise<Blob> =>
+      (await send("GET", `/api/v1/subscription-changes/export?${changeLogQuery(filters, { lang })}`)).blob(),
   };
 }
 
@@ -288,6 +288,8 @@ export interface ChangeLogFilters {
   source?: string;
   result?: string;
   user?: string;
+  /** CHANGELOG-APPLIED-01: every step of one order (number or ID). */
+  order?: string;
 }
 
 export function changeLogQuery(filters: ChangeLogFilters, extra: Record<string, string> = {}): string {

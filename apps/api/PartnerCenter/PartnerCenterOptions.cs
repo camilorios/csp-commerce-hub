@@ -119,6 +119,12 @@ public sealed class OnlineSyncOptions
     /// <summary>After this long a pending write is left to the periodic sync (and purchases to PendingSubscriptionCheckInterval).</summary>
     public TimeSpan PendingMaxAge { get; set; } = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// CHANGELOG-APPLIED-01: for this long after a write the reconciler could not confirm ("No confirmado"), a sync that sees
+    /// its result still records it as "Aplicado" (instead of a change detected in Microsoft).
+    /// </summary>
+    public TimeSpan LateConfirmationWindow { get; set; } = TimeSpan.FromDays(7);
+
     /// <summary>The customer's "Actualizar" can start one sync of their organization this often.</summary>
     public TimeSpan CustomerRefreshCooldown { get; set; } = TimeSpan.FromMinutes(2);
 
@@ -208,6 +214,13 @@ public sealed class PartnerCenterWriteOptions
     /// default (env PARTNER_CENTER_SELF_SERVICE_DIRECT).
     /// </summary>
     public bool SelfServiceDirectExecution { get; set; }
+
+    /// <summary>
+    /// QTY-REJECT-01: whether self-service direct execution may also cancel a subscription. Off by default: a cancellation
+    /// (status "deleted" in Partner Center, irreversible) always waits for the partner's explicit approval, even when
+    /// <see cref="SelfServiceDirectExecution"/> is on.
+    /// </summary>
+    public bool SelfServiceDirectCancellation { get; set; }
 
     [Range(1, Domain.CancellationWindow.MicrosoftHours)]
     public int CancellationWindowHours { get; set; } = Domain.CancellationWindow.DefaultPortalHours;

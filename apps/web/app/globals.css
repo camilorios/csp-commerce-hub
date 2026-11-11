@@ -697,4 +697,7 @@ tr[aria-current="true"] td { background: var(--brand-50); }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--sp-3); align-items: end; margin-bottom: var(--sp-4); }
 .filters label { display: flex; flex-direction: column; gap: var(--sp-1); }
 .filters .actions { grid-column: 1 / -1; }
+.filters label.inline { flex-direction: row; align-items: center; gap: var(--sp-2); }
+/* CHANGELOG-APPLIED-01: the steps of one order, grouped in the change log. */
+tr.group-row th { text-align: left; border-top: 2px solid var(--border-strong); padding-top: var(--sp-3); }
 .pager { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }

@@ -69,6 +69,19 @@ export type SyncKind = S["SyncKind"];
 export type SyncStatus = S["SyncStatus"];
 
 export type SyncRun = S["SyncRunDto"];
+export type SyncTrigger = S["SyncTrigger"];
+export type SyncSchedule = S["SyncScheduleDto"];
+
+/** SYNC-ONLINE-01: freshness of "Mis suscripciones", whether to keep polling, and the "Actualizar" button. */
+export type SubscriptionSyncStatus = S["SubscriptionSyncStatusDto"];
+
+/** SYNC-ONLINE-01: the append-only log of customers' subscription changes. */
+export type SubscriptionChange = S["SubscriptionChangeLogDto"];
+export type CustomerSubscriptionChange = S["CustomerChangeLogDto"];
+export type ChangeAction = S["ChangeAction"];
+export type ChangeSource = S["ChangeSource"];
+export type ChangeResult = S["ChangeResult"];
+export type ChangeActorRole = S["ChangeActorRole"];
 
 export type OrganizationSummary = S["OrganizationDto"];
 
@@ -153,6 +166,8 @@ export interface ProblemDetails {
   code?: string;
   /** Request correlation ID, shown to the user as "ref." for support. */
   correlationId?: string;
+  /** SYNC-ONLINE-01: seconds until "Actualizar" can be used again (429). */
+  retryAfterSeconds?: number;
   errors?: Record<string, string[]>;
 }
 

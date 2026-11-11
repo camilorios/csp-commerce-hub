@@ -159,6 +159,12 @@ Microsoft permite cancelar o reducir durante 7 días (168 h) tras la compra, la 
 
 Reglas: aumento siempre (activa, no de prueba); reducción solo dentro del plazo o de altas recientes; mínimo 1 (`-below-minimum`); máximo del plan (`-above-maximum`); distinta de la actual (`-unchanged`); sin otro cambio abierto (`-change-pending`: pendiente, aprobado, aplicándose, 202 sin reflejar o por conciliar); solo licencias NCE mapeadas (`-not-supported`); sincronizada (`subscription-not-yet-synced`). Partner Center sigue teniendo la última palabra.
 
+## Sincronización en línea y ejecución directa (SYNC-ONLINE-01)
+
+Lectura inmediata tras cada escritura, reconciliador de 202, sincronización periódica, «Actualizar» del cliente,
+ejecución directa del autoservicio (`PARTNER_CENTER_SELF_SERVICE_DIRECT`) y registro de cambios append-only: ver
+[`ONLINE-SYNC.md`](ONLINE-SYNC.md).
+
 ## Pendiente
 
 - Upgrades y cambios de SKU, conversión de pruebas a pago, y activar o desactivar la renovación automática.

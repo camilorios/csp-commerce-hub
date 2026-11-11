@@ -9,7 +9,9 @@ namespace CspCommerce.Api.PartnerCenter;
 
 public sealed record SyncRunDto(
     Guid Id, SyncKind Kind, SyncStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt,
-    int ItemsRead, int ItemsCreated, int ItemsUpdated, int ItemsFailed, string? Error);
+    int ItemsRead, int ItemsCreated, int ItemsUpdated, int ItemsFailed, string? Error,
+    // SYNC-ONLINE-01: manual (console), scheduled (automatic) or a customer's "Actualizar" (with its organization).
+    SyncTrigger Trigger = SyncTrigger.Manual, Guid? OrganizationId = null);
 
 public sealed record SubscriptionDto(
     Guid Id, string PartnerCenterSubscriptionId, string? OfferId, string? OfferName, string? FriendlyName, string? ProductType,
@@ -48,6 +50,10 @@ public static class PartnerCenterEndpoints
                 "PartnerCenter:Writes:TenantAllowlist must contain tenant GUIDs.")
             .Validate(o => o.SubscriptionSyncTenantIds is null || o.SubscriptionSyncTenantIds.All(id => Guid.TryParse(id, out _)),
                 "PartnerCenter:SubscriptionSyncTenantIds must contain tenant GUIDs.")
+            .Validate(o => o.OnlineSync.SubscriptionIntervalMinutes is >= 0 and <= 1440 && o.OnlineSync.CustomersIntervalHours is >= 0 and <= 720 &&
+                           o.OnlineSync.ProductsIntervalHours is >= 0 and <= 720 && o.OnlineSync.ExpectedPropagationMinutes is >= 1 and <= 240 &&
+                           o.OnlineSync.PortalPollSeconds is >= 2 and <= 300 && o.OnlineSync.PortalPollMaxMinutes is >= 1 and <= 120,
+                "PartnerCenter:OnlineSync values are out of range (intervals ≥ 0, ExpectedPropagationMinutes 1-240, PortalPollSeconds 2-300, PortalPollMaxMinutes 1-120).")
             .Validate(o => o.Writes.AutoProvisionMaxOrderAgeHours is >= 1 and <= 720,
                 "PartnerCenter:Writes:AutoProvisionMaxOrderAgeHours must be between 1 and 720.")
             .ValidateOnStart();
@@ -71,7 +77,11 @@ public static class PartnerCenterEndpoints
 
         services.AddScoped<PartnerCenterSyncService>();
         services.AddSingleton<SyncQueue>();
+        services.AddSingleton<SyncRunner>();
         services.AddHostedService<SyncWorker>();
+        // SYNC-ONLINE-01: periodic incremental sync (read-only).
+        services.AddSingleton<OnlineSyncScheduler>();
+        services.AddHostedService(sp => sp.GetRequiredService<OnlineSyncScheduler>());
         return services;
     }
 
@@ -92,8 +102,9 @@ public static class PartnerCenterEndpoints
         return app;
     }
 
-    private static SyncRunDto ToDto(SyncRun r) =>
-        new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error);
+    internal static SyncRunDto ToDto(SyncRun r) =>
+        new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error,
+            r.Trigger, r.OrganizationId);
 
     private static async Task<IResult> StartSyncAsync(
         string kind, AppDbContext db, SyncQueue queue, ICurrentUser user, IOptions<PartnerCenterOptions> options, Operations.AppInstance instance, CancellationToken ct)
@@ -107,15 +118,23 @@ public static class PartnerCenterEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use customers, subscriptions or products."] });
         }
 
-        // One active run per kind keeps syncs from racing each other on the same rows.
-        if (await db.SyncRuns.AnyAsync(r => r.Kind == syncKind && (r.Status == SyncStatus.Pending || r.Status == SyncStatus.Running), ct))
+        // One active run per kind keeps syncs from racing each other on the same rows (scheduled runs included).
+        if (await db.SyncRuns.AnyAsync(r => r.Kind == syncKind && r.Scope == SyncRun.AllScope && (r.Status == SyncStatus.Pending || r.Status == SyncStatus.Running), ct))
         {
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: $"A {syncKind} sync is already in progress.");
         }
 
-        var run = new SyncRun { Kind = syncKind, Status = SyncStatus.Pending, RequestedBy = user.ObjectId, OwnerInstanceId = instance.Id };
+        var run = new SyncRun { Kind = syncKind, Status = SyncStatus.Pending, RequestedBy = user.ObjectId, OwnerInstanceId = instance.Id, Trigger = SyncTrigger.Manual };
         db.SyncRuns.Add(run);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // SYNC-ONLINE-01: a scheduled run of this kind started at the same moment (one active run per kind, unique index).
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: $"A {syncKind} sync is already in progress.");
+        }
         await queue.EnqueueAsync(run.Id, ct);
 
         return Results.AcceptedAtRoute("GetSyncRun", new { id = run.Id }, ToDto(run));
@@ -129,7 +148,11 @@ public static class PartnerCenterEndpoints
 
     private static async Task<IResult> ListRunsAsync(AppDbContext db, CancellationToken ct)
     {
-        var runs = await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.CreatedAt).Take(50).ToListAsync(ct);
+        // SYNC-ONLINE-01: scheduled runs make this table grow, so PostgreSQL sorts and limits; SQLite (local tests) cannot
+        // order by DateTimeOffset and sorts in memory.
+        var runs = db.Database.IsNpgsql()
+            ? await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.CreatedAt).Take(50).ToListAsync(ct)
+            : (await db.SyncRuns.AsNoTracking().ToListAsync(ct)).OrderByDescending(r => r.CreatedAt).Take(50).ToList();
         return Results.Ok(runs.Select(ToDto));
     }
 

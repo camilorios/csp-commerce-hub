@@ -8,8 +8,8 @@ import { Dialog } from "./Dialog";
  * Confirmation for irreversible actions (Diagnóstico UX-06): explains the consequences and, when `acknowledge` is
  * given, requires ticking it (e.g. accepting the terms) before confirming.
  */
-export function ConfirmDialog({ title, open, confirmLabel, danger = false, acknowledge, busy = false, wide = false, onConfirm, onClose, children }: {
-  title: string; open: boolean; confirmLabel: string; danger?: boolean; acknowledge?: string; busy?: boolean; wide?: boolean;
+export function ConfirmDialog({ title, open, confirmLabel, cancelLabel, danger = false, acknowledge, busy = false, wide = false, onConfirm, onClose, children }: {
+  title: string; open: boolean; confirmLabel: string; cancelLabel?: string; danger?: boolean; acknowledge?: string; busy?: boolean; wide?: boolean;
   onConfirm: () => void; onClose: () => void; children: ReactNode;
 }) {
   const [accepted, setAccepted] = useState(false);
@@ -25,7 +25,7 @@ export function ConfirmDialog({ title, open, confirmLabel, danger = false, ackno
         )}
         <div className="actions">
           <button className={danger ? "danger" : "primary"} disabled={busy || (!!acknowledge && !accepted)} onClick={onConfirm}>{confirmLabel}</button>
-          <button type="button" onClick={() => { setAccepted(false); onClose(); }}>{t("back")}</button>
+          <button type="button" onClick={() => { setAccepted(false); onClose(); }}>{cancelLabel ?? t("back")}</button>
         </div>
       </div>
     </Dialog>

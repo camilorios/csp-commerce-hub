@@ -229,6 +229,18 @@ public class Order : Entity
     /// <summary>Version of the conditions text the user accepted (<see cref="PurchaseTerms.Version"/>).</summary>
     public string? PurchaseTermsVersion { get; set; }
 
+    /// <summary>
+    /// SYNC-ONLINE-01: approved by the customer's own confirmation (PartnerCenter:Writes:SelfServiceDirectExecution)
+    /// instead of the partner's review, and sent to Partner Center right away.
+    /// </summary>
+    public bool SelfServiceApproved { get; set; }
+
+    /// <summary>
+    /// SYNC-ONLINE-01: why an order of a customer could not be executed directly (a safeguard code such as
+    /// provisioning-tenant-not-allowed); it then waits for the partner's review as before. Null otherwise.
+    /// </summary>
+    public string? SelfServiceHoldCode { get; set; }
+
     private void Require(params OrderStatus[] allowed)
     {
         if (!allowed.Contains(Status))
@@ -275,6 +287,17 @@ public class Order : Entity
         Require(OrderStatus.PendingPartnerReview);
         PartnerReviewedAt = now;
         PartnerReviewedBy = actor;
+        Status = OrderStatus.Approved;
+    }
+
+    /// <summary>SYNC-ONLINE-01: the customer's confirmation stands in for the partner's review (self-service direct execution).</summary>
+    public void ApproveBySelfService(DateTimeOffset now)
+    {
+        Require(OrderStatus.PendingPartnerReview);
+        PartnerReviewedAt = now;
+        PartnerReviewedBy = null;
+        SelfServiceApproved = true;
+        SelfServiceHoldCode = null;
         Status = OrderStatus.Approved;
     }
 
@@ -459,6 +482,35 @@ public class ProvisioningOperation : Entity
     public string? Error { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+
+    /// <summary>SYNC-ONLINE-01: what started this write (manual from the console, automatic on approval, or self-service).</summary>
+    public ProvisioningTrigger Trigger { get; set; } = ProvisioningTrigger.Manual;
+
+    /// <summary>
+    /// SYNC-ONLINE-01: when (Unix ms) the pending reconciler reads the affected subscription again to confirm Partner Center
+    /// reflects this write (202 accepted, or a read that did not show it yet). Null when nothing is left to confirm.
+    /// Stored as a number so the claim (a conditional update) is portable to SQLite and PostgreSQL.
+    /// </summary>
+    public long? SourceCheckDueAtMs { get; set; }
+
+    /// <summary>How many confirmation reads were made (drives the backoff).</summary>
+    public int SourceChecks { get; set; }
+
+    /// <summary>When a read of Partner Center showed the result of this write.</summary>
+    public DateTimeOffset? SourceConfirmedAt { get; set; }
+}
+
+/// <summary>SYNC-ONLINE-01: what started a provisioning operation.</summary>
+public enum ProvisioningTrigger
+{
+    /// <summary>A platform admin pressed "Aprovisionar en Microsoft" (console).</summary>
+    Manual,
+
+    /// <summary>The partner's approval with PartnerCenter:Writes:AutoProvision.</summary>
+    AutoOnApproval,
+
+    /// <summary>The customer's own confirmation with PartnerCenter:Writes:SelfServiceDirectExecution.</summary>
+    SelfService,
 }
 
 /// <summary>

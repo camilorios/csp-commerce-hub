@@ -57,7 +57,9 @@ public static class ProvisioningEndpoints
         services.AddScoped<ProvisioningService>();
         services.AddSingleton<ProvisioningQueue>();
         services.AddHostedService<ProvisioningWorker>();
-        services.AddHostedService<PendingSubscriptionWorker>();
+        // SYNC-ONLINE-01: replaces the SUBS-NEW-01 pending purchase worker (which it still runs, see PendingChangesWorker).
+        services.AddSingleton<PendingChangesReconciler>();
+        services.AddHostedService<PendingChangesWorker>();
         services.AddHostedService<AutoProvisionActivationService>();
         return services;
     }

@@ -17,6 +17,7 @@ export const queryKeys = {
   categories: () => ["categories"] as const,
   draft: (organizationId: string) => ["draft", organizationId] as const,
   subscriptions: (organizationId: string) => ["subscriptions", organizationId] as const,
+  subscriptionSync: (organizationId: string) => ["subscriptionSync", organizationId] as const,
   useCases: (organizationId: string) => ["useCases", organizationId] as const,
 };
 
@@ -72,12 +73,28 @@ export function useDraft() {
   return useLoaded(q, !!organizationId);
 }
 
-export function useSubscriptions() {
+/** "Mis suscripciones". SYNC-ONLINE-01: `refetchInterval` keeps it fresh while a change is pending (light polling). */
+export function useSubscriptions(refetchInterval: number | false = false) {
   const { api, organizationId } = useSession();
   const q = useQuery({
     queryKey: queryKeys.subscriptions(organizationId ?? ""),
     queryFn: () => api.subscriptions(organizationId!),
     enabled: !!organizationId,
+    refetchInterval,
+  });
+  return useLoaded(q, !!organizationId);
+}
+
+/** SYNC-ONLINE-01: when "Mis suscripciones" was last read from Microsoft, pending changes and the "Actualizar" button. */
+export function useSubscriptionSyncStatus(refetchInterval: number | false = false) {
+  const { api, organizationId } = useSession();
+  const q = useQuery({
+    queryKey: queryKeys.subscriptionSync(organizationId ?? ""),
+    queryFn: () => api.subscriptionSyncStatus(organizationId!),
+    enabled: !!organizationId,
+    refetchInterval,
+    // A status that cannot be read only hides the freshness line; it never blocks the page.
+    retry: false,
   });
   return useLoaded(q, !!organizationId);
 }
@@ -87,7 +104,10 @@ export function useSubscriptionsCache() {
   const queryClient = useQueryClient();
   const { organizationId } = useSession();
   return {
-    invalidate: () => queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions(organizationId ?? "") }),
+    invalidate: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions(organizationId ?? "") }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.subscriptionSync(organizationId ?? "") }),
+    ]),
   };
 }
 

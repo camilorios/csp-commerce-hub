@@ -4,15 +4,19 @@ import { PackageOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { ensureDraft, orderErrorKey } from "../../../lib/api";
 import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { useSession } from "../../../lib/session";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
-import type { Refundable, Subscription } from "../../../lib/types";
-import { useCartCache, useSubscriptions, useSubscriptionsCache } from "../../../lib/queries";
-import { billingFrequency, cancelWindow, isSyncing, minimumQuantity, quantityChangeCheck, remainingParts } from "../../../lib/subscriptions";
+import type { CustomerSubscriptionChange, Order, Refundable, Subscription, SubscriptionSyncStatus } from "../../../lib/types";
+import { useCartCache, useSubscriptionSyncStatus, useSubscriptions, useSubscriptionsCache } from "../../../lib/queries";
+import { ApiError } from "../../../lib/api";
+import {
+  billingFrequency, cancelWindow, hasPendingWork, isPropagating, isSyncing, minimumQuantity, pollInterval, quantityChangeCheck, remainingParts, sinceParts,
+} from "../../../lib/subscriptions";
 
 /** The current time, refreshed every minute so the remaining cancellation time stays right while the page is open. */
 function useNow(intervalMs = 60_000) {
@@ -24,16 +28,62 @@ function useNow(intervalMs = 60_000) {
   return now;
 }
 
+/**
+ * SYNC-ONLINE-01: light polling while something is pending (every `pollSeconds`, for at most `pollMaxMinutes` from when
+ * it started or from the last action), stopping as soon as everything settled.
+ */
+function usePendingPoll(pending: boolean, pollSeconds: number, maxMinutes: number) {
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const now = useNow(15_000);
+  useEffect(() => {
+    // Adjusting state to the pending flag (a new window when it starts, none when it ends).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStartedAt((current) => (pending ? current ?? Date.now() : null));
+  }, [pending]);
+  return {
+    interval: pollInterval(pending, startedAt, now.getTime(), pollSeconds, maxMinutes),
+    restart: () => setStartedAt(Date.now()),
+  };
+}
+
 export default function SubscriptionsPage() {
-  const { organizationId } = useSession();
-  const subs = useSubscriptions();
+  const { api, organizationId } = useSession();
+  const [pollEvery, setPollEvery] = useState<number | false>(false);
+  const subs = useSubscriptions(pollEvery);
+  const status = useSubscriptionSyncStatus(pollEvery);
+  const subsCache = useSubscriptionsCache();
   const cart = useCartCache();
   const [message, setMessage] = useState<{ ok: boolean; text: string; cart?: boolean } | null>(null);
   const [search, setSearch] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const t = useTranslations("subscriptions");
   const common = useTranslations("common");
+  const errorMessage = useErrorMessage();
+  const sync = status.data;
+  const pending = hasPendingWork(subs.data, sync);
+  const poll = usePendingPoll(pending, sync?.pollSeconds ?? 10, sync?.pollMaxMinutes ?? 5);
+  useEffect(() => {
+    // The queries read the interval from state so both refetch together.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPollEvery(poll.interval);
+  }, [poll.interval]);
 
   if (!organizationId) return <p className="alert" role="alert">{common("selectOrganization")}</p>;
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      await api.refreshSubscriptions(organizationId!);
+      setMessage({ ok: true, text: t("refreshStarted"), cart: false });
+      poll.restart();
+    } catch (e) {
+      const seconds = e instanceof ApiError ? Number(e.problem?.retryAfterSeconds ?? 0) : 0;
+      setMessage({ ok: false, text: seconds > 0 ? t("refreshTooSoon", { seconds }) : errorMessage(e), cart: false });
+    } finally {
+      setRefreshing(false);
+      await subsCache.invalidate();
+    }
+  }
 
   const term = search.trim().toLowerCase();
   const visible = (subs.data ?? []).filter((s) => !term || (s.friendlyName ?? s.offerName ?? "").toLowerCase().includes(term));
@@ -52,6 +102,7 @@ export default function SubscriptionsPage() {
           <input type="search" placeholder={t("searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
       </div>
+      {sync && <Freshness status={sync} busy={refreshing} polling={poll.interval !== false} onRefresh={() => void refresh()} />}
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text} {message.ok && message.cart && <Link href="/portal/cart">{t("viewCart")}</Link>}</p>}</div>
       {subs.error && <p className="alert" role="alert">{subs.error}</p>}
       {subs.loading && <p className="muted" role="status">{t("loading")}</p>}
@@ -59,8 +110,13 @@ export default function SubscriptionsPage() {
 
       <div className="sub-grid">
         {active.map((s) => (
-          <SubscriptionCard key={s.id} sub={s}
-            onResult={(ok, text, toCart = true) => { setMessage({ ok, text, cart: toCart }); if (ok && toCart) void cart.invalidate(); }} />
+          <SubscriptionCard key={s.id} sub={s} sync={sync}
+            onResult={(ok, text, toCart = true) => {
+              setMessage({ ok, text, cart: toCart });
+              if (ok && toCart) void cart.invalidate();
+              // A change just sent: poll until Microsoft shows it (SYNC-ONLINE-01).
+              if (ok && !toCart) poll.restart();
+            }} />
         ))}
       </div>
       {inactive.length > 0 && (
@@ -76,11 +132,98 @@ export default function SubscriptionsPage() {
           </div>
         </>
       )}
+      {(subs.data?.length ?? 0) > 0 && <History />}
     </>
   );
 }
 
-function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok: boolean, text: string, toCart?: boolean) => void }) {
+/** SYNC-ONLINE-01: "Actualizado hace X" (local time on hover) and the "Actualizar" button. */
+function Freshness({ status, busy, polling, onRefresh }: { status: SubscriptionSyncStatus; busy: boolean; polling: boolean; onRefresh: () => void }) {
+  const t = useTranslations("subscriptions");
+  const format = useFormat();
+  const now = useNow(30_000);
+  const since = sinceParts(status.lastSyncedAt, now);
+  const waitUntil = status.refreshAvailableAt ? new Date(status.refreshAvailableAt) : null;
+  const coolingDown = waitUntil != null && waitUntil.getTime() > now.getTime();
+  const working = busy || status.refreshing;
+  return (
+    <div className="sub-freshness">
+      <p className="muted small" role="status">
+        {since == null ? t("neverUpdated") : (
+          <time dateTime={status.lastSyncedAt ?? undefined} title={format.dateTime(status.lastSyncedAt)}>
+            {since.unit === "now" ? t("updatedNow") : t(`updated.${since.unit}`, { count: since.count })}
+          </time>
+        )}
+        {working ? ` · ${t("refreshing")}` : polling ? ` · ${t("checkingChanges")}` : ""}
+      </p>
+      {status.refreshAvailable && (
+        <button type="button" className="small" disabled={working || coolingDown} onClick={onRefresh}
+          title={coolingDown ? t("refreshAvailableAt", { time: format.dateTime(waitUntil) }) : undefined}>
+          <RefreshCw aria-hidden="true" size={14} /> {working ? t("refreshing") : t("refresh")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** SYNC-ONLINE-01: the organization's own change history (requests, results in Microsoft, changes detected in Partner Center). */
+function History() {
+  const { api, organizationId } = useSession();
+  const t = useTranslations("subscriptions");
+  const format = useFormat();
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<CustomerSubscriptionChange[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const errorMessage = useErrorMessage();
+  useEffect(() => {
+    if (!open || !organizationId) return;
+    let cancelled = false;
+    api.subscriptionHistory(organizationId).then(
+      (page) => { if (!cancelled) setRows(page.items); },
+      (e) => { if (!cancelled) setError(errorMessage(e)); },
+    );
+    return () => { cancelled = true; };
+  }, [open, api, organizationId, errorMessage]);
+  return (
+    <details className="sub-history" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>{t("historyTitle")}</summary>
+      {error && <p className="alert" role="alert">{error}</p>}
+      {open && !rows && !error && <p className="muted small" role="status">{t("loading")}</p>}
+      {rows?.length === 0 && <p className="muted small">{t("historyEmpty")}</p>}
+      {rows && rows.length > 0 && (
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={t("historyTitle")}>
+          <table>
+            <caption className="sr-only">{t("historyTitle")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("historyWhen")}</th>
+                <th scope="col">{t("historyWhat")}</th>
+                <th scope="col">{t("historyProduct")}</th>
+                <th scope="col" className="num">{t("historyLicenses")}</th>
+                <th scope="col">{t("historyWho")}</th>
+                <th scope="col">{t("historyResult")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{format.dateTime(r.occurredAt)}</td>
+                  <td>{t(`historyAction.${r.action}`)}</td>
+                  <td>{r.productName ?? "—"}{r.orderNumber && <><br /><span className="muted small">{r.orderNumber}</span></>}</td>
+                  <td className="num">{r.quantityBefore ?? "—"} → {r.quantityAfter ?? "—"}</td>
+                  <td>{r.actorName ?? t(`historySource.${r.source}`)}</td>
+                  <td>{t(`historyResultValue.${r.result}`)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
+  );
+}
+
+function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: SubscriptionSyncStatus | null; onResult: (ok: boolean, text: string, toCart?: boolean) => void }) {
   const { api, organizationId } = useSession();
   const subsCache = useSubscriptionsCache();
   const [qtyInput, setQty] = useState<number | null>(sub.quantity);
@@ -117,6 +260,16 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
   const remaining = window.state === "open" ? t("remaining", remainingParts(window.remainingMs)) : null;
   const change = sub.quantityChange;
   const changeCode = change?.code ? orderErrorKey(change.code) : null;
+  // SYNC-ONLINE-01: the customer admin's confirmation applies it in Microsoft right away (self-service direct execution).
+  const direct = sync?.selfServiceDirect === true;
+  const minutes = sync?.expectedPropagationMinutes ?? 5;
+
+  /** The notice after a change or cancellation was requested, by what the API did with it. */
+  function sentText(order: Order, values: { number: string; from: number; to: number }) {
+    if (order.selfServiceApproved) return t("directSent", { minutes });
+    if (order.selfServiceHoldCode) return t("directHeld", values);
+    return order.status === "PendingCustomerApproval" ? t("qtySentForApproval", values) : t("qtySent", values);
+  }
 
   async function checkRefundable() {
     setChecking(true);
@@ -148,8 +301,22 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
     setBusy(true);
     try {
       const order = await api.changeSubscriptionQuantity(organizationId!, sub.id, qty, increase);
-      const values = { number: order.number, from: sub.quantity, to: qty };
-      onResult(true, order.status === "PendingCustomerApproval" ? t("qtySentForApproval", values) : t("qtySent", values), false);
+      onResult(true, sentText(order, { number: order.number, from: sub.quantity, to: qty }), false);
+    } catch (e) {
+      onResult(false, errorMessage(e), false);
+    } finally {
+      setBusy(false);
+      await subsCache.invalidate();
+    }
+  }
+
+  /** SYNC-ONLINE-01: with direct execution, a cancellation is its own request applied at once (not through the cart). */
+  async function sendCancellation() {
+    setConfirmCancel(false);
+    setBusy(true);
+    try {
+      const order = await api.cancelSubscription(organizationId!, sub.id);
+      onResult(true, order.selfServiceApproved ? t("directSent", { minutes }) : t("cancelSent", { number: order.number }), false);
     } catch (e) {
       onResult(false, errorMessage(e), false);
     } finally {
@@ -185,6 +352,7 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
           <strong>{t("qtyStatus", { state: change.state, to: change.newQuantity })}</strong>
           <span className="muted small">{t.rich("qtyStatusOrder", { number: change.orderNumber, link: (chunks) => <Link href={`/portal/orders/${change.orderId}`}>{chunks}</Link> })}</span>
           {changeCode && <span className="small">{errors(`codes.${changeCode}`)}</span>}
+          {isPropagating(sub) && <span className="small">{t("propagating", { minutes })}</span>}
         </div>
       )}
       <div className="sub-qty">
@@ -245,10 +413,11 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
       </div>
       {confirmChange && (
         <ConfirmDialog
-          title={t("qtyTitle")}
+          title={direct ? t("directTitle") : t("qtyTitle")}
           open={confirmChange}
           wide
-          confirmLabel={increase ? t("qtyConfirmIncrease", { quantity: qty }) : t("qtyConfirmDecrease", { quantity: qty })}
+          confirmLabel={direct ? t("directConfirm") : increase ? t("qtyConfirmIncrease", { quantity: qty }) : t("qtyConfirmDecrease", { quantity: qty })}
+          cancelLabel={direct ? t("directCancel") : undefined}
           // Same explicit acceptance as the cart (CART-TERMS-01): recorded with the user, time and terms version.
           acknowledge={increase ? cart("acceptPurchaseTerms") : t("qtyAcknowledgeReduce", { quantity: qty })}
           busy={busy}
@@ -256,27 +425,48 @@ function SubscriptionCard({ sub, onResult }: { sub: Subscription; onResult: (ok:
           onConfirm={() => void sendChange()}
         >
           <QuantityChangeTerms sub={sub} newQuantity={qty} until={until} windowOpen={reducible} />
+          {direct && <DirectNotice />}
         </ConfirmDialog>
       )}
       <ConfirmDialog
         title={name ? t("cancelTitle", { name }) : t("cancelTitleGeneric")}
         open={confirmCancel}
         danger
-        confirmLabel={t("addCancellation")}
+        confirmLabel={direct ? t("directConfirm") : t("addCancellation")}
+        cancelLabel={direct ? t("directCancel") : undefined}
         acknowledge={t("cancelAcknowledge")}
         busy={busy}
         onClose={() => setConfirmCancel(false)}
-        onConfirm={() => { setConfirmCancel(false); void run((d) => api.requestCancellation(d, sub.id), t("cancellationAdded")); }}
+        onConfirm={() => {
+          if (direct) {
+            void sendCancellation();
+            return;
+          }
+          setConfirmCancel(false);
+          void run((d) => api.requestCancellation(d, sub.id), t("cancellationAdded"));
+        }}
       >
         <ul className="consequences">
           <li>{t("consequenceAccess", { count: sub.quantity })}</li>
           <li>{t("consequenceData")}</li>
           <li>{t("consequenceRefund", { date: until ?? "" })}</li>
           <li><strong>{t("consequenceDeadline", { date: until ?? "", remaining: remaining ?? "" })}</strong></li>
-          <li>{t("consequenceApply")}</li>
+          <li>{direct ? t("consequenceApplyDirect") : t("consequenceApply")}</li>
         </ul>
+        {direct && <DirectNotice />}
       </ConfirmDialog>
     </article>
+  );
+}
+
+/** SYNC-ONLINE-01: what a direct change means: applied in Microsoft now, maybe not reversible, reductions only in the window. */
+function DirectNotice() {
+  const t = useTranslations("subscriptions");
+  return (
+    <div className="grace-notice warn" role="note">
+      <strong>{t("directNoticeTitle")}</strong>
+      <p>{t("directNoticeText")}</p>
+    </div>
   );
 }
 

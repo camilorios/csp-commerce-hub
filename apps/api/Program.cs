@@ -128,6 +128,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
+app.MapOnlineSyncEndpoints();
 app.MapCatalogEndpoints();
 app.MapPriceListEndpoints();
 app.MapUseCaseEndpoints();

@@ -1,11 +1,14 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { order } from "../test/fixtures";
 import { render, renderHook } from "../test/intl";
 import { ApiError, createApi, orderErrorKey } from "./api";
 import { useErrorMessage } from "./i18n";
-import { billingFrequency, cancelWindow, isSyncing, isTermCommitment, minimumQuantity, PORTAL_CANCEL_WINDOW_MS, quantityChangeCheck, remainingParts, termLines } from "./subscriptions";
-import type { Order, Subscription } from "./types";
+import {
+  billingFrequency, cancelWindow, hasPendingWork, isPropagating, isSyncing, isTermCommitment, minimumQuantity, PORTAL_CANCEL_WINDOW_MS, pollInterval,
+  quantityChangeCheck, remainingParts, sinceParts, termLines,
+} from "./subscriptions";
+import type { Order, Subscription, SubscriptionSyncStatus } from "./types";
 
 const NOW = new Date("2026-11-09T16:00:00Z");
 
@@ -96,7 +99,11 @@ describe("purchase conditions (CART-TERMS-01)", () => {
 
 // ---- Pages --------------------------------------------------------------------------------------------------------------
 
-const api = { submit: vi.fn(), requestCancellation: vi.fn(), myDraft: vi.fn(), refundable: vi.fn(), changeSubscriptionQuantity: vi.fn() };
+const api = {
+  submit: vi.fn(), requestCancellation: vi.fn(), myDraft: vi.fn(), refundable: vi.fn(), changeSubscriptionQuantity: vi.fn(),
+  cancelSubscription: vi.fn(), refreshSubscriptions: vi.fn(), subscriptionHistory: vi.fn(),
+};
+let syncStatus: SubscriptionSyncStatus | null = null;
 const invalidateSubscriptions = vi.fn(async () => {});
 let draft: Order | null = null;
 let subs: Subscription[] = [];
@@ -109,6 +116,7 @@ vi.mock("./queries", () => ({
   useCartCache: () => ({ set: () => {}, invalidate: async () => {} }),
   useSubscriptions: () => ({ data: subs, error: null, loading: false, reload: () => {} }),
   useSubscriptionsCache: () => ({ invalidate: invalidateSubscriptions }),
+  useSubscriptionSyncStatus: () => ({ data: syncStatus, error: null, loading: false, reload: () => {} }),
 }));
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), ensureDraft: async () => ({ id: "d1", organizationId: "o" }) }));
 
@@ -360,6 +368,124 @@ describe("license changes from Mis suscripciones (SUBS-QTY-01)", () => {
       expect(within(dialog).getByRole("note")).toHaveTextContent("Reductions only within the 6-day period");
       expect(within(screen.getByRole("heading", { name: "Microsoft 365 Business Basic" }).closest("article")!).getByRole("status"))
         .toHaveTextContent("Change to 12 licenses pending approval");
+    });
+  });
+});
+
+// ---- SYNC-ONLINE-01 -----------------------------------------------------------------------------------------------------
+
+function status(overrides: Partial<SubscriptionSyncStatus> = {}): SubscriptionSyncStatus {
+  return {
+    lastSyncedAt: new Date(Date.now() - 3 * 60_000).toISOString(), refreshing: false, hasPendingChanges: false, refreshAvailable: true,
+    refreshAvailableAt: null, expectedPropagationMinutes: 5, pollSeconds: 10, pollMaxMinutes: 5, selfServiceDirect: false, ...overrides,
+  };
+}
+
+describe("online sync of Mis suscripciones (SYNC-ONLINE-01)", () => {
+  const applying = (orderStatus: "Approved" | "Provisioning" | "Provisioned") => ({
+    orderId: "o9", orderNumber: "ORD-20261110-DIRECT01", orderStatus, previousQuantity: 10, newQuantity: 12,
+    state: "Applying" as const, code: null, requestedAt: NOW.toISOString(),
+  });
+
+  it("polls every 10 s while something is pending, for at most the configured minutes", () => {
+    expect(pollInterval(true, 0, 60_000)).toBe(10_000);
+    expect(pollInterval(true, 0, 5 * 60_000)).toBe(false);
+    expect(pollInterval(false, 0, 1)).toBe(false);
+    expect(pollInterval(true, null, 1)).toBe(false);
+    expect(pollInterval(true, 0, 1, 1, 5)).toBe(2_000);
+  });
+
+  it("is pending while a change waits or is being applied, a purchase is not listed or a refresh runs", () => {
+    expect(hasPendingWork([subscription()], status())).toBe(false);
+    expect(hasPendingWork([subscription({ quantityChange: applying("Provisioning") })], null)).toBe(true);
+    expect(hasPendingWork([subscription({ pendingSourceSince: NOW.toISOString() })], null)).toBe(true);
+    expect(hasPendingWork([], status({ refreshing: true }))).toBe(true);
+    expect(hasPendingWork([], status({ hasPendingChanges: true }))).toBe(true);
+    expect(isPropagating(subscription({ quantityChange: applying("Provisioning") }))).toBe(true);
+    expect(isPropagating(subscription({ quantityChange: applying("Approved") }))).toBe(false);
+  });
+
+  it("says how long ago it was read from Microsoft", () => {
+    const now = new Date("2026-11-10T12:00:00Z");
+    expect(sinceParts(null, now)).toBeNull();
+    expect(sinceParts("2026-11-10T11:59:40Z", now)).toEqual({ unit: "now", count: 0 });
+    expect(sinceParts("2026-11-10T11:57:00Z", now)).toEqual({ unit: "minutes", count: 3 });
+    expect(sinceParts("2026-11-10T09:00:00Z", now)).toEqual({ unit: "hours", count: 3 });
+    expect(sinceParts("2026-11-07T12:00:00Z", now)).toEqual({ unit: "days", count: 3 });
+  });
+
+  describe("page", () => {
+    beforeEach(() => {
+      subs = [subscription({ id: "e5", offerName: "Microsoft 365 E5", quantity: 10, unitPriceUsd: 57,
+        cancelAllowedUntil: new Date(Date.now() + 3 * 86_400_000).toISOString() })];
+      syncStatus = status();
+      api.refreshSubscriptions.mockReset().mockResolvedValue({});
+      api.subscriptionHistory.mockReset().mockResolvedValue({ items: [], page: 1, pageSize: 10, totalCount: 0 });
+      api.changeSubscriptionQuantity.mockReset().mockResolvedValue(order({ number: "ORD-20261110-DIRECT01", status: "Provisioning", selfServiceApproved: true }));
+      api.cancelSubscription.mockReset().mockResolvedValue(order({ number: "ORD-20261110-DIRECT02", status: "Provisioning", selfServiceApproved: true }));
+      api.requestCancellation.mockReset();
+    });
+    afterEach(() => { syncStatus = null; });
+    const card = (name: string) => screen.getByRole("heading", { name }).closest("article")!;
+
+    it("shows 'Actualizado hace X' and refreshes on demand, explaining the 2-minute limit", async () => {
+      render(<SubscriptionsPage />);
+      expect(screen.getByText("Actualizado hace 3 minutos")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+      expect(api.refreshSubscriptions).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");
+      expect(await screen.findByText(/Consultando tus suscripciones en Microsoft/)).toBeInTheDocument();
+
+      api.refreshSubscriptions.mockRejectedValueOnce(new ApiError(429, { code: "subscription-refresh-too-soon", retryAfterSeconds: 75 }, null));
+      fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+      expect(await screen.findByText(/Podrás volver a actualizar en 75 segundos/)).toBeInTheDocument();
+    });
+
+    it("disables Actualizar while it cools down and hides it when Microsoft cannot be read", () => {
+      syncStatus = status({ refreshAvailableAt: new Date(Date.now() + 60_000).toISOString() });
+      const { unmount } = render(<SubscriptionsPage />);
+      expect(screen.getByRole("button", { name: "Actualizar" })).toBeDisabled();
+      unmount();
+      syncStatus = status({ refreshAvailable: false });
+      render(<SubscriptionsPage />);
+      expect(screen.queryByRole("button", { name: "Actualizar" })).toBeNull();
+    });
+
+    it("with direct execution, confirms with 'Sí, aplicar cambio' / 'Cancelar', warns it applies now, and says how long it can take", async () => {
+      syncStatus = status({ selfServiceDirect: true });
+      render(<SubscriptionsPage />);
+      const e5 = card("Microsoft 365 E5");
+      fireEvent.change(within(e5).getByRole("textbox", { name: "Nueva cantidad" }), { target: { value: "12" } });
+      fireEvent.click(within(e5).getByRole("button", { name: "Subir a 12" }));
+
+      const dialog = screen.getByRole("dialog", { name: "¿Aplicar este cambio en Microsoft?" });
+      expect(within(dialog).getByRole("row", { name: /Microsoft 365 E5/ })).toHaveTextContent("10 → 12");
+      expect(dialog).toHaveTextContent("Se aplica en Microsoft de inmediato");
+      expect(dialog).toHaveTextContent("puede no ser reversible");
+      expect(dialog).toHaveTextContent("dentro del plazo de 6 días");
+      expect(within(dialog).getByRole("button", { name: "Cancelar" })).toBeEnabled();
+      const apply = within(dialog).getByRole("button", { name: "Sí, aplicar cambio" });
+      fireEvent.click(within(dialog).getByLabelText(/acepto las condiciones de cobro/));
+      fireEvent.click(apply);
+
+      expect(await screen.findByText("Tu cambio fue enviado a Microsoft. Puede tardar hasta 5 minutos en verse reflejado en tus suscripciones.")).toBeInTheDocument();
+    });
+
+    it("with direct execution, cancels as its own request instead of adding it to the cart", async () => {
+      syncStatus = status({ selfServiceDirect: true });
+      render(<SubscriptionsPage />);
+      fireEvent.click(within(card("Microsoft 365 E5")).getByRole("button", { name: "Cancelar suscripción" }));
+      const dialog = screen.getByRole("dialog", { name: /Cancelar Microsoft 365 E5|¿Cancelar/ });
+      fireEvent.click(within(dialog).getByRole("checkbox"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Sí, aplicar cambio" }));
+      expect(api.cancelSubscription).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "e5");
+      expect(api.requestCancellation).not.toHaveBeenCalled();
+      expect(await screen.findByText(/Tu cambio fue enviado a Microsoft/)).toBeInTheDocument();
+    });
+
+    it("shows on the card that a change sent to Microsoft can take a few minutes", () => {
+      subs = [subscription({ id: "e5", offerName: "Microsoft 365 E5", quantity: 10, quantityChange: applying("Provisioning") })];
+      render(<SubscriptionsPage />);
+      expect(within(card("Microsoft 365 E5")).getByRole("status")).toHaveTextContent("Puede tardar hasta 5 minutos en verse reflejado");
     });
   });
 });

@@ -19,7 +19,8 @@ public sealed class ProvisioningService(
     IPartnerCenterClient client,
     IOptions<PartnerCenterOptions> options,
     TimeProvider clock,
-    ILogger<ProvisioningService> logger)
+    ILogger<ProvisioningService> logger,
+    PartnerCenterSyncService sync)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -140,8 +141,57 @@ public sealed class ProvisioningService(
                     : $"Unexpected error ({ex.GetType().Name}) talking to Partner Center; verify the subscription before retrying.");
         }
 
+        if (op.Mode == ProvisioningMode.Live)
+        {
+            await LogResultAsync(db, op, line, correlationId, ct);
+        }
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Provisioning {Kind} ({Mode}) for line {LineId} finished with {Status}", op.Kind, op.Mode, op.OrderLineId, op.Status);
+    }
+
+    /// <summary>SYNC-ONLINE-01: the change log entry of a live write's outcome, saved with the operation.</summary>
+    private async Task LogResultAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, string correlationId, CancellationToken ct)
+    {
+        try
+        {
+            var sub = line.TargetSubscriptionId is { } target
+                ? db.CustomerSubscriptions.Local.FirstOrDefault(s => s.Id == target) ?? await db.CustomerSubscriptions.FirstOrDefaultAsync(s => s.Id == target, ct)
+                : db.CustomerSubscriptions.Local.FirstOrDefault(s => s.SourceOrderLineId == line.Id);
+            var (result, code) = op.Status switch
+            {
+                ProvisioningStatus.Succeeded when op.SourceCheckDueAtMs is null => (ChangeResult.Succeeded, (string?)null),
+                ProvisioningStatus.Succeeded or ProvisioningStatus.Accepted => (ChangeResult.Pending, op.Status == ProvisioningStatus.Accepted ? "partner-center-accepted" : "partner-center-not-reflected"),
+                ProvisioningStatus.NeedsReconciliation => (ChangeResult.Failed, NceRules.QuantityNeedsReconciliationCode),
+                _ => (ChangeResult.Failed, NceRules.QuantityApplyFailedCode),
+            };
+            var requestId = op.Kind == OrderLineKind.NewSubscription ? DeriveRequestId(op.RequestId, "checkout") : op.RequestId.ToString();
+            await ChangeLog.AddResultAsync(db, op, line, sub, _quantityBefore ?? line.PreviousQuantity, _statusBefore, result, code, requestId,
+                clock.GetUtcNow(), correlationId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The log never changes the outcome of a write.
+            logger.LogWarning(ex, "Could not log the result of provisioning operation {OperationId}", op.Id);
+        }
+        finally
+        {
+            _quantityBefore = null;
+            _statusBefore = null;
+        }
+    }
+
+    // Before-state of the subscription a change is about to modify, for its change log entry.
+    private int? _quantityBefore;
+    private string? _statusBefore;
+
+    /// <summary>
+    /// SYNC-ONLINE-01: after a write is answered, read the affected subscription from Partner Center and, when it does not
+    /// show the expected result yet (202, eventual consistency) or cannot be read, schedule the pending reconciler.
+    /// </summary>
+    private void ScheduleSourceCheck(ProvisioningOperation op)
+    {
+        op.SourceChecks = 0;
+        op.SourceCheckDueAtMs = clock.GetUtcNow().Add(options.Value.OnlineSync.BackoffFor(0)).ToUnixTimeMilliseconds();
     }
 
     private async Task PurchaseAsync(AppDbContext db, ProvisioningOperation op, OrderLine line, Guid tenantId, string correlationId,
@@ -238,7 +288,16 @@ public sealed class ProvisioningService(
         op.PartnerCenterOrderId = result.OrderId;
         op.PartnerCenterSubscriptionId = result.SubscriptionId;
         Finish(op, ProvisioningStatus.Succeeded, null);
-        await RecordPurchasedSubscriptionAsync(db, line, item, tenantId, result, correlationId, ct);
+        var recorded = await RecordPurchasedSubscriptionAsync(db, line, item, tenantId, result, correlationId, ct);
+        if (recorded is null || recorded.PendingSourceSince is not null)
+        {
+            // Not readable yet: the reconciler confirms it with backoff (then the slower pending check and the periodic sync).
+            ScheduleSourceCheck(op);
+        }
+        else
+        {
+            op.SourceConfirmedAt = clock.GetUtcNow();
+        }
     }
 
     /// <summary>
@@ -246,7 +305,7 @@ public sealed class ProvisioningService(
     /// Microsoft to list it (up to 4 hours) and for a subscription sync. The live resource is read when Partner Center
     /// already returns it (its cancellationAllowedUntilDate is the source of truth). Never fails the purchase.
     /// </summary>
-    private async Task RecordPurchasedSubscriptionAsync(
+    private async Task<CustomerSubscription?> RecordPurchasedSubscriptionAsync(
         AppDbContext db, OrderLine line, CatalogItem item, Guid tenantId, CheckoutResult result, string correlationId, CancellationToken ct)
     {
         try
@@ -264,11 +323,12 @@ public sealed class ProvisioningService(
                 }
             }
             var order = await db.Orders.SingleAsync(o => o.Id == line.OrderId, ct);
-            await PurchasedSubscriptions.RecordAsync(db, order, line, item, result.OrderId, result.SubscriptionId, live, clock.GetUtcNow(), ct);
+            return await PurchasedSubscriptions.RecordAsync(db, order, line, item, result.OrderId, result.SubscriptionId, live, clock.GetUtcNow(), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Could not record the purchased subscription of line {LineId}; the next sync will list it", line.Id);
+            return null;
         }
     }
 
@@ -276,6 +336,8 @@ public sealed class ProvisioningService(
     {
         var local = await db.CustomerSubscriptions.SingleAsync(s => s.Id == line.TargetSubscriptionId, ct);
         op.PartnerCenterSubscriptionId = local.PartnerCenterSubscriptionId;
+        _quantityBefore = local.Quantity;
+        _statusBefore = local.Status;
 
         // Always decide on the live resource: refundableQuantity and the cancellation window change over time.
         var resource = await client.GetSubscriptionResourceAsync(tenantId, local.PartnerCenterSubscriptionId, correlationId, ct);
@@ -343,7 +405,49 @@ public sealed class ProvisioningService(
                 local.Quantity = line.Quantity;
             }
         }
+
+        // SYNC-ONLINE-01: read the subscription back right away (read-only) and save it with the operation, so "Mis
+        // suscripciones" shows Partner Center's own quantity and status. A failed read never undoes the write.
+        await ConfirmFromSourceAsync(db, op, line, local, tenantId, correlationId, ct);
     }
+
+    /// <summary>
+    /// Reads the subscription a change targeted and, when Partner Center shows the change, settles the operation (a 202
+    /// becomes Succeeded); otherwise schedules the pending reconciler. Returns whether the change is reflected.
+    /// </summary>
+    internal async Task<bool> ConfirmFromSourceAsync(
+        AppDbContext db, ProvisioningOperation op, OrderLine line, CustomerSubscription local, Guid tenantId, string correlationId, CancellationToken ct)
+    {
+        // A 200 without a confirming read keeps the optimistic values set above; a stale read must not undo them.
+        var (quantity, status) = (local.Quantity, local.Status);
+        var read = await sync.RefreshSubscriptionAsync(db, local, tenantId, correlationId, ct);
+        var reflected = read && Reflects(op, line, local);
+        if (read && !reflected && op.Status == ProvisioningStatus.Succeeded)
+        {
+            local.Quantity = quantity;
+            local.Status = status;
+        }
+        if (reflected)
+        {
+            op.SourceConfirmedAt = clock.GetUtcNow();
+            op.SourceCheckDueAtMs = null;
+            if (op.Status == ProvisioningStatus.Accepted)
+            {
+                op.Status = ProvisioningStatus.Succeeded;
+            }
+        }
+        else if (op.SourceCheckDueAtMs is null)
+        {
+            ScheduleSourceCheck(op);
+        }
+        return reflected;
+    }
+
+    /// <summary>Whether the subscription shows the result of the change.</summary>
+    internal static bool Reflects(ProvisioningOperation op, OrderLine line, CustomerSubscription sub) =>
+        op.Kind == OrderLineKind.Cancellation
+            ? string.Equals(sub.Status, "deleted", StringComparison.OrdinalIgnoreCase)
+            : sub.Quantity == line.Quantity;
 
     private static CartLine CartLineFor(CatalogItem item, OrderLine line) =>
         new($"{item.PartnerCenterProductId}:{item.PartnerCenterSkuId}:{item.PartnerCenterAvailabilityId}",

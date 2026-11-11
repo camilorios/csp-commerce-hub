@@ -92,3 +92,12 @@ describe("api client", () => {
     expect(JSON.parse(String(calls[2].init.body))).toEqual({ role: "CustomerAdmin" });
   });
 });
+
+describe("change log query (SYNC-ONLINE-01)", () => {
+  it("sends only the filters that have a value, plus paging", async () => {
+    const { changeLogQuery } = await import("./api");
+    expect(changeLogQuery({ organizationId: "o1", action: "Increase", user: "  ana@contoso.test ", source: undefined, result: "" }, { page: "2", pageSize: "50" }))
+      .toBe("organizationId=o1&action=Increase&user=ana%40contoso.test&page=2&pageSize=50");
+    expect(changeLogQuery({})).toBe("");
+  });
+});

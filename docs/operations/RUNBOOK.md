@@ -72,6 +72,8 @@ Una **compra** interrumpida queda `Failed` y **se puede reintentar sin riesgo**:
 | `PARTNER_CENTER_WRITE_MODE=Live` | Envía de verdad. Requiere también `PARTNER_CENTER_WRITE_TENANT_IDS` y `PARTNER_CENTER_ATTESTATION_ACCEPTED=true` |
 | `PARTNER_CENTER_AUTO_PROVISION=true` | PROV-AUTO-01: al aprobar el partner, el pedido se aprovisiona solo, únicamente para tenants que cumplen todo lo anterior. Por defecto `false` (manual) |
 | `PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS=24` | PROV-AUTO-02: el automático solo toma pedidos enviados hace menos de estas horas y después de activar el flag; el resto queda para el aprovisionamiento manual |
+| `PARTNER_CENTER_SELF_SERVICE_DIRECT=true` | SYNC-ONLINE-01: lo que confirma el administrador del cliente se aplica en Microsoft sin la revisión del partner, con las mismas guardas. Por defecto `false` (en `deploy-dev` `true`). Revertir: `false` |
+| `PARTNER_CENTER_SUBSCRIPTION_SYNC_MINUTES=15` | SYNC-ONLINE-01: sincronización automática de suscripciones (solo lectura); `0` la apaga. Ver `docs/integrations/ONLINE-SYNC.md` |
 
 Cualquier cambio de estas variables se aplica al volver a desplegar.
 

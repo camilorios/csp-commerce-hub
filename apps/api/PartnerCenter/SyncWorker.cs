@@ -19,12 +19,7 @@ public sealed class SyncQueue
     public IAsyncEnumerable<Guid> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
 }
 
-public sealed class SyncWorker(
-    SyncQueue queue,
-    IServiceScopeFactory scopes,
-    TimeProvider clock,
-    Security.CustomerTenantDirectoryRefresher tenantDirectory,
-    ILogger<SyncWorker> logger) : BackgroundService
+public sealed class SyncWorker(SyncQueue queue, SyncRunner runner, ILogger<SyncWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -32,7 +27,7 @@ public sealed class SyncWorker(
         {
             try
             {
-                await ProcessAsync(runId, stoppingToken);
+                await runner.ExecuteAsync(runId, stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -40,7 +35,19 @@ public sealed class SyncWorker(
             }
         }
     }
+}
 
+/// <summary>
+/// Executes one persisted sync run (manual, scheduled or a customer's "Actualizar"), records its counts on the run and
+/// releases it. Shared by the queue worker and the online sync scheduler (SYNC-ONLINE-01).
+/// </summary>
+public sealed class SyncRunner(
+    IServiceScopeFactory scopes,
+    TimeProvider clock,
+    Microsoft.Extensions.Options.IOptions<PartnerCenterOptions> options,
+    Security.CustomerTenantDirectoryRefresher tenantDirectory,
+    ILogger<SyncRunner> logger)
+{
     /// <summary>New customer tenants can sign in as soon as their sync finishes.</summary>
     private async Task<SyncCounts> SyncCustomersAndRefreshDirectoryAsync(PartnerCenterSyncService sync, AppDbContext db, string correlationId, CancellationToken ct)
     {
@@ -49,15 +56,20 @@ public sealed class SyncWorker(
         return counts;
     }
 
-    private async Task ProcessAsync(Guid runId, CancellationToken ct)
+    private SubscriptionSyncTarget TargetOf(SyncRun run) =>
+        run.OrganizationId is { } org ? SubscriptionSyncTarget.Organization(org)
+        : run.Trigger == SyncTrigger.Scheduled && options.Value.OnlineSync.ActiveTenantsOnly ? new SubscriptionSyncTarget(ActiveTenantsOnly: true)
+        : SubscriptionSyncTarget.All;
+
+    public async Task ExecuteAsync(Guid runId, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
+        var dbOptions = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
         var sync = scope.ServiceProvider.GetRequiredService<PartnerCenterSyncService>();
         var correlationId = runId.ToString();
 
         // Background work runs as the system actor: it must see every tenant to mirror Partner Center.
-        await using var db = new AppDbContext(options, new SystemActor(correlationId), clock);
+        await using var db = new AppDbContext(dbOptions, new SystemActor(correlationId), clock);
         var run = await db.SyncRuns.FirstOrDefaultAsync(r => r.Id == runId, ct);
         if (run is null || run.Status != SyncStatus.Pending)
         {
@@ -68,7 +80,7 @@ public sealed class SyncWorker(
         run.StartedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
 
-        using (logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationId, ["SyncKind"] = run.Kind }))
+        using (logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationId, ["SyncKind"] = run.Kind, ["SyncTrigger"] = run.Trigger }))
         {
             SyncCounts? counts = null;
             string? error = null;
@@ -77,7 +89,7 @@ public sealed class SyncWorker(
                 counts = run.Kind switch
                 {
                     SyncKind.Customers => await SyncCustomersAndRefreshDirectoryAsync(sync, db, correlationId, ct),
-                    SyncKind.Subscriptions => await sync.SyncSubscriptionsAsync(db, correlationId, ct),
+                    SyncKind.Subscriptions => await sync.SyncSubscriptionsAsync(db, correlationId, TargetOf(run), ct),
                     SyncKind.Products => await sync.SyncProductsAsync(db, correlationId, ct),
                     _ => throw new InvalidOperationException($"Unknown sync kind {run.Kind}"),
                 };
@@ -111,7 +123,7 @@ public sealed class SyncWorker(
                 run.Error = error;
             }
             await db.SaveChangesAsync(ct);
-            logger.LogInformation("Sync {Kind} finished with {Status}", run.Kind, run.Status);
+            logger.LogInformation("Sync {Kind} ({Trigger}) finished with {Status}", run.Kind, run.Trigger, run.Status);
         }
     }
 }

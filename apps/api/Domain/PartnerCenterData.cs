@@ -142,9 +142,40 @@ public enum SyncStatus
     Failed,
 }
 
+/// <summary>SYNC-ONLINE-01: who started a sync run.</summary>
+public enum SyncTrigger
+{
+    /// <summary>A partner manager pressed "Sincronizar" in the console.</summary>
+    Manual,
+
+    /// <summary>The periodic online sync (PartnerCenter:OnlineSync).</summary>
+    Scheduled,
+
+    /// <summary>A customer pressed "Actualizar" in "Mis suscripciones" (only their organization).</summary>
+    Customer,
+}
+
 public class SyncRun : Entity
 {
+    /// <summary><see cref="Scope"/> of a run over every customer (as opposed to one organization).</summary>
+    public const string AllScope = "all";
+
     public SyncKind Kind { get; set; }
+
+    public SyncTrigger Trigger { get; set; } = SyncTrigger.Manual;
+
+    /// <summary>
+    /// "all", or the organization ID of a customer-requested run. A unique partial index allows one active (pending or
+    /// running) run per kind and scope, across every API instance.
+    /// </summary>
+    public string Scope { get; set; } = AllScope;
+
+    /// <summary>Organization of a customer-requested run; null for runs over every customer.</summary>
+    public Guid? OrganizationId { get; set; }
+
+    /// <summary>Unique per scheduled slot ("Subscriptions@29384000"): one scheduled run per slot across replicas.</summary>
+    public string? ScheduleKey { get; set; }
+
     public SyncStatus Status { get; set; }
     public Guid? RequestedBy { get; set; }
     public DateTimeOffset? StartedAt { get; set; }

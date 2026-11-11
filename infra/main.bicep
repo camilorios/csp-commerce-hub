@@ -58,6 +58,14 @@ param partnerCenterAutoProvision bool = false
 @maxValue(720)
 param partnerCenterAutoProvisionMaxOrderAgeHours int = 24
 
+@description('SYNC-ONLINE-01: what a customer admin confirms in the self-service portal (buy, add or remove licenses, cancel) is approved by that confirmation and sent to Partner Center right away, with every other safeguard (Live mode, allowlist, attestation, 6-day window). Default false: the partner reviews every order')
+param partnerCenterSelfServiceDirect bool = false
+
+@description('SYNC-ONLINE-01: minutes between automatic subscription syncs of the customers that use the portal (read-only); 0 turns it off. Runs in the API, so it needs apiMinReplicas >= 1 to run while idle')
+@minValue(0)
+@maxValue(1440)
+param partnerCenterSubscriptionSyncMinutes int = 15
+
 @description('Enable billing ingestion from Microsoft Graph (requires the PartnerBilling.Read.All application permission)')
 param billingEnabled bool = false
 
@@ -119,6 +127,8 @@ var pcWriteEnv = concat([
   { name: 'PartnerCenter__Writes__PartnerOnRecordAttestationAccepted', value: string(partnerCenterAttestationAccepted) }
   { name: 'PartnerCenter__Writes__AutoProvision', value: string(partnerCenterAutoProvision) }
   { name: 'PartnerCenter__Writes__AutoProvisionMaxOrderAgeHours', value: string(partnerCenterAutoProvisionMaxOrderAgeHours) }
+  { name: 'PartnerCenter__Writes__SelfServiceDirectExecution', value: string(partnerCenterSelfServiceDirect) }
+  { name: 'PartnerCenter__OnlineSync__SubscriptionIntervalMinutes', value: string(partnerCenterSubscriptionSyncMinutes) }
 ], pcWriteAllowlistEnv)
 var billingStatementAllowlist = empty(billingStatementTenantIds) ? [] : split(billingStatementTenantIds, ',')
 var billingStatementEnv = [for (tenantId, i) in billingStatementAllowlist: { name: 'Billing__StatementTenantIds__${i}', value: trim(tenantId) }]

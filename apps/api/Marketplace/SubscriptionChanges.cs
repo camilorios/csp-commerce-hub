@@ -247,9 +247,21 @@ public static class SubscriptionChangeRules
 /// conditions; reductions are only allowed within the portal's window.
 /// </summary>
 public sealed class SubscriptionQuantityChangeHandler(
-    AppDbContext db, ICurrentUser user, PricingService pricing, TimeProvider clock, AddOrderLineHandler lines)
+    AppDbContext db, ICurrentUser user, PricingService pricing, TimeProvider clock, AddOrderLineHandler lines,
+    IOptions<PartnerCenterOptions> pcOptions, Provisioning.ProvisioningQueue queue, Operations.AppInstance instance, IHttpContextAccessor http)
 {
-    public async Task<OrderUseCaseResult> HandleAsync(Guid organizationId, Guid subscriptionId, SubscriptionQuantityChangeRequest request, string traceId, CancellationToken ct)
+    public Task<OrderUseCaseResult> HandleAsync(Guid organizationId, Guid subscriptionId, SubscriptionQuantityChangeRequest request, string traceId, CancellationToken ct) =>
+        HandleAsync(organizationId, subscriptionId, request, cancel: false, traceId, ct);
+
+    /// <summary>
+    /// SYNC-ONLINE-01: a cancellation confirmed from "Mis suscripciones" as its own request (like a license change), so with
+    /// self-service direct execution it is applied right away instead of going through the cart.
+    /// </summary>
+    public Task<OrderUseCaseResult> CancelAsync(Guid organizationId, Guid subscriptionId, string traceId, CancellationToken ct) =>
+        HandleAsync(organizationId, subscriptionId, new SubscriptionQuantityChangeRequest(0), cancel: true, traceId, ct);
+
+    private async Task<OrderUseCaseResult> HandleAsync(
+        Guid organizationId, Guid subscriptionId, SubscriptionQuantityChangeRequest request, bool cancel, string traceId, CancellationToken ct)
     {
         var role = await OrderEndpoints.MemberRoleAsync(db, organizationId, user, ct);
         if (role is null)
@@ -257,7 +269,7 @@ public sealed class SubscriptionQuantityChangeHandler(
             return OrderUseCaseResult.NotFound;
         }
         var order = new Order { OrganizationId = organizationId, Number = OrderEndpoints.NewOrderNumber(clock) };
-        var built = await lines.BuildSubscriptionLineAsync(organizationId, order, subscriptionId, request.NewQuantity, cancel: false, traceId, ct);
+        var built = await lines.BuildSubscriptionLineAsync(organizationId, order, subscriptionId, cancel ? null : request.NewQuantity, cancel, traceId, ct);
         if (built.Error is { } error)
         {
             return error;
@@ -290,7 +302,20 @@ public sealed class SubscriptionQuantityChangeHandler(
         // Submitted in the same save: never a draft, so it does not collide with the user's cart (one draft per user).
         order.Submit(user.ObjectId!.Value, role == OrganizationRole.CustomerAdmin, now);
         db.Orders.Add(order);
+        if (http.HttpContext is { } context)
+        {
+            await ChangeLog.AddRequestedAsync(db, ChangeLogActor.FromHttp(context, user, ChangeSource.SelfServicePortal), order, now, ct);
+        }
+        // SYNC-ONLINE-01: a customer admin's confirmation executes it directly when self-service direct execution is on.
+        var decision = role == OrganizationRole.CustomerAdmin
+            ? await Provisioning.SelfServiceExecution.DecideAsync(db, pcOptions.Value, order, now, ct)
+            : Provisioning.SelfServiceDecision.NotApplicable;
+        var staged = Provisioning.SelfServiceExecution.Apply(db, order, decision, [], user.ObjectId!.Value, instance.Id, now);
         await db.SaveChangesAsync(ct);
+        if (staged)
+        {
+            await queue.EnqueueAsync(order.Id, ProvisioningMode.Live, ct);
+        }
         return OrderUseCaseResult.Ok(order);
     }
 }
@@ -301,8 +326,15 @@ public static class SubscriptionChangeEndpoints
     {
         app.MapPost("/api/v1/organizations/{organizationId:guid}/subscriptions/{subscriptionId:guid}/quantity-change", ChangeQuantityAsync)
             .Produces<OrderDto>().WithTags("Subscriptions");
+        app.MapPost("/api/v1/organizations/{organizationId:guid}/subscriptions/{subscriptionId:guid}/cancellation", CancelSubscriptionAsync)
+            .Produces<OrderDto>().WithTags("Subscriptions");
         return app;
     }
+
+    /// <summary>SYNC-ONLINE-01: requests the cancellation of a subscription as its own order; answers with the submitted order.</summary>
+    private static async Task<IResult> CancelSubscriptionAsync(
+        Guid organizationId, Guid subscriptionId, SubscriptionQuantityChangeHandler handler, HttpContext http, CancellationToken ct) =>
+        OrderEndpoints.ToResult(await handler.CancelAsync(organizationId, subscriptionId, http.TraceIdentifier, ct));
 
     /// <summary>SUBS-QTY-01: requests a new license quantity for a subscription; answers with the submitted order.</summary>
     private static async Task<IResult> ChangeQuantityAsync(

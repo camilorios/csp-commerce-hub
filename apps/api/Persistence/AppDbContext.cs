@@ -26,8 +26,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
     public DbSet<ProvisioningOperation> ProvisioningOperations => Set<ProvisioningOperation>();
     public DbSet<FeatureActivation> FeatureActivations => Set<FeatureActivation>();
+    public DbSet<SubscriptionChangeLogEntry> SubscriptionChangeLog => Set<SubscriptionChangeLogEntry>();
 
     /// <summary>Live operations that block another purchase of the same line (PROV-AUTO-02). Portable to SQLite and PostgreSQL.</summary>
+    /// <summary>Sync runs that block another run of the same kind and scope (SYNC-ONLINE-01). Portable to SQLite and PostgreSQL.</summary>
+    internal const string ActiveSyncRunFilter = "\"Status\" IN ('Pending', 'Running') AND NOT \"IsDeleted\"";
+
     internal const string ActiveLiveOperationFilter =
         "\"Mode\" = 'Live' AND \"Status\" IN ('Pending', 'InProgress', 'Succeeded', 'Accepted', 'NeedsReconciliation') AND NOT \"IsDeleted\"";
     public DbSet<PartnerInvoice> PartnerInvoices => Set<PartnerInvoice>();
@@ -134,8 +138,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(32);
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.Trigger).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Scope).HasMaxLength(40);
+            b.Property(x => x.ScheduleKey).HasMaxLength(64);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => new { x.Kind, x.Status });
+            // SYNC-ONLINE-01: one active run per kind and scope, whoever starts it (console, scheduler, customer) and on
+            // whichever replica; and one scheduled run per slot.
+            b.HasIndex(x => new { x.Kind, x.Scope }, "IX_sync_runs_one_active_per_kind_scope").IsUnique()
+                .HasFilter(ActiveSyncRunFilter);
+            b.HasIndex(x => x.ScheduleKey).IsUnique();
+            b.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 
@@ -275,6 +288,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.LocalCurrency).HasMaxLength(3).IsFixedLength();
             b.Property(x => x.ExchangeRateUsed).HasPrecision(18, 6);
             b.Property(x => x.PurchaseTermsVersion).HasMaxLength(32);
+            b.Property(x => x.SelfServiceHoldCode).HasMaxLength(64);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.Number).IsUnique();
             b.HasIndex(x => new { x.OrganizationId, x.Status });
@@ -318,8 +332,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.PartnerCenterSubscriptionId).HasMaxLength(64);
             b.Property(x => x.RequestPayload).HasMaxLength(20000);
             b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.Trigger).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.OrderId);
+            b.HasIndex(x => x.SourceCheckDueAtMs);
             b.HasIndex(x => x.RequestId).IsUnique();
             // PROV-AUTO-02: at most one live operation per order line that is queued, running, done or awaiting
             // reconciliation. A second purchase of the same line (double click, double approval, two replicas) fails here.
@@ -332,6 +348,39 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
                 (CurrentUserIsPartnerStaff ||
                  OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
                      (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<SubscriptionChangeLogEntry>(b =>
+        {
+            // SYNC-ONLINE-01: append-only change log of customers' subscriptions (insert only; a PostgreSQL trigger rejects
+            // UPDATE and DELETE). Customers read only their own organization's rows, like every organization-owned table.
+            b.ToTable("subscription_change_log");
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.OrganizationName).HasMaxLength(Organization.NameMaxLength);
+            b.Property(x => x.ActorName).HasMaxLength(200);
+            b.Property(x => x.ActorUpn).HasMaxLength(256);
+            b.Property(x => x.ActorRole).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Source).HasConversion<string>().HasMaxLength(24);
+            b.Property(x => x.Action).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Result).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.PartnerCenterSubscriptionId).HasMaxLength(128);
+            b.Property(x => x.ProductName).HasMaxLength(256);
+            b.Property(x => x.StatusBefore).HasMaxLength(32);
+            b.Property(x => x.StatusAfter).HasMaxLength(32);
+            b.Property(x => x.ResultCode).HasMaxLength(64);
+            b.Property(x => x.Detail).HasMaxLength(500);
+            b.Property(x => x.PartnerCenterRequestId).HasMaxLength(64);
+            b.Property(x => x.OrderNumber).HasMaxLength(32);
+            b.Property(x => x.CorrelationId).HasMaxLength(64);
+            b.Property(x => x.IpAddress).HasMaxLength(64);
+            b.Property(x => x.UserAgent).HasMaxLength(512);
+            b.HasIndex(x => new { x.OrganizationId, x.OccurredAtMs });
+            b.HasIndex(x => x.OccurredAtMs);
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x =>
+                CurrentUserIsPartnerStaff ||
+                OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                    (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId)));
         });
 
         modelBuilder.Entity<FeatureActivation>(b =>
@@ -572,6 +621,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
                     action = "Deleted";
                     break;
                 case EntityState.Modified:
+                    // SYNC-ONLINE-01: a sync that only refreshes "last synced" (every few minutes, every row) changes no
+                    // business data: it is saved without a new concurrency stamp or an audit entry.
+                    if (OnlySyncBookkeeping(entry))
+                    {
+                        continue;
+                    }
                     Touch(entry, now, actor);
                     action = "Updated";
                     break;
@@ -600,6 +655,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         entry.Entity.UpdatedBy = actor;
         entry.Entity.ConcurrencyStamp = Guid.NewGuid();
     }
+
+    private static readonly string[] SyncBookkeeping = [nameof(CustomerSubscription.LastSyncedAt)];
+
+    private static bool OnlySyncBookkeeping(EntityEntry<Entity> entry) =>
+        entry.Entity is CustomerSubscription or PartnerCenterProduct &&
+        entry.Properties.Where(p => p.IsModified).All(p => SyncBookkeeping.Contains(p.Metadata.Name));
 
     private static string ChangedPropertyNames(EntityEntry<Entity> entry)
     {

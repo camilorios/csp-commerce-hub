@@ -64,7 +64,9 @@
       "quantityVerificationFailed": "We couldn't confirm with Microsoft how many licenses can be removed; nothing was changed. Try again later.",
       "quantityApplyFailed": "Microsoft rejected the license change. Your provider will review the details; you can request it again.",
       "quantityNeedsReconciliation": "We don't know whether Microsoft applied the change: your provider is verifying it. Don't send another change until it finishes.",
-      "quantityRejected": "Your provider rejected the license change."
+      "quantityRejected": "Your provider rejected the license change.",
+      "refreshTooSoon": "Your subscriptions were refreshed moments ago. Wait a couple of minutes to refresh again.",
+      "refreshUnavailable": "Refreshing from Microsoft is not available for your organization right now."
     }
   },
   "quantity": {
@@ -160,7 +162,9 @@
     "useCasesDescription": "License recommendations by use case",
     "sync": "Partner Center",
     "syncDescription": "Synchronization with Microsoft",
-    "billingDescription": "Reconciliation, profitability and statements"
+    "billingDescription": "Reconciliation, profitability and statements",
+    "changes": "Change log",
+    "changesDescription": "Customers' subscription changes"
   },
   "landing": {
     "title": "Your Microsoft licenses, self-service",
@@ -399,7 +403,56 @@
     "qtyNotSyncedReason": "You can change the licenses once Microsoft confirms the subscription (can take up to 4 hours).",
     "qtyMinimumOne": "To remove all licenses use “Cancel subscription”.",
     "newChargeIncrease": "Estimated additional charge:",
-    "newChargeDecrease": "Estimated credit:"
+    "newChargeDecrease": "Estimated credit:",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "refreshStarted": "Checking your subscriptions in Microsoft. This page will update by itself in a few seconds.",
+    "refreshTooSoon": "Your subscriptions were refreshed moments ago. You can refresh again in {seconds, plural, one {# second} other {# seconds}}.",
+    "refreshAvailableAt": "You can refresh again at {time}",
+    "neverUpdated": "Your subscriptions have not been read from Microsoft yet.",
+    "updatedNow": "Updated moments ago",
+    "updated": {
+      "minutes": "Updated {count, plural, one {# minute} other {# minutes}} ago",
+      "hours": "Updated {count, plural, one {# hour} other {# hours}} ago",
+      "days": "Updated {count, plural, one {# day} other {# days}} ago"
+    },
+    "checkingChanges": "checking for changes",
+    "propagating": "Your change was sent to Microsoft. It can take up to {minutes, plural, one {# minute} other {# minutes}} to show in your subscriptions.",
+    "directSent": "Your change was sent to Microsoft. It can take up to {minutes, plural, one {# minute} other {# minutes}} to show in your subscriptions.",
+    "directHeld": "Request {number} sent to your provider for review ({from} → {to} licenses): it cannot be applied automatically in Microsoft for your organization right now.",
+    "cancelSent": "Cancellation request {number} sent. It will be applied in Microsoft once approved.",
+    "directTitle": "Apply this change in Microsoft?",
+    "directConfirm": "Yes, apply change",
+    "directCancel": "Cancel",
+    "directNoticeTitle": "Applied in Microsoft right away",
+    "directNoticeText": "When you confirm, the change is sent to Microsoft immediately and may not be reversible. Removing licenses or cancelling is only possible within the 6-day window.",
+    "consequenceApplyDirect": "The cancellation is applied in Microsoft as soon as you confirm it.",
+    "historyTitle": "Change history",
+    "historyEmpty": "No changes recorded yet.",
+    "historyWhen": "Date",
+    "historyWhat": "Action",
+    "historyProduct": "Subscription",
+    "historyLicenses": "Licenses",
+    "historyWho": "Who",
+    "historyResult": "Result",
+    "historyAction": {
+      "Purchase": "Purchase",
+      "Increase": "Increase",
+      "Decrease": "Reduction",
+      "Cancellation": "Cancellation",
+      "StatusChange": "Status change"
+    },
+    "historySource": {
+      "SelfServicePortal": "Portal",
+      "AdminConsole": "Your provider",
+      "AutoProvisioning": "Automatic provisioning",
+      "PartnerCenterSync": "Detected in Microsoft"
+    },
+    "historyResultValue": {
+      "Pending": "Pending",
+      "Succeeded": "Applied",
+      "Failed": "Not applied"
+    }
   },
   "orders": {
     "title": "Orders",
@@ -560,7 +613,13 @@
     "graceTitle": "6-day grace period to cancel",
     "graceText": "You can cancel or reduce within 6 days (144 hours) of the purchase; the refund is prorated and only the time already used is charged. After that, the purchase can't be cancelled, removed or reduced, and you're committed for the whole term.",
     "acceptPurchaseTerms": "I confirm the purchase and accept the billing conditions and the 6-day cancellation period",
-    "otherLines": "The other lines (cancellations, reductions or Azure consumption) start no new term."
+    "otherLines": "The other lines (cancellations, reductions or Azure consumption) start no new term.",
+    "directTitle": "Apply this order in Microsoft?",
+    "directConfirm": "Yes, apply change",
+    "directCancel": "Cancel",
+    "directNotice": "When you confirm, the order is sent to Microsoft immediately and may not be reversible. Removing licenses or cancelling is only possible within the 6-day window.",
+    "directSent": "Your order was sent to Microsoft. It can take up to {minutes, plural, one {# minute} other {# minutes}} to show in your subscriptions.",
+    "directHeld": "Your order was sent to your provider for review: it cannot be applied automatically in Microsoft for your organization right now."
   },
   "catalog": {
     "selectOrganization": "Select an organization to see the marketplace.",
@@ -828,7 +887,20 @@
     "created": "Created",
     "updated": "Updated",
     "failed": "Failed",
-    "error": "Error"
+    "error": "Error",
+    "trigger": "Source",
+    "triggerValue": {
+      "Manual": "Manual",
+      "Scheduled": "Automatic",
+      "Customer": "Customer"
+    },
+    "scheduleTitle": "Automatic sync",
+    "scheduleEvery": "Every {minutes, plural, one {# minute} other {# minutes}}",
+    "scheduleOff": "Off",
+    "scheduleNext": "Next: {time}",
+    "scheduleLast": "Last automatic: {time} ({status})",
+    "lastRunIs": "The latest run was {trigger, select, Scheduled {automatic} Customer {requested by a customer} other {manual}}.",
+    "changesLink": "See the subscription change log"
   },
   "console": {
     "partnerOnly": "This console is only for the partner's team.",
@@ -1316,6 +1388,62 @@
       "companyRequired": "Enter your company name.",
       "companyTooLong": "The company name allows up to {max} characters.",
       "messageTooLong": "The message allows up to {max} characters."
+    }
+  },
+  "changeLog": {
+    "title": "Subscription change log",
+    "lead": "Every purchase, increase, reduction or cancellation of customers: who asked for it, from where, its result in Microsoft and the changes detected when syncing with Partner Center. It is read-only and cannot be changed or deleted.",
+    "filters": "Filters",
+    "organization": "Customer",
+    "allOrganizations": "All customers",
+    "from": "From",
+    "to": "To",
+    "action": "Action",
+    "source": "Source",
+    "result": "Result",
+    "user": "User (name, email or object id)",
+    "any": "All",
+    "apply": "Filter",
+    "clear": "Clear",
+    "export": "Export CSV",
+    "exporting": "Exporting…",
+    "empty": "No changes match these filters.",
+    "total": "{count, plural, one {# change} other {# changes}}",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {page} of {pages}",
+    "when": "Date (local time)",
+    "customer": "Customer",
+    "who": "User",
+    "subscription": "Subscription",
+    "quantity": "Quantity",
+    "orderAndRefs": "Order and references",
+    "requestId": "MS-RequestId {id}",
+    "correlationId": "Correlation {id}",
+    "client": "IP {ip}",
+    "actionValue": {
+      "Purchase": "Purchase",
+      "Increase": "Increase",
+      "Decrease": "Reduction",
+      "Cancellation": "Cancellation",
+      "StatusChange": "Status change"
+    },
+    "sourceValue": {
+      "SelfServicePortal": "Self-service portal",
+      "AdminConsole": "Admin console",
+      "AutoProvisioning": "Automatic provisioning",
+      "PartnerCenterSync": "Detected while syncing with Partner Center"
+    },
+    "resultValue": {
+      "Pending": "Pending",
+      "Succeeded": "Succeeded",
+      "Failed": "Failed"
+    },
+    "roleValue": {
+      "Customer": "Customer",
+      "Operator": "Operator",
+      "Admin": "Administrator",
+      "System": "System"
     }
   }
 }

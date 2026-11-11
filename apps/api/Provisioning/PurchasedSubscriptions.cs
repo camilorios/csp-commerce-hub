@@ -143,38 +143,3 @@ public static class PurchasedSubscriptions
 
     private static string? Clip(string? value) => value is { Length: > 256 } ? value[..256] : value;
 }
-
-/// <summary>
-/// Periodically confirms purchases that Partner Center has not listed yet (SUBS-NEW-01), so the "syncing" badge clears
-/// without waiting for a manual subscription sync. Read-only: it only GETs subscriptions by ID.
-/// </summary>
-public sealed class PendingSubscriptionWorker(
-    IServiceScopeFactory scopes,
-    Microsoft.Extensions.Options.IOptions<PartnerCenterOptions> options,
-    TimeProvider clock,
-    ILogger<PendingSubscriptionWorker> logger) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Value.Enabled)
-        {
-            return;
-        }
-        using var timer = new PeriodicTimer(options.Value.PendingSubscriptionCheckInterval, clock);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            try
-            {
-                using var scope = scopes.CreateScope();
-                var dbOptions = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
-                await using var db = new AppDbContext(dbOptions, new Security.SystemActor("pending-subscriptions"), clock);
-                var client = scope.ServiceProvider.GetRequiredService<IPartnerCenterClient>();
-                await PurchasedSubscriptions.ConfirmPendingAsync(db, client, clock.GetUtcNow(), logger, stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "Confirming purchased subscriptions failed; retrying on the next pass");
-            }
-        }
-    }
-}

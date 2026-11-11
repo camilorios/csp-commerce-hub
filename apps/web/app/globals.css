@@ -687,3 +687,14 @@ tr[aria-current="true"] td { background: var(--brand-50); }
 .sub-change.applied { border-left-color: var(--success); }
 .sub-change.failed { border-left-color: var(--danger, var(--warning)); }
 .sub-change strong { color: var(--text); }
+
+/* SYNC-ONLINE-01: freshness line and "Actualizar" of "Mis suscripciones", its change history, and the console's change log. */
+.sub-freshness { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-3); }
+.sub-freshness p { margin: 0; }
+.sub-freshness button { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.sub-history { margin-top: var(--sp-5); }
+.sub-history summary { cursor: pointer; font-weight: 600; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--sp-3); align-items: end; margin-bottom: var(--sp-4); }
+.filters label { display: flex; flex-direction: column; gap: var(--sp-1); }
+.filters .actions { grid-column: 1 / -1; }
+.pager { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }

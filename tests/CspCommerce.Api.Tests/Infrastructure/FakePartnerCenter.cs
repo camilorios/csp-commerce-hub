@@ -89,6 +89,30 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     /// <summary>When true, PATCH responds 202 (asynchronous completion).</summary>
     public bool PatchReturnsAccepted { get; set; }
 
+    /// <summary>
+    /// With <see cref="PatchReturnsAccepted"/>: how many GETs of the subscription still answer the previous resource before
+    /// the change shows, like Partner Center completing a 202 asynchronously (SYNC-ONLINE-01). Default 1: the read right
+    /// after the write does not see it yet.
+    /// </summary>
+    public int AcceptedPatchVisibleAfterReads { get; set; } = 1;
+
+    private readonly ConcurrentDictionary<string, (JsonObject Resource, int ReadsLeft)> _acceptedPatches = new();
+
+    /// <summary>When true, every GET of a subscription that was PATCHed fails with 500 (a read right after a write that fails).</summary>
+    public bool FailSubscriptionReadsAfterPatch { get; set; }
+
+    private readonly ConcurrentDictionary<string, bool> _patched = new();
+
+    /// <summary>Makes every 202 change visible now (Partner Center finished applying it).</summary>
+    public void CompleteAcceptedPatches()
+    {
+        foreach (var (id, pending) in _acceptedPatches)
+        {
+            SubscriptionResources[id] = pending.Resource;
+            _acceptedPatches.TryRemove(id, out _);
+        }
+    }
+
     /// <summary>When set, subscription PATCHes answer with this status (after applying the change if <see cref="PatchAppliesBeforeFailing"/>).</summary>
     public HttpStatusCode? PatchFailureStatus { get; set; }
 
@@ -237,7 +261,23 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     private HttpResponseMessage? HandleWrite(HttpMethod method, string path, string? body, string? requestId)
     {
         var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (method == HttpMethod.Get && seg is ["v1", "customers", _, "subscriptions", var sid] && SubscriptionResources.TryGetValue(sid, out var resource))
+        if (method == HttpMethod.Get && FailSubscriptionReadsAfterPatch && seg is ["v1", "customers", _, "subscriptions", var failing] && _patched.ContainsKey(failing))
+        {
+            return Error(HttpStatusCode.InternalServerError, 0, "Upstream error");
+        }
+        if (method == HttpMethod.Get && seg is ["v1", "customers", _, "subscriptions", var sid] && _acceptedPatches.TryGetValue(sid, out var accepted))
+        {
+            if (accepted.ReadsLeft <= 0)
+            {
+                SubscriptionResources[sid] = accepted.Resource;
+                _acceptedPatches.TryRemove(sid, out _);
+            }
+            else
+            {
+                _acceptedPatches[sid] = (accepted.Resource, accepted.ReadsLeft - 1);
+            }
+        }
+        if (method == HttpMethod.Get && seg is ["v1", "customers", _, "subscriptions", var sid2] && SubscriptionResources.TryGetValue(sid2, out var resource))
         {
             return JsonResponse(HttpStatusCode.OK, resource.DeepClone());
         }
@@ -307,6 +347,7 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         if (method == HttpMethod.Patch && seg is ["v1", "customers", _, "subscriptions", var patched])
         {
             var updated = JsonNode.Parse(body!)!.AsObject();
+            _patched[patched] = true;
             if (PatchFailureStatus is { } failure)
             {
                 if (PatchAppliesBeforeFailing)
@@ -314,6 +355,12 @@ public sealed class FakePartnerCenter : HttpMessageHandler
                     SubscriptionResources[patched] = updated;
                 }
                 return Error(failure, 0, "Upstream error");
+            }
+            if (PatchReturnsAccepted && AcceptedPatchVisibleAfterReads > 0)
+            {
+                // Completed later: the next reads still show the previous resource.
+                _acceptedPatches[patched] = (updated, AcceptedPatchVisibleAfterReads);
+                return new HttpResponseMessage(HttpStatusCode.Accepted);
             }
             SubscriptionResources[patched] = updated;
             return JsonResponse(PatchReturnsAccepted ? HttpStatusCode.Accepted : HttpStatusCode.OK, updated.DeepClone());

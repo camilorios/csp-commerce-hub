@@ -190,6 +190,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/partner-center/sync/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SyncScheduleDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/prices/{itemId}": {
         parameters: {
             query?: never;
@@ -318,6 +353,44 @@ export interface paths {
                     "application/json": components["schemas"]["SubscriptionQuantityChangeRequest"];
                 };
             };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/subscriptions/{subscriptionId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                    subscriptionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
             responses: {
                 /** @description OK */
                 200: {
@@ -786,6 +859,208 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["SyncRunDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/subscriptions/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SyncRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/subscriptions/sync-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubscriptionSyncStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/subscription-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfCustomerChangeLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    organizationId?: string;
+                    from?: string;
+                    to?: string;
+                    action?: components["schemas"]["ChangeAction"];
+                    source?: components["schemas"]["ChangeSource"];
+                    result?: components["schemas"]["ChangeResult"];
+                    user?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfSubscriptionChangeLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription-changes/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    organizationId?: string;
+                    from?: string;
+                    to?: string;
+                    action?: components["schemas"]["ChangeAction"];
+                    source?: components["schemas"]["ChangeSource"];
+                    result?: components["schemas"]["ChangeResult"];
+                    user?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
                     };
                 };
             };
@@ -3002,6 +3277,14 @@ export interface components {
         };
         /** @enum {unknown} */
         CategoryGroup: "Plan" | "AddOn";
+        /** @enum {unknown} */
+        ChangeAction: "Purchase" | "Increase" | "Decrease" | "Cancellation" | "StatusChange";
+        /** @enum {unknown} */
+        ChangeActorRole: "Customer" | "Operator" | "Admin" | "System";
+        /** @enum {unknown} */
+        ChangeResult: "Pending" | "Succeeded" | "Failed";
+        /** @enum {unknown} */
+        ChangeSource: "SelfServicePortal" | "AdminConsole" | "AutoProvisioning" | "PartnerCenterSync";
         ChargeTypeTotal: {
             chargeType: string;
             /** Format: int32 */
@@ -3039,6 +3322,26 @@ export interface components {
             /** Format: int32 */
             userCount: null | number;
             source: null | string;
+        };
+        CustomerChangeLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            actorName: null | string;
+            actorRole: components["schemas"]["ChangeActorRole"];
+            source: components["schemas"]["ChangeSource"];
+            action: components["schemas"]["ChangeAction"];
+            productName: null | string;
+            /** Format: int32 */
+            quantityBefore: null | number;
+            /** Format: int32 */
+            quantityAfter: null | number;
+            result: components["schemas"]["ChangeResult"];
+            resultCode: null | string;
+            /** Format: uuid */
+            orderId: null | string;
+            orderNumber: null | string;
         };
         CustomerPriceDto: {
             /** Format: uuid */
@@ -3210,6 +3513,9 @@ export interface components {
             /** Format: uuid */
             purchaseTermsAcceptedBy?: null | string;
             purchaseTermsVersion?: null | string;
+            /** @default false */
+            selfServiceApproved: boolean;
+            selfServiceHoldCode?: null | string;
         };
         OrderLineDto: {
             /** Format: uuid */
@@ -3266,6 +3572,15 @@ export interface components {
             /** Format: int32 */
             totalCount: number;
         };
+        PagedResultOfCustomerChangeLogDto: {
+            items: components["schemas"]["CustomerChangeLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+        };
         PagedResultOfOrganizationDto: {
             items: components["schemas"]["OrganizationDto"][];
             /** Format: int32 */
@@ -3277,6 +3592,15 @@ export interface components {
         };
         PagedResultOfProductDto: {
             items: components["schemas"]["ProductDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+        };
+        PagedResultOfSubscriptionChangeLogDto: {
+            items: components["schemas"]["SubscriptionChangeLogDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -3578,6 +3902,44 @@ export interface components {
         };
         /** Format: binary */
         Stream: string;
+        SubscriptionChangeLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            organizationId: string;
+            organizationName: null | string;
+            /** Format: uuid */
+            customerTenantId: null | string;
+            /** Format: uuid */
+            actorObjectId: null | string;
+            actorName: null | string;
+            actorUpn: null | string;
+            actorRole: components["schemas"]["ChangeActorRole"];
+            source: components["schemas"]["ChangeSource"];
+            action: components["schemas"]["ChangeAction"];
+            /** Format: uuid */
+            subscriptionId: null | string;
+            partnerCenterSubscriptionId: null | string;
+            productName: null | string;
+            /** Format: int32 */
+            quantityBefore: null | number;
+            /** Format: int32 */
+            quantityAfter: null | number;
+            statusBefore: null | string;
+            statusAfter: null | string;
+            result: components["schemas"]["ChangeResult"];
+            resultCode: null | string;
+            detail: null | string;
+            partnerCenterRequestId: null | string;
+            /** Format: uuid */
+            orderId: null | string;
+            orderNumber: null | string;
+            correlationId: null | string;
+            ipAddress: null | string;
+            userAgent: null | string;
+        };
         /** @enum {unknown} */
         SubscriptionChangeState: "PendingApproval" | "Applying" | "Applied" | "Failed";
         SubscriptionDto: {
@@ -3651,6 +4013,22 @@ export interface components {
             /** @default false */
             acceptPurchaseTerms: boolean;
         };
+        SubscriptionSyncStatusDto: {
+            /** Format: date-time */
+            lastSyncedAt: null | string;
+            refreshing: boolean;
+            hasPendingChanges: boolean;
+            refreshAvailable: boolean;
+            /** Format: date-time */
+            refreshAvailableAt: null | string;
+            /** Format: int32 */
+            expectedPropagationMinutes: number;
+            /** Format: int32 */
+            pollSeconds: number;
+            /** Format: int32 */
+            pollMaxMinutes: number;
+            selfServiceDirect: boolean;
+        };
         /** @enum {unknown} */
         SyncKind: "Customers" | "Subscriptions" | "Products";
         SyncRunDto: {
@@ -3673,9 +4051,26 @@ export interface components {
             /** Format: int32 */
             itemsFailed: number;
             error: null | string;
+            trigger?: components["schemas"]["SyncTrigger"];
+            /** Format: uuid */
+            organizationId?: null | string;
+        };
+        SyncScheduleDto: {
+            kind: components["schemas"]["SyncKind"];
+            enabled: boolean;
+            /** Format: int32 */
+            intervalMinutes: number;
+            /** Format: date-time */
+            nextRunAt: null | string;
+            lastRun: null | components["schemas"]["SyncRunDto"];
         };
         /** @enum {unknown} */
         SyncStatus: "Pending" | "Running" | "Succeeded" | "CompletedWithErrors" | "Failed";
+        /**
+         * @default Manual
+         * @enum {unknown}
+         */
+        SyncTrigger: "Manual" | "Scheduled" | "Customer";
         UnassignedCustomer: {
             /** Format: uuid */
             customerTenantId: string;

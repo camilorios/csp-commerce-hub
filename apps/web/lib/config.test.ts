@@ -68,6 +68,7 @@ describe("navigation and formatting", () => {
     expect(partnerNavigation(operator).map((i) => i.href)).toEqual([
       "/portal/admin", "/portal/admin/approvals", "/portal/admin/quotes", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/use-cases",
       "/portal/admin/sync",
+      "/portal/admin/changes",
     ]);
     // The customer sees statements, not invoices; the console keeps "Facturación" for the Microsoft invoice side.
     expect(customerNavigation(customerUser).at(-1)?.label).toBe("statements");

@@ -50,7 +50,7 @@ flowchart LR
 - Organizaciones, miembros y solicitudes de acceso de usuarios de tenants clientes.
 - Catálogo: ítems, categorías, precios por cliente, listas de precios de Partner Center, guarda contra precios bajo costo con justificación auditada.
 - Revisión y aprobación de pedidos, aprovisionamiento idempotente (`DryRun`/`Live` con allowlist de tenants).
-- Sincronización con Partner Center (clientes, suscripciones, productos), conciliación de facturación y rentabilidad.
+- Sincronización con Partner Center (clientes, suscripciones, productos), automática y casi en línea para «Mis suscripciones» ([SYNC-ONLINE-01](docs/integrations/ONLINE-SYNC.md)), conciliación de facturación y rentabilidad.
 
 **Plataforma**
 - Entra ID multi-tenant con validación explícita del emisor; los roles del partner solo se aceptan del tenant propio y se falla cerrado si falta `tid`.

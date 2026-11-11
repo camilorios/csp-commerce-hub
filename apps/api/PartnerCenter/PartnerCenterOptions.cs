@@ -51,7 +51,8 @@ public sealed class PartnerCenterOptions
 
     /// <summary>
     /// How often purchases that Partner Center has not listed yet are read by ID to clear their "syncing" state
-    /// (SUBS-NEW-01). Read-only; runs only when the integration is enabled.
+    /// (SUBS-NEW-01), once the fast backoff of the pending reconciler (<see cref="OnlineSyncOptions.PendingMaxAge"/>) is
+    /// over: Microsoft can take up to 4 hours to list a purchase. Read-only; runs only when the integration is enabled.
     /// </summary>
     public TimeSpan PendingSubscriptionCheckInterval { get; set; } = TimeSpan.FromMinutes(10);
 
@@ -68,6 +69,83 @@ public sealed class PartnerCenterOptions
     public string[] CatalogCountries { get; set; } = ["GT"];
 
     public PartnerCenterWriteOptions Writes { get; set; } = new();
+
+    /// <summary>SYNC-ONLINE-01: near-real-time mirroring of subscriptions (read-only).</summary>
+    public OnlineSyncOptions OnlineSync { get; set; } = new();
+}
+
+/// <summary>
+/// SYNC-ONLINE-01: keeps "Mis suscripciones" close to Partner Center without a manual sync. Everything here only READS
+/// Partner Center: an immediate read after each write, a reconciler for writes Partner Center completes asynchronously,
+/// a periodic incremental sync, and the customer's "Actualizar" button.
+/// </summary>
+public sealed class OnlineSyncOptions
+{
+    public const string Section = "PartnerCenter:OnlineSync";
+
+    /// <summary>Minutes between scheduled subscription syncs of the customers that use the portal. 0 turns it off.</summary>
+    [Range(0, 1440)]
+    public int SubscriptionIntervalMinutes { get; set; } = 15;
+
+    /// <summary>Hours between scheduled customer syncs. 0 turns it off.</summary>
+    [Range(0, 720)]
+    public int CustomersIntervalHours { get; set; } = 24;
+
+    /// <summary>Hours between scheduled catalog (products) syncs. 0 turns it off.</summary>
+    [Range(0, 720)]
+    public int ProductsIntervalHours { get; set; } = 24;
+
+    /// <summary>
+    /// When true (default) the scheduled subscription sync only reads customers with portal activity (at least one member);
+    /// <see cref="PartnerCenterOptions.SubscriptionSyncTenantIds"/>, when set, always limits it further.
+    /// </summary>
+    public bool ActiveTenantsOnly { get; set; } = true;
+
+    /// <summary>How often the scheduler checks whether a run is due.</summary>
+    public TimeSpan SchedulerTick { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>Turns the pending reconciler off (tests drive it explicitly). On by default.</summary>
+    public bool PendingReconcilerEnabled { get; set; } = true;
+
+    /// <summary>How often the pending reconciler looks for writes whose result Partner Center has not shown yet.</summary>
+    public TimeSpan PendingPollInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Wait before each confirmation read of a pending write, comma-separated (the last value repeats until
+    /// <see cref="PendingMaxAge"/>). A string rather than an array so configuration replaces it instead of appending.
+    /// </summary>
+    public string PendingBackoff { get; set; } = "00:00:30,00:01:00,00:02:00,00:05:00,00:10:00,00:15:00";
+
+    /// <summary>After this long a pending write is left to the periodic sync (and purchases to PendingSubscriptionCheckInterval).</summary>
+    public TimeSpan PendingMaxAge { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>The customer's "Actualizar" can start one sync of their organization this often.</summary>
+    public TimeSpan CustomerRefreshCooldown { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>Told to the customer: how long a change sent to Microsoft can take to show ("hasta X minutos").</summary>
+    [Range(1, 240)]
+    public int ExpectedPropagationMinutes { get; set; } = 5;
+
+    /// <summary>The portal re-reads "Mis suscripciones" this often while a change is pending...</summary>
+    [Range(2, 300)]
+    public int PortalPollSeconds { get; set; } = 10;
+
+    /// <summary>...for at most this many minutes.</summary>
+    [Range(1, 120)]
+    public int PortalPollMaxMinutes { get; set; } = 5;
+
+    /// <summary>The wait before confirmation read number <paramref name="attempt"/> (0-based).</summary>
+    public TimeSpan BackoffFor(int attempt)
+    {
+        var steps = (PendingBackoff ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => TimeSpan.TryParse(v, System.Globalization.CultureInfo.InvariantCulture, out var t) && t > TimeSpan.Zero ? t : (TimeSpan?)null)
+            .OfType<TimeSpan>().ToArray();
+        if (steps.Length == 0)
+        {
+            return TimeSpan.FromMinutes(1);
+        }
+        return steps[Math.Clamp(attempt, 0, steps.Length - 1)];
+    }
 }
 
 public enum PartnerCenterWriteMode
@@ -121,6 +199,16 @@ public sealed class PartnerCenterWriteOptions
     /// 6 days). Microsoft allows 168 h; the difference is the safety margin also taken off Partner Center's
     /// cancellationAllowedUntilDate (see <see cref="Domain.CancellationWindow"/>).
     /// </summary>
+    /// <summary>
+    /// SYNC-ONLINE-01: when true, what a customer confirms in the self-service portal (buy, add or remove licenses, cancel)
+    /// is approved by that confirmation and sent to Partner Center right away, without the partner's review. Every other
+    /// safeguard still applies (Live mode, tenant allowlist, attestation, 6-day window, minimum one license, one pending
+    /// change at a time, purchase terms, PROV-AUTO-02 idempotency and order age); when a live-write safeguard blocks it the
+    /// order waits for the partner's review as before. A customer user's order still needs their customer admin. Off by
+    /// default (env PARTNER_CENTER_SELF_SERVICE_DIRECT).
+    /// </summary>
+    public bool SelfServiceDirectExecution { get; set; }
+
     [Range(1, Domain.CancellationWindow.MicrosoftHours)]
     public int CancellationWindowHours { get; set; } = Domain.CancellationWindow.DefaultPortalHours;
 

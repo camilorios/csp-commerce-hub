@@ -119,6 +119,8 @@ jobs:
                partnerCenterAttestationAccepted="${{ vars.PARTNER_CENTER_ATTESTATION_ACCEPTED || 'false' }}" \
                partnerCenterAutoProvision="${{ vars.PARTNER_CENTER_AUTO_PROVISION || 'false' }}" \
                partnerCenterAutoProvisionMaxOrderAgeHours="${{ vars.PARTNER_CENTER_AUTO_PROVISION_MAX_ORDER_AGE_HOURS || '24' }}" \
+               partnerCenterSelfServiceDirect="${{ vars.PARTNER_CENTER_SELF_SERVICE_DIRECT || 'false' }}" \
+               partnerCenterSubscriptionSyncMinutes="${{ vars.PARTNER_CENTER_SUBSCRIPTION_SYNC_MINUTES || '15' }}" \
                billingEnabled="${{ vars.BILLING_ENABLED || 'false' }}" \
                billingAutoImportEnabled="${{ vars.BILLING_AUTO_IMPORT_ENABLED || 'false' }}" \
                billingAutoImportDayOfMonth="${{ vars.BILLING_AUTO_IMPORT_DAY || '9' }}" \

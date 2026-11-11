@@ -25,7 +25,9 @@ public sealed record OrderDto(
     DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SubmittedAt, Guid? SubmittedBy, Guid? CustomerApprovedBy, Guid? PartnerReviewedBy,
     string? RejectionReason, Guid ConcurrencyStamp, IReadOnlyList<CycleTotalDto> TotalsByCycle, decimal EstimatedMonthlyUsd,
     DateTimeOffset? CustomerApprovedAt, DateTimeOffset? PartnerReviewedAt,
-    DateTimeOffset? PurchaseTermsAcceptedAt = null, Guid? PurchaseTermsAcceptedBy = null, string? PurchaseTermsVersion = null);
+    DateTimeOffset? PurchaseTermsAcceptedAt = null, Guid? PurchaseTermsAcceptedBy = null, string? PurchaseTermsVersion = null,
+    // SYNC-ONLINE-01: approved by the customer's own confirmation (self-service direct execution), or why it could not be.
+    bool SelfServiceApproved = false, string? SelfServiceHoldCode = null);
 
 /// <summary>New item (catalogItemId + quantity), quantity change (subscriptionId + newQuantity) or cancellation (subscriptionId + cancel).</summary>
 public sealed record AddOrderLineRequest(Guid? CatalogItemId, int? Quantity, Guid? SubscriptionId, int? NewQuantity, bool Cancel = false);
@@ -113,7 +115,8 @@ public static class OrderEndpoints
                 l.ItemName, l.Sku, l.TermDuration, l.BillingCycle)).ToList(),
             o.TotalUsd, o.LocalCurrency, o.TotalLocal, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
             o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp, byCycle, monthly,
-            o.CustomerApprovedAt, o.PartnerReviewedAt, o.PurchaseTermsAcceptedAt, o.PurchaseTermsAcceptedBy, o.PurchaseTermsVersion);
+            o.CustomerApprovedAt, o.PartnerReviewedAt, o.PurchaseTermsAcceptedAt, o.PurchaseTermsAcceptedBy, o.PurchaseTermsVersion,
+            o.SelfServiceApproved, o.SelfServiceHoldCode);
     }
 
     private static IResult Conflict(string title, string? code = null) => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title,
@@ -269,7 +272,8 @@ public static class OrderEndpoints
 
     private static async Task<IResult> SubmitAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, PricingService pricing,
-        TimeProvider clock, IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http, CancellationToken ct)
+        TimeProvider clock, IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http,
+        ProvisioningQueue queue, Operations.AppInstance instance, CancellationToken ct)
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
@@ -329,13 +333,49 @@ public static class OrderEndpoints
             }
         }
 
-        return await TransitionAsync(db, order, request.ConcurrencyStamp,
+        if (order.Status != OrderStatus.Draft)
+        {
+            return await TransitionAsync(db, order, request.ConcurrencyStamp,
+                () => order.Submit(user.ObjectId!.Value, role == OrganizationRole.CustomerAdmin, now), ct);
+        }
+        // SYNC-ONLINE-01: the request goes to the change log with the order, and a customer admin's confirmation executes it
+        // directly when self-service direct execution is on and every safeguard allows it.
+        await ChangeLog.AddRequestedAsync(db, ChangeLogActor.FromHttp(http, user, ChangeSource.SelfServicePortal), order, now, ct);
+        var decision = role == OrganizationRole.CustomerAdmin
+            ? await SelfServiceExecution.DecideAsync(db, pcOptions.Value, order, now, ct)
+            : SelfServiceDecision.NotApplicable;
+        return await SubmitAndMaybeExecuteAsync(db, order, request.ConcurrencyStamp, decision, user, queue, instance, now,
             () => order.Submit(user.ObjectId!.Value, role == OrganizationRole.CustomerAdmin, now), ct);
+    }
+
+    /// <summary>
+    /// Runs a customer's transition (submission or customer approval) and, with SYNC-ONLINE-01's self-service direct
+    /// execution, approves and stages it in the same save, then queues it only once that save succeeded.
+    /// </summary>
+    internal static async Task<IResult> SubmitAndMaybeExecuteAsync(
+        AppDbContext db, Order order, Guid concurrencyStamp, SelfServiceDecision decision, ICurrentUser user, ProvisioningQueue queue,
+        Operations.AppInstance instance, DateTimeOffset now, Action transition, CancellationToken ct)
+    {
+        List<ProvisioningOperation> existing = decision.Execute
+            ? await db.ProvisioningOperations.Where(p => p.OrderId == order.Id && p.Mode == ProvisioningMode.Live).ToListAsync(ct)
+            : [];
+        var staged = false;
+        var result = await TransitionAsync(db, order, concurrencyStamp, () =>
+        {
+            transition();
+            staged = SelfServiceExecution.Apply(db, order, decision, existing, user.ObjectId!.Value, instance.Id, now);
+        }, ct);
+        if (staged && result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
+        {
+            await queue.EnqueueAsync(order.Id, ProvisioningMode.Live, ct);
+        }
+        return result;
     }
 
     private static async Task<IResult> CustomerApproveAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
-        IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http, CancellationToken ct)
+        IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http,
+        ProvisioningQueue queue, Operations.AppInstance instance, CancellationToken ct)
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
@@ -352,7 +392,12 @@ public static class OrderEndpoints
         {
             return closed;
         }
-        return await TransitionAsync(db, order, request.ConcurrencyStamp, () => order.ApproveAsCustomer(user.ObjectId!.Value, clock.GetUtcNow()), ct);
+        var now = clock.GetUtcNow();
+        var decision = order.Status == OrderStatus.PendingCustomerApproval
+            ? await SelfServiceExecution.DecideAsync(db, pcOptions.Value, order, now, ct)
+            : SelfServiceDecision.NotApplicable;
+        return await SubmitAndMaybeExecuteAsync(db, order, request.ConcurrencyStamp, decision, user, queue, instance, now,
+            () => order.ApproveAsCustomer(user.ObjectId!.Value, now), ct);
     }
 
     /// <summary>
@@ -399,7 +444,8 @@ public static class OrderEndpoints
         var result = await TransitionAsync(db, order, request.ConcurrencyStamp, () =>
         {
             order.ApproveAsPartner(user.ObjectId!.Value, now);
-            if (auto && ProvisioningGate.Stage(db, order, existing, ProvisioningMode.Live, user.ObjectId!.Value, instance.Id).Added > 0)
+            if (auto && ProvisioningGate.Stage(db, order, existing, ProvisioningMode.Live, user.ObjectId!.Value, instance.Id,
+                    ProvisioningTrigger.AutoOnApproval).Added > 0)
             {
                 order.StartProvisioning();
                 staged = true;

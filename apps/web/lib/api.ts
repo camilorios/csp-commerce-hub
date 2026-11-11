@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -48,6 +48,8 @@ export const orderErrorKeys = {
   "subscription-quantity-apply-failed": "quantityApplyFailed",
   "subscription-quantity-needs-reconciliation": "quantityNeedsReconciliation",
   "subscription-quantity-rejected": "quantityRejected",
+  "subscription-refresh-too-soon": "refreshTooSoon",
+  "subscription-refresh-unavailable": "refreshUnavailable",
 } as const;
 
 export type OrderErrorKey = (typeof orderErrorKeys)[keyof typeof orderErrorKeys];
@@ -146,6 +148,14 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
      */
     changeSubscriptionQuantity: (organizationId: string, subscriptionId: string, newQuantity: number, acceptPurchaseTerms: boolean) =>
       request<Order>("POST", `${org(organizationId)}/subscriptions/${subscriptionId}/quantity-change`, { newQuantity, acceptPurchaseTerms }),
+    /** SYNC-ONLINE-01: cancels a subscription as its own request (applied at once with self-service direct execution). */
+    cancelSubscription: (organizationId: string, subscriptionId: string) =>
+      request<Order>("POST", `${org(organizationId)}/subscriptions/${subscriptionId}/cancellation`),
+    /** SYNC-ONLINE-01: "Actualizar": reads this organization's subscriptions from Microsoft (429 within 2 minutes). */
+    refreshSubscriptions: (organizationId: string) => request<SyncRun>("POST", `${org(organizationId)}/subscriptions/refresh`),
+    subscriptionSyncStatus: (organizationId: string) => request<SubscriptionSyncStatus>("GET", `${org(organizationId)}/subscriptions/sync-status`),
+    subscriptionHistory: (organizationId: string, page = 1) =>
+      request<PagedResult<CustomerSubscriptionChange>>("GET", `${org(organizationId)}/subscription-changes?page=${page}&pageSize=10`),
     requestCancellation: (o: Pick<Order, "id" | "organizationId">, subscriptionId: string) =>
       request<Order>("POST", `${org(o.organizationId)}/orders/${o.id}/lines`, { subscriptionId, cancel: true }),
     provision: (o: Order, dryRun: boolean, confirmOrderNumber: string) =>
@@ -257,10 +267,35 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     rejectAccess: (id: string) => request<void>("POST", `/api/v1/access-requests/${id}/reject`),
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
+    syncSchedule: () => request<SyncSchedule[]>("GET", "/api/v1/partner-center/sync/schedule"),
+    /** SYNC-ONLINE-01: the change log (partner console), newest first. */
+    subscriptionChanges: (filters: ChangeLogFilters, page = 1, pageSize = 50) =>
+      request<PagedResult<SubscriptionChange>>("GET", `/api/v1/subscription-changes?${changeLogQuery(filters, { page: String(page), pageSize: String(pageSize) })}`),
+    /** The same rows as a CSV file. */
+    subscriptionChangesCsv: async (filters: ChangeLogFilters): Promise<Blob> =>
+      (await send("GET", `/api/v1/subscription-changes/export?${changeLogQuery(filters)}`)).blob(),
   };
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** Filters of the change log; empty values are left out of the query. */
+export interface ChangeLogFilters {
+  organizationId?: string;
+  from?: string;
+  to?: string;
+  action?: string;
+  source?: string;
+  result?: string;
+  user?: string;
+}
+
+export function changeLogQuery(filters: ChangeLogFilters, extra: Record<string, string> = {}): string {
+  const q = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value) q.set(key, String(value).trim());
+  for (const [key, value] of Object.entries(extra)) q.set(key, value);
+  return q.toString();
+}
 
 /** Returns the draft order for the organization, creating one if none exists. */
 /** The caller's own cart: the API returns their draft or creates it (idempotent, one per user and organization). */

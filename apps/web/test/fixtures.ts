@@ -33,6 +33,7 @@ export function order(overrides: Partial<Order> = {}): Order {
     createdAt: "2026-10-19T12:00:00Z", createdBy: USER, submittedAt: null, submittedBy: null,
     customerApprovedBy: null, partnerReviewedBy: null, rejectionReason: null, concurrencyStamp: "stamp-1",
     totalsByCycle: [{ billingCycle: "monthly", totalUsd: 14.4 }], estimatedMonthlyUsd: 14.4, customerApprovedAt: null, partnerReviewedAt: null,
+    selfServiceApproved: false, selfServiceHoldCode: null,
     ...overrides,
   };
 }

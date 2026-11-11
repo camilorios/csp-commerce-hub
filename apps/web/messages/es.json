@@ -64,7 +64,9 @@
       "quantityVerificationFailed": "No pudimos confirmar con Microsoft cuántas licencias se pueden quitar; no se cambió nada. Inténtalo más tarde.",
       "quantityApplyFailed": "Microsoft rechazó el cambio de licencias. Tu proveedor revisará el detalle; puedes solicitarlo de nuevo.",
       "quantityNeedsReconciliation": "No sabemos si Microsoft aplicó el cambio: tu proveedor lo está verificando. No envíes otro cambio hasta que termine.",
-      "quantityRejected": "Tu proveedor rechazó el cambio de licencias."
+      "quantityRejected": "Tu proveedor rechazó el cambio de licencias.",
+      "refreshTooSoon": "Tus suscripciones se actualizaron hace un momento. Espera un par de minutos para volver a actualizar.",
+      "refreshUnavailable": "La actualización desde Microsoft no está disponible para tu organización en este momento."
     }
   },
   "quantity": {
@@ -160,7 +162,9 @@
     "useCasesDescription": "Recomendaciones de licencias por caso de uso",
     "sync": "Partner Center",
     "syncDescription": "Sincronización con Microsoft",
-    "billingDescription": "Conciliación, rentabilidad y estados de cuenta"
+    "billingDescription": "Conciliación, rentabilidad y estados de cuenta",
+    "changes": "Registro de cambios",
+    "changesDescription": "Cambios de suscripciones de los clientes"
   },
   "landing": {
     "title": "Tus licencias Microsoft, en autoservicio",
@@ -399,7 +403,56 @@
     "qtyNotSyncedReason": "Podrás cambiar las licencias cuando Microsoft confirme la suscripción (puede tardar hasta 4 horas).",
     "qtyMinimumOne": "Para quitar todas las licencias usa «Cancelar suscripción».",
     "newChargeIncrease": "Cargo adicional estimado:",
-    "newChargeDecrease": "Crédito estimado:"
+    "newChargeDecrease": "Crédito estimado:",
+    "refresh": "Actualizar",
+    "refreshing": "Actualizando…",
+    "refreshStarted": "Consultando tus suscripciones en Microsoft. Esta página se actualizará sola en unos segundos.",
+    "refreshTooSoon": "Tus suscripciones se actualizaron hace un momento. Podrás volver a actualizar en {seconds, plural, one {# segundo} other {# segundos}}.",
+    "refreshAvailableAt": "Podrás volver a actualizar a las {time}",
+    "neverUpdated": "Aún no se han leído tus suscripciones de Microsoft.",
+    "updatedNow": "Actualizado hace un momento",
+    "updated": {
+      "minutes": "Actualizado hace {count, plural, one {# minuto} other {# minutos}}",
+      "hours": "Actualizado hace {count, plural, one {# hora} other {# horas}}",
+      "days": "Actualizado hace {count, plural, one {# día} other {# días}}"
+    },
+    "checkingChanges": "buscando cambios",
+    "propagating": "Tu cambio fue enviado a Microsoft. Puede tardar hasta {minutes, plural, one {# minuto} other {# minutos}} en verse reflejado en tus suscripciones.",
+    "directSent": "Tu cambio fue enviado a Microsoft. Puede tardar hasta {minutes, plural, one {# minuto} other {# minutos}} en verse reflejado en tus suscripciones.",
+    "directHeld": "Solicitud {number} enviada a tu proveedor para revisión ({from} → {to} licencias): por ahora no se puede aplicar automáticamente en Microsoft para tu organización.",
+    "cancelSent": "Solicitud de cancelación {number} enviada. Se aplicará en Microsoft al aprobarse.",
+    "directTitle": "¿Aplicar este cambio en Microsoft?",
+    "directConfirm": "Sí, aplicar cambio",
+    "directCancel": "Cancelar",
+    "directNoticeTitle": "Se aplica en Microsoft de inmediato",
+    "directNoticeText": "Al confirmar, el cambio se envía a Microsoft en este momento y puede no ser reversible. Reducir licencias o cancelar solo es posible dentro del plazo de 6 días.",
+    "consequenceApplyDirect": "La cancelación se aplica en Microsoft en cuanto la confirmas.",
+    "historyTitle": "Historial de cambios",
+    "historyEmpty": "Aún no hay cambios registrados.",
+    "historyWhen": "Fecha",
+    "historyWhat": "Acción",
+    "historyProduct": "Suscripción",
+    "historyLicenses": "Licencias",
+    "historyWho": "Quién",
+    "historyResult": "Resultado",
+    "historyAction": {
+      "Purchase": "Compra",
+      "Increase": "Aumento",
+      "Decrease": "Reducción",
+      "Cancellation": "Cancelación",
+      "StatusChange": "Cambio de estado"
+    },
+    "historySource": {
+      "SelfServicePortal": "Portal",
+      "AdminConsole": "Tu proveedor",
+      "AutoProvisioning": "Aprovisionamiento automático",
+      "PartnerCenterSync": "Detectado en Microsoft"
+    },
+    "historyResultValue": {
+      "Pending": "Pendiente",
+      "Succeeded": "Aplicado",
+      "Failed": "No aplicado"
+    }
   },
   "orders": {
     "title": "Pedidos",
@@ -560,7 +613,13 @@
     "graceTitle": "Período de gracia de 6 días para cancelar",
     "graceText": "Puedes cancelar o reducir dentro de los 6 días (144 horas) siguientes a la compra; el reembolso es prorrateado y solo se cobra el tiempo ya usado. Pasado ese plazo, la compra no se puede cancelar, eliminar ni reducir, y quedas comprometido por todo el término.",
     "acceptPurchaseTerms": "Confirmo la compra y acepto las condiciones de cobro y el plazo de cancelación de 6 días",
-    "otherLines": "Las demás líneas (cancelaciones, reducciones o consumo de Azure) no tienen término nuevo."
+    "otherLines": "Las demás líneas (cancelaciones, reducciones o consumo de Azure) no tienen término nuevo.",
+    "directTitle": "¿Aplicar este pedido en Microsoft?",
+    "directConfirm": "Sí, aplicar cambio",
+    "directCancel": "Cancelar",
+    "directNotice": "Al confirmar, el pedido se envía a Microsoft de inmediato y puede no ser reversible. Reducir licencias o cancelar solo es posible dentro del plazo de 6 días.",
+    "directSent": "Tu pedido fue enviado a Microsoft. Puede tardar hasta {minutes, plural, one {# minuto} other {# minutos}} en verse reflejado en tus suscripciones.",
+    "directHeld": "Tu pedido se envió a tu proveedor para revisión: por ahora no se puede aplicar automáticamente en Microsoft para tu organización."
   },
   "catalog": {
     "selectOrganization": "Selecciona una organización para ver el marketplace.",
@@ -828,7 +887,20 @@
     "created": "Creados",
     "updated": "Actualizados",
     "failed": "Fallidos",
-    "error": "Error"
+    "error": "Error",
+    "trigger": "Origen",
+    "triggerValue": {
+      "Manual": "Manual",
+      "Scheduled": "Automática",
+      "Customer": "Cliente"
+    },
+    "scheduleTitle": "Sincronización automática",
+    "scheduleEvery": "Cada {minutes, plural, one {# minuto} other {# minutos}}",
+    "scheduleOff": "Desactivada",
+    "scheduleNext": "Próxima: {time}",
+    "scheduleLast": "Última automática: {time} ({status})",
+    "lastRunIs": "La última ejecución fue {trigger, select, Scheduled {automática} Customer {pedida por un cliente} other {manual}}.",
+    "changesLink": "Ver el registro de cambios de suscripciones"
   },
   "console": {
     "partnerOnly": "Esta consola es solo para el equipo del partner.",
@@ -1316,6 +1388,62 @@
       "companyRequired": "Escribe el nombre de tu empresa.",
       "companyTooLong": "El nombre de la empresa admite hasta {max} caracteres.",
       "messageTooLong": "El mensaje admite hasta {max} caracteres."
+    }
+  },
+  "changeLog": {
+    "title": "Registro de cambios de suscripciones",
+    "lead": "Cada compra, aumento, reducción o cancelación de los clientes: quién la pidió, desde dónde, su resultado en Microsoft y los cambios detectados al sincronizar con Partner Center. Es de solo lectura y no se puede modificar ni borrar.",
+    "filters": "Filtros",
+    "organization": "Cliente",
+    "allOrganizations": "Todos los clientes",
+    "from": "Desde",
+    "to": "Hasta",
+    "action": "Acción",
+    "source": "Origen",
+    "result": "Resultado",
+    "user": "Usuario (nombre, correo u object id)",
+    "any": "Todos",
+    "apply": "Filtrar",
+    "clear": "Limpiar",
+    "export": "Exportar CSV",
+    "exporting": "Exportando…",
+    "empty": "No hay cambios con estos filtros.",
+    "total": "{count, plural, one {# cambio} other {# cambios}}",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "page": "Página {page} de {pages}",
+    "when": "Fecha (hora local)",
+    "customer": "Cliente",
+    "who": "Usuario",
+    "subscription": "Suscripción",
+    "quantity": "Cantidad",
+    "orderAndRefs": "Pedido y referencias",
+    "requestId": "MS-RequestId {id}",
+    "correlationId": "Correlación {id}",
+    "client": "IP {ip}",
+    "actionValue": {
+      "Purchase": "Compra",
+      "Increase": "Aumento",
+      "Decrease": "Reducción",
+      "Cancellation": "Cancelación",
+      "StatusChange": "Cambio de estado"
+    },
+    "sourceValue": {
+      "SelfServicePortal": "Portal autoservicio",
+      "AdminConsole": "Consola admin",
+      "AutoProvisioning": "Aprovisionamiento automático",
+      "PartnerCenterSync": "Detectado en sincronización con Partner Center"
+    },
+    "resultValue": {
+      "Pending": "Pendiente",
+      "Succeeded": "Éxito",
+      "Failed": "Fallido"
+    },
+    "roleValue": {
+      "Customer": "Cliente",
+      "Operator": "Operador",
+      "Admin": "Administrador",
+      "System": "Sistema"
     }
   }
 }

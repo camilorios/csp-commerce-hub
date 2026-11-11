@@ -92,6 +92,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Billing:PollInterval", "00:00:00");
         // Tests drive the notification outbox explicitly (NotificationDispatcher.ProcessDueAsync).
         builder.UseSetting("Notifications:Worker:Enabled", "false");
+        // SYNC-ONLINE-01: the periodic sync and the pending reconciler are driven explicitly by the tests that cover them.
+        builder.UseSetting("PartnerCenter:OnlineSync:SubscriptionIntervalMinutes", "0");
+        builder.UseSetting("PartnerCenter:OnlineSync:CustomersIntervalHours", "0");
+        builder.UseSetting("PartnerCenter:OnlineSync:ProductsIntervalHours", "0");
+        builder.UseSetting("PartnerCenter:OnlineSync:PendingReconcilerEnabled", "false");
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);

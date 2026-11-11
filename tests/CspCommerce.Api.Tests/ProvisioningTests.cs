@@ -118,6 +118,9 @@ public sealed partial class ProvisioningTests : IDisposable
             var ops = (await client.GetFromJsonAsync<List<ProvisioningOperationDto>>($"/api/v1/organizations/{order.OrganizationId}/orders/{order.Id}/provisioning", Json))!;
             if (ops.Count >= expected && ops.All(o => o.Status is not (ProvisioningStatus.Pending or ProvisioningStatus.InProgress)))
             {
+                // H12 race: the worker settles the order (Provisioning → Provisioned/Failed) in a save after the operations;
+                // a retry or a reconciliation sent before it raced with that save. Wait until the run is fully done.
+                await ReloadAsync(order);
                 return ops;
             }
             await Task.Delay(50);

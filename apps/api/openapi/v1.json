@@ -181,6 +181,28 @@
         }
       }
     },
+    "/api/v1/partner-center/sync/schedule": {
+      "get": {
+        "tags": [
+          "Partner Center"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SyncScheduleDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organizationId}/prices/{itemId}": {
       "put": {
         "tags": [
@@ -364,6 +386,45 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationId}/subscriptions/{subscriptionId}/cancellation": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -838,6 +899,278 @@
                   "items": {
                     "$ref": "#/components/schemas/SyncRunDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/subscriptions/refresh": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/subscriptions/sync-status": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionSyncStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/subscription-changes": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfCustomerChangeLogDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscription-changes": {
+      "get": {
+        "tags": [
+          "Subscription change log"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ChangeAction"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ChangeSource"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ChangeResult"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfSubscriptionChangeLogDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscription-changes/export": {
+      "get": {
+        "tags": [
+          "Subscription change log"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ChangeAction"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ChangeSource"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ChangeResult"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -3526,6 +3859,38 @@
           "AddOn"
         ]
       },
+      "ChangeAction": {
+        "enum": [
+          "Purchase",
+          "Increase",
+          "Decrease",
+          "Cancellation",
+          "StatusChange"
+        ]
+      },
+      "ChangeActorRole": {
+        "enum": [
+          "Customer",
+          "Operator",
+          "Admin",
+          "System"
+        ]
+      },
+      "ChangeResult": {
+        "enum": [
+          "Pending",
+          "Succeeded",
+          "Failed"
+        ]
+      },
+      "ChangeSource": {
+        "enum": [
+          "SelfServicePortal",
+          "AdminConsole",
+          "AutoProvisioning",
+          "PartnerCenterSync"
+        ]
+      },
       "ChargeTypeTotal": {
         "required": [
           "chargeType",
@@ -3686,6 +4051,91 @@
             "format": "int32"
           },
           "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CustomerChangeLogDto": {
+        "required": [
+          "id",
+          "occurredAt",
+          "actorName",
+          "actorRole",
+          "source",
+          "action",
+          "productName",
+          "quantityBefore",
+          "quantityAfter",
+          "result",
+          "resultCode",
+          "orderId",
+          "orderNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorRole": {
+            "$ref": "#/components/schemas/ChangeActorRole"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ChangeSource"
+          },
+          "action": {
+            "$ref": "#/components/schemas/ChangeAction"
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantityBefore": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "quantityAfter": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ChangeResult"
+          },
+          "resultCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "orderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "orderNumber": {
             "type": [
               "null",
               "string"
@@ -4322,6 +4772,16 @@
               "null",
               "string"
             ]
+          },
+          "selfServiceApproved": {
+            "type": "boolean",
+            "default": false
+          },
+          "selfServiceHoldCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4529,6 +4989,35 @@
           }
         }
       },
+      "PagedResultOfCustomerChangeLogDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerChangeLogDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfOrganizationDto": {
         "required": [
           "items",
@@ -4571,6 +5060,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProductDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfSubscriptionChangeLogDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChangeLogDto"
             }
           },
           "page": {
@@ -5672,6 +6190,190 @@
         "type": "string",
         "format": "binary"
       },
+      "SubscriptionChangeLogDto": {
+        "required": [
+          "id",
+          "occurredAt",
+          "organizationId",
+          "organizationName",
+          "customerTenantId",
+          "actorObjectId",
+          "actorName",
+          "actorUpn",
+          "actorRole",
+          "source",
+          "action",
+          "subscriptionId",
+          "partnerCenterSubscriptionId",
+          "productName",
+          "quantityBefore",
+          "quantityAfter",
+          "statusBefore",
+          "statusAfter",
+          "result",
+          "resultCode",
+          "detail",
+          "partnerCenterRequestId",
+          "orderId",
+          "orderNumber",
+          "correlationId",
+          "ipAddress",
+          "userAgent"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customerTenantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "actorObjectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorUpn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorRole": {
+            "$ref": "#/components/schemas/ChangeActorRole"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ChangeSource"
+          },
+          "action": {
+            "$ref": "#/components/schemas/ChangeAction"
+          },
+          "subscriptionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "partnerCenterSubscriptionId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantityBefore": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "quantityAfter": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "statusBefore": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "statusAfter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/ChangeResult"
+          },
+          "resultCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partnerCenterRequestId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "orderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ipAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "userAgent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SubscriptionChangeState": {
         "enum": [
           "PendingApproval",
@@ -5931,6 +6633,60 @@
           }
         }
       },
+      "SubscriptionSyncStatusDto": {
+        "required": [
+          "lastSyncedAt",
+          "refreshing",
+          "hasPendingChanges",
+          "refreshAvailable",
+          "refreshAvailableAt",
+          "expectedPropagationMinutes",
+          "pollSeconds",
+          "pollMaxMinutes",
+          "selfServiceDirect"
+        ],
+        "type": "object",
+        "properties": {
+          "lastSyncedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "refreshing": {
+            "type": "boolean"
+          },
+          "hasPendingChanges": {
+            "type": "boolean"
+          },
+          "refreshAvailable": {
+            "type": "boolean"
+          },
+          "refreshAvailableAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "expectedPropagationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pollSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pollMaxMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selfServiceDirect": {
+            "type": "boolean"
+          }
+        }
+      },
       "SyncKind": {
         "enum": [
           "Customers",
@@ -6003,6 +6759,55 @@
               "null",
               "string"
             ]
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SyncTrigger"
+          },
+          "organizationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "SyncScheduleDto": {
+        "required": [
+          "kind",
+          "enabled",
+          "intervalMinutes",
+          "nextRunAt",
+          "lastRun"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SyncKind"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncRunDto"
+              }
+            ]
           }
         }
       },
@@ -6014,6 +6819,14 @@
           "CompletedWithErrors",
           "Failed"
         ]
+      },
+      "SyncTrigger": {
+        "enum": [
+          "Manual",
+          "Scheduled",
+          "Customer"
+        ],
+        "default": "Manual"
       },
       "UnassignedCustomer": {
         "required": [
@@ -6726,6 +7539,9 @@
     },
     {
       "name": "Organizations"
+    },
+    {
+      "name": "Subscription change log"
     },
     {
       "name": "Finance"

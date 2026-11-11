@@ -13,11 +13,12 @@ import { roleIn } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
 import { billingFrequency, termLines } from "../../../lib/subscriptions";
 import type { Order } from "../../../lib/types";
-import { useCartCache, useDraft } from "../../../lib/queries";
+import { useCartCache, useDraft, useSubscriptionSyncStatus } from "../../../lib/queries";
 
 export default function CartPage() {
   const { api, me, organizationId } = useSession();
   const draft = useDraft();
+  const sync = useSubscriptionSyncStatus();
   const cart = useCartCache();
   // Local result of the last action, tagged with its organization so switching organization never shows it.
   const [updated, setUpdated] = useState<{ organizationId: string; order: Order } | null>(null);
@@ -34,14 +35,19 @@ export default function CartPage() {
 
   const order = (updated?.organizationId === organizationId ? updated.order : null) ?? draft.data;
   const isAdmin = roleIn(me, organizationId) === "CustomerAdmin";
+  // SYNC-ONLINE-01: a customer admin's confirmation applies the order in Microsoft right away (self-service direct execution).
+  const direct = isAdmin && sync.data?.selfServiceDirect === true;
+  const sentText = (result: Order) => result.selfServiceApproved
+    ? t("directSent", { minutes: sync.data?.expectedPropagationMinutes ?? 5 })
+    : result.selfServiceHoldCode ? t("directHeld") : isAdmin ? t("sentToProvider") : t("sentForApproval");
 
-  async function run(fn: () => Promise<Order>, ok: string) {
+  async function run(fn: () => Promise<Order>, ok: string | ((result: Order) => string)) {
     setBusy(true);
     setMessage(null);
     try {
       const result = await fn();
       setUpdated({ organizationId: result.organizationId, order: result });
-      setMessage({ ok: true, text: ok });
+      setMessage({ ok: true, text: typeof ok === "string" ? ok : ok(result) });
       cart.set(result);
     } catch (e) {
       setMessage({ ok: false, text: errorMessage(e) });
@@ -109,9 +115,10 @@ export default function CartPage() {
 
       {order && order.status === "Draft" && (
         <ConfirmDialog
-          title={t("reviewTitle")}
+          title={direct ? t("directTitle") : t("reviewTitle")}
           open={confirmSubmit}
-          confirmLabel={t("submitOrder")}
+          confirmLabel={direct ? t("directConfirm") : t("submitOrder")}
+          cancelLabel={direct ? t("directCancel") : undefined}
           acknowledge={termLines(order).length > 0 ? t("acceptPurchaseTerms") : t("acceptTerms")}
           busy={busy}
           wide={termLines(order).length > 0}
@@ -119,7 +126,7 @@ export default function CartPage() {
           onConfirm={() => {
             setConfirmSubmit(false);
             // The ticked box is the explicit acceptance the API records with the user and time (CART-TERMS-01).
-            void run(() => api.submit(order, termLines(order).length > 0), isAdmin ? t("sentToProvider") : t("sentForApproval"));
+            void run(() => api.submit(order, termLines(order).length > 0), sentText);
           }}
         >
           {termLines(order).length > 0 ? <PurchaseTerms order={order} /> : (
@@ -131,6 +138,7 @@ export default function CartPage() {
           )}
           <CartSummary order={order} />
           {termLines(order).length === 0 && <p className="muted small">{t("commitmentNote")}</p>}
+          {direct && <div className="grace-notice warn" role="note"><p className="mt-0">{t("directNotice")}</p></div>}
         </ConfirmDialog>
       )}
 

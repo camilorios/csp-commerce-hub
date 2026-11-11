@@ -137,7 +137,8 @@ public static class ProvisioningGate
     /// created, so checkout (idempotent per cart) cannot buy twice. Returns how many were added and resumed.
     /// </summary>
     public static (int Added, int Resumed) Stage(
-        AppDbContext db, Order order, IReadOnlyCollection<ProvisioningOperation> existing, ProvisioningMode mode, Guid requestedBy, Guid instanceId)
+        AppDbContext db, Order order, IReadOnlyCollection<ProvisioningOperation> existing, ProvisioningMode mode, Guid requestedBy, Guid instanceId,
+        ProvisioningTrigger trigger = ProvisioningTrigger.Manual)
     {
         var added = 0;
         var resumed = 0;
@@ -172,6 +173,7 @@ public static class ProvisioningGate
                     ? latest?.IdempotencyKey ?? LineIdempotencyKey(line.Id)
                     : null,
                 OwnerInstanceId = instanceId,
+                Trigger = trigger,
             });
             added++;
         }

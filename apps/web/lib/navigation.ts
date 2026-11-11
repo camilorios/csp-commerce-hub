@@ -37,6 +37,8 @@ export function partnerNavigation(me: Me): NavItem[] {
       { href: "/portal/admin/catalog", label: "catalog", description: "catalogDescription" },
       { href: "/portal/admin/use-cases", label: "useCases", description: "useCasesDescription" },
       { href: "/portal/admin/sync", label: "sync", description: "syncDescription" },
+      // SYNC-ONLINE-01: platform admins and operators (support).
+      { href: "/portal/admin/changes", label: "changes", description: "changesDescription" },
     );
   }
   if (isFinance(me)) {

@@ -1,4 +1,4 @@
-import type { Order, OrderLine, Subscription } from "./types";
+import type { Order, OrderLine, Subscription, SubscriptionSyncStatus } from "./types";
 
 /**
  * The portal's cancellation and reduction window after a purchase (SUBS-QTY-01): 6 days (144 hours), a day earlier than
@@ -92,3 +92,39 @@ export function minimumQuantity(current: number, windowOpen: boolean, planMinimu
   if (refundable) return Math.max(floor, refundable.currentQuantity - refundable.reducibleQuantity);
   return current;
 }
+
+/**
+ * SYNC-ONLINE-01: whether "Mis suscripciones" is waiting for something that changes on its own (a change pending approval
+ * or being applied in Microsoft, a purchase Microsoft has not listed yet, a refresh in progress). The page polls lightly
+ * while it is.
+ */
+export function hasPendingWork(
+  subs: readonly Pick<Subscription, "pendingSourceSince" | "quantityChange">[] | null | undefined,
+  status: Pick<SubscriptionSyncStatus, "hasPendingChanges" | "refreshing"> | null | undefined,
+): boolean {
+  if (status?.hasPendingChanges || status?.refreshing) return true;
+  return (subs ?? []).some((s) => s.pendingSourceSince != null || s.quantityChange?.state === "PendingApproval" || s.quantityChange?.state === "Applying");
+}
+
+/**
+ * The polling interval in ms, or false to stop: every `pollSeconds` while there is pending work, for at most
+ * `maxMinutes` since it started (the "Actualizar" button or a new change starts a new window).
+ */
+export function pollInterval(pending: boolean, startedAt: number | null, now: number, pollSeconds = 10, maxMinutes = 5): number | false {
+  if (!pending || startedAt == null) return false;
+  return now - startedAt < maxMinutes * 60_000 ? Math.max(2, pollSeconds) * 1000 : false;
+}
+
+/** "Actualizado hace X": the largest whole unit since the last read from Microsoft. */
+export function sinceParts(iso: string | null | undefined, now: Date): { unit: "now" | "minutes" | "hours" | "days"; count: number } | null {
+  if (!iso) return null;
+  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return { unit: "now", count: 0 };
+  if (minutes < 60) return { unit: "minutes", count: minutes };
+  if (minutes < 48 * 60) return { unit: "hours", count: Math.floor(minutes / 60) };
+  return { unit: "days", count: Math.floor(minutes / 1440) };
+}
+
+/** A change that was already sent to Microsoft and may take a few minutes to show (SYNC-ONLINE-01). */
+export const isPropagating = (sub: Pick<Subscription, "quantityChange">) =>
+  sub.quantityChange?.state === "Applying" && (sub.quantityChange.orderStatus === "Provisioning" || sub.quantityChange.orderStatus === "Provisioned");

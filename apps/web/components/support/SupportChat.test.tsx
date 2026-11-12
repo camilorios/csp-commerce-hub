@@ -45,6 +45,14 @@ describe("support chat (SUPPORT-01)", () => {
     expect(screen.getByLabelText("Mensaje")).toHaveValue("");
   });
 
+  it("asks to check the steps and not share passwords in the footer, without the AI notice (SUPPORT-03)", async () => {
+    render(<SupportChat />);
+    await userEvent.click(screen.getByRole("button", { name: "Soporte" }));
+
+    expect(await screen.findByText("Verifica los pasos antes de aplicar cambios y no compartas contraseñas.")).toBeInTheDocument();
+    expect(screen.queryByText(/genera una IA/)).not.toBeInTheDocument();
+  });
+
   it("offers frequent questions on an empty chat and sends the chosen one", async () => {
     api.sendSupportMessage.mockResolvedValue(answered);
     render(<SupportChat />);

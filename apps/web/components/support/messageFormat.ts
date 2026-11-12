@@ -60,6 +60,59 @@ function linksIn(line: string): string[] {
   return (line.match(URL_PATTERN) ?? []).filter(isSafeUrl);
 }
 
+const PUNCTUATION_ONLY = /^[.,;:!?]+$/;
+const STARTS_MID_SENTENCE = /^(?:\p{Ll}|[.,;:!?)»%])/u;
+/** A line that ends on a comma or a connecting word cannot end a paragraph. */
+const ENDS_MID_SENTENCE = /(?:,|(?:^|\s)(?:de|del|la|las|el|los|un|una|unos|unas|en|a|al|con|sin|por|para|y|e|o|u|que|como|entre|of|the|an|to|and|or|in|for|with))$/u;
+
+/**
+ * Repairs an answer that reached the chat broken into pieces (SUPPORT-03): with web search the model's text arrived in
+ * several blocks, the cited passages in their own, and a sentence could end up split over paragraphs ("tienen un límite
+ * de" / "300 usuarios" / ". Puedes…") or leave lines with only a period. Lines with only punctuation join the line
+ * before; a line that starts in lowercase or with punctuation, or follows a line that ends mid-sentence, joins the line
+ * before unless it starts a list, a command or a source line; repeated blank lines collapse into one, and dash items
+ * separated by a blank line stay one list. Fenced code stays
+ * as written.
+ */
+export function normalizeAnswer(text: string): string {
+  const out: string[] = [];
+  let joinable = -1; // index in `out` of the last text line a fragment may join
+  let fence = false;
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    const trimmed = line.trim();
+    if (fence || FENCE.test(line)) {
+      if (FENCE.test(line)) fence = !fence;
+      out.push(raw);
+      joinable = -1;
+      continue;
+    }
+    if (!trimmed) {
+      if (out.length > 0 && out[out.length - 1] !== "") out.push("");
+      continue;
+    }
+    if (PUNCTUATION_ONLY.test(trimmed)) {
+      if (joinable >= 0) {
+        out[joinable] = out[joinable] + trimmed;
+        out.length = joinable + 1;
+      }
+      continue;
+    }
+    const structural = ORDERED.test(line) || BULLET.test(line) || MORE_INFO.test(line) || WHOLE_CODE.test(line) || COMMAND.test(line) || /^https:\/\//i.test(trimmed);
+    if (!structural && joinable >= 0 && (STARTS_MID_SENTENCE.test(trimmed) || ENDS_MID_SENTENCE.test(out[joinable]))) {
+      out[joinable] = /^[.,;:!?)»%]/.test(trimmed) ? out[joinable] + trimmed : `${out[joinable]} ${trimmed}`;
+      out.length = joinable + 1;
+      continue;
+    }
+    // Dash items separated by a blank line are still one list.
+    if (BULLET.test(line) && out[out.length - 1] === "" && BULLET.test(out[out.length - 2] ?? "")) out.pop();
+    out.push(line);
+    joinable = MORE_INFO.test(line) || WHOLE_CODE.test(line) || COMMAND.test(line) ? -1 : out.length - 1;
+  }
+  while (out.length > 0 && out[out.length - 1] === "") out.pop();
+  return out.join("\n");
+}
+
 export function parseMessage(text: string): ParsedMessage {
   const blocks: Block[] = [];
   const links: string[] = [];
@@ -68,7 +121,7 @@ export function parseMessage(text: string): ParsedMessage {
   const last = () => blocks[blocks.length - 1];
   let open = false; // whether the last block may still grow (no blank line since)
 
-  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const raw of normalizeAnswer(text).split("\n")) {
     const line = raw.replace(/\s+$/, "");
     if (fence) {
       if (FENCE.test(line)) {

@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { render } from "../../test/intl";
 import { MessageBody } from "./MessageBody";
-import { isSafeUrl, linkLabel, parseInline, parseMessage } from "./messageFormat";
+import { isSafeUrl, linkLabel, normalizeAnswer, parseInline, parseMessage } from "./messageFormat";
 
 const answer = [
   "Puedes convertirlo desde el Centro de administración de Exchange.",
@@ -90,5 +90,80 @@ describe("support answer format (SUPPORT-02)", () => {
     expect(container.textContent).toContain("Más información: javascript:alert(1)");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+});
+
+/** The broken answer of the screenshot: cited passages split into paragraphs and lines with only a period. */
+const fragmented = [
+  "Business Premium incluye:",
+  "",
+  "- Microsoft Defender for Office 365 Plan 1",
+  "",
+  ".",
+  "",
+  "- Protección de la información, como",
+  "",
+  "etiquetas de confidencialidad, prevención de pérdida de datos (DLP) y cifrado de mensajes",
+  "",
+  ".",
+  "",
+  "",
+  "Los dos planes tienen un límite de",
+  "",
+  "300 usuarios",
+  "",
+  ". Puedes ver los precios en «Marketplace».",
+  "",
+  "Más información: https://learn.microsoft.com/microsoft-365/business/microsoft-365-business-faqs",
+].join("\n");
+
+describe("fragmented answers (SUPPORT-03)", () => {
+  it("joins lone punctuation, lowercase continuations and sentences cut after a connecting word", () => {
+    expect(normalizeAnswer(fragmented)).toBe([
+      "Business Premium incluye:",
+      "",
+      "- Microsoft Defender for Office 365 Plan 1.",
+      "- Protección de la información, como etiquetas de confidencialidad, prevención de pérdida de datos (DLP) y cifrado de mensajes.",
+      "",
+      "Los dos planes tienen un límite de 300 usuarios. Puedes ver los precios en «Marketplace».",
+      "",
+      "Más información: https://learn.microsoft.com/microsoft-365/business/microsoft-365-business-faqs",
+    ].join("\n"));
+  });
+
+  it("parses the repaired answer into one list and one paragraph and keeps the documentation link", () => {
+    const { blocks, links } = parseMessage(fragmented);
+    expect(blocks.map((b) => b.kind)).toEqual(["paragraph", "bullets", "paragraph"]);
+    expect(blocks[1].kind === "bullets" && blocks[1].items).toHaveLength(2);
+    expect(links).toEqual(["https://learn.microsoft.com/microsoft-365/business/microsoft-365-business-faqs"]);
+  });
+
+  it("leaves new sentences, lists, commands, fenced code and source lines alone", () => {
+    const text = [
+      "Revisa la licencia.",
+      "",
+      "Después asígnala:",
+      "1. Entra al centro de administración.",
+      "2. Elige el usuario.",
+      "Get-MgUser -All",
+      "```",
+      "  .",
+      "foo",
+      "```",
+      "Más información: https://learn.microsoft.com/a",
+    ].join("\n");
+    expect(normalizeAnswer(text)).toBe(text);
+  });
+
+  it("collapses repeated blank lines and drops a period with nothing before it", () => {
+    expect(normalizeAnswer(".\n\nHola.\n\n\n\nAdiós.\n\n")).toBe("Hola.\n\nAdiós.");
+  });
+
+  it("renders the screenshot answer without loose periods or split sentences", () => {
+    const { container } = render(<MessageBody text={fragmented} />);
+    const paragraphs = [...container.querySelectorAll("p")].map((p) => p.textContent);
+    expect(paragraphs).toContain("Los dos planes tienen un límite de 300 usuarios. Puedes ver los precios en «Marketplace».");
+    expect(paragraphs.some((p) => p?.trim() === ".")).toBe(false);
+    expect(screen.getByRole("link", { name: /Microsoft 365 business faqs/i })).toHaveAttribute("href", "https://learn.microsoft.com/microsoft-365/business/microsoft-365-business-faqs");
   });
 });

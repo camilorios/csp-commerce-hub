@@ -1513,7 +1513,7 @@
     "send": "Enviar",
     "talkToAgent": "Hablar con un agente",
     "talkToAgentHint": "Abre un caso con nuestro equipo de soporte.",
-    "disclaimer": "Las respuestas las genera una IA. Verifica los pasos antes de aplicar cambios y no compartas contraseñas.",
+    "disclaimer": "Verifica los pasos antes de aplicar cambios y no compartas contraseñas.",
     "agentNotice": "Un agente de soporte Humano de TIGO atiende este caso. Te responde en este chat.",
     "caseStatus": {
       "New": "recibido",

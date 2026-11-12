@@ -11,12 +11,15 @@ export interface NavItem {
 
 export type NavKey = keyof Messages["nav"];
 
+/** The customer's Marketplace (catalog); "Comprar" and "¿Qué licencia necesito?" on the home page lead here (SUPPORT-03). */
+export const MARKETPLACE_PATH = "/portal/catalog";
+
 /** Customer self-service portal: what a customer's users see for their own organization. */
 export function customerNavigation(me: Me): NavItem[] {
   if (me.organizations.length === 0) return [];
   return [
     { href: "/portal", label: "home" },
-    { href: "/portal/catalog", label: "marketplace" },
+    { href: MARKETPLACE_PATH, label: "marketplace" },
     { href: "/portal/solutions", label: "solutions" },
     { href: "/portal/subscriptions", label: "subscriptions" },
     { href: "/portal/orders", label: "orders" },

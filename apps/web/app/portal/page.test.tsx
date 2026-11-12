@@ -43,6 +43,14 @@ describe("customer home (UX-10)", () => {
     api.customerStatements.mockResolvedValue([]);
   });
 
+  it("sends «¿Qué licencia necesito?» and «Comprar» to the Marketplace (SUPPORT-03)", async () => {
+    render(<CustomerHome />);
+
+    expect(screen.getByRole("link", { name: "¿Qué licencia necesito?" })).toHaveAttribute("href", "/portal/catalog");
+    expect(screen.getByRole("link", { name: "Comprar" })).toHaveAttribute("href", "/portal/catalog");
+    await screen.findByRole("region", { name: "Esperan tu aprobación" });
+  });
+
   it("shows the monthly estimate, renewals, my approvals, recent orders and a recommendation", async () => {
     render(<CustomerHome />);
 

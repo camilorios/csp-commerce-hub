@@ -11,6 +11,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { awaitingMyApproval, isActive, latestStatement, monthlyEstimate, recentOrders, recommendations, upcomingRenewals } from "../../lib/dashboard";
 import { useFormat } from "../../lib/i18n";
 import { invoiceMonth } from "../../lib/invoice";
+import { MARKETPLACE_PATH } from "../../lib/navigation";
 import { useCatalog, useSubscriptions } from "../../lib/queries";
 import { useSession } from "../../lib/session";
 import type { Order } from "../../lib/types";
@@ -70,8 +71,8 @@ function Dashboard() {
           <p className="muted">{t.rich("summary", { org: current?.name ?? "", strong: (chunks) => <strong>{chunks}</strong> })}</p>
         </div>
         <div className="actions">
-          <Link className="button primary" href="/portal/catalog"><ShoppingCart size={16} aria-hidden="true" /> {t("buy")}</Link>
-          <Link className="button" href="/portal/solutions"><HelpCircle size={16} aria-hidden="true" /> {t("whichLicense")}</Link>
+          <Link className="button primary" href={MARKETPLACE_PATH}><ShoppingCart size={16} aria-hidden="true" /> {t("buy")}</Link>
+          <Link className="button" href={MARKETPLACE_PATH}><HelpCircle size={16} aria-hidden="true" /> {t("whichLicense")}</Link>
         </div>
       </div>
       {errors.length > 0 && <p className="alert" role="alert">{errors[0]}</p>}

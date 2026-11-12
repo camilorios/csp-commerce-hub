@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Anthropic;
 using Anthropic.Exceptions;
@@ -190,7 +191,8 @@ public sealed class ClaudeSupportAssistant(IOptions<SupportOptions> options, ILo
         {
             return new(Declined);
         }
-        var text = new List<string>();
+        var text = new StringBuilder();
+        var afterOtherBlock = false;
         var cited = new List<string>();
         var found = new List<string>();
         AssistantEscalation? escalation = null;
@@ -198,9 +200,13 @@ public sealed class ClaudeSupportAssistant(IOptions<SupportOptions> options, ILo
         {
             if (block.TryPickText(out var t))
             {
-                if (!string.IsNullOrWhiteSpace(t.Text))
+                // With web search the answer arrives as several contiguous text blocks (each cited passage in its own
+                // block), split mid-sentence: they are joined exactly as written, never with a separator or a trim
+                // per block (SUPPORT-03).
+                if (!string.IsNullOrEmpty(t.Text))
                 {
-                    text.Add(t.Text.Trim());
+                    AppendText(text, t.Text, afterOtherBlock);
+                    afterOtherBlock = false;
                 }
                 foreach (var citation in t.Citations ?? [])
                 {
@@ -210,22 +216,50 @@ public sealed class ClaudeSupportAssistant(IOptions<SupportOptions> options, ILo
                     }
                 }
             }
-            else if (block.TryPickWebSearchToolResult(out var search) && search.Content.TryPickBetaWebSearchResultBlocks(out var results))
+            else
             {
-                found.AddRange(results.Select(r => r.Url).OfType<string>());
-            }
-            else if (block.TryPickToolUse(out var call) && call.Name == EscalateTool)
-            {
-                escalation = ParseEscalation(call.Input);
+                afterOtherBlock = true;
+                if (block.TryPickWebSearchToolResult(out var search) && search.Content.TryPickBetaWebSearchResultBlocks(out var results))
+                {
+                    found.AddRange(results.Select(r => r.Url).OfType<string>());
+                }
+                else if (block.TryPickToolUse(out var call) && call.Name == EscalateTool)
+                {
+                    escalation = ParseEscalation(call.Input);
+                }
             }
         }
-        var body = string.Join("\n\n", text);
+        var body = text.ToString().Trim();
         if (escalation is null && body.Length == 0)
         {
             // The turn ended without an answer (e.g. the output limit was reached while searching).
             return new(Unavailable);
         }
         return new(WithSources(body, cited.Concat(found), allowedDomains), escalation);
+    }
+
+    /// <summary>
+    /// Appends one text block of the answer. Contiguous blocks are concatenated as they are. Across a tool call or a
+    /// search result the text is joined without breaking a sentence: a new paragraph only when the earlier text ended
+    /// a sentence and the next one starts a new one, a space when two words would otherwise touch, and nothing otherwise.
+    /// </summary>
+    internal static void AppendText(StringBuilder answer, string block, bool afterOtherBlock)
+    {
+        if (afterOtherBlock && answer.Length > 0 && !char.IsWhiteSpace(answer[^1]) && !char.IsWhiteSpace(block[0]))
+        {
+            var previous = answer[^1];
+            var next = block[0];
+            var ended = previous is '.' or '!' or '?' or ':';
+            if (ended && (char.IsUpper(next) || char.IsDigit(next) || next is '-' or '•' or '¿' or '¡' or '`'))
+            {
+                answer.Append("\n\n");
+            }
+            else if ((char.IsLetterOrDigit(next) || next is '(' or '«' or '¿' or '¡') && (char.IsLetterOrDigit(previous) || previous is ',' or ';' or ')' or '»' || ended))
+            {
+                answer.Append(' ');
+            }
+        }
+        answer.Append(block);
     }
 
     /// <summary>

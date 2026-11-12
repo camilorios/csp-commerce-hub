@@ -258,6 +258,8 @@ public sealed class SupportChatTests : IDisposable
         Assert.Equal(3, messages.Count);
         Assert.Contains("claude-opus-5-5", request.Model.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, request.Tools!.Count);
+        // SUPPORT-02: answers of about 120 words need a short output limit and few searches.
+        Assert.Equal((2048, 2), (new AssistantOptions().MaxTokens, new AssistantOptions().WebSearchMaxUses));
         // Microsoft Foundry is the default provider: no assistant until a resource is named, and no server-side
         // fallbacks, which only the Claude API offers.
         Assert.False(new AssistantOptions().IsConfigured);

@@ -6,13 +6,14 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import { useErrorMessage } from "../../lib/i18n";
 import { useSession } from "../../lib/session";
 import type { SupportChat as Chat, SupportMessage } from "../../lib/types";
+import { MessageBody } from "./MessageBody";
+import { URL_PATTERN } from "./messageFormat";
 
 export const MESSAGE_MAX_LENGTH = 4000;
 /** How often the chat looks for an agent's answer while a case is open. */
 export const AGENT_POLL_MS = 20_000;
 
 const suggestions = ["licensing", "mailbox", "mfa", "azure"] as const;
-const URL_PATTERN = /(https:\/\/[^\s<>()]+[^\s<>().,;:!?])/g;
 
 /** Message text as written, with https links made clickable (the assistant cites Microsoft Learn pages). */
 export function linkify(text: string): ReactNode[] {
@@ -209,7 +210,7 @@ function Bubble({ message, author }: { message: SupportMessage; author: string }
   return (
     <div className={`support-bubble ${mine ? "from-customer" : message.role === "Agent" ? "from-agent" : "from-assistant"}`}>
       {!mine && <span className="support-author">{message.role === "Agent" && message.authorName ? `${author} · ${message.authorName}` : author}</span>}
-      <span className="support-text">{linkify(message.body)}</span>
+      {mine ? <span className="support-text">{linkify(message.body)}</span> : <MessageBody text={message.body} />}
     </div>
   );
 }

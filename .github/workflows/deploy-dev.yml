@@ -115,6 +115,7 @@ jobs:
                customerSelfService="${{ vars.CUSTOMER_SELF_SERVICE || 'false' }}" \
                supportAssistantProvider="${{ vars.SUPPORT_ASSISTANT_PROVIDER || 'Foundry' }}" \
                supportAssistantFoundryResource="${{ vars.SUPPORT_ASSISTANT_FOUNDRY_RESOURCE }}" \
+               supportAssistantFoundryResourceId="${{ vars.SUPPORT_ASSISTANT_FOUNDRY_RESOURCE_ID }}" \
                supportAssistantApiKey="${{ secrets.SUPPORT_ASSISTANT_API_KEY }}" \
                supportAssistantModel="${{ vars.SUPPORT_ASSISTANT_MODEL || 'claude-opus-5-5' }}" \
                supportAssistantIncludeSubscriptions="${{ vars.SUPPORT_ASSISTANT_INCLUDE_SUBSCRIPTIONS || 'false' }}" \

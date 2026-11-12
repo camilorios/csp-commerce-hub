@@ -7,6 +7,19 @@ public sealed class SupportOptions
 
     public AssistantOptions Assistant { get; set; } = new();
     public ItsmOptions Itsm { get; set; } = new();
+    public CustomerNoticeOptions CustomerNotices { get; set; } = new();
+}
+
+/// <summary>
+/// Notices to the customer who opened a case when an agent answers or the case is resolved or escalated (SUPPORT-02).
+/// They go through the notification outbox: with email off they only reach the log.
+/// </summary>
+public sealed class CustomerNoticeOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>At most one notice per case in this window, so a conversation with an agent does not flood the inbox.</summary>
+    public TimeSpan MinInterval { get; set; } = TimeSpan.FromMinutes(15);
 }
 
 public enum AssistantProvider
@@ -28,9 +41,9 @@ public sealed class AssistantOptions
     public string FoundryResource { get; set; } = "";
 
     /// <summary>
-    /// Foundry: key of the resource; empty signs in with the API's managed identity (Entra ID), which needs a role with
-    /// data access on the resource (e.g. Azure AI User). Anthropic: the Claude API key. It is a secret: set it from
-    /// Key Vault or a container app secret, never in appsettings.
+    /// Foundry (default): key of the Foundry resource; empty signs in with the API's managed identity (Entra ID), which
+    /// needs the Foundry User role (formerly Azure AI User) on the resource. Only with <c>Provider=Anthropic</c> is it a
+    /// Claude API key. It is a secret: set it from Key Vault or a container app secret, never in appsettings.
     /// </summary>
     public string ApiKey { get; set; } = "";
 
@@ -44,12 +57,21 @@ public sealed class AssistantOptions
     /// <summary>low, medium, high, xhigh or max. Medium balances accuracy and waiting time for a chat.</summary>
     public string Effort { get; set; } = "medium";
 
-    public int MaxTokens { get; set; } = 8000;
+    /// <summary>
+    /// Output limit per answer, thinking included. Answers are meant to fit in about 80 words; the margin covers
+    /// adaptive thinking and the search results the model reads.
+    /// </summary>
+    public int MaxTokens { get; set; } = 2048;
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(120);
 
-    /// <summary>Lets the assistant check current Microsoft documentation (billed per search).</summary>
+    /// <summary>
+    /// Lets the assistant check current Microsoft documentation (billed per search). Supported on Foundry, including
+    /// deployments hosted on Azure, with the <c>web_search_20250305</c> tool version.
+    /// </summary>
     public bool WebSearch { get; set; } = true;
-    public int WebSearchMaxUses { get; set; } = 3;
+
+    /// <summary>Searches the model may run for one answer.</summary>
+    public int WebSearchMaxUses { get; set; } = 2;
     public string[] WebSearchDomains { get; set; } = ["learn.microsoft.com", "microsoft.com", "azure.microsoft.com"];
 
     /// <summary>

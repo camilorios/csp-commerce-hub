@@ -1522,6 +1522,9 @@
       "Resolved": "resolved",
       "Closed": "closed"
     },
+    "docs": "Official documentation",
+    "copyCommand": "Copy command",
+    "copied": "Copied",
     "tooLong": "Messages can be up to {max} characters."
   },
   "supportDesk": {

@@ -223,6 +223,9 @@ public class IgnoreQueryFiltersArchitectureTests
         ["MeEndpoints.ToMyDtoAsync"] = "nombre de la organización de la solicitud propia",
         // Seeds the default use cases only into a table that never had any (deleted ones count): partner-wide content.
         ["UseCaseSeed.SeedIfEmptyAsync"] = "siembra inicial de casos de uso",
+        // SUPPORT-02: the caller's own conversations in one organization (explicit OrganizationId and UserObjectId, RLS still
+        // applies), soft-deleted ones included, so the derived ID of the next conversation is never reused.
+        ["SupportEndpoints.ConversationsOfUserAsync"] = "número de conversaciones propias para el ID de la siguiente",
         // Development-only demo seed (SystemActor): idempotency check that also sees a soft-deleted demo organization.
         ["DevDataSeeder.SeedAsync"] = "semilla de desarrollo idempotente",
     };

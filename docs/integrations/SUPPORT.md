@@ -1,4 +1,4 @@
-# Soporte: chat con asistente, casos L1 y conector ITSM (SUPPORT-01)
+# Soporte: chat con asistente, casos L1 y conector ITSM (SUPPORT-01, SUPPORT-02)
 
 El portal de autoservicio tiene un chat flotante donde el cliente consulta sobre licenciamiento de Microsoft, la administración de su tenant de Microsoft 365 y sus servicios de Azure. Un asistente responde; lo que no resuelve se convierte en un caso para la primera línea del partner (L1), que contesta desde la consola en el mismo hilo y puede enviarlo a su herramienta ITSM para los niveles L2 y L3.
 
@@ -26,7 +26,12 @@ Límites que el asistente respeta, fijados en las instrucciones del sistema ([`S
 - No conoce los precios del partner: para comprar o ajustar licencias envía al Marketplace o a «Mis suscripciones».
 - Nunca pide contraseñas, códigos de MFA ni secretos.
 - Solo da soporte de Microsoft 365 y su ecosistema, de Azure, de su licenciamiento y del uso del portal. A cualquier otro tema responde que no puede atender ese tipo de consultas.
-- Responde resumido (unas 120 palabras y 6 pasos como máximo) y amplía solo si el cliente lo pide.
+- Responde resumido (unas 80 palabras y 5 pasos como máximo, sin introducciones ni cierres de cortesía): primero la respuesta directa en 1 o 2 frases y luego los pasos; amplía solo si el cliente lo pide.
+- Siempre que puede termina con 1 o 2 líneas «Más información: <URL>» de Microsoft, solo con URLs que trajo la búsqueda web o raíces conocidas de Microsoft Learn y de los portales; nunca de terceros. Además, la API agrega hasta 2 páginas que la búsqueda web citó o devolvió (de los dominios `WebSearchDomains`, solo `https`) si la respuesta no las enlaza ya (`ClaudeSupportAssistant.WithSources`).
+
+### Cómo se ve la respuesta (SUPPORT-02)
+
+El chat no interpreta HTML ni Markdown del modelo: un analizador propio (`apps/web/components/support/messageFormat.ts`) convierte el texto en elementos de React. Párrafos separados, listas numeradas y con guiones como listas reales, cada comando en su propia línea como código (monoespaciado, fondo suave, botón «Copiar comando»; detecta cmdlets de PowerShell `Verbo-Nombre`, `az`, líneas entre comillas invertidas y bloques ```` ``` ````) y solo las URL `https` como enlaces (`target="_blank" rel="noopener noreferrer"`). Las líneas «Más información» salen del cuerpo y, con los demás enlaces, se listan al final en el bloque **Documentación oficial** con el título de la página (derivado de la ruta) y el dominio. `javascript:`, `http:` y cualquier etiqueta se muestran como texto.
 
 ### Cierre por inactividad y cuota de uso
 
@@ -42,16 +47,30 @@ Puesta en marcha:
 1. En el [portal de Foundry](https://ai.azure.com) crea (o usa) un recurso de Foundry en una región donde Claude esté disponible y, en el catálogo de modelos, despliega `claude-opus-5-5`. El primer despliegue pide aceptar los términos del modelo en Azure Marketplace.
 2. Configura `Support:Assistant:FoundryResource` con el nombre del recurso y `Support:Assistant:Model` con el nombre del despliegue.
 3. Elige la autenticación:
-   - **Identidad administrada (recomendada, sin secretos)**: deja `ApiKey` vacío y asigna a la identidad de la API (`id-cspch-<env>-api`) el rol **Azure AI User** sobre el recurso:
+   - **Identidad administrada (recomendada, sin secretos)**: deja `ApiKey` vacío. La identidad de la API (`id-cspch-<env>-api`) necesita el rol **Foundry User** (antes llamado *Azure AI User*; ID `53ca6127-db72-4b80-b1b0-d745d6d5456d`) sobre el recurso.
+     - **Recurso en el mismo grupo de recursos y suscripción que el despliegue**: pasa su ID completo en `supportAssistantFoundryResourceId` (variable `SUPPORT_ASSISTANT_FOUNDRY_RESOURCE_ID` de `deploy-dev`) y el Bicep crea la asignación (`supportAssistantFoundryRoleAssigned=true` en las salidas). Usa los permisos que el despliegue ya tiene para asignar roles en ese grupo (los mismos de AcrPull y Key Vault); no se cambió la identidad ni los permisos del pipeline. Si esa identidad tiene una condición que solo le deja asignar ciertos roles, el despliegue falla en este paso: entonces deja el parámetro vacío y asigna el rol a mano.
+     - **Recurso en otro grupo de recursos o suscripción**: el Bicep no asigna nada (no amplía el alcance de la identidad de despliegue). Un administrador con permiso para asignar roles sobre el recurso ejecuta:
 
-     ```bash
-     az role assignment create --assignee-object-id <principalId de la identidad> --assignee-principal-type ServicePrincipal --role "Azure AI User" --scope <id del recurso de Foundry>
-     ```
-   - **Clave del recurso**: guarda la clave en `Support:Assistant:ApiKey` (secreto).
+       ```bash
+       principalId=$(az identity show -g <grupo-de-recursos-de-la-app> -n id-cspch-<env>-api --query principalId -o tsv)
+       az role assignment create \
+         --assignee-object-id "$principalId" --assignee-principal-type ServicePrincipal \
+         --role 53ca6127-db72-4b80-b1b0-d745d6d5456d \
+         --scope /subscriptions/<suscripción>/resourceGroups/<grupo-del-recurso>/providers/Microsoft.CognitiveServices/accounts/<recurso-de-foundry>
+       ```
 
-Diferencias frente a la Claude API directa: la búsqueda web usa la versión básica de la herramienta (la única que aceptan los despliegues alojados en Azure) y no hay *fallback* del servidor ante rechazos; un rechazo del modelo termina en un mensaje que invita a hablar con un agente.
+       El `principalId` también sale del despliegue (`apiPrincipalId`). Se usa el ID del rol y no el nombre porque Microsoft renombró los roles de Foundry ([RBAC de Foundry](https://learn.microsoft.com/en-us/azure/foundry/concepts/rbac-foundry), [roles integrados](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/ai-machine-learning)).
+   - **Clave del recurso**: guarda la clave del recurso de Foundry en `Support:Assistant:ApiKey` (secreto `SUPPORT_ASSISTANT_API_KEY`).
 
-Para usar la Claude API directa: `Support:Assistant:Provider=Anthropic` y la clave de Anthropic en `Support:Assistant:ApiKey`.
+Diferencias frente a la Claude API directa: no hay *fallback* del servidor ante rechazos (un rechazo del modelo termina en un mensaje que invita a hablar con un agente). La búsqueda web **sí** está soportada en Foundry, también en los despliegues alojados en Azure, pero solo con la versión `web_search_20250305` de la herramienta, que es la que usa la API con Foundry ([Claude models in Microsoft Foundry · Tools](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/claude-models#tools)); por eso `WebSearch` sigue activo por defecto.
+
+Para usar la Claude API directa: `Support:Assistant:Provider=Anthropic` y la clave de Anthropic en `Support:Assistant:ApiKey`; solo en ese caso el secreto es una clave de la Claude API.
+
+### Modelo y costo
+
+- **Modelo**: `claude-opus-5-5` por defecto. El modelo se elige en Azure Foundry: para usar otro, despliégalo en el recurso y pon el nombre del despliegue en `Model` (`SUPPORT_ASSISTANT_MODEL`). Modelos disponibles: [Claude models in Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/claude-models#available-claude-models).
+- **`MaxTokens` 2048**: tope de salida por respuesta, incluido el razonamiento adaptativo; cubre de sobra una respuesta de chat de unas 80 palabras. La validación exige al menos 1024.
+- **`WebSearchMaxUses` 2**: búsquedas por respuesta (se cobran aparte).
 
 ## Cuándo se abre un caso
 
@@ -73,6 +92,14 @@ El caso recibe un número `SUP-AAMMDD-XXXXXX`, nace en **L1 / Nuevo** y la conve
 - **Nota interna**: visible solo para el equipo del partner. El cliente no la recibe por la API ni puede leerla en la base (filtro de EF y política RLS).
 - **Tomar el caso**, **marcar resuelto**, **cerrar** y **reabrir**.
 - **Escalar a L2 o L3**: pide el motivo (10 caracteres o más) y envía el caso al ITSM.
+
+### Aviso al cliente (SUPPORT-02)
+
+Cuando un agente responde en el chat (no las notas internas), cuando marca el caso como resuelto y cuando lo escala a L2/L3, la API encola el evento `SupportCaseUpdated` en el outbox de notificaciones. Lo recibe **solo quien abrió el caso** (el correo de su membresía o, si no lo hay, el que quedó en el caso), nunca los administradores de la organización. El aviso dice qué pasó y que la respuesta está en el chat del portal; no copia el texto del agente. Para no saturar el buzón sale como máximo un aviso por caso cada `CustomerNotices:MinInterval` (15 minutos). Con el correo apagado (sin Mail.Send) el aviso solo queda en el log; nada falla. Ver [NOTIFICATIONS.md](NOTIFICATIONS.md).
+
+### Escrituras simultáneas
+
+El cliente puede escribir desde varias pestañas mientras el modelo responde (hasta `Timeout`, 120 s) y los agentes contestan desde la consola a la vez. Cada escritura del chat y de la consola relee la conversación y el caso y, si otra escritura llegó antes (número de mensaje ocupado o fila modificada), se repite sobre los datos actuales (hasta 8 intentos con una pausa aleatoria corta), así que ninguna termina en error por concurrencia. La respuesta del modelo, ya pagada, siempre se guarda: si mientras tanto el cliente pidió un agente, queda en la conversación sin abrir un segundo caso. Dos envíos simultáneos del mismo usuario no crean dos conversaciones: el ID de la conversación nueva se deriva del usuario, la organización y cuántas conversaciones lleva, y la base de datos rechaza el duplicado.
 
 Estados: `New` → `InProgress` ⇄ `WaitingCustomer` → `Resolved` → `Closed`. Si el cliente escribe en un caso resuelto, se reabre. Cuando el cliente inicia una conversación nueva con un caso abierto, el caso queda resuelto con un aviso para los agentes.
 
@@ -122,10 +149,13 @@ Todo lo externo está apagado hasta configurarlo. Los valores marcados como secr
 |---------------------|----------------------------------|-------------|----------|
 | `Assistant:Provider` | `supportAssistantProvider` / `SUPPORT_ASSISTANT_PROVIDER` | `Foundry` | `Foundry` (Microsoft Foundry) o `Anthropic` (Claude API directa) |
 | `Assistant:FoundryResource` | `supportAssistantFoundryResource` / `SUPPORT_ASSISTANT_FOUNDRY_RESOURCE` | vacío | Nombre del recurso de Foundry. Vacío: sin asistente, el chat abre casos |
-| `Assistant:ApiKey` 🔒 | `supportAssistantApiKey` / secreto `SUPPORT_ASSISTANT_API_KEY` | vacío | Foundry: clave del recurso (vacía = identidad administrada). Anthropic: clave de la Claude API |
+| — | `supportAssistantFoundryResourceId` / `SUPPORT_ASSISTANT_FOUNDRY_RESOURCE_ID` | vacío | ID completo del recurso de Foundry. Si está en el mismo grupo de recursos y suscripción, el Bicep asigna a la identidad de la API el rol Foundry User (antes Azure AI User). Opcional |
+| `Assistant:ApiKey` 🔒 | `supportAssistantApiKey` / secreto `SUPPORT_ASSISTANT_API_KEY` | vacío | Con Foundry (por defecto): clave del recurso de Foundry; vacía = identidad administrada. Solo con `Provider=Anthropic` es una clave de la Claude API |
 | `Assistant:Model` | `supportAssistantModel` / `SUPPORT_ASSISTANT_MODEL` | `claude-opus-5-5` | Nombre del despliegue en Foundry (o ID del modelo con Anthropic) |
 | `Assistant:Effort` | — | `medium` | Profundidad de razonamiento (`low` a `max`) |
-| `Assistant:WebSearch` | — | `true` | Consulta de documentación de Microsoft (se cobra por búsqueda) |
+| `Assistant:MaxTokens` | — | `2048` | Tope de salida por respuesta (mínimo 1024) |
+| `Assistant:WebSearch` | — | `true` | Consulta de documentación de Microsoft (se cobra por búsqueda); soportada en Foundry con `web_search_20250305` |
+| `Assistant:WebSearchMaxUses` | — | `2` | Búsquedas por respuesta |
 | `Assistant:IncludeSubscriptions` | `supportAssistantIncludeSubscriptions` / `SUPPORT_ASSISTANT_INCLUDE_SUBSCRIPTIONS` | `false` | Envía al modelo las suscripciones activas del cliente (producto y cantidad) |
 | `Itsm:Enabled`, `Itsm:Url` | `supportItsmUrl` / `SUPPORT_ITSM_URL` | apagado | URL del webhook o instancia de ServiceNow (`https`) |
 | `Itsm:Provider` | `supportItsmProvider` / `SUPPORT_ITSM_PROVIDER` | `Webhook` | `Webhook` o `ServiceNow` |
@@ -138,6 +168,8 @@ Todo lo externo está apagado hasta configurarlo. Los valores marcados como secr
 | `Assistant:DailyAnswersPerUser` | — | `30` | Respuestas del asistente por usuario en 24 horas (`0` = sin límite) |
 | `Assistant:MonthlyAnswersPerUser` | — | `300` | Respuestas del asistente por usuario en 30 días (`0` = sin límite) |
 | `RateLimiting:SupportChatPerHour` | — | `60` | Mensajes por usuario y hora |
+| `CustomerNotices:Enabled` | — | `true` | Avisa al solicitante cuando un agente responde o el caso se resuelve o escala |
+| `CustomerNotices:MinInterval` | — | `00:15:00` | Como máximo un aviso por caso en este intervalo |
 
 La consola muestra si el asistente y el ITSM están activos (`GET /api/v1/support/settings`, sin secretos).
 
@@ -146,7 +178,8 @@ La consola muestra si el asistente y el ITSM están activos (`GET /api/v1/suppor
 - **Qué recibe el modelo (Claude, a través de Microsoft Foundry)**: las instrucciones del sistema y el texto de la conversación. No se envían el nombre del usuario, su correo, el nombre de la organización ni el identificador del tenant. Las suscripciones del cliente solo se envían con `IncludeSubscriptions=true`.
 - **Aviso al cliente**: el chat indica que las respuestas las genera una IA y pide no compartir contraseñas.
 - **Aislamiento**: una conversación es de quien la abrió. Ni otro miembro de la misma organización la ve. Tres barreras: filtros globales de EF, políticas RLS de PostgreSQL (`support_conversations`, `support_cases`, `support_messages`; las notas internas quedan excluidas para todo el que no sea del partner) y autorización por rol en `/api/v1/support/*`.
-- **Costo**: cada mensaje del cliente con asistente activo es una llamada al modelo; la cuota diaria y mensual por usuario, el límite por hora y el tope de búsquedas por respuesta (`WebSearchMaxUses`, 3) acotan el gasto.
+- **Costo**: cada mensaje del cliente con asistente activo es una llamada al modelo; el tope de salida (`MaxTokens`, 2048), la cuota diaria y mensual por usuario, el límite por hora y el tope de búsquedas por respuesta (`WebSearchMaxUses`, 2) acotan el gasto.
+- **Qué recibe la herramienta ITSM al escalar a L2/L3 (tercero)**: además del asunto, resumen, producto y severidad, el ticket lleva **la conversación completa con las notas internas de los agentes**, el **nombre y correo del solicitante**, el nombre de la organización, su ID interno y el **ID de tenant de Microsoft (Partner Center)** del cliente, y el nombre del agente que escala. Esos datos quedan en la herramienta del tercero con sus propias reglas de retención y acceso: tenlo en cuenta en el contrato o acuerdo de tratamiento de datos con el proveedor del ITSM, y no escribas en las notas internas nada que no deba salir del portal.
 
 ## API
 
@@ -164,5 +197,4 @@ Partner (`/api/v1/support`, lectura para el staff; escritura para `PlatformAdmin
 ## Pendiente
 
 - Recibir del ITSM los cambios de estado del ticket (hoy el flujo es de salida).
-- Avisar al cliente por correo cuando un agente responde (hoy lo ve en el chat, con indicador de respuesta nueva).
 - Respuesta del asistente en *streaming*.

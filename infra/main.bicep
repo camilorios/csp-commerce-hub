@@ -125,9 +125,12 @@ param supportAssistantProvider string = 'Foundry'
 @description('Foundry: name of the Microsoft Foundry resource (subdomain of https://<name>.services.ai.azure.com) with the Claude deployment. Empty = no assistant, every chat message opens a case.')
 param supportAssistantFoundryResource string = ''
 
-@description('Foundry: key of the resource; empty = the API signs in with its managed identity, which needs the Azure AI User role on the resource. Anthropic: the Claude API key. Secret.')
+@description('Foundry (default): key of the Foundry resource; empty = the API signs in with its managed identity, which needs the Foundry User role (formerly Azure AI User) on the resource. Only with supportAssistantProvider=Anthropic is it a Claude API key. Secret.')
 @secure()
 param supportAssistantApiKey string = ''
+
+@description('Foundry: full resource ID of the Microsoft Foundry resource (/subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.CognitiveServices/accounts/<name>). Optional: when it is in this resource group and subscription, the API identity gets the Foundry User role (formerly Azure AI User) on it, so the assistant signs in with the managed identity and no key. In another resource group or subscription nothing is assigned: run the az role assignment create command in docs/integrations/SUPPORT.md.')
+param supportAssistantFoundryResourceId string = ''
 
 @description('Foundry: name of the model deployment. Anthropic: model ID.')
 param supportAssistantModel string = 'claude-opus-5-5'
@@ -225,6 +228,14 @@ var tags = {
 // Built-in role definition IDs
 var acrPullRoleId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
+// Foundry User, formerly Azure AI User: data access to the Foundry resource (Claude inference with Entra ID).
+var foundryUserRoleId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+
+// SUPPORT-02: the role on the Foundry resource is only assigned from here when the resource is in this resource group,
+// where this deployment already assigns roles; elsewhere it is a documented manual step. The ID is padded so an empty or
+// short value never indexes out of range.
+var supportFoundryIdParts = concat(split(supportAssistantFoundryResourceId, '/'), ['', '', '', '', '', '', '', '', ''])
+var supportFoundryInThisGroup = supportAssistantProvider == 'Foundry' && length(split(supportAssistantFoundryResourceId, '/')) == 9 && empty(supportFoundryIdParts[0]) && toLower(supportFoundryIdParts[1]) == 'subscriptions' && toLower(supportFoundryIdParts[2]) == toLower(subscription().subscriptionId) && toLower(supportFoundryIdParts[3]) == 'resourcegroups' && toLower(supportFoundryIdParts[4]) == toLower(resourceGroup().name) && toLower(supportFoundryIdParts[5]) == 'providers' && toLower(supportFoundryIdParts[6]) == 'microsoft.cognitiveservices' && toLower(supportFoundryIdParts[7]) == 'accounts' && !empty(supportFoundryIdParts[8])
 
 resource log 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'log-${prefix}-${uniqueSuffix}'
@@ -327,6 +338,21 @@ resource apiKvSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: kv
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvSecretsUserRoleId)
+    principalId: apiIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource supportFoundry 'Microsoft.CognitiveServices/accounts@2024-10-01' existing = if (supportFoundryInThisGroup) {
+  name: supportFoundryInThisGroup ? supportFoundryIdParts[8] : 'none'
+}
+
+// The support assistant calls Claude on Foundry with the API's managed identity (no key to rotate).
+resource apiFoundryUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (supportFoundryInThisGroup) {
+  name: guid(supportFoundry.id, apiIdentity.id, foundryUserRoleId)
+  scope: supportFoundry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', foundryUserRoleId)
     principalId: apiIdentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
@@ -764,4 +790,8 @@ output containerAppsEnvironmentId string = env.id
 output keyVaultName string = kv.name
 output postgresServer string = postgres.properties.fullyQualifiedDomainName
 output apiUrl string = deployApps ? 'https://${api!.properties.configuration.ingress.fqdn}' : ''
+@description('True when this deployment assigned the Foundry User role on the support assistant\'s Foundry resource; false means it is a manual step (or not needed).')
+output supportAssistantFoundryRoleAssigned bool = supportFoundryInThisGroup
+@description('Principal ID of the API identity, for the manual role assignment on a Foundry resource in another resource group.')
+output apiPrincipalId string = apiIdentity.properties.principalId
 output webUrl string = deployApps ? 'https://${web!.properties.configuration.ingress.fqdn}' : ''

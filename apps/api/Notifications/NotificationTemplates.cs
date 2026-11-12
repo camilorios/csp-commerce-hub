@@ -83,8 +83,32 @@ public static class NotificationTemplates
                 [org, new("Caso", e.CaseNumber), new("Producto", e.Product ?? "Sin clasificar"), new("Severidad", e.Severity), new("Solicitante", e.RequestedByName ?? "Sin nombre")],
                 "Abrir caso", Link($"/portal/admin/support?case={e.CaseId}")),
 
+            SupportCaseUpdated e => SupportCaseUpdatedContent(e, org, brand, Link("/portal")),
+
             _ => throw new ArgumentOutOfRangeException(nameof(evt), evt.GetType().Name, "No template for this event."),
         };
+    }
+
+    /// <summary>Says what changed and where to read it; the agent's message itself stays in the portal.</summary>
+    private static NotificationContent SupportCaseUpdatedContent(SupportCaseUpdated e, NotificationFact org, string brand, string? link)
+    {
+        var (subject, title, summary) = e.Kind switch
+        {
+            SupportCaseUpdateKind.Resolved => (
+                $"[{brand}] Marcamos como resuelto tu caso de soporte {e.CaseNumber}",
+                "Caso de soporte resuelto",
+                $"El equipo de soporte marcó como resuelto tu caso {e.CaseNumber}. Si el problema sigue, escribe en el chat de soporte del portal y lo retomamos."),
+            SupportCaseUpdateKind.Escalated => (
+                $"[{brand}] Tu caso de soporte {e.CaseNumber} pasó al equipo especializado",
+                "Caso de soporte escalado",
+                $"Pasamos tu caso {e.CaseNumber} a nuestro equipo especializado (nivel {e.Level.TrimStart('L')}). Te seguimos informando por el chat de soporte del portal."),
+            _ => (
+                $"[{brand}] Tienes una respuesta en tu caso de soporte {e.CaseNumber}",
+                "Nueva respuesta de soporte",
+                $"Un agente de soporte respondió en tu caso {e.CaseNumber}. Abre el chat de soporte del portal para leer la respuesta y continuar."),
+        };
+        return new(NotificationAudience.Customer, nameof(SupportCaseUpdated), subject, title, summary,
+            [org, new("Caso", e.CaseNumber), new("Asunto", e.Subject)], "Abrir el portal", link);
     }
 
     private static NotificationContent AccessRequestedContent(AccessRequested e, string organizationName, NotificationFact org, string brand, string? link)

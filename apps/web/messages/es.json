@@ -1522,6 +1522,9 @@
       "Resolved": "resuelto",
       "Closed": "cerrado"
     },
+    "docs": "Documentación oficial",
+    "copyCommand": "Copiar comando",
+    "copied": "Copiado",
     "tooLong": "El mensaje admite hasta {max} caracteres."
   },
   "supportDesk": {

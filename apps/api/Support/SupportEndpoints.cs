@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using CspCommerce.Api.Domain;
+using CspCommerce.Api.Notifications;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +43,9 @@ public static class SupportEndpoints
 {
     public const int MessageMaxLength = 4000;
 
+    /// <summary>Attempts of one chat or console write that collides with concurrent writes before it gives up.</summary>
+    public const int MaxWriteAttempts = 8;
+
     public const string HandOffNotice = "Un agente de soporte humano de TIGO continúa la conversación aquí; te responderemos en este mismo chat.";
 
     public const string IdleNotice = "Cerramos la conversación anterior por inactividad. Empezamos una nueva.";
@@ -59,6 +65,7 @@ public static class SupportEndpoints
             .Validate(o => o.Assistant.MaxTokens >= 1024 && o.Assistant.HistoryLimit >= 2, "Support:Assistant needs MaxTokens of at least 1024 and HistoryLimit of at least 2.")
             .Validate(o => o.Assistant.IdleTimeout >= TimeSpan.FromMinutes(1) && o.Assistant.DailyAnswersPerUser >= 0 && o.Assistant.MonthlyAnswersPerUser >= 0,
                 "Support:Assistant needs an IdleTimeout of at least one minute and quotas of 0 (no limit) or more.")
+            .Validate(o => o.CustomerNotices.MinInterval >= TimeSpan.Zero, "Support:CustomerNotices:MinInterval cannot be negative.")
             .ValidateOnStart();
         services.AddSingleton<ISupportAssistant, ClaudeSupportAssistant>();
         services.AddSingleton<IItsmConnector, ItsmConnector>();
@@ -96,12 +103,16 @@ public static class SupportEndpoints
         {
             return Results.NotFound();
         }
-        var conversation = await CurrentConversationAsync(db, organizationId, user, ct);
-        if (conversation is not null && CloseIfIdle(conversation, options.Value.Assistant, clock))
+        var conversation = await WriteAsync(db, async () =>
         {
-            await db.SaveChangesAsync(ct);
-            conversation = null;
-        }
+            var current = await CurrentConversationAsync(db, organizationId, user, ct);
+            if (current is not null && CloseIfIdle(current, options.Value.Assistant, clock))
+            {
+                await db.SaveChangesAsync(ct);
+                return null;
+            }
+            return current;
+        }, ct);
         return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
     }
 
@@ -118,72 +129,90 @@ public static class SupportEndpoints
         {
             return Invalid("text", $"Write a message of up to {MessageMaxLength} characters.");
         }
+        var userName = Clip(http.User.Identity?.Name ?? http.User.FindFirst("name")?.Value, 200);
+        var userEmail = Clip(http.User.FindFirst("email")?.Value ?? http.User.FindFirst(MeEndpoints.UserPrincipalNameClaim)?.Value, 256);
 
-        var conversation = await CurrentConversationAsync(db, organizationId, user, ct);
-        var expired = conversation is not null && CloseIfIdle(conversation, options.Value.Assistant, clock);
-        if (conversation is null || expired)
+        // The question is saved before calling the model, so it is kept even if the answer fails.
+        var (conversation, askModel) = await WriteAsync(db, async () =>
         {
-            conversation = new SupportConversation
+            var (current, started) = await ConversationsOfUserAsync(db, organizationId, userId, ct);
+            var expired = current is not null && CloseIfIdle(current, options.Value.Assistant, clock);
+            if (current is null || expired)
             {
-                OrganizationId = organizationId,
-                UserObjectId = userId,
-                UserName = Clip(http.User.Identity?.Name ?? http.User.FindFirst("name")?.Value, 200),
-                UserEmail = Clip(http.User.FindFirst("email")?.Value ?? http.User.FindFirst(MeEndpoints.UserPrincipalNameClaim)?.Value, 256),
-            };
-            db.SupportConversations.Add(conversation);
-            if (expired)
-            {
-                // The customer wrote in a chat that had gone quiet: they see why the earlier messages are gone.
-                Append(db, conversation, SupportMessageRole.System, IdleNotice, null, clock);
+                current = new SupportConversation
+                {
+                    Id = ConversationId(organizationId, userId, started),
+                    OrganizationId = organizationId,
+                    UserObjectId = userId,
+                    UserName = userName,
+                    UserEmail = userEmail,
+                };
+                db.SupportConversations.Add(current);
+                if (expired)
+                {
+                    // The customer wrote in a chat that had gone quiet: they see why the earlier messages are gone.
+                    Append(db, current, SupportMessageRole.System, IdleNotice, null, clock);
+                }
             }
-        }
-        Append(db, conversation, SupportMessageRole.Customer, text, conversation.UserName, clock);
+            Append(db, current, SupportMessageRole.Customer, text, current.UserName, clock);
 
-        if (conversation.Status == SupportConversationStatus.Escalated)
-        {
-            // An agent has the conversation: the message goes to the case, and a case waiting on the customer moves again.
-            var supportCase = await db.SupportCases.FirstOrDefaultAsync(c => c.ConversationId == conversation.Id, ct);
-            if (supportCase is { Status: SupportCaseStatus.WaitingCustomer or SupportCaseStatus.Resolved })
+            if (current.Status == SupportConversationStatus.Escalated)
             {
-                supportCase.Status = SupportCaseStatus.InProgress;
-                supportCase.ResolvedAt = null;
+                // An agent has the conversation: the message goes to the case, and a case waiting on the customer moves again.
+                var supportCase = await db.SupportCases.FirstOrDefaultAsync(c => c.ConversationId == current.Id, ct);
+                if (supportCase is { Status: SupportCaseStatus.WaitingCustomer or SupportCaseStatus.Resolved })
+                {
+                    supportCase.Status = SupportCaseStatus.InProgress;
+                    supportCase.ResolvedAt = null;
+                }
+                await db.SaveChangesAsync(ct);
+                return (current, false);
+            }
+            if (!assistant.IsAvailable)
+            {
+                // Without a model the chat is a guided way to open a case.
+                OpenCase(db, current, new("Solicitud de soporte: " + Clip(text, 150), text, null, SupportSeverity.Medium), clock);
+                await db.SaveChangesAsync(ct);
+                return (current, false);
+            }
+            if (await QuotaNoticeAsync(db, userId, options.Value.Assistant, clock, ct) is { } quotaNotice)
+            {
+                // Out of quota the model is not called; the conversation stays open so the customer can ask for an agent.
+                Append(db, current, SupportMessageRole.System, quotaNotice, null, clock);
+                await db.SaveChangesAsync(ct);
+                return (current, false);
             }
             await db.SaveChangesAsync(ct);
-            return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
-        }
-
-        // Saved before calling the model, so the question is kept even if the answer fails.
-        await db.SaveChangesAsync(ct);
-        if (!assistant.IsAvailable)
+            return (current, true);
+        }, ct);
+        if (!askModel)
         {
-            // Without a model the chat is a guided way to open a case.
-            OpenCase(db, conversation, new("Solicitud de soporte: " + Clip(text, 150), text, null, SupportSeverity.Medium), clock);
-            await db.SaveChangesAsync(ct);
             return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
         }
 
-        if (await QuotaNoticeAsync(db, userId, options.Value.Assistant, clock, ct) is { } quotaNotice)
-        {
-            // Out of quota the model is not called; the conversation stays open so the customer can ask for an agent.
-            Append(db, conversation, SupportMessageRole.System, quotaNotice, null, clock);
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
-        }
-
-        var history = await db.SupportMessages.AsNoTracking().Where(m => m.ConversationId == conversation.Id && !m.IsInternal)
+        var conversationId = conversation.Id;
+        var history = await db.SupportMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && !m.IsInternal)
             .OrderBy(m => m.Sequence).Select(m => new AssistantTurn(m.Role, m.Body)).ToListAsync(ct);
         var subscriptions = options.Value.Assistant.IncludeSubscriptions ? await SubscriptionsAsync(db, organizationId, ct) : [];
         var reply = await assistant.ReplyAsync(new AssistantContext(subscriptions), history, ct);
 
-        if (reply.Text.Length > 0)
+        // The answer is already paid for: it is saved on the conversation as it is now, whatever happened to it while the
+        // model was working (another tab, the customer asking for an agent, an agent answering from the console).
+        conversation = await WriteAsync(db, async () =>
         {
-            Append(db, conversation, SupportMessageRole.Assistant, Clip(reply.Text, SupportMessage.BodyMaxLength)!, "Asistente", clock);
-        }
-        if (reply.Escalation is { } escalation)
-        {
-            OpenCase(db, conversation, escalation, clock);
-        }
-        await db.SaveChangesAsync(ct);
+            var current = await db.SupportConversations.SingleAsync(c => c.Id == conversationId, ct);
+            if (reply.Text.Length > 0)
+            {
+                Append(db, current, SupportMessageRole.Assistant, Clip(reply.Text, SupportMessage.BodyMaxLength)!, "Asistente", clock);
+            }
+            if (reply.Escalation is { } escalation && current.Status == SupportConversationStatus.Open &&
+                !await db.SupportCases.AnyAsync(c => c.ConversationId == conversationId, ct))
+            {
+                OpenCase(db, current, escalation, clock);
+            }
+            await db.SaveChangesAsync(ct);
+            return current;
+        }, ct);
         return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
     }
 
@@ -199,18 +228,22 @@ public static class SupportEndpoints
         {
             return Invalid("reason", $"Up to {MessageMaxLength} characters.");
         }
-        var conversation = await CurrentConversationAsync(db, organizationId, user, ct);
+        var conversation = await WriteAsync(db, async () =>
+        {
+            var current = await CurrentConversationAsync(db, organizationId, user, ct);
+            if (current is { Status: SupportConversationStatus.Open })
+            {
+                var first = await db.SupportMessages.AsNoTracking().Where(m => m.ConversationId == current.Id && m.Role == SupportMessageRole.Customer)
+                    .OrderBy(m => m.Sequence).Select(m => m.Body).FirstAsync(ct);
+                var summary = string.IsNullOrEmpty(reason) ? "El cliente pidió hablar con un agente." : reason;
+                OpenCase(db, current, new(Clip(first, 150)!, summary, null, SupportSeverity.Medium), clock);
+                await db.SaveChangesAsync(ct);
+            }
+            return current;
+        }, ct);
         if (conversation is null)
         {
             return Invalid("conversation", "Describe what you need before asking for an agent.");
-        }
-        if (conversation.Status == SupportConversationStatus.Open)
-        {
-            var first = await db.SupportMessages.AsNoTracking().Where(m => m.ConversationId == conversation.Id && m.Role == SupportMessageRole.Customer)
-                .OrderBy(m => m.Sequence).Select(m => m.Body).FirstAsync(ct);
-            var summary = string.IsNullOrEmpty(reason) ? "El cliente pidió hablar con un agente." : reason;
-            OpenCase(db, conversation, new(Clip(first, 150)!, summary, null, SupportSeverity.Medium), clock);
-            await db.SaveChangesAsync(ct);
         }
         return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
     }
@@ -221,9 +254,13 @@ public static class SupportEndpoints
         {
             return Results.NotFound();
         }
-        var conversation = await CurrentConversationAsync(db, organizationId, user, ct);
-        if (conversation is not null)
+        await WriteAsync(db, async () =>
         {
+            var conversation = await CurrentConversationAsync(db, organizationId, user, ct);
+            if (conversation is null)
+            {
+                return false;
+            }
             var supportCase = await db.SupportCases.FirstOrDefaultAsync(c => c.ConversationId == conversation.Id, ct);
             if (supportCase is not null && supportCase.Status is not (SupportCaseStatus.Resolved or SupportCaseStatus.Closed))
             {
@@ -234,7 +271,8 @@ public static class SupportEndpoints
             }
             conversation.Status = SupportConversationStatus.Closed;
             await db.SaveChangesAsync(ct);
-        }
+            return true;
+        }, ct);
         return Results.Ok(await ChatAsync(db, null, assistant, ct));
     }
 
@@ -245,6 +283,63 @@ public static class SupportEndpoints
             .Where(c => c.OrganizationId == organizationId && c.UserObjectId == user.ObjectId && c.Status != SupportConversationStatus.Closed)
             .ToListAsync(ct);
         return open.OrderByDescending(c => c.CreatedAt).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The user's conversation still going on, and how many conversations they have started in the organization, read in
+    /// one statement so both describe the same moment. The next conversation's ID derives from that count
+    /// (<see cref="ConversationId"/>): two requests that start a conversation at the same time (two tabs, a double click)
+    /// compute the same ID, the database keeps one, and the other one retries and writes into it. A user never has two
+    /// conversations going at once.
+    /// </summary>
+    private static async Task<(SupportConversation? Current, int Started)> ConversationsOfUserAsync(
+        AppDbContext db, Guid organizationId, Guid userId, CancellationToken ct)
+    {
+        // Soft-deleted conversations count too, so an ID is never reused.
+        var all = await db.SupportConversations.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.OrganizationId == organizationId && c.UserObjectId == userId)
+            .Select(c => new { c.Id, c.CreatedAt, Going = !c.IsDeleted && c.Status != SupportConversationStatus.Closed }).ToListAsync(ct);
+        if (all.Where(c => c.Going).OrderByDescending(c => c.CreatedAt).FirstOrDefault() is not { } going)
+        {
+            return (null, all.Count);
+        }
+        var current = await db.SupportConversations.SingleAsync(c => c.Id == going.Id, ct);
+        // Closed in between: a new conversation starts (and collides with any other one started meanwhile).
+        return (current.Status == SupportConversationStatus.Closed ? null : current, all.Count);
+    }
+
+    internal static Guid ConversationId(Guid organizationId, Guid userId, int ordinal)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"support-conversation:{organizationId:N}:{userId:N}:{ordinal}"));
+        var bytes = hash.AsSpan(0, 16).ToArray();
+        // RFC 9562 version 8 (custom) with the RFC variant, so the value is a well-formed UUID.
+        bytes[7] = (byte)((bytes[7] & 0x0F) | 0x80);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes);
+    }
+
+    /// <summary>
+    /// Runs one write of the chat or the console on freshly loaded rows and saves it. When a concurrent write got there
+    /// first (the next message number is taken, the conversation or case changed, or the same conversation was just
+    /// started), the attempt is discarded and <paramref name="write"/> runs again on the current rows, so the customer,
+    /// the assistant and the agents can write to one conversation at the same time without losing a message.
+    /// </summary>
+    internal static async Task<T> WriteAsync<T>(AppDbContext db, Func<Task<T>> write, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            // Rows tracked by an earlier read or attempt would be returned as they were: every attempt reads them again.
+            db.ChangeTracker.Clear();
+            try
+            {
+                return await write();
+            }
+            catch (DbUpdateException) when (attempt < MaxWriteAttempts)
+            {
+                // Short random pause so the writers that collided do not collide again.
+                await Task.Delay(TimeSpan.FromMilliseconds(RandomNumberGenerator.GetInt32(5, 25) * attempt), ct);
+            }
+        }
     }
 
     /// <summary>Closes a conversation with the assistant that has been quiet for longer than the idle timeout.</summary>
@@ -268,16 +363,34 @@ public static class SupportEndpoints
         {
             return null;
         }
-        // Dates are compared in memory: SQLite (tests, local) cannot compare DateTimeOffset columns.
-        var answered = await db.SupportMessages.AsNoTracking()
-            .Where(m => m.Role == SupportMessageRole.Assistant && db.SupportConversations.Any(c => c.Id == m.ConversationId && c.UserObjectId == userId))
-            .Select(m => m.CreatedAt).ToListAsync(ct);
         var now = clock.GetUtcNow();
-        if (options.MonthlyAnswersPerUser > 0 && answered.Count(at => at > now.AddDays(-30)) >= options.MonthlyAnswersPerUser)
+        var monthAgo = now.AddDays(-30);
+        var dayAgo = now.AddDays(-1);
+        var answers = db.SupportMessages.AsNoTracking()
+            .Where(m => m.Role == SupportMessageRole.Assistant && db.SupportConversations.Any(c => c.Id == m.ConversationId && c.UserObjectId == userId));
+        int monthly, daily;
+        if (db.Database.IsNpgsql())
+        {
+            // Only the 30-day window is read, and PostgreSQL counts it.
+            monthly = await answers.CountAsync(m => m.CreatedAt > monthAgo, ct);
+            daily = await answers.CountAsync(m => m.CreatedAt > dayAgo, ct);
+        }
+        else
+        {
+            // SQLite (tests, local) cannot compare DateTimeOffset columns: the conversations the user wrote in during the
+            // window narrow the read (LastMessageAt only grows), and the dates are compared in memory.
+            var recent = await db.SupportConversations.AsNoTracking().Where(c => c.UserObjectId == userId)
+                .Select(c => new { c.Id, c.LastMessageAt }).ToListAsync(ct);
+            var ids = recent.Where(c => c.LastMessageAt > monthAgo).Select(c => c.Id).ToList();
+            var dates = ids.Count == 0 ? [] : await answers.Where(m => ids.Contains(m.ConversationId)).Select(m => m.CreatedAt).ToListAsync(ct);
+            monthly = dates.Count(at => at > monthAgo);
+            daily = dates.Count(at => at > dayAgo);
+        }
+        if (options.MonthlyAnswersPerUser > 0 && monthly >= options.MonthlyAnswersPerUser)
         {
             return MonthlyQuotaNotice;
         }
-        return options.DailyAnswersPerUser > 0 && answered.Count(at => at > now.AddDays(-1)) >= options.DailyAnswersPerUser ? DailyQuotaNotice : null;
+        return options.DailyAnswersPerUser > 0 && daily >= options.DailyAnswersPerUser ? DailyQuotaNotice : null;
     }
 
     private static async Task<SupportChatDto> ChatAsync(AppDbContext db, SupportConversation? conversation, ISupportAssistant assistant, CancellationToken ct)
@@ -342,62 +455,81 @@ public static class SupportEndpoints
         return dto is null ? null : new(dto, await MessagesAsync(db, dto.ConversationId, includeInternal: true, ct));
     }
 
-    private static async Task<IResult> ReplyAsync(Guid id, ReplyToCaseRequest request, AppDbContext db, ICurrentUser user, HttpContext http, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> ReplyAsync(
+        Guid id, ReplyToCaseRequest request, AppDbContext db, ICurrentUser user, HttpContext http, IOptions<SupportOptions> options, TimeProvider clock, CancellationToken ct)
     {
         var text = request.Text?.Trim() ?? "";
         if (text.Length is < 1 or > MessageMaxLength)
         {
             return Invalid("text", $"Write a reply of up to {MessageMaxLength} characters.");
         }
-        if (await LoadAsync(db, id, ct) is not var (supportCase, conversation))
-        {
-            return Results.NotFound();
-        }
-        if (supportCase.Status == SupportCaseStatus.Closed)
-        {
-            return Results.Conflict(new { title = "The case is closed." });
-        }
         var agent = AgentName(http);
-        Append(db, conversation, SupportMessageRole.Agent, text, agent, clock, request.Internal);
-        supportCase.AssignedTo ??= user.ObjectId;
-        supportCase.AssignedToName ??= agent;
-        if (!request.Internal && supportCase.Status is SupportCaseStatus.New or SupportCaseStatus.InProgress)
+        var refused = await WriteAsync<IResult?>(db, async () =>
         {
-            supportCase.Status = SupportCaseStatus.WaitingCustomer;
-        }
-        await db.SaveChangesAsync(ct);
-        return Results.Ok(await DetailAsync(db, id, ct));
+            if (await LoadAsync(db, id, ct) is not var (supportCase, conversation))
+            {
+                return Results.NotFound();
+            }
+            if (supportCase.Status == SupportCaseStatus.Closed)
+            {
+                return Results.Conflict(new { title = "The case is closed." });
+            }
+            Append(db, conversation, SupportMessageRole.Agent, text, agent, clock, request.Internal);
+            supportCase.AssignedTo ??= user.ObjectId;
+            supportCase.AssignedToName ??= agent;
+            if (!request.Internal)
+            {
+                if (supportCase.Status is SupportCaseStatus.New or SupportCaseStatus.InProgress)
+                {
+                    supportCase.Status = SupportCaseStatus.WaitingCustomer;
+                }
+                await NotifyRequesterAsync(db, supportCase, SupportCaseUpdateKind.AgentReplied, options.Value.CustomerNotices, user, clock, ct);
+            }
+            await db.SaveChangesAsync(ct);
+            return (IResult?)null;
+        }, ct);
+        return refused ?? Results.Ok(await DetailAsync(db, id, ct));
     }
 
     private static async Task<IResult> AssignAsync(Guid id, AppDbContext db, ICurrentUser user, HttpContext http, CancellationToken ct)
     {
-        var supportCase = await db.SupportCases.FirstOrDefaultAsync(c => c.Id == id, ct);
-        if (supportCase is null)
+        var agent = AgentName(http);
+        var found = await WriteAsync(db, async () =>
         {
-            return Results.NotFound();
-        }
-        supportCase.AssignedTo = user.ObjectId;
-        supportCase.AssignedToName = AgentName(http);
-        if (supportCase.Status == SupportCaseStatus.New)
-        {
-            supportCase.Status = SupportCaseStatus.InProgress;
-        }
-        await db.SaveChangesAsync(ct);
-        return Results.Ok(await DetailAsync(db, id, ct));
+            var supportCase = await db.SupportCases.FirstOrDefaultAsync(c => c.Id == id, ct);
+            if (supportCase is null)
+            {
+                return false;
+            }
+            supportCase.AssignedTo = user.ObjectId;
+            supportCase.AssignedToName = agent;
+            if (supportCase.Status == SupportCaseStatus.New)
+            {
+                supportCase.Status = SupportCaseStatus.InProgress;
+            }
+            await db.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+        return found ? Results.Ok(await DetailAsync(db, id, ct)) : Results.NotFound();
     }
 
-    private static async Task<IResult> UpdateStatusAsync(Guid id, UpdateCaseStatusRequest request, AppDbContext db, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> UpdateStatusAsync(
+        Guid id, UpdateCaseStatusRequest request, AppDbContext db, ICurrentUser user, IOptions<SupportOptions> options, TimeProvider clock, CancellationToken ct)
     {
         if (!Enum.IsDefined(request.Status))
         {
             return Invalid("status", "Unknown status.");
         }
-        if (await LoadAsync(db, id, ct) is not var (supportCase, conversation))
+        var found = await WriteAsync(db, async () =>
         {
-            return Results.NotFound();
-        }
-        if (supportCase.Status != request.Status)
-        {
+            if (await LoadAsync(db, id, ct) is not var (supportCase, conversation))
+            {
+                return false;
+            }
+            if (supportCase.Status == request.Status)
+            {
+                return true;
+            }
             supportCase.Status = request.Status;
             var finished = request.Status is SupportCaseStatus.Resolved or SupportCaseStatus.Closed;
             supportCase.ResolvedAt = finished ? supportCase.ResolvedAt ?? clock.GetUtcNow() : null;
@@ -405,6 +537,7 @@ public static class SupportEndpoints
             {
                 case SupportCaseStatus.Resolved:
                     Append(db, conversation, SupportMessageRole.System, $"Marcamos el caso {supportCase.Number} como resuelto. Si el problema sigue, escribe aquí y lo retomamos.", null, clock);
+                    await NotifyRequesterAsync(db, supportCase, SupportCaseUpdateKind.Resolved, options.Value.CustomerNotices, user, clock, ct);
                     break;
                 case SupportCaseStatus.Closed:
                     Append(db, conversation, SupportMessageRole.System, $"Cerramos el caso {supportCase.Number}.", null, clock);
@@ -416,12 +549,14 @@ public static class SupportEndpoints
                     break;
             }
             await db.SaveChangesAsync(ct);
-        }
-        return Results.Ok(await DetailAsync(db, id, ct));
+            return true;
+        }, ct);
+        return found ? Results.Ok(await DetailAsync(db, id, ct)) : Results.NotFound();
     }
 
     private static async Task<IResult> EscalateCaseAsync(
-        Guid id, EscalateCaseRequest request, AppDbContext db, HttpContext http, IItsmConnector itsm, TimeProvider clock, CancellationToken ct)
+        Guid id, EscalateCaseRequest request, AppDbContext db, ICurrentUser user, HttpContext http, IItsmConnector itsm, IOptions<SupportOptions> options,
+        TimeProvider clock, CancellationToken ct)
     {
         var note = request.Note?.Trim();
         if (request.Level is not (SupportLevel.L2 or SupportLevel.L3) || note is not { Length: >= 10 and <= MessageMaxLength })
@@ -439,13 +574,13 @@ public static class SupportEndpoints
 
         var agent = AgentName(http);
         string detail;
+        ItsmTicket? ticket = null;
         if (itsm.IsConfigured)
         {
             var organization = await db.Organizations.AsNoTracking().Where(o => o.Id == supportCase.OrganizationId)
                 .Select(o => new { o.Name, o.PartnerCenterTenantId }).SingleAsync(ct);
             var transcript = (await MessagesAsync(db, conversation.Id, includeInternal: true, ct))
                 .Select(m => new ItsmTranscriptEntry(m.IsInternal ? "InternalNote" : m.Role.ToString(), m.AuthorName, m.Body, m.CreatedAt)).ToList();
-            ItsmTicket ticket;
             try
             {
                 ticket = await itsm.CreateTicketAsync(new ItsmTicketRequest(supportCase.Number, request.Level, supportCase.Subject, supportCase.Summary,
@@ -457,9 +592,6 @@ public static class SupportEndpoints
                 // Nothing changed: the agent can retry, or keep working the case at its current level.
                 return Results.Problem(title: "The ITSM tool did not accept the ticket.", detail: ex.Message, statusCode: StatusCodes.Status502BadGateway);
             }
-            supportCase.ExternalSystem = itsm.DisplayName;
-            supportCase.ExternalTicketId = Clip(ticket.Id, 128);
-            supportCase.ExternalTicketUrl = Clip(ticket.Url, 500);
             detail = ticket.Id is null ? $"Enviado a {itsm.DisplayName}." : $"Ticket {ticket.Id} en {itsm.DisplayName}.";
         }
         else
@@ -467,16 +599,55 @@ public static class SupportEndpoints
             detail = "Sin conector ITSM configurado: el seguimiento del nivel es manual.";
         }
 
-        supportCase.Level = request.Level;
-        supportCase.EscalatedAt = clock.GetUtcNow();
-        if (supportCase.Status == SupportCaseStatus.New)
+        // The ticket exists now: its reference is saved even if the case changed meanwhile, without calling the ITSM again.
+        await WriteAsync(db, async () =>
         {
-            supportCase.Status = SupportCaseStatus.InProgress;
-        }
-        Append(db, conversation, SupportMessageRole.System, $"Escalado a {request.Level} por {agent}. {detail} Motivo: {note}", null, clock, isInternal: true);
-        Append(db, conversation, SupportMessageRole.System, $"Pasamos tu caso {supportCase.Number} a nuestro equipo especializado (nivel {(int)request.Level}). Te seguimos informando por este chat.", null, clock);
-        await db.SaveChangesAsync(ct);
+            var (current, thread) = (await LoadAsync(db, id, ct))!.Value;
+            if (ticket is not null)
+            {
+                current.ExternalSystem = itsm.DisplayName;
+                current.ExternalTicketId = Clip(ticket.Id, 128);
+                current.ExternalTicketUrl = Clip(ticket.Url, 500);
+            }
+            current.Level = request.Level;
+            current.EscalatedAt = clock.GetUtcNow();
+            if (current.Status == SupportCaseStatus.New)
+            {
+                current.Status = SupportCaseStatus.InProgress;
+            }
+            Append(db, thread, SupportMessageRole.System, $"Escalado a {request.Level} por {agent}. {detail} Motivo: {note}", null, clock, isInternal: true);
+            Append(db, thread, SupportMessageRole.System, $"Pasamos tu caso {current.Number} a nuestro equipo especializado (nivel {(int)request.Level}). Te seguimos informando por este chat.", null, clock);
+            await NotifyRequesterAsync(db, current, SupportCaseUpdateKind.Escalated, options.Value.CustomerNotices, user, clock, ct);
+            await db.SaveChangesAsync(ct);
+            return true;
+        }, ct);
         return Results.Ok(await DetailAsync(db, id, ct));
+    }
+
+    /// <summary>
+    /// Tells the customer who opened the case that an agent answered, or that the case was resolved or escalated, so they
+    /// do not have to keep the chat open (SUPPORT-02). The notice says what happened and where to read it, never the
+    /// message itself, and at most one goes out per case in <see cref="CustomerNoticeOptions.MinInterval"/>.
+    /// </summary>
+    private static async Task NotifyRequesterAsync(
+        AppDbContext db, SupportCase supportCase, SupportCaseUpdateKind kind, CustomerNoticeOptions options, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+    {
+        if (!options.Enabled || supportCase.RequestedBy is null)
+        {
+            return;
+        }
+        var now = clock.GetUtcNow();
+        var since = now.Add(-options.MinInterval).ToUnixTimeMilliseconds();
+        var caseId = supportCase.Id.ToString();
+        var recent = await db.OutboxMessages.AsNoTracking().AnyAsync(m =>
+            m.Type == nameof(SupportCaseUpdated) && m.OrganizationId == supportCase.OrganizationId && m.OccurredAtMs >= since && m.Payload.Contains(caseId), ct);
+        if (recent)
+        {
+            return;
+        }
+        var evt = new SupportCaseUpdated(supportCase.OrganizationId, supportCase.Id, supportCase.Number, supportCase.Subject, kind,
+            supportCase.Level.ToString(), supportCase.RequestedBy, supportCase.RequestedByEmail);
+        db.OutboxMessages.Add(OutboxMessage.For(evt, now, user.CorrelationId));
     }
 
     // ----- Shared -----

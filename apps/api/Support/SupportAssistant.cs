@@ -73,7 +73,7 @@ public sealed class ClaudeSupportAssistant(IOptions<SupportOptions> options, ILo
         try
         {
             var response = await _client.Value.Beta.Messages.Create(BuildRequest(_options, context, conversation), cancellationToken: ct);
-            return Interpret(response);
+            return Interpret(response, _options.WebSearchDomains);
         }
         catch (AnthropicRateLimitException ex)
         {
@@ -179,19 +179,40 @@ public sealed class ClaudeSupportAssistant(IOptions<SupportOptions> options, ILo
         return merged.Select(m => m.User ? (BetaMessageParam)new BetaUserMessageParam { Content = m.Text } : new BetaAssistantMessageParam { Content = m.Text }).ToList();
     }
 
-    internal static AssistantReply Interpret(BetaMessage response)
+    /// <summary>Most source links added under an answer.</summary>
+    public const int MaxSourceLinks = 2;
+
+    public const string SourcePrefix = "Más información: ";
+
+    internal static AssistantReply Interpret(BetaMessage response, IReadOnlyCollection<string> allowedDomains)
     {
         if (response.StopReason == BetaStopReason.Refusal)
         {
             return new(Declined);
         }
         var text = new List<string>();
+        var cited = new List<string>();
+        var found = new List<string>();
         AssistantEscalation? escalation = null;
         foreach (var block in response.Content)
         {
-            if (block.TryPickText(out var t) && !string.IsNullOrWhiteSpace(t.Text))
+            if (block.TryPickText(out var t))
             {
-                text.Add(t.Text.Trim());
+                if (!string.IsNullOrWhiteSpace(t.Text))
+                {
+                    text.Add(t.Text.Trim());
+                }
+                foreach (var citation in t.Citations ?? [])
+                {
+                    if (citation.TryPickCitationsWebSearchResultLocation(out var web) && web.Url is { } url)
+                    {
+                        cited.Add(url);
+                    }
+                }
+            }
+            else if (block.TryPickWebSearchToolResult(out var search) && search.Content.TryPickBetaWebSearchResultBlocks(out var results))
+            {
+                found.AddRange(results.Select(r => r.Url).OfType<string>());
             }
             else if (block.TryPickToolUse(out var call) && call.Name == EscalateTool)
             {
@@ -204,8 +225,44 @@ public sealed class ClaudeSupportAssistant(IOptions<SupportOptions> options, ILo
             // The turn ended without an answer (e.g. the output limit was reached while searching).
             return new(Unavailable);
         }
-        return new(body, escalation);
+        return new(WithSources(body, cited.Concat(found), allowedDomains), escalation);
     }
+
+    /// <summary>
+    /// Adds under the answer, as "Más información: URL" lines, up to <see cref="MaxSourceLinks"/> pages the web search
+    /// actually returned (the pages cited in the answer first), when the answer does not already link them. Only https
+    /// pages of the allowed Microsoft domains: never a URL the model wrote on its own.
+    /// </summary>
+    internal static string WithSources(string body, IEnumerable<string> sources, IReadOnlyCollection<string> allowedDomains)
+    {
+        if (body.Length == 0)
+        {
+            return body;
+        }
+        var added = new List<string>();
+        foreach (var source in sources)
+        {
+            if (added.Count == MaxSourceLinks)
+            {
+                break;
+            }
+            if (!Uri.TryCreate(source.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !Allowed(uri.Host, allowedDomains))
+            {
+                continue;
+            }
+            var url = uri.AbsoluteUri;
+            if (body.Contains(url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase) || added.Any(a => string.Equals(a.TrimEnd('/'), url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+            added.Add(url);
+        }
+        return added.Count == 0 ? body : body + "\n\n" + string.Join("\n", added.Select(u => SourcePrefix + u));
+    }
+
+    private static bool Allowed(string host, IReadOnlyCollection<string> domains) =>
+        domains.Any(d => !string.IsNullOrWhiteSpace(d) &&
+            (host.Equals(d.Trim(), StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + d.Trim(), StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Tool inputs arrive as JSON written by the model: every field is validated and clipped here.</summary>
     internal static AssistantEscalation ParseEscalation(IReadOnlyDictionary<string, JsonElement> input)
@@ -246,16 +303,19 @@ public static class SupportPrompt
 
         Cómo trabajas
         - Responde en el idioma del cliente, que casi siempre es español. Trátalo de tú, con tono profesional y cercano.
-        - Sé breve: es un chat, no un manual. Resume. La respuesta típica cabe en 120 palabras o menos y en 6 pasos como máximo; da solo el camino recomendado, sin introducciones, sin repetir la pregunta y sin listar alternativas. Si el tema da para más, entrega lo esencial y ofrece ampliar («¿Quieres el detalle de algún paso?»). Solo te extiendes cuando el cliente pide el detalle.
-        - Da la respuesta primero y luego los pasos. Los pasos van numerados e indican el centro de administración y la ruta exacta de menús, o el comando de PowerShell o de la CLI de Azure cuando sea más confiable.
+        - Sé breve y preciso: es un chat, no un manual. La respuesta típica cabe en 80 palabras o menos y en 5 pasos como máximo; da solo el camino recomendado. Sin introducciones, sin repetir la pregunta, sin cierres de cortesía y sin listar alternativas. Si el tema da para más, entrega lo esencial y ofrece ampliar en una frase corta. Solo te extiendes cuando el cliente pide el detalle.
+        - Empieza con la respuesta directa en 1 o 2 frases y luego los pasos. Los pasos van numerados e indican el centro de administración y la ruta exacta de menús, o el comando de PowerShell o de la CLI de Azure cuando sea más confiable.
         - Si te falta un dato para dar una respuesta correcta (plan que tiene, mensaje de error exacto, a quién afecta, desde cuándo), pídelo en una sola pregunta breve antes de suponer.
-        - Los productos, nombres de menús, límites y precios de Microsoft cambian con frecuencia. Cuando la respuesta dependa de un detalle que pudo cambiar, consúltalo en la documentación oficial con la búsqueda web y menciona la página de Microsoft Learn donde está. Si no logras confirmarlo, dilo.
+        - Los productos, nombres de menús, límites y precios de Microsoft cambian con frecuencia. Cuando la respuesta dependa de un detalle que pudo cambiar, consúltalo en la documentación oficial con la búsqueda web y cita la página de Microsoft Learn donde está. Si no logras confirmarlo, dilo.
         - Advierte antes de cualquier paso que borre datos, quite acceso o genere costo, y di cómo revertirlo.
         - No conoces los precios de este proveedor. Para precios, comprar, aumentar o reducir licencias, envía al cliente a «Marketplace» o a «Mis suscripciones» de este portal; para facturas, a «Facturación».
         - No puedes entrar al tenant del cliente ni ejecutar cambios: explicas cómo hacerlos. Nunca pidas contraseñas, códigos de MFA, claves ni secretos, y si el cliente los escribe dile que los cambie.
 
         Formato
-        El chat muestra texto simple. Escribe párrafos cortos y listas numeradas o con guiones. No uses encabezados, tablas ni negritas de Markdown. Los comandos van en su propia línea.
+        El chat muestra texto simple. Escribe párrafos cortos y listas numeradas («1. ») o con guiones («- »), separados por una línea en blanco. No uses encabezados, tablas ni negritas de Markdown. Cada comando va solo en su propia línea, sin texto alrededor.
+
+        Enlaces
+        Siempre que se pueda, termina con 1 o 2 enlaces oficiales de Microsoft (learn.microsoft.com, admin.microsoft.com, portal.azure.com, entra.microsoft.com, intune.microsoft.com y otros sitios de Microsoft), cada uno en su propia línea con la forma «Más información: <URL>». Usa solo URLs que obtuviste de la búsqueda web en esta conversación o la dirección raíz conocida de un portal o de Microsoft Learn (por ejemplo https://learn.microsoft.com/microsoft-365/ o https://portal.azure.com). Nunca enlaces de terceros, nunca URLs inventadas o deducidas; si no tienes una URL confiable, no pongas enlace.
 
         Cuándo pasas el caso a una persona
         Llama a la herramienta escalate_to_support cuando el cliente lo pida, cuando resolverlo requiera que el proveedor o Microsoft actúen, cuando sea una caída, un incidente de seguridad o un tema de cobros, o cuando el problema siga después de los pasos razonables. Antes de llamarla asegúrate de tener lo mínimo que un agente necesita (qué pasa, a quién afecta, desde cuándo y el error exacto); si falta, pídelo una vez y escala con lo que tengas. En el resumen escribe lo que ya se intentó para que el agente no lo repita. Al escalar, dile al cliente en una o dos frases que un agente continúa en este mismo chat.

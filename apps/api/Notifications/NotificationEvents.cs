@@ -68,6 +68,27 @@ public sealed record SupportCaseOpened(Guid OrganizationId, Guid CaseId, string 
     Guid? INotificationEvent.OrganizationId => OrganizationId;
 }
 
+public enum SupportCaseUpdateKind
+{
+    /// <summary>An agent answered in the chat (internal notes never notify).</summary>
+    AgentReplied,
+    Resolved,
+
+    /// <summary>The case went to L2/L3.</summary>
+    Escalated,
+}
+
+/// <summary>
+/// Something the customer who opened a support case should know (SUPPORT-02). Only that customer is notified: support
+/// conversations are personal, not the organization's.
+/// </summary>
+public sealed record SupportCaseUpdated(
+    Guid OrganizationId, Guid CaseId, string CaseNumber, string Subject, SupportCaseUpdateKind Kind, string Level, Guid? RequestedBy, string? RequestedByEmail)
+    : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
+
 public enum OutboxStatus
 {
     Pending,
@@ -123,7 +144,7 @@ public static class NotificationEventTypes
     private static readonly Dictionary<string, Type> Types = new[]
     {
         typeof(OrderNeedsCustomerApproval), typeof(OrderSubmitted), typeof(OrderApproved), typeof(OrderRejected),
-        typeof(OrderProvisioningFinished), typeof(AccessRequested), typeof(StatementIssued), typeof(SupportCaseOpened),
+        typeof(OrderProvisioningFinished), typeof(AccessRequested), typeof(StatementIssued), typeof(SupportCaseOpened), typeof(SupportCaseUpdated),
     }.ToDictionary(t => t.Name);
 
     public static INotificationEvent? Deserialize(OutboxMessage message) =>

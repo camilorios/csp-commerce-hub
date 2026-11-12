@@ -16,6 +16,7 @@ Sin avisos, el flujo de aprobación se queda parado: nadie sabe que hay un pedid
    | `AccessRequested` | un usuario de un tenant cliente pide acceso | partner y Teams |
    | `StatementIssued` | se emite un estado de cuenta | administradores de la organización |
    | `SupportCaseOpened` | el chat de soporte abre un caso que el asistente no resolvió ([SUPPORT-01](SUPPORT.md)) | partner |
+   | `SupportCaseUpdated` | un agente responde al cliente (no las notas internas), o el caso se marca resuelto o se escala a L2/L3 ([SUPPORT-02](SUPPORT.md#aviso-al-cliente-support-02)) | solo quien abrió el caso; como máximo un aviso por caso cada `Support:CustomerNotices:MinInterval` (15 min) |
 
 2. **Entrega.** `NotificationOutboxWorker` revisa el outbox cada `Notifications:Worker:PollInterval` (15 s). Cada mensaje se reclama con una actualización condicional (`LockedUntilMs`), así que dos réplicas nunca lo envían a la vez. Si un canal falla, el mensaje se reintenta con backoff exponencial (`BaseRetryDelay` 30 s, duplicando hasta `MaxRetryDelay` 1 h) y queda en `Failed` tras `MaxAttempts` (8), con el error en `LastError`. Los canales que ya entregaron (`CompletedChannels`) no se repiten en los reintentos.
 3. **Plantillas** en español (`NotificationTemplates`), con enlaces al portal si `Notifications:PortalBaseUrl` está definido (Bicep lo fija a la URL del portal).
@@ -23,6 +24,7 @@ Sin avisos, el flujo de aprobación se queda parado: nadie sabe que hay un pedid
 ## Destinatarios
 
 - **Partner:** `Notifications:PartnerRecipients` (Bicep: `notificationsPartnerRecipients`, separados por comas).
+- **Casos de soporte (`SupportCaseUpdated`):** solo el cliente que abrió el caso, con el correo de su membresía (o, si no lo hay, el que quedó en el caso). Las conversaciones de soporte son personales: no se avisa a los administradores de la organización. El aviso no incluye el texto del agente ni notas internas; el evento lo encola el endpoint de la consola (no el *change tracker*) para poder limitarlo a uno por caso cada 15 minutos (`Support:CustomerNotices`). Con el correo apagado queda solo en el log.
 - **Clientes:** el correo con el que cada miembro inicia sesión (claim `email` o `preferred_username`), que `GET /api/v1/me` guarda en `OrganizationMembership.Email`; al aprobar una solicitud de acceso se copia su UPN. Un miembro sin dirección conocida no recibe correo.
 
 ## Canales

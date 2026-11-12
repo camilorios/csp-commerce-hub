@@ -134,7 +134,8 @@ public sealed class NotificationDispatcher(
 
     /// <summary>
     /// Partner events go to the configured partner mailboxes. Customer events go to the organization's administrators
-    /// (and the order's submitter), using the email each member last signed in with.
+    /// (and the order's submitter), using the email each member last signed in with; support case updates go only to the
+    /// customer who opened the case.
     /// </summary>
     private static async Task<IReadOnlyList<string>> RecipientsAsync(
         AppDbContext db, INotificationEvent evt, NotificationAudience audience, NotificationOptions o, CancellationToken ct)
@@ -143,6 +144,15 @@ public sealed class NotificationDispatcher(
         {
             return o.PartnerRecipients.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        if (evt is SupportCaseUpdated support)
+        {
+            // A support case is personal: only the customer who opened it, with the email they last signed in with
+            // (or, without membership email, the one the case recorded). Never the organization's administrators.
+            var email = await db.OrganizationMemberships.AsNoTracking()
+                .Where(m => m.OrganizationId == support.OrganizationId && m.UserObjectId == support.RequestedBy && m.Email != null)
+                .Select(m => m.Email).FirstOrDefaultAsync(ct) ?? support.RequestedByEmail;
+            return string.IsNullOrWhiteSpace(email) || !email.Contains('@') ? [] : [email.Trim()];
         }
         var (submitter, includeSubmitter) = evt switch
         {

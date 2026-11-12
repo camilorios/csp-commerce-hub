@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -223,6 +223,28 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     organizationQuotes: (organizationId: string) => request<QuoteRequest[]>("GET", `${org(organizationId)}/quote-requests`),
     quoteInbox: (status?: QuoteStatus) => request<QuoteRequest[]>("GET", `/api/v1/quote-requests${status ? `?status=${status}` : ""}`),
     setQuoteStatus: (id: string, status: QuoteStatus) => request<QuoteRequest>("POST", `/api/v1/quote-requests/${id}/status`, { status }),
+    // Support (SUPPORT-01): the customer's chat, and the partner's case desk.
+    supportChat: (organizationId: string) => request<SupportChat>("GET", `${org(organizationId)}/support/conversation`),
+    sendSupportMessage: (organizationId: string, text: string) => request<SupportChat>("POST", `${org(organizationId)}/support/messages`, { text }),
+    escalateSupportChat: (organizationId: string, reason: string | null) => request<SupportChat>("POST", `${org(organizationId)}/support/escalate`, { reason }),
+    closeSupportChat: (organizationId: string) => request<SupportChat>("POST", `${org(organizationId)}/support/close`),
+    supportSettings: () => request<SupportSettings>("GET", "/api/v1/support/settings"),
+    supportCases: (filter: { open?: boolean; status?: SupportCaseStatus; level?: SupportLevel } = {}) => {
+      const query = new URLSearchParams();
+      if (filter.open) query.set("open", "true");
+      if (filter.status) query.set("status", filter.status);
+      if (filter.level) query.set("level", filter.level);
+      const qs = query.toString();
+      return request<SupportCase[]>("GET", `/api/v1/support/cases${qs ? `?${qs}` : ""}`);
+    },
+    supportCase: (id: string) => request<SupportCaseDetail>("GET", `/api/v1/support/cases/${id}`),
+    replyToSupportCase: (id: string, text: string, internal: boolean) =>
+      request<SupportCaseDetail>("POST", `/api/v1/support/cases/${id}/reply`, { text, internal }),
+    assignSupportCase: (id: string) => request<SupportCaseDetail>("POST", `/api/v1/support/cases/${id}/assign`),
+    setSupportCaseStatus: (id: string, status: SupportCaseStatus) =>
+      request<SupportCaseDetail>("POST", `/api/v1/support/cases/${id}/status`, { status }),
+    escalateSupportCase: (id: string, level: SupportLevel, note: string) =>
+      request<SupportCaseDetail>("POST", `/api/v1/support/cases/${id}/escalate`, { level, note }),
     itemPrices: (itemId: string) => request<CustomerPriceRow[]>("GET", `/api/v1/marketplace/admin/items/${itemId}/prices`),
     belowCost: () => request<BelowCostPrice[]>("GET", "/api/v1/marketplace/admin/below-cost"),
     setCustomerPrice: (organizationId: string, itemId: string, price: {

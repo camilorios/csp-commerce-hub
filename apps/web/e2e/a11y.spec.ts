@@ -46,6 +46,7 @@ test("páginas del cliente", async ({ page }) => {
 const partnerPages = [
   "/portal/admin",
   "/portal/admin/approvals",
+  "/portal/admin/support",
   "/portal/admin/quotes",
   "/portal/admin/organizations",
   "/portal/admin/catalog",

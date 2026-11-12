@@ -164,7 +164,9 @@
     "syncDescription": "Sincronización con Microsoft",
     "billingDescription": "Conciliación, rentabilidad y estados de cuenta",
     "changes": "Registro de cambios",
-    "changesDescription": "Cambios de suscripciones de los clientes"
+    "changesDescription": "Cambios de suscripciones de los clientes",
+    "support": "Soporte",
+    "supportDescription": "Casos que el chat no resolvió"
   },
   "landing": {
     "title": "Tus licencias Microsoft, en autoservicio",
@@ -1476,5 +1478,128 @@
     "groupByOrder": "Agrupar por pedido",
     "orderGroup": "Pedido {order}",
     "showOrder": "Ver todos los pasos del pedido {order}"
+  },
+  "supportChat": {
+    "open": "Soporte",
+    "openUnread": "Soporte, tienes una respuesta nueva",
+    "title": "Soporte",
+    "subtitleAssistant": "Asistente de Microsoft 365 y Azure",
+    "subtitleAgent": "Caso {number} · {status}",
+    "minimize": "Minimizar el chat",
+    "newConversation": "Nueva conversación",
+    "confirmNew": "¿Terminar esta conversación y empezar una nueva? Si tienes un caso abierto se marcará como resuelto.",
+    "welcome": "Hola{name}. Pregúntame sobre tus licencias, la administración de tu tenant de Microsoft 365 o tus servicios de Azure.",
+    "welcomeNoAssistant": "Hola{name}. Cuéntanos qué necesitas y nuestro equipo de soporte te responde aquí mismo.",
+    "namePart": ", {name}",
+    "suggestionsLabel": "Preguntas frecuentes",
+    "suggestions": {
+      "licensing": "¿Qué diferencia hay entre Business Standard y Business Premium?",
+      "mailbox": "¿Cómo convierto un buzón de usuario en buzón compartido?",
+      "mfa": "¿Cómo exijo MFA a todos los usuarios con acceso condicional?",
+      "azure": "¿Cómo reduzco el costo de mis máquinas virtuales en Azure?"
+    },
+    "messages": "Conversación",
+    "author": {
+      "Customer": "Tú",
+      "Assistant": "Asistente",
+      "Agent": "Agente de soporte",
+      "System": "Aviso"
+    },
+    "thinking": "El asistente está revisando tu consulta…",
+    "sending": "Enviando…",
+    "placeholder": "Escribe tu consulta…",
+    "placeholderAgent": "Escribe a tu agente de soporte…",
+    "inputLabel": "Mensaje",
+    "send": "Enviar",
+    "talkToAgent": "Hablar con un agente",
+    "talkToAgentHint": "Abre un caso con nuestro equipo de soporte.",
+    "disclaimer": "Las respuestas las genera una IA. Verifica los pasos antes de aplicar cambios y no compartas contraseñas.",
+    "agentNotice": "Un agente de soporte Humano de TIGO atiende este caso. Te responde en este chat.",
+    "caseStatus": {
+      "New": "recibido",
+      "InProgress": "en atención",
+      "WaitingCustomer": "esperando tu respuesta",
+      "Resolved": "resuelto",
+      "Closed": "cerrado"
+    },
+    "tooLong": "El mensaje admite hasta {max} caracteres."
+  },
+  "supportDesk": {
+    "title": "Soporte",
+    "lead": "Casos que el asistente del chat no resolvió. Responde al cliente desde aquí y escala a los niveles especializados cuando haga falta.",
+    "assistantOn": "Asistente activo ({model})",
+    "assistantOff": "Asistente sin configurar: cada mensaje del chat abre un caso",
+    "itsmOn": "ITSM conectado: {name}",
+    "itsmOff": "Sin conector ITSM: el escalamiento a L2 y L3 solo queda registrado aquí",
+    "filter": "Casos",
+    "filters": {
+      "open": "Abiertos",
+      "l1": "Nivel 1",
+      "escalated": "Escalados",
+      "done": "Resueltos",
+      "all": "Todos"
+    },
+    "empty": "No hay casos en esta vista.",
+    "select": "Elige un caso para ver la conversación.",
+    "refresh": "Actualizar",
+    "requester": "Solicitante",
+    "product": "Producto",
+    "unclassified": "Sin clasificar",
+    "assignedTo": "Asignado a",
+    "unassigned": "Sin asignar",
+    "ticket": "Ticket",
+    "opened": "Abierto",
+    "lastActivity": "Última actividad",
+    "summary": "Resumen",
+    "conversation": "Conversación",
+    "internalNote": "Nota interna",
+    "level": {
+      "L1": "L1",
+      "L2": "L2",
+      "L3": "L3"
+    },
+    "status": {
+      "New": "Nuevo",
+      "InProgress": "En atención",
+      "WaitingCustomer": "Esperando al cliente",
+      "Resolved": "Resuelto",
+      "Closed": "Cerrado"
+    },
+    "severity": {
+      "Low": "Baja",
+      "Medium": "Media",
+      "High": "Alta",
+      "Critical": "Crítica"
+    },
+    "author": {
+      "Customer": "Cliente",
+      "Assistant": "Asistente",
+      "Agent": "Agente",
+      "System": "Sistema"
+    },
+    "replyLabel": "Respuesta",
+    "replyPlaceholder": "Escribe la respuesta para el cliente…",
+    "notePlaceholder": "Nota para tu equipo; el cliente no la ve…",
+    "asNote": "Nota interna (el cliente no la ve)",
+    "sendReply": "Responder al cliente",
+    "saveNote": "Guardar nota",
+    "take": "Tomar el caso",
+    "resolve": "Marcar resuelto",
+    "close": "Cerrar caso",
+    "reopen": "Reabrir",
+    "escalate": "Escalar a L2 o L3",
+    "escalateTitle": "Escalar el caso {number}",
+    "escalateLead": "Se envía el caso con la conversación completa al equipo especializado.",
+    "escalateNoItsm": "No hay conector ITSM configurado: el nivel queda registrado, pero no se crea ningún ticket.",
+    "escalateLevel": "Nivel",
+    "escalateLevelL2": "L2 · Especialista",
+    "escalateLevelL3": "L3 · Ingeniería o fabricante",
+    "escalateNote": "Motivo y lo que ya se intentó",
+    "escalateNoteHint": "Mínimo 10 caracteres.",
+    "escalateConfirm": "Escalar",
+    "replied": "Respuesta enviada al cliente.",
+    "noted": "Nota guardada.",
+    "escalated": "Caso escalado a {level}.",
+    "updated": "Caso actualizado."
   }
 }

@@ -118,7 +118,78 @@ param notificationsPartnerRecipients string = ''
 @secure()
 param notificationsTeamsWebhookUrl string = ''
 
+@description('Support chat (SUPPORT-01): where the assistant runs. Foundry = Claude deployed in a Microsoft Foundry resource; Anthropic = the Claude API directly.')
+@allowed(['Foundry', 'Anthropic'])
+param supportAssistantProvider string = 'Foundry'
+
+@description('Foundry: name of the Microsoft Foundry resource (subdomain of https://<name>.services.ai.azure.com) with the Claude deployment. Empty = no assistant, every chat message opens a case.')
+param supportAssistantFoundryResource string = ''
+
+@description('Foundry: key of the resource; empty = the API signs in with its managed identity, which needs the Azure AI User role on the resource. Anthropic: the Claude API key. Secret.')
+@secure()
+param supportAssistantApiKey string = ''
+
+@description('Foundry: name of the model deployment. Anthropic: model ID.')
+param supportAssistantModel string = 'claude-opus-5-5'
+
+@description('Send the organization\'s active subscriptions (product names and quantities) to the model so answers fit what the customer owns')
+param supportAssistantIncludeSubscriptions bool = false
+
+@description('ITSM connector for L2/L3 escalation: Webhook (any tool with inbound webhooks) or ServiceNow (Table API)')
+@allowed(['Webhook', 'ServiceNow'])
+param supportItsmProvider string = 'Webhook'
+
+@description('ITSM webhook URL, or the ServiceNow instance (https://acme.service-now.com). Empty = connector off.')
+param supportItsmUrl string = ''
+
+@description('Name of the ITSM tool shown in the console, e.g. "Jira Service Management"')
+param supportItsmDisplayName string = ''
+
+@description('Webhook: header that authenticates the call, e.g. Authorization')
+param supportItsmAuthHeaderName string = ''
+
+@description('Webhook: value of the authentication header. Secret.')
+@secure()
+param supportItsmAuthHeaderValue string = ''
+
+@description('Webhook: secret that signs the body (X-CSPCH-Signature: sha256=<hex HMAC>). Secret.')
+@secure()
+param supportItsmSigningSecret string = ''
+
+@description('ServiceNow: integration user')
+param supportItsmUsername string = ''
+
+@description('ServiceNow: password of the integration user. Secret.')
+@secure()
+param supportItsmPassword string = ''
+
+@description('Link to a ticket when the tool does not return one; {id} is replaced by the ticket ID')
+param supportItsmTicketUrlTemplate string = ''
+
 var prefix = 'cspch-${environment}'
+var supportAssistantHasKey = !empty(supportAssistantApiKey)
+var supportItsmEnabled = !empty(supportItsmUrl)
+var supportEnv = concat([
+  { name: 'Support__Assistant__Provider', value: supportAssistantProvider }
+  { name: 'Support__Assistant__FoundryResource', value: supportAssistantFoundryResource }
+  { name: 'Support__Assistant__Model', value: supportAssistantModel }
+  { name: 'Support__Assistant__IncludeSubscriptions', value: string(supportAssistantIncludeSubscriptions) }
+  { name: 'Support__Itsm__Enabled', value: string(supportItsmEnabled) }
+  { name: 'Support__Itsm__Provider', value: supportItsmProvider }
+  { name: 'Support__Itsm__Url', value: supportItsmUrl }
+  { name: 'Support__Itsm__DisplayName', value: supportItsmDisplayName }
+  { name: 'Support__Itsm__AuthHeaderName', value: supportItsmAuthHeaderName }
+  { name: 'Support__Itsm__Username', value: supportItsmUsername }
+  { name: 'Support__Itsm__TicketUrlTemplate', value: supportItsmTicketUrlTemplate }
+], supportAssistantHasKey ? [{ name: 'Support__Assistant__ApiKey', secretRef: 'support-assistant-api-key' }] : [],
+  !empty(supportItsmAuthHeaderValue) ? [{ name: 'Support__Itsm__AuthHeaderValue', secretRef: 'support-itsm-auth-header' }] : [],
+  !empty(supportItsmSigningSecret) ? [{ name: 'Support__Itsm__SigningSecret', secretRef: 'support-itsm-signing-secret' }] : [],
+  !empty(supportItsmPassword) ? [{ name: 'Support__Itsm__Password', secretRef: 'support-itsm-password' }] : [])
+var supportSecrets = concat(
+  supportAssistantHasKey ? [{ name: 'support-assistant-api-key', value: supportAssistantApiKey }] : [],
+  !empty(supportItsmAuthHeaderValue) ? [{ name: 'support-itsm-auth-header', value: supportItsmAuthHeaderValue }] : [],
+  !empty(supportItsmSigningSecret) ? [{ name: 'support-itsm-signing-secret', value: supportItsmSigningSecret }] : [],
+  !empty(supportItsmPassword) ? [{ name: 'support-itsm-password', value: supportItsmPassword }] : [])
 var pcAllowlist = empty(partnerCenterSubscriptionTenantIds) ? [] : split(partnerCenterSubscriptionTenantIds, ',')
 var pcWriteAllowlist = empty(partnerCenterWriteTenantIds) ? [] : split(partnerCenterWriteTenantIds, ',')
 var pcWriteAllowlistEnv = [for (tenantId, i) in pcWriteAllowlist: { name: 'PartnerCenter__Writes__TenantAllowlist__${i}', value: trim(tenantId) }]
@@ -382,7 +453,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           name: 'teams-webhook-url'
           value: notificationsTeamsWebhookUrl
         }
-      ] : [])
+      ] : [], supportSecrets)
     }
     template: {
       containers: [
@@ -415,7 +486,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Cors__AllowedOrigins__0', value: webUrl }
             { name: 'Notifications__PortalBaseUrl', value: webUrl }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
-          ], pcAllowlistEnv, pcWriteEnv, billingStatementEnv, notificationsEnv)
+          ], pcAllowlistEnv, pcWriteEnv, billingStatementEnv, notificationsEnv, supportEnv)
           probes: [
             {
               type: 'Liveness'

@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AnalysisModeSecurity>All</AnalysisModeSecurity></PropertyGroup><ItemGroup>
+  <PackageReference Include="Anthropic" Version="13.8.0" />
+  <PackageReference Include="Anthropic.Foundry" Version="1.0.0" />
   <PackageReference Include="Azure.Identity" Version="1.21.0" />
   <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
   <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />

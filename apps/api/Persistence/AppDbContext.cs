@@ -43,6 +43,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<UseCase> UseCases => Set<UseCase>();
     public DbSet<UseCaseTier> UseCaseTiers => Set<UseCaseTier>();
     public DbSet<UseCaseItem> UseCaseItems => Set<UseCaseItem>();
+    public DbSet<SupportConversation> SupportConversations => Set<SupportConversation>();
+    public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
+    public DbSet<SupportCase> SupportCases => Set<SupportCase>();
     public DbSet<CspCommerce.Api.Notifications.OutboxMessage> OutboxMessages => Set<CspCommerce.Api.Notifications.OutboxMessage>();
 
     /// <summary>The caller this context acts for; also stamped on PostgreSQL connections for Row-Level Security.</summary>
@@ -553,6 +556,59 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Ignore(x => x.IsLinked);
             b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        // Support (SUPPORT-01): a customer only sees their own conversations, and never the agents' internal notes.
+        modelBuilder.Entity<SupportConversation>(b =>
+        {
+            b.ToTable("support_conversations");
+            b.Property(x => x.UserName).HasMaxLength(200);
+            b.Property(x => x.UserEmail).HasMaxLength(256);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.OrganizationId, x.UserObjectId, x.Status });
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted && (CurrentUserIsPartnerStaff || x.UserObjectId == CurrentUserId));
+        });
+
+        modelBuilder.Entity<SupportMessage>(b =>
+        {
+            b.ToTable("support_messages");
+            b.Property(x => x.Body).HasMaxLength(SupportMessage.BodyMaxLength);
+            b.Property(x => x.AuthorName).HasMaxLength(200);
+            b.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.ConversationId, x.Sequence }).IsUnique();
+            b.HasOne<SupportConversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 (!x.IsInternal && SupportConversations.Any(c => c.Id == x.ConversationId && c.UserObjectId == CurrentUserId))));
+        });
+
+        modelBuilder.Entity<SupportCase>(b =>
+        {
+            b.ToTable("support_cases");
+            b.Property(x => x.Number).HasMaxLength(32);
+            b.Property(x => x.Subject).HasMaxLength(SupportCase.SubjectMaxLength);
+            b.Property(x => x.Summary).HasMaxLength(SupportCase.SummaryMaxLength);
+            b.Property(x => x.Product).HasMaxLength(64);
+            b.Property(x => x.Severity).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Level).HasConversion<string>().HasMaxLength(4);
+            b.Property(x => x.RequestedByName).HasMaxLength(200);
+            b.Property(x => x.RequestedByEmail).HasMaxLength(256);
+            b.Property(x => x.AssignedToName).HasMaxLength(200);
+            b.Property(x => x.ExternalSystem).HasMaxLength(64);
+            b.Property(x => x.ExternalTicketId).HasMaxLength(128);
+            b.Property(x => x.ExternalTicketUrl).HasMaxLength(500);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.Number).IsUnique();
+            b.HasIndex(x => x.ConversationId).IsUnique();
+            b.HasIndex(x => new { x.Status, x.Level });
+            b.HasOne<SupportConversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted && (CurrentUserIsPartnerStaff || x.RequestedBy == CurrentUserId));
         });
 
         modelBuilder.Entity<CspCommerce.Api.Notifications.OutboxMessage>(b =>

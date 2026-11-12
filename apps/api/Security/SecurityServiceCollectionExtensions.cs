@@ -86,6 +86,7 @@ public static class SecurityServiceCollectionExtensions
 
         var permitPerMinute = configuration.GetValue("RateLimiting:PermitPerMinute", 120);
         var accessRequestsPerHour = configuration.GetValue("RateLimiting:AccessRequestPerHour", 5);
+        var supportChatPerHour = configuration.GetValue("RateLimiting:SupportChatPerHour", 60);
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -93,6 +94,10 @@ public static class SecurityServiceCollectionExtensions
             o.AddPolicy(RateLimitPolicies.AccessRequest, ctx => RateLimitPartition.GetFixedWindowLimiter(
                 ctx.User.FindFirst(HttpCurrentUser.ObjectIdClaim)?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = accessRequestsPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+            // Every chat message may call the model: a per-user hourly cap on top of the global limit.
+            o.AddPolicy(RateLimitPolicies.SupportChat, ctx => RateLimitPartition.GetFixedWindowLimiter(
+                ctx.User.FindFirst(HttpCurrentUser.ObjectIdClaim)?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = supportChatPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
             {
                 // Partition by authenticated user, falling back to client IP.
@@ -116,4 +121,5 @@ public static class SecurityServiceCollectionExtensions
 public static class RateLimitPolicies
 {
     public const string AccessRequest = "access-request";
+    public const string SupportChat = "support-chat";
 }

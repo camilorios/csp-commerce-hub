@@ -21,7 +21,17 @@ Pestañas: **Inicio · Marketplace · Mis suscripciones · Pedidos · Facturaci�
 
 Flujo de una compra: carrito → envío → aprobación del administrador del cliente (si lo envió un Usuario) → revisión del partner → aprovisionamiento en Microsoft.
 
+### Chat de soporte
+
+En todas las pantallas del autoservicio hay un botón **Soporte** abajo a la derecha. Escribe tu consulta sobre licencias, la administración de tu tenant de Microsoft 365 o tus servicios de Azure y el asistente responde con los pasos y, cuando aplica, el enlace a la documentación de Microsoft. Las respuestas las genera una IA: revisa los pasos antes de aplicar cambios y no escribas contraseñas. El asistente solo atiende temas de Microsoft 365 y Azure, tiene un límite diario de consultas por usuario, y una conversación sin actividad durante 30 minutos se cierra sola.
+
+Si el asistente no lo resuelve, o prefieres a una persona, usa **Hablar con un agente**: se abre un caso con número `SUP-…` y el equipo de soporte te responde en ese mismo chat. El botón muestra un punto cuando hay una respuesta nueva. Con el ícono de reinicio empiezas una conversación nueva (un caso abierto se marca como resuelto).
+
 ## Consola del partner
+
+### Soporte
+
+En **Soporte** están los casos que el chat no resolvió. Abre un caso para ver el resumen y la conversación, responde al cliente (lo lee en su chat) o deja una **nota interna** que solo ve tu equipo. Usa **Tomar el caso** para asignártelo, **Escalar a L2 o L3** para enviarlo a la herramienta de tickets con el motivo, y **Marcar resuelto** al terminar. Las insignias de la parte superior indican si el asistente y el conector ITSM están configurados.
 
 Menú lateral: **Resumen · Aprobaciones · Clientes y accesos · Catálogo y precios · Partner Center · Facturación** (cada rol ve solo lo suyo).
 

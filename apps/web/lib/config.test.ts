@@ -66,7 +66,7 @@ describe("navigation and formatting", () => {
     expect(customerNavigation(finance)).toEqual([]);
     expect(partnerNavigation(finance).map((i) => i.href)).toEqual(["/portal/admin", "/portal/admin/billing"]);
     expect(partnerNavigation(operator).map((i) => i.href)).toEqual([
-      "/portal/admin", "/portal/admin/approvals", "/portal/admin/quotes", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/use-cases",
+      "/portal/admin", "/portal/admin/approvals", "/portal/admin/support", "/portal/admin/quotes", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/use-cases",
       "/portal/admin/sync",
       "/portal/admin/changes",
     ]);

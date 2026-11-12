@@ -101,6 +101,17 @@ export type QuoteRequest = S["QuoteRequestDto"];
 
 export type BelowCostPrice = S["BelowCostPriceDto"];
 
+// Support (SUPPORT-01): chat with the assistant, L1 cases and the ITSM connector.
+export type SupportChat = S["SupportChatDto"];
+export type SupportMessage = S["SupportMessageDto"];
+export type SupportMessageRole = S["SupportMessageRole"];
+export type SupportCase = S["SupportCaseDto"];
+export type SupportCaseDetail = S["SupportCaseDetailDto"];
+export type SupportCaseStatus = S["SupportCaseStatus"];
+export type SupportLevel = S["SupportLevel"];
+export type SupportSeverity = S["SupportSeverity"];
+export type SupportSettings = S["SupportSettingsDto"];
+
 export type CustomerPriceRow = S["CustomerPriceDto"];
 
 export interface UpsertCatalogItem {

@@ -15,6 +15,7 @@ Sin avisos, el flujo de aprobación se queda parado: nadie sabe que hay un pedid
    | `OrderProvisioningFinished` | termina el aprovisionamiento | éxito: cliente; error: partner y Teams |
    | `AccessRequested` | un usuario de un tenant cliente pide acceso | partner y Teams |
    | `StatementIssued` | se emite un estado de cuenta | administradores de la organización |
+   | `SupportCaseOpened` | el chat de soporte abre un caso que el asistente no resolvió ([SUPPORT-01](SUPPORT.md)) | partner |
 
 2. **Entrega.** `NotificationOutboxWorker` revisa el outbox cada `Notifications:Worker:PollInterval` (15 s). Cada mensaje se reclama con una actualización condicional (`LockedUntilMs`), así que dos réplicas nunca lo envían a la vez. Si un canal falla, el mensaje se reintenta con backoff exponencial (`BaseRetryDelay` 30 s, duplicando hasta `MaxRetryDelay` 1 h) y queda en `Failed` tras `MaxAttempts` (8), con el error en `LastError`. Los canales que ya entregaron (`CompletedChannels`) no se repiten en los reintentos.
 3. **Plantillas** en español (`NotificationTemplates`), con enlaces al portal si `Notifications:PortalBaseUrl` está definido (Bicep lo fija a la URL del portal).

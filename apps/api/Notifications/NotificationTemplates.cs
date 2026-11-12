@@ -76,6 +76,13 @@ public static class NotificationTemplates
                 [org, new("Estado de cuenta", e.StatementNumber), new("Total", Usd(e.TotalUsd))],
                 "Ver estados de cuenta", Link("/portal/statements")),
 
+            SupportCaseOpened e => new(NotificationAudience.Partner, nameof(SupportCaseOpened),
+                $"[{brand}] Nuevo caso de soporte {e.CaseNumber} de {organizationName}",
+                "Nuevo caso de soporte (L1)",
+                $"El chat de soporte no resolvió una solicitud de {organizationName} y abrió el caso {e.CaseNumber}: {e.Subject}",
+                [org, new("Caso", e.CaseNumber), new("Producto", e.Product ?? "Sin clasificar"), new("Severidad", e.Severity), new("Solicitante", e.RequestedByName ?? "Sin nombre")],
+                "Abrir caso", Link($"/portal/admin/support?case={e.CaseId}")),
+
             _ => throw new ArgumentOutOfRangeException(nameof(evt), evt.GetType().Name, "No template for this event."),
         };
     }

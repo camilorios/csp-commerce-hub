@@ -38,6 +38,9 @@ services:
       Authentication__EntraId__Audience: api://csp-commerce-hub-local
       Cors__AllowedOrigins__0: http://localhost:3000
       PartnerCenter__Enabled: "false"
+      # Support chat (SUPPORT-01): without a key the chat opens a case for every conversation.
+      Support__Assistant__FoundryResource: ${Support__Assistant__FoundryResource:-}
+      Support__Assistant__ApiKey: ${Support__Assistant__ApiKey:-}
     ports:
       - "5080:8080"
     depends_on:

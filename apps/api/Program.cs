@@ -10,6 +10,7 @@ using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Provisioning;
 using CspCommerce.Api.Security;
+using CspCommerce.Api.Support;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -46,6 +47,7 @@ builder.Services.AddMarketplace();
 builder.Services.AddProvisioning();
 builder.Services.AddBilling();
 builder.Services.AddNotifications();
+builder.Services.AddSupport();
 // Closes out work interrupted by a restart before any new work is accepted.
 builder.Services.AddSingleton<AppInstance>();
 builder.Services.AddHostedService<InstanceHeartbeatService>();
@@ -137,6 +139,7 @@ app.MapOrderEndpoints();
 app.MapSubscriptionChangeEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();
+app.MapSupportEndpoints();
 app.MapMeEndpoints();
 if (AuthModes.Resolve(app.Configuration, app.Environment) == AuthModes.Dev)
 {

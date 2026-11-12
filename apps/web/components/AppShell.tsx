@@ -10,6 +10,7 @@ import { useCartCount } from "../lib/queries";
 import { useLabels } from "../lib/i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Menu } from "./ui/Menu";
+import { SupportChat } from "./support/SupportChat";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 import { Wordmark } from "./Wordmark";
@@ -123,6 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : (
         <main id="main" className="content">{children}</main>
       )}
+      {!inConsole && current && <SupportChat />}
     </>
   );
 }

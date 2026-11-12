@@ -7,6 +7,8 @@ import type { Me } from "../lib/types";
 
 const state = vi.hoisted(() => ({ me: null as unknown as Me, path: "/portal", logoPath: null as string | null }));
 vi.mock("../lib/queries", () => ({ useCartCount: () => 0 }));
+// The floating chat has its own tests; here it would only add API calls.
+vi.mock("./support/SupportChat", () => ({ SupportChat: () => null }));
 vi.mock("../lib/session", () => ({
   useSession: () => ({ me: state.me, organizationId: state.me.organizations[0]?.id ?? null, setOrganizationId: () => {}, signOut: () => {} }),
 }));

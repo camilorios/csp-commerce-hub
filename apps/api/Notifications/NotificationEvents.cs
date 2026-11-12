@@ -62,6 +62,12 @@ public sealed record StatementIssued(Guid OrganizationId, Guid StatementId, stri
     Guid? INotificationEvent.OrganizationId => OrganizationId;
 }
 
+/// <summary>The support chat handed a request to the partner's first line (SUPPORT-01).</summary>
+public sealed record SupportCaseOpened(Guid OrganizationId, Guid CaseId, string CaseNumber, string Subject, string? Product, string Severity, string? RequestedByName) : INotificationEvent
+{
+    Guid? INotificationEvent.OrganizationId => OrganizationId;
+}
+
 public enum OutboxStatus
 {
     Pending,
@@ -117,7 +123,7 @@ public static class NotificationEventTypes
     private static readonly Dictionary<string, Type> Types = new[]
     {
         typeof(OrderNeedsCustomerApproval), typeof(OrderSubmitted), typeof(OrderApproved), typeof(OrderRejected),
-        typeof(OrderProvisioningFinished), typeof(AccessRequested), typeof(StatementIssued),
+        typeof(OrderProvisioningFinished), typeof(AccessRequested), typeof(StatementIssued), typeof(SupportCaseOpened),
     }.ToDictionary(t => t.Name);
 
     public static INotificationEvent? Deserialize(OutboxMessage message) =>
@@ -166,6 +172,11 @@ public static class NotificationEventTypes
                 var s = entry.Entity;
                 events.Add(new StatementIssued(s.OrganizationId, s.Id, s.Number, s.RevenueUsd));
             }
+        }
+        foreach (var entry in changes.Entries<SupportCase>().Where(e => e.State == EntityState.Added))
+        {
+            var c = entry.Entity;
+            events.Add(new SupportCaseOpened(c.OrganizationId, c.Id, c.Number, c.Subject, c.Product, c.Severity.ToString(), c.RequestedByName));
         }
         return events;
     }

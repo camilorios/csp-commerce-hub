@@ -79,6 +79,7 @@ test("el portal del cliente en inglés, con axe en cada pantalla", async ({ page
 const partnerPagesEn: [path: string, title: string][] = [
   ["/portal/admin", en.console.title],
   ["/portal/admin/approvals", en.approvals.title],
+  ["/portal/admin/support", en.supportDesk.title],
   ["/portal/admin/quotes", en.quotes.title],
   ["/portal/admin/organizations", en.organizations.title],
   ["/portal/admin/catalog", en.catalogAdmin.title],

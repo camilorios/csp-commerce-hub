@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { isPercentPlan } from "../../lib/managedServices";
 import { toneFor } from "../../lib/marketplace";
 import { useAddToCart } from "../../lib/queries";
 import type { Category } from "../../lib/types";
@@ -27,14 +28,19 @@ export function ProductCard({ group, cats, variant, comparing, onCompare }: {
   const index = cats.findIndex((c) => c.id === item.categoryId);
   const category = cats[index];
   const t = useTranslations("productCard");
+  const lines = useTranslations("managed.line");
   const labels = useLabels();
   const errorMessage = useErrorMessage();
+  const percentPlan = isPercentPlan(item);
 
   async function add() {
     if (qty === null) return;
     try {
-      await addToCart.mutateAsync({ itemId: item.id, quantity: qty });
-      toast({ ok: true, text: t("added", { quantity: qty, name: item.name, variant: labels.variant(item).toLowerCase() }), action: { href: "/portal/cart", label: t("viewCart") } });
+      await addToCart.mutateAsync({ itemId: item.id, quantity: percentPlan ? 1 : qty });
+      const text = percentPlan
+        ? t("planAdded", { name: item.name, line: lines(item.serviceLine ?? "Microsoft365") })
+        : t("added", { quantity: qty, name: item.name, variant: labels.variant(item).toLowerCase() });
+      toast({ ok: true, text, action: { href: "/portal/cart", label: t("viewCart") } });
     } catch (e) {
       toast({ ok: false, text: errorMessage(e) });
     }
@@ -63,6 +69,11 @@ export function ProductCard({ group, cats, variant, comparing, onCompare }: {
     >
       {item.isQuoteOnly ? (
         <QuoteButton subject={t("quoteSubject", { name: item.name })} source={`catalog:${item.sku}`} label={t("requestQuote")} />
+      ) : percentPlan ? (
+        // MANAGED-01: one plan per service line, bought once (no quantity); the amount comes in the statement of account.
+        <div className="buy">
+          <button className="primary" disabled={addToCart.isPending} onClick={add}>{addToCart.isPending ? t("adding") : t("addPlan")}</button>
+        </div>
       ) : (
         <div className="buy">
           <QuantityInput value={qty ?? item.minQuantity} min={item.minQuantity} max={item.maxQuantity} label={t("quantityOf", { name: item.name })} onChange={setQty} />
@@ -71,7 +82,7 @@ export function ProductCard({ group, cats, variant, comparing, onCompare }: {
           </button>
         </div>
       )}
-      {onCompare && variant !== "addon" && (
+      {onCompare && variant !== "addon" && !percentPlan && (
         <label className="check compare-check">
           <input type="checkbox" checked={!!comparing} onChange={onCompare} /> {t("compare")}
         </label>

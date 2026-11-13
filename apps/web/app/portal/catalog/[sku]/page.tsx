@@ -6,12 +6,13 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { QuoteButton } from "../../../../components/QuoteButton";
-import { Price } from "../../../../components/PlanCard";
+import { PercentPrice, Price } from "../../../../components/PlanCard";
 import { QuantityInput } from "../../../../components/ui/QuantityInput";
 import { useToast } from "../../../../components/ui/Toast";
 import { useErrorMessage, useFormat, useLabels } from "../../../../lib/i18n";
 import { useAddToCart, useCatalog, useCategories } from "../../../../lib/queries";
 import { useSession } from "../../../../lib/session";
+import { isPercentPlan, percentText } from "../../../../lib/managedServices";
 import { groupVariants, monthlyEquivalent, savingsPercent } from "../../../../lib/variants";
 
 /**
@@ -33,6 +34,8 @@ export default function ProductPage() {
   const format = useFormat();
   const labels = useLabels();
   const errorMessage = useErrorMessage();
+  const lines = useTranslations("managed.line");
+  const managed = useTranslations("managed");
 
   if (!organizationId) return <p className="alert" role="alert">{common("selectOrganization")}</p>;
   if (catalog.loading) return <div className="skeleton skeleton-title" role="status" aria-label={common("loadingShort")} />;
@@ -55,6 +58,51 @@ export default function ProductPage() {
     } catch (e) {
       toast({ ok: false, text: errorMessage(e) });
     }
+  }
+
+  // MANAGED-01: a managed-services plan is a percentage of the monthly statement of one service line, bought once.
+  if (isPercentPlan(item) && item.serviceLine) {
+    const line = item.serviceLine;
+    const base = item.percentBase ?? line;
+    return (
+      <article className="product-detail">
+        <Link href="/portal/catalog" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> {t("marketplace")}</Link>
+        <div className="product-detail-grid">
+          <div>
+            <p className="eyebrow">{managed("eyebrow", { line: lines(line) })}</p>
+            <h1>{item.name}</h1>
+            {item.bestFor && <p className="lead">{t("bestFor", { value: item.bestFor })}</p>}
+            {item.description && <p>{item.description}</p>}
+            {item.highlights.length > 0 && (
+              <>
+                <h2>{t("includes")}</h2>
+                <ul className="highlights">{item.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
+              </>
+            )}
+            <h2>{managed("howTitle")}</h2>
+            <ul className="terms-list">
+              <li>{managed("howPercent", { percent: percentText(item.percentOfStatement!), line: lines(base) })}</li>
+              <li>{managed("howFrequency")}</li>
+              <li>{managed("howOnePerLine", { line: lines(line) })}</li>
+            </ul>
+          </div>
+          <aside className="card buy-box">
+            <PercentPrice percent={item.percentOfStatement!} line={base} />
+            <p className="muted small">{managed("calculated")}</p>
+            <button className="primary block" disabled={addToCart.isPending} onClick={async () => {
+              try {
+                await addToCart.mutateAsync({ itemId: item.id, quantity: 1 });
+                toast({ ok: true, text: card("planAdded", { name: item.name, line: lines(line) }), action: { href: "/portal/cart", label: card("viewCart") } });
+              } catch (e) {
+                toast({ ok: false, text: errorMessage(e) });
+              }
+            }}>
+              {addToCart.isPending ? card("adding") : t("addToCart")}
+            </button>
+          </aside>
+        </div>
+      </article>
+    );
   }
 
   return (

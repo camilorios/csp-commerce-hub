@@ -13,7 +13,9 @@ public sealed record CreateCategoryRequest(string? Name, string? Slug, int SortO
 public sealed record CatalogItemDto(
     Guid Id, string Sku, string Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration,
     string? BillingCycle, int MinQuantity, int MaxQuantity, PriceQuote? Price, string? Badge, string? BestFor,
-    IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly, string ProductKey);
+    IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly, string ProductKey,
+    CatalogPricingModel PricingModel = CatalogPricingModel.PerUnit, ManagedServiceLine? ServiceLine = null, decimal? PercentOfStatement = null,
+    ManagedServiceLine? PercentBase = null);
 
 /// <summary>Partner staff view, including cost, margin, publication state and Partner Center mapping.</summary>
 public sealed record CatalogItemAdminDto(
@@ -21,7 +23,9 @@ public sealed record CatalogItemAdminDto(
     string? BillingCycle, int MinQuantity, int MaxQuantity, decimal CostUsd, decimal DefaultMarginPercent, bool IsPublished,
     string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid ConcurrencyStamp,
     PriceQuote ListPrice, decimal? FixedListPriceUsd, bool PublishToAllCustomers, IReadOnlyList<AudienceMemberDto> Audience,
-    string? Badge, string? BestFor, IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly);
+    string? Badge, string? BestFor, IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly,
+    CatalogPricingModel PricingModel = CatalogPricingModel.PerUnit, ManagedServiceLine? ServiceLine = null, decimal? PercentOfStatement = null,
+    ManagedServiceLine? PercentBase = null);
 
 public sealed record UpsertCatalogItemRequest(
     string? Sku, string? Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration, string? BillingCycle,
@@ -29,7 +33,9 @@ public sealed record UpsertCatalogItemRequest(
     string? PartnerCenterProductId, string? PartnerCenterSkuId, string? PartnerCenterAvailabilityId, Guid? ConcurrencyStamp,
     decimal? FixedListPriceUsd = null, bool? PublishToAllCustomers = null, string? Badge = null, string? BestFor = null,
     IReadOnlyList<string>? Highlights = null, bool IsFeatured = false, IReadOnlyList<Guid>? AudienceOrganizationIds = null,
-    bool IsQuoteOnly = false, bool AllowBelowCost = false, string? Justification = null);
+    bool IsQuoteOnly = false, bool AllowBelowCost = false, string? Justification = null,
+    CatalogPricingModel PricingModel = CatalogPricingModel.PerUnit, ManagedServiceLine? ServiceLine = null, decimal? PercentOfStatement = null,
+    ManagedServiceLine? PercentBase = null);
 
 public sealed record AudienceMemberDto(Guid OrganizationId, string Name);
 
@@ -49,6 +55,9 @@ public static class CatalogEndpoints
 {
     public const decimal MaxMarginPercent = 300m;
     public const int MaxHighlights = 10;
+
+    /// <summary>MANAGED-01: highest percentage of the statement a managed-services plan may charge.</summary>
+    public const decimal MaxStatementPercent = 100m;
 
     public static IServiceCollection AddMarketplace(this IServiceCollection services)
     {
@@ -143,9 +152,11 @@ public static class CatalogEndpoints
         var prices = await pricing.CustomerPricesAsync(organizationId, ct);
         var rate = await pricing.CurrentLocalRateAsync(ct);
 
+        // MANAGED-01: a percentage plan has no fixed price (null); the portal shows its percentage of the statement instead.
         var dtos = items.Select(i => new CatalogItemDto(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration,
-            i.BillingCycle, i.MinQuantity, i.MaxQuantity, Pricing.Quote(i, prices.GetValueOrDefault(i.Id), rate), i.Badge, i.BestFor,
-            i.Highlights, i.IsFeatured, i.IsQuoteOnly, ProductKey(i))).ToList();
+            i.BillingCycle, i.MinQuantity, i.MaxQuantity, i.IsPercentPriced ? null : Pricing.Quote(i, prices.GetValueOrDefault(i.Id), rate),
+            i.Badge, i.BestFor, i.Highlights, i.IsFeatured, i.IsQuoteOnly, ProductKey(i), i.PricingModel, i.ServiceLine,
+            i.IsPercentPriced ? i.PercentOfStatement : null, i.IsPercentPriced ? i.EffectivePercentBase : null)).ToList();
         return Results.Ok(new PagedResult<CatalogItemDto>(dtos, page, pageSize, total));
     }
 
@@ -163,7 +174,8 @@ public static class CatalogEndpoints
         new(i.Id, i.Sku, i.Name, i.Description, i.CategoryId, i.Kind, i.TermDuration, i.BillingCycle, i.MinQuantity, i.MaxQuantity,
             i.CostUsd, i.DefaultMarginPercent, i.IsPublished, i.PartnerCenterProductId, i.PartnerCenterSkuId,
             i.PartnerCenterAvailabilityId, i.ConcurrencyStamp, Pricing.Quote(i, null, rate), i.FixedListPriceUsd,
-            i.PublishToAllCustomers, audience, i.Badge, i.BestFor, i.Highlights, i.IsFeatured, i.IsQuoteOnly);
+            i.PublishToAllCustomers, audience, i.Badge, i.BestFor, i.Highlights, i.IsFeatured, i.IsQuoteOnly, i.PricingModel, i.ServiceLine,
+            i.PercentOfStatement, i.PercentBase);
 
     private static async Task<List<AudienceMemberDto>> AudienceAsync(AppDbContext db, Guid itemId, CancellationToken ct) =>
         (await db.CatalogItemAudiences.AsNoTracking().Where(a => a.CatalogItemId == itemId)
@@ -260,6 +272,38 @@ public static class CatalogEndpoints
         {
             errors["isQuoteOnly"] = ["Only managed services can be priced on request."];
         }
+        // MANAGED-01: managed-services plans belong to one service line; a percentage plan is priced on the monthly statement.
+        if (r.ServiceLine is not null && r.Kind != CatalogItemKind.ManagedService)
+        {
+            errors["serviceLine"] = ["Only managed services have a service line."];
+        }
+        if (r.PricingModel == CatalogPricingModel.PercentOfStatement)
+        {
+            if (r.Kind != CatalogItemKind.ManagedService)
+            {
+                errors["pricingModel"] = ["Only managed services can be priced as a percentage of the statement."];
+            }
+            if (r.ServiceLine is null)
+            {
+                errors["serviceLine"] = ["Choose the service line (Microsoft365 or Azure) of a percentage plan."];
+            }
+            if (r.PercentOfStatement is not (> 0 and <= MaxStatementPercent))
+            {
+                errors["percentOfStatement"] = [$"The percentage must be greater than 0 and at most {MaxStatementPercent}."];
+            }
+            if (r.FixedListPriceUsd is not null || r.IsQuoteOnly)
+            {
+                errors["fixedListPriceUsd"] = ["A percentage plan has no fixed price and is not priced on request."];
+            }
+            if (r.MinQuantity != 1 || r.MaxQuantity != 1)
+            {
+                errors["quantity"] = ["A percentage plan is bought once: MinQuantity and MaxQuantity must be 1."];
+            }
+        }
+        else if (r.PercentOfStatement is not null || r.PercentBase is not null)
+        {
+            errors["percentOfStatement"] = ["Only percentage plans have a percentage and a base."];
+        }
         return errors;
     }
 
@@ -287,6 +331,10 @@ public static class CatalogEndpoints
         item.Highlights = r.Highlights?.Select(h => h.Trim()).ToList() ?? item.Highlights;
         item.IsFeatured = r.IsFeatured;
         item.IsQuoteOnly = r.IsQuoteOnly;
+        item.PricingModel = r.PricingModel;
+        item.ServiceLine = r.Kind == CatalogItemKind.ManagedService ? r.ServiceLine : null;
+        item.PercentOfStatement = r.PricingModel == CatalogPricingModel.PercentOfStatement ? r.PercentOfStatement : null;
+        item.PercentBase = r.PricingModel == CatalogPricingModel.PercentOfStatement ? r.PercentBase : null;
         item.BelowCostJustification = r.FixedListPriceUsd < r.CostUsd ? r.Justification?.Trim() : null;
     }
 
@@ -393,14 +441,14 @@ public static class CatalogEndpoints
     {
         var items = await db.CatalogItems.AsNoTracking().ToDictionaryAsync(i => i.Id, ct);
         var result = items.Values
-            .Where(i => Pricing.UnitPriceUsd(i, null) < i.CostUsd)
+            .Where(i => !i.IsPercentPriced && Pricing.UnitPriceUsd(i, null) < i.CostUsd)
             .Select(i => new BelowCostPriceDto(i.Id, i.Name, i.CostUsd, Pricing.UnitPriceUsd(i, null), null, null, i.BelowCostJustification))
             .ToList();
         var customerPrices = await db.CustomerPrices.AsNoTracking()
             .Join(db.Organizations.AsNoTracking(), p => p.OrganizationId, o => o.Id, (p, o) => new { p, o.Name })
             .ToListAsync(ct);
         result.AddRange(customerPrices
-            .Where(x => items.ContainsKey(x.p.CatalogItemId) && Pricing.UnitPriceUsd(items[x.p.CatalogItemId], x.p) < items[x.p.CatalogItemId].CostUsd)
+            .Where(x => items.ContainsKey(x.p.CatalogItemId) && !items[x.p.CatalogItemId].IsPercentPriced && Pricing.UnitPriceUsd(items[x.p.CatalogItemId], x.p) < items[x.p.CatalogItemId].CostUsd)
             .Select(x =>
             {
                 var item = items[x.p.CatalogItemId];
@@ -424,6 +472,13 @@ public static class CatalogEndpoints
         if (item is null || !await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
         {
             return Results.NotFound();
+        }
+        if (item.IsPercentPriced)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["price"] = ["A percentage plan has no unit price to override; it is calculated on the monthly statement of account."],
+            });
         }
 
         var candidate = new CustomerPrice { MarginPercent = request.MarginPercent, FixedUnitPriceUsd = request.FixedUnitPriceUsd };

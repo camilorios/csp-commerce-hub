@@ -11,7 +11,9 @@ namespace CspCommerce.Api.Marketplace;
 
 public sealed record OrderLineDto(
     Guid Id, OrderLineKind Kind, Guid CatalogItemId, Guid? TargetSubscriptionId, int Quantity, int? PreviousQuantity,
-    decimal UnitPriceUsd, decimal LineTotalUsd, string? ItemName, string? Sku, string? TermDuration, string? BillingCycle);
+    decimal UnitPriceUsd, decimal LineTotalUsd, string? ItemName, string? Sku, string? TermDuration, string? BillingCycle,
+    // MANAGED-01: a percentage plan's rate and base; its amount is calculated in the monthly statement of account.
+    decimal? PercentOfStatement = null, ManagedServiceLine? PercentBase = null, ManagedServiceLine? ServiceLine = null);
 
 /// <summary>A page of orders and the cursor of the next page (null on the last page).</summary>
 public sealed record OrderPage(IReadOnlyList<OrderDto> Items, string? NextCursor);
@@ -102,7 +104,8 @@ public static class OrderEndpoints
     internal static OrderDto ToDto(Order o)
     {
         var lines = o.Lines.Where(l => !l.IsDeleted).ToList();
-        var byCycle = lines.GroupBy(l => BillingCycles.Normalize(l.BillingCycle))
+        // MANAGED-01: percentage plans have no amount until the statement is generated, so they are not in the cycle totals.
+        var byCycle = lines.Where(l => l.PercentOfStatement is null).GroupBy(l => BillingCycles.Normalize(l.BillingCycle))
             .Select(g => new CycleTotalDto(g.Key, g.Sum(l => l.LineTotalUsd)))
             .OrderBy(t => BillingCycles.Months(t.BillingCycle) ?? int.MaxValue).ToList();
         // A monthly equivalent is labelled as an estimate in the portal; one-time charges are excluded.
@@ -112,7 +115,7 @@ public static class OrderEndpoints
             o.Id, o.OrganizationId, o.Number, o.Status,
             lines.OrderBy(l => l.CreatedAt).Select(l => new OrderLineDto(
                 l.Id, l.Kind, l.CatalogItemId, l.TargetSubscriptionId, l.Quantity, l.PreviousQuantity, l.UnitPriceUsd, l.LineTotalUsd,
-                l.ItemName, l.Sku, l.TermDuration, l.BillingCycle)).ToList(),
+                l.ItemName, l.Sku, l.TermDuration, l.BillingCycle, l.PercentOfStatement, l.PercentBase, l.ServiceLine)).ToList(),
             o.TotalUsd, o.LocalCurrency, o.TotalLocal, o.ExchangeRateUsed, o.ExchangeRateDate, o.CreatedAt, o.CreatedBy, o.SubmittedAt, o.SubmittedBy,
             o.CustomerApprovedBy, o.PartnerReviewedBy, o.RejectionReason, o.ConcurrencyStamp, byCycle, monthly,
             o.CustomerApprovedAt, o.PartnerReviewedAt, o.PurchaseTermsAcceptedAt, o.PurchaseTermsAcceptedBy, o.PurchaseTermsVersion,
@@ -301,6 +304,15 @@ public static class OrderEndpoints
                 line.LineTotalUsd = line.UnitPriceUsd * (line.Quantity - (line.PreviousQuantity ?? 0));
             }
             order.TotalUsd = lines.Sum(l => l.LineTotalUsd);
+            // MANAGED-01: re-check one plan per service line at submission (another order may have taken it meanwhile).
+            foreach (var managed in lines.Where(l => l.Kind == OrderLineKind.NewSubscription && l.ServiceLine is not null))
+            {
+                if (await ManagedServicePlans.LineConflictAsync(db, organizationId, order.Id, managed.Id, managed.ServiceLine!.Value, ct) is { } taken)
+                {
+                    db.ChangeTracker.Clear();
+                    return Conflict(taken, ManagedServicePlans.LineTakenCode(managed.ServiceLine.Value));
+                }
+            }
             var rate = await pricing.CurrentLocalRateAsync(ct);
             order.ExchangeRateUsed = rate?.Rate;
             order.ExchangeRateDate = rate?.EffectiveDate;

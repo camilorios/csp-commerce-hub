@@ -459,6 +459,18 @@ public sealed class BillingService(
                     statement.Lines.Add(line);
                 }
             }
+            // MANAGED-01: one line per active managed-services plan, a percentage of this statement's license or Azure charges.
+            var asOf = invoice.BillingPeriodEnd ?? group.Max(l => l.ChargeEndDate) ?? clock.GetUtcNow();
+            var plans = await ManagedServicePlans.ActiveAsync(db, group.Key, asOf, ct);
+            foreach (var managed in ManagedServicePlans.BuildStatementLines(plans, statement.Lines, statement.Currency))
+            {
+                managed.StatementId = statement.Id;
+                db.StatementLines.Add(managed);
+                if (!statement.Lines.Contains(managed))
+                {
+                    statement.Lines.Add(managed);
+                }
+            }
             statement.UnmappedLineCount = unmapped;
             statement.BasisIngestedAt = invoice.IngestedAt;
             statement.RecalculateTotals();

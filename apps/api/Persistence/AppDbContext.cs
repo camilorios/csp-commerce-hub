@@ -179,6 +179,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.DefaultMarginPercent).HasPrecision(9, 4);
             b.Property(x => x.FixedListPriceUsd).HasPrecision(18, 4);
             b.Ignore(x => x.IsPartnerService);
+            b.Ignore(x => x.IsPercentPriced);
+            b.Ignore(x => x.EffectivePercentBase);
+            b.Property(x => x.PricingModel).HasConversion<string>().HasMaxLength(24);
+            b.Property(x => x.ServiceLine).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.PercentOfStatement).HasPrecision(9, 4);
+            b.Property(x => x.PercentBase).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.Badge).HasMaxLength(30);
             b.Property(x => x.BelowCostJustification).HasMaxLength(500);
             b.Property(x => x.BestFor).HasMaxLength(200);
@@ -317,6 +323,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Sku).HasMaxLength(64);
             b.Property(x => x.TermDuration).HasMaxLength(16);
             b.Property(x => x.BillingCycle).HasMaxLength(16);
+            b.Property(x => x.PercentOfStatement).HasPrecision(9, 4);
+            b.Property(x => x.PercentBase).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ServiceLine).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<CustomerSubscription>().WithMany().HasForeignKey(x => x.TargetSubscriptionId).OnDelete(DeleteBehavior.Restrict);

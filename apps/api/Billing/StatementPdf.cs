@@ -67,12 +67,14 @@ public sealed record StatementPdfSection(StatementLineCategory Category, string 
 public sealed record StatementPdfModel(
     string Number, StatementStatus Status, string CustomerName, DateTimeOffset? PeriodStart, DateTimeOffset? PeriodEnd,
     decimal Licenses, decimal AzureConsumption, decimal Adjustments, decimal Total,
-    IReadOnlyList<StatementPdfSection> Sections)
+    IReadOnlyList<StatementPdfSection> Sections, decimal ManagedServices = 0)
 {
     private static readonly (StatementLineCategory Category, string Title, string Hint)[] SectionInfo =
     [
         (StatementLineCategory.License, "Licencias", "Microsoft 365 y otras suscripciones por licencia, incluidos prorrateos de altas, bajas y cambios."),
         (StatementLineCategory.AzureConsumption, "Consumo de Azure", "Uso del mes por suscripción de Azure (incluye reservas y planes de ahorro)."),
+        (StatementLineCategory.ManagedService, "Servicios administrados",
+            "Tu plan de servicios administrados: un porcentaje de lo facturado en este estado de cuenta por Microsoft 365 o por Azure."),
         (StatementLineCategory.Adjustment, "Otros cargos y ajustes", "Servicios y ajustes de tu proveedor."),
     ];
 
@@ -88,7 +90,7 @@ public sealed record StatementPdfModel(
             .ToList();
         return new(statement.Number, statement.Status, customerName, charges.Min(l => l.ChargeStartDate), charges.Max(l => l.ChargeEndDate),
             Sum(StatementLineCategory.License), Sum(StatementLineCategory.AzureConsumption), Sum(StatementLineCategory.Adjustment),
-            statement.RevenueUsd, sections);
+            statement.RevenueUsd, sections, Sum(StatementLineCategory.ManagedService));
     }
 
     /// <summary>
@@ -104,13 +106,13 @@ public sealed record StatementPdfModel(
             var product = l.Description.Split(" · ")[0];
             var key = category switch
             {
-                StatementLineCategory.Adjustment => l.Id.ToString(),
+                StatementLineCategory.Adjustment or StatementLineCategory.ManagedService => l.Id.ToString(),
                 StatementLineCategory.AzureConsumption => $"{product}|{l.SubscriptionId}",
                 _ => product,
             };
             if (!rows.TryGetValue(key, out var row))
             {
-                row = new StatementPdfRow(category == StatementLineCategory.Adjustment ? l.Description : product,
+                row = new StatementPdfRow(category is StatementLineCategory.Adjustment or StatementLineCategory.ManagedService ? l.Description : product,
                     category == StatementLineCategory.AzureConsumption ? l.SubscriptionId : null, 0, 0, l.ChargeStartDate, l.ChargeEndDate);
                 order.Add(key);
             }
@@ -310,6 +312,10 @@ public sealed class StatementPdfRenderer
         }
         Add("Licencias", model.Licenses);
         Add("Consumo de Azure", model.AzureConsumption);
+        if (model.ManagedServices != 0)
+        {
+            Add("Servicios administrados", model.ManagedServices);
+        }
         if (model.Adjustments != 0)
         {
             Add("Otros cargos y ajustes", model.Adjustments);

@@ -138,6 +138,12 @@ export interface UpsertCatalogItem {
   highlights?: string[];
   isFeatured?: boolean;
   isQuoteOnly?: boolean;
+  /** MANAGED-01: per unit, or a percentage of the monthly statement of account (managed services only). */
+  pricingModel?: S["CatalogPricingModel"];
+  serviceLine?: S["ManagedServiceLine"];
+  percentOfStatement?: number | null;
+  /** Base of the percentage; null means the plan's own service line. */
+  percentBase?: S["ManagedServiceLine"];
   /** Required (PlatformAdmin only, with a justification) when the fixed list price is below cost. */
   allowBelowCost?: boolean;
   justification?: string | null;

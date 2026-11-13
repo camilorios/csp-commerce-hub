@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useLabels } from "../lib/i18n";
+import { percentText, type ServiceLine } from "../lib/managedServices";
 import { splitPrice } from "../lib/marketplace";
 import type { CatalogItemKind, Merchandising } from "../lib/types";
 
@@ -14,6 +15,26 @@ export interface PlanCardData extends Merchandising {
   termDuration: string | null;
   billingCycle: string | null;
   priceUsd: number | null;
+  /** MANAGED-01: a percentage plan's rate and base (null for per-unit items). */
+  percentOfStatement?: number | null;
+  percentBase?: ServiceLine | null;
+}
+
+/**
+ * MANAGED-01: "10% de tu estado de cuenta mensual de Microsoft 365" instead of a fixed price; the amount is calculated in
+ * the statement of account.
+ */
+export function PercentPrice({ percent, line }: { percent: number; line: ServiceLine }) {
+  const t = useTranslations("price");
+  const lines = useTranslations("managed.line");
+  const value = percentText(percent);
+  return (
+    <p className="plan-price percent-price">
+      <span className="sr-only">{t("percentSpoken", { percent: value, line: lines(line) })}</span>
+      <span aria-hidden="true"><strong>{value}</strong><sup>%</sup></span>
+      <span className="muted small" aria-hidden="true">{t("percentOf", { line: lines(line) })}</span>
+    </p>
+  );
 }
 
 export function Price({ usd, unit, quoteOnly = false }: { usd: number | null; unit: string; quoteOnly?: boolean }) {
@@ -43,6 +64,8 @@ export function PlanCard({ data, categoryName, tone, variant = "plan", href, ext
   const t = useTranslations("price");
   const labels = useLabels();
   const unit = data.kind === "ManagedService" ? t("perUserMonth") : labels.priceUnit(data);
+  const percent = typeof data.percentOfStatement === "number" && data.percentBase ? { percent: data.percentOfStatement, line: data.percentBase } : null;
+  const price = percent ? <PercentPrice {...percent} /> : <Price usd={data.priceUsd} unit={unit} quoteOnly={data.isQuoteOnly} />;
   return (
     <article className={`plan-card ${variant} ${tone}`}>
       <div className="plan-tags">
@@ -51,7 +74,7 @@ export function PlanCard({ data, categoryName, tone, variant = "plan", href, ext
         {data.badge && <span className="ribbon">{data.badge}</span>}
       </div>
       <h3>{href ? <Link href={href} className="plan-link">{data.name}</Link> : data.name}</h3>
-      {variant === "featured" && <Price usd={data.priceUsd} unit={unit} quoteOnly={data.isQuoteOnly} />}
+      {variant === "featured" && price}
       {(variant === "featured" || data.kind === "ManagedService") && data.bestFor && <p className="best-for"><span className="eyebrow">{t("bestFor")}</span>{data.bestFor}</p>}
       {variant !== "addon" && data.highlights.length > 0 && (
         <ul className="highlights">
@@ -60,8 +83,9 @@ export function PlanCard({ data, categoryName, tone, variant = "plan", href, ext
       )}
       {variant === "plan" && data.highlights.length === 0 && data.description && <p className="product-desc">{data.description}</p>}
       {data.kind !== "ManagedService" && <p className="muted small">{labels.commitment(data.termDuration)}</p>}
+      {percent && <p className="muted small">{t("billingFrequency")} · {t("calculatedOnStatement")}</p>}
       <div className="plan-bottom">
-        {variant !== "featured" && <Price usd={data.priceUsd} unit={unit} quoteOnly={data.isQuoteOnly} />}
+        {variant !== "featured" && price}
         {extra}
         {children}
       </div>

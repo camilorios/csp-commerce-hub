@@ -97,6 +97,7 @@ ingreso_línea = costo_línea_Microsoft × (precio_unitario_cliente / precio_uni
 - La proración, los créditos (`cancelImmediate`, reembolsos) y los ajustes de Microsoft se **heredan** del subtotal. Un crédito genera un ingreso negativo proporcional.
 - Sin mapeo en el catálogo, o si el precio efectivo de Microsoft es 0 (p. ej. consumo de Azure), se aplica `Billing:FallbackMarginPercent` (por defecto 0 %). La línea queda marcada como "sin mapeo".
 - Las líneas de clientes que no tienen organización sincronizada **no se facturan**: aparecen en "clientes sin organización".
+- **Servicios administrados (MANAGED-01)**: cada plan activo del cliente (Business 10 %, Enterprise 15 %, VIP 25 %; uno por línea de servicio) agrega una línea «Servicios administrados» = `redondear(% × subtotal de su base, 2)`: Microsoft 365 sobre los cargos de **Licencias** y Azure sobre los de **Consumo de Azure**, antes de impuestos y sin ajustes manuales. Base 0 o negativa: no se agrega línea. Costo 0 (servicio propio). Se recalcula al regenerar el borrador. Detalle en [MARKETPLACE.md](MARKETPLACE.md#servicios-administrados-managed-01).
 
 ## Estados de cuenta
 

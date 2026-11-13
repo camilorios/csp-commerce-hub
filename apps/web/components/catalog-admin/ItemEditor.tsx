@@ -11,6 +11,7 @@ import { toneFor } from "../../lib/marketplace";
 import { useSession } from "../../lib/session";
 import type { CatalogItemAdmin, Category, OrganizationSummary } from "../../lib/types";
 import { useLoader } from "../../lib/useLoader";
+import { serviceLines, type ServiceLine } from "../../lib/managedServices";
 
 
 export function ItemEditor({ item, categories, onClose, onSaved }: {
@@ -32,8 +33,13 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
     fixedPrice: item.fixedListPriceUsd !== null ? String(item.fixedListPriceUsd) : "",
     isPublished: item.isPublished,
     publishToAll: item.publishToAllCustomers,
+    // MANAGED-01: managed services can be priced as a percentage of the monthly statement of one service line.
+    percentPricing: item.pricingModel === "PercentOfStatement",
+    serviceLine: (item.serviceLine ?? "Microsoft365") as ServiceLine,
+    percent: item.percentOfStatement != null ? String(item.percentOfStatement) : "10",
   });
   const isService = item.kind === "ManagedService";
+  const percentPricing = isService && form.percentPricing;
 
   const { me } = useSession();
   const isPlatformAdmin = me.partnerRoles.includes("PlatformAdmin");
@@ -46,6 +52,7 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const t = useTranslations("itemEditor");
   const card = useTranslations("productCard");
+  const lineNames = useTranslations("managed.line");
   const format = useFormat();
   const errorMessage = useErrorMessage();
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -71,12 +78,16 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
         categoryId: form.categoryId,
         costUsd: cost,
         defaultMarginPercent: Number(form.marginPercent) || 0,
-        fixedListPriceUsd: fixed,
+        fixedListPriceUsd: percentPricing ? null : fixed,
         badge: form.badge.trim() || null,
         bestFor: form.bestFor.trim() || null,
         highlights,
         isFeatured: form.isFeatured,
-        isQuoteOnly: isService && form.isQuoteOnly,
+        isQuoteOnly: isService && !percentPricing && form.isQuoteOnly,
+        ...(percentPricing
+          ? { pricingModel: "PercentOfStatement" as const, serviceLine: form.serviceLine, percentOfStatement: Number(form.percent),
+              minQuantity: 1, maxQuantity: 1, termDuration: null }
+          : { pricingModel: "PerUnit" as const, percentOfStatement: null, percentBase: null, serviceLine: isService ? item.serviceLine ?? null : null }),
         publishToAllCustomers: form.publishToAll,
         audienceOrganizationIds: audience.map((a) => a.organizationId),
       });
@@ -117,6 +128,25 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
             <fieldset>
               <legend>{t("price")}</legend>
               {isService && (
+                <div className="segmented" role="radiogroup" aria-label={t("pricingModel")}>
+                  <button type="button" aria-pressed={!form.percentPricing} onClick={() => set("percentPricing", false)}>{t("perUnitPricing")}</button>
+                  <button type="button" aria-pressed={form.percentPricing} onClick={() => set("percentPricing", true)}>{t("percentPricing")}</button>
+                </div>
+              )}
+              {percentPricing ? (
+                <>
+                  <label>
+                    {t("serviceLine")}
+                    <select value={form.serviceLine} onChange={(e) => set("serviceLine", e.target.value as ServiceLine)}>
+                      {serviceLines.map((l) => <option key={l} value={l}>{lineNames(l)}</option>)}
+                    </select>
+                  </label>
+                  <label>{t("percentOfStatement")}<input type="number" min="0.5" max="100" step="0.5" value={form.percent} onChange={(e) => set("percent", e.target.value)} /></label>
+                  <p className="muted small">{t("percentHint", { line: lineNames(form.serviceLine) })}</p>
+                </>
+              ) : (
+              <>
+              {isService && (
                 <label className="check"><input type="checkbox" checked={form.isQuoteOnly} onChange={(e) => set("isQuoteOnly", e.target.checked)} /> {t("quoteOnly")}</label>
               )}
               <label>{isService ? t("deliveryCost") : t("partnerCost")}<input type="number" min="0" step="0.01" value={form.costUsd} onChange={(e) => set("costUsd", e.target.value)} /></label>
@@ -133,6 +163,8 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
                 <div><dt>{t("profit")}</dt><dd>{format.usd(price - cost)}</dd></div>
                 <div><dt>{t("realMargin")}</dt><dd className={margin !== null && margin < 0 ? "bad" : ""}>{margin === null ? "—" : t("percent", { value: margin })}</dd></div>
               </dl>
+              </>
+              )}
             </fieldset>
 
             <fieldset>
@@ -147,18 +179,20 @@ export function ItemEditor({ item, categories, onClose, onSaved }: {
 
             {error && <p className="alert" role="alert">{error}</p>}
             <div className="actions">
-              <button type="submit" className="primary" disabled={busy || form.name.trim().length < 2 || !belowCostReady(price, cost, belowCost)}>{busy ? t("saving") : t("save")}</button>
+              <button type="submit" className="primary" disabled={busy || form.name.trim().length < 2 || (percentPricing ? !(Number(form.percent) > 0 && Number(form.percent) <= 100) : !belowCostReady(price, cost, belowCost))}>{busy ? t("saving") : t("save")}</button>
               <button type="button" onClick={onClose}>{t("cancel")}</button>
             </div>
 
-            <CustomerPrices item={item} cost={cost} />
+            {!percentPricing && <CustomerPrices item={item} cost={cost} />}
           </form>
 
           <aside className="preview" aria-label={t("preview")}>
             <p className="eyebrow">{t("previewTitle")}</p>
             <PlanCard
               data={{ name: form.name || t("namePlaceholder"), description: form.description || null, kind: item.kind, termDuration: item.termDuration,
-                billingCycle: item.billingCycle, priceUsd: price, badge: form.badge || null, bestFor: form.bestFor || null, highlights, isFeatured: form.isFeatured, isQuoteOnly: isService && form.isQuoteOnly }}
+                billingCycle: item.billingCycle, priceUsd: price, badge: form.badge || null, bestFor: form.bestFor || null, highlights, isFeatured: form.isFeatured,
+                isQuoteOnly: isService && !percentPricing && form.isQuoteOnly,
+                percentOfStatement: percentPricing ? Number(form.percent) || 0 : null, percentBase: percentPricing ? form.serviceLine : null }}
               categoryName={category?.name}
               tone={tone}
               variant={category?.group === "AddOn" ? "addon" : form.isFeatured ? "featured" : "plan"}

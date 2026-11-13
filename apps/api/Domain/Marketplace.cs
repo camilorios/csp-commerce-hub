@@ -31,6 +31,32 @@ public enum CatalogItemKind
 }
 
 /// <summary>
+/// MANAGED-01: the Microsoft service line a managed-services plan administers. A customer has at most one active plan per
+/// line, so it can hold a Microsoft 365 plan, an Azure plan, or one of each.
+/// </summary>
+public enum ManagedServiceLine
+{
+    /// <summary>The licensing tenant: Microsoft 365 and every other license-based subscription (not Azure).</summary>
+    Microsoft365,
+
+    /// <summary>Azure cloud services (Azure plan consumption, reservations and savings plans).</summary>
+    Azure,
+}
+
+/// <summary>How the customer price of a catalog item is set.</summary>
+public enum CatalogPricingModel
+{
+    /// <summary>A unit price per license and billing period: cost + margin, a fixed list price or a customer price.</summary>
+    PerUnit,
+
+    /// <summary>
+    /// MANAGED-01: a percentage of what the customer is billed in the month's statement of account for one service line
+    /// (<see cref="CatalogItem.PercentBase"/>). The amount is only known when the statement is generated.
+    /// </summary>
+    PercentOfStatement,
+}
+
+/// <summary>
 /// Internal marketplace item. Owns name, pricing and visibility; the Partner Center identifiers are an internal
 /// mapping used at provisioning time and are never exposed to customers.
 /// </summary>
@@ -82,6 +108,26 @@ public class CatalogItem : Entity
 
     public bool IsPartnerService => Kind == CatalogItemKind.ManagedService;
 
+    /// <summary>MANAGED-01: per unit (default) or a percentage of the monthly statement of account.</summary>
+    public CatalogPricingModel PricingModel { get; set; } = CatalogPricingModel.PerUnit;
+
+    /// <summary>MANAGED-01: the service line a managed-services plan belongs to (one active plan per line and customer).</summary>
+    public ManagedServiceLine? ServiceLine { get; set; }
+
+    /// <summary>MANAGED-01: percentage charged (e.g. 10 for 10 %) when <see cref="PricingModel"/> is a percentage.</summary>
+    public decimal? PercentOfStatement { get; set; }
+
+    /// <summary>
+    /// MANAGED-01: which part of the statement the percentage applies to; null means the plan's own <see cref="ServiceLine"/>
+    /// (Microsoft 365 → license charges, Azure → Azure charges). Kept separate so the base can be configured per plan.
+    /// </summary>
+    public ManagedServiceLine? PercentBase { get; set; }
+
+    public bool IsPercentPriced => PricingModel == CatalogPricingModel.PercentOfStatement;
+
+    /// <summary>The part of the statement a percentage plan is calculated on.</summary>
+    public ManagedServiceLine? EffectivePercentBase => PercentBase ?? ServiceLine;
+
     /// <summary>Why a PlatformAdmin allowed this price below cost; null when the price covers the cost.</summary>
     public string? BelowCostJustification { get; set; }
 
@@ -131,7 +177,7 @@ public class QuoteRequest : Entity
     public string? Details { get; set; }
     public int? UserCount { get; set; }
 
-    /// <summary>Where it came from, e.g. "use-case:device-management" or "catalog:MS-ENTERPRISE".</summary>
+    /// <summary>Where it came from, e.g. "use-case:device-management" or "catalog:MS-M365-VIP".</summary>
     public string? Source { get; set; }
 
     public QuoteStatus Status { get; set; } = QuoteStatus.New;
@@ -392,12 +438,24 @@ public class OrderLine : Entity
     public string? TermDuration { get; set; }
     public string? BillingCycle { get; set; }
 
+    /// <summary>MANAGED-01: snapshot of a percentage plan's rate (e.g. 15); null for per-unit items and older lines.</summary>
+    public decimal? PercentOfStatement { get; set; }
+
+    /// <summary>MANAGED-01: snapshot of the service line a percentage plan's rate applies to.</summary>
+    public ManagedServiceLine? PercentBase { get; set; }
+
+    /// <summary>MANAGED-01: snapshot of the managed-services plan's service line.</summary>
+    public ManagedServiceLine? ServiceLine { get; set; }
+
     public void SnapshotItem(CatalogItem item)
     {
         ItemName = item.Name;
         Sku = item.Sku;
         TermDuration = item.TermDuration;
         BillingCycle = item.BillingCycle;
+        PercentOfStatement = item.IsPercentPriced ? item.PercentOfStatement : null;
+        PercentBase = item.IsPercentPriced ? item.EffectivePercentBase : null;
+        ServiceLine = item.Kind == CatalogItemKind.ManagedService ? item.ServiceLine : null;
     }
 }
 

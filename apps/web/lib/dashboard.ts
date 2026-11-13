@@ -1,6 +1,7 @@
 import { availableActions } from "./permissions";
 import { normalize } from "./search";
 import type { CatalogItem, Me, Order, Statement, Subscription } from "./types";
+import { isPercentPlan } from "./managedServices";
 
 /**
  * Data for the customer home panel (Diagnóstico UX-10), computed in the browser from what the portal already loads:
@@ -128,7 +129,7 @@ export function recommendations(subs: Subscription[], catalog: CatalogItem[], ma
   for (const rule of rules) {
     const matching = owned.filter((o) => rule.owns.test(o.name));
     if (matching.length === 0 || rule.unless.test(ownedText)) continue;
-    const item = catalog.filter((i) => !i.isQuoteOnly && rule.target.test(normalize(i.name)))
+    const item = catalog.filter((i) => !i.isQuoteOnly && !isPercentPlan(i) && rule.target.test(normalize(i.name)))
       .sort((a, b) => (a.price?.unitPriceUsd ?? Number.MAX_VALUE) - (b.price?.unitPriceUsd ?? Number.MAX_VALUE))[0];
     if (!item) continue;
     const top = [...matching].sort((a, b) => b.s.quantity - a.s.quantity)[0].s;

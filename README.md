@@ -78,7 +78,7 @@ docker compose up --build
 | API | http://localhost:5080 | OpenAPI navegable en http://localhost:5080/scalar |
 | PostgreSQL 17 | `localhost:5432` | usuario `cspch`, base `cspch_dev`, contraseña solo local en `docker-compose.yml` |
 
-Al arrancar en `Development`, la API aplica las migraciones y carga **datos semilla de desarrollo** (`Database:SeedDevData=true`): la organización *Contoso Demo S.A.*, un catálogo de Microsoft 365 con complementos y un servicio gestionado, y dos suscripciones (una dentro y otra fuera de la ventana de cancelación). Todos los datos son ficticios. `docker compose down -v` borra la base y la semilla vuelve a cargarse.
+Al arrancar en `Development`, la API aplica las migraciones y carga **datos semilla de desarrollo** (`Database:SeedDevData=true`): la organización *Contoso Demo S.A.*, un catálogo de Microsoft 365 con complementos y los planes de servicios administrados Business, Enterprise y VIP (por porcentaje del estado de cuenta, para Microsoft 365 y Azure), y dos suscripciones (una dentro y otra fuera de la ventana de cancelación). Todos los datos son ficticios. `docker compose down -v` borra la base y la semilla vuelve a cargarse.
 
 ### Inicio de sesión simulado (solo Development/Test)
 

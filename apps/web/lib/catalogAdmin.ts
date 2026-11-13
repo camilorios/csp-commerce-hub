@@ -1,3 +1,4 @@
+import type { ServiceLine } from "./managedServices";
 import type { CatalogItemAdmin, CatalogItemKind, CategoryGroup, ProductOffer, UpsertCatalogItem } from "./types";
 
 /** Lowercase kebab-case slug accepted by the API (accents removed). */
@@ -78,35 +79,56 @@ export function withPublication(item: CatalogItemAdmin, isPublished: boolean): U
     highlights: item.highlights,
     isFeatured: item.isFeatured,
     isQuoteOnly: item.isQuoteOnly,
+    pricingModel: item.pricingModel,
+    serviceLine: item.serviceLine,
+    percentOfStatement: item.percentOfStatement,
+    percentBase: item.percentBase,
   };
 }
 
-/** Managed-services template: one category and three editable draft plans (priced by user per month or per engagement). */
+/**
+ * Managed-services template (MANAGED-01): one category and six editable draft plans, Business 10 %, Enterprise 15 % and
+ * VIP 25 % of the monthly statement of account, for Microsoft 365 (the licensing tenant) and for Microsoft Azure. Same
+ * plans as the API's ManagedServicePlans.Templates.
+ */
 export const managedServicesTemplate = {
   category: { name: "Servicios administrados", slug: "servicios-administrados", group: "Plan" as CategoryGroup },
   plans: [
     {
-      sku: "MS-ESSENTIAL", name: "Essential", price: 49, badge: null, featured: false, quoteOnly: false, bestFor: "1 a 50 empleados",
-      highlights: ["Mesa de ayuda 8x5 (N1/N2)", "Monitoreo de equipos", "Gestión automatizada de parches", "Respaldo básico", "Reporte mensual"],
+      sku: "MS-M365-BUSINESS", name: "Business", serviceLine: "Microsoft365" as ServiceLine, percent: 10, badge: null, bestFor: "Administración esencial de tu tenant de Microsoft 365",
+      highlights: ["Altas, bajas y cambios de licencias", "Gestión de usuarios, grupos y buzones", "Soporte 8x5 por portal y correo", "Reporte mensual de licenciamiento"],
     },
     {
-      sku: "MS-PROFESSIONAL", name: "Professional", price: 79, badge: "Popular", featured: true, quoteOnly: false, bestFor: "50 a 250 empleados",
-      highlights: ["Mesa de ayuda 24/7 (N1/N2/N3)", "Monitoreo de red + NOC", "Administración de servidores", "Ciberseguridad (EDR + SIEM)", "Respaldo y recuperación ante desastres", "Revisiones trimestrales de negocio"],
+      sku: "MS-M365-ENTERPRISE", name: "Enterprise", serviceLine: "Microsoft365" as ServiceLine, percent: 15, badge: "Popular", bestFor: "Tenant con más usuarios, seguridad y cumplimiento",
+      highlights: ["Todo lo de Business", "Soporte 24/7 (N1/N2)", "Políticas de seguridad y cumplimiento del tenant", "Optimización de licencias y costos", "Revisiones trimestrales"],
     },
     {
-      sku: "MS-ENTERPRISE", name: "Enterprise", price: null, badge: null, featured: false, quoteOnly: true, bestFor: "Más de 250 empleados",
-      highlights: ["Equipo de cuenta dedicado", "NOC + SOC 24/7", "Gestión multinube", "Cumplimiento HIPAA / PCI / SOX", "vCIO y planificación estratégica", "SLA y reportes a la medida"],
+      sku: "MS-M365-VIP", name: "VIP", serviceLine: "Microsoft365" as ServiceLine, percent: 25, badge: null, bestFor: "Atención dedicada y prioritaria para tu tenant",
+      highlights: ["Todo lo de Enterprise", "Gerente de cuenta dedicado", "Soporte prioritario 24/7 (N1/N2/N3)", "Gobierno avanzado: Entra ID, Intune y Defender", "SLA y reportes a la medida"],
+    },
+    {
+      sku: "MS-AZURE-BUSINESS", name: "Business", serviceLine: "Azure" as ServiceLine, percent: 10, badge: null, bestFor: "Operación esencial de tus servicios de Azure",
+      highlights: ["Monitoreo de recursos y alertas", "Gestión de suscripciones y accesos (RBAC)", "Soporte 8x5 por portal y correo", "Reporte mensual de consumo"],
+    },
+    {
+      sku: "MS-AZURE-ENTERPRISE", name: "Enterprise", serviceLine: "Azure" as ServiceLine, percent: 15, badge: "Popular", bestFor: "Cargas productivas con respaldo y optimización de costos",
+      highlights: ["Todo lo de Business", "Soporte 24/7 (N1/N2)", "Respaldo y recuperación", "Optimización de costos (FinOps)", "Revisiones trimestrales de arquitectura"],
+    },
+    {
+      sku: "MS-AZURE-VIP", name: "VIP", serviceLine: "Azure" as ServiceLine, percent: 25, badge: null, bestFor: "Atención dedicada para tus cargas críticas en Azure",
+      highlights: ["Todo lo de Enterprise", "Arquitecto de nube dedicado", "Soporte prioritario 24/7 (N1/N2/N3)", "Seguridad y cumplimiento (Defender for Cloud)", "SLA y reportes a la medida"],
     },
   ],
 };
 
-/** Payload for one template plan as an unpublished managed-service item. */
+/** Payload for one template plan as an unpublished managed-service item, priced as a percentage of the statement. */
 export function managedServiceItem(plan: (typeof managedServicesTemplate.plans)[number], categoryId: string): UpsertCatalogItem {
   return {
-    sku: plan.sku, name: plan.name, description: null, categoryId, kind: "ManagedService", termDuration: "P1M", billingCycle: "monthly",
-    costUsd: 0, defaultMarginPercent: 0, minQuantity: 1, maxQuantity: 10000, isPublished: false,
+    sku: plan.sku, name: plan.name, description: null, categoryId, kind: "ManagedService", termDuration: null, billingCycle: "monthly",
+    costUsd: 0, defaultMarginPercent: 0, minQuantity: 1, maxQuantity: 1, isPublished: false,
     partnerCenterProductId: null, partnerCenterSkuId: null, partnerCenterAvailabilityId: null,
-    fixedListPriceUsd: plan.price, badge: plan.badge, bestFor: plan.bestFor, highlights: plan.highlights, isFeatured: plan.featured, isQuoteOnly: plan.quoteOnly,
+    fixedListPriceUsd: null, badge: plan.badge, bestFor: plan.bestFor, highlights: plan.highlights, isFeatured: false, isQuoteOnly: false,
+    pricingModel: "PercentOfStatement", serviceLine: plan.serviceLine, percentOfStatement: plan.percent, percentBase: null,
   };
 }
 

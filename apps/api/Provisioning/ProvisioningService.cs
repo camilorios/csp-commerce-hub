@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CspCommerce.Api.Domain;
+using CspCommerce.Api.Marketplace;
 using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -245,6 +246,16 @@ public sealed class ProvisioningService(
         // The partner's own services are delivered outside Microsoft: nothing to send to Partner Center.
         if (item.IsPartnerService)
         {
+            // MANAGED-01: never deliver a second plan of the same service line (e.g. two orders approved concurrently).
+            if (op.Mode == ProvisioningMode.Live && (line.ServiceLine ?? item.ServiceLine) is { } serviceLine &&
+                (await ManagedServicePlans.ActiveAsync(db, op.OrganizationId, DateTimeOffset.MaxValue, ct))
+                    .FirstOrDefault(p => p.ServiceLine == serviceLine && p.OrderLineId != line.Id) is { } active)
+            {
+                Finish(op, ProvisioningStatus.Failed,
+                    $"The customer already has the {ManagedServicePlans.LineName(serviceLine)} managed-services plan '{active.Name}'; " +
+                    "only one plan per service line is allowed.");
+                return;
+            }
             Finish(op, op.Mode == ProvisioningMode.DryRun ? ProvisioningStatus.DryRunCompleted : ProvisioningStatus.Succeeded, null);
             if (op.Mode == ProvisioningMode.Live)
             {

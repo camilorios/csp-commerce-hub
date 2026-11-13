@@ -29,6 +29,11 @@ public static class Pricing
 
     public static decimal UnitPriceUsd(CatalogItem item, CustomerPrice? customerPrice)
     {
+        // MANAGED-01: a percentage plan has no unit price; its amount is calculated in the monthly statement of account.
+        if (item.IsPercentPriced)
+        {
+            return 0m;
+        }
         if (customerPrice?.FixedUnitPriceUsd is { } fixedPrice)
         {
             return decimal.Round(fixedPrice, 2, MidpointRounding.AwayFromZero);

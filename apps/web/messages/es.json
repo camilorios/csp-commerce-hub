@@ -66,7 +66,9 @@
       "quantityNeedsReconciliation": "No sabemos si Microsoft aplicó el cambio: tu proveedor lo está verificando. No envíes otro cambio hasta que termine.",
       "quantityRejected": "El cambio fue rechazado: tu suscripción no cambió y conserva sus licencias y su estado.",
       "refreshTooSoon": "Tus suscripciones se actualizaron hace un momento. Espera un par de minutos para volver a actualizar.",
-      "refreshUnavailable": "La actualización desde Microsoft no está disponible para tu organización en este momento."
+      "refreshUnavailable": "La actualización desde Microsoft no está disponible para tu organización en este momento.",
+      "managedLineTakenMicrosoft365": "Ya tienes o pediste un plan de servicios administrados de Microsoft 365. Solo se permite un plan por línea de servicio: para cambiar de plan, pide a tu proveedor que finalice el actual.",
+      "managedLineTakenAzure": "Ya tienes o pediste un plan de servicios administrados de Microsoft Azure. Solo se permite un plan por línea de servicio: para cambiar de plan, pide a tu proveedor que finalice el actual."
     }
   },
   "quantity": {
@@ -319,6 +321,10 @@
       "Adjustment": {
         "title": "Otros cargos y ajustes",
         "hint": "Servicios y ajustes de tu proveedor."
+      },
+      "ManagedService": {
+        "title": "Servicios administrados",
+        "hint": "Tu plan de servicios administrados: un porcentaje de lo facturado en este estado de cuenta por Microsoft 365 o por Microsoft Azure."
       }
     },
     "subscription": "Suscripción",
@@ -496,7 +502,8 @@
     "removeLineLabel": "Quitar línea {name}",
     "remove": "Quitar",
     "actions": "Acciones",
-    "termsAccepted": "Condiciones de compra aceptadas el {date}."
+    "termsAccepted": "Condiciones de compra aceptadas el {date}.",
+    "managedAmount": "{percent}% del estado de cuenta mensual de {line}"
   },
   "orderActions": {
     "label": "Acciones del pedido",
@@ -581,7 +588,10 @@
     },
     "monthlyEquivalent": "Estimado mensual equivalente",
     "estimated": "(estimado)",
-    "prorationNote": "Los cambios de licencias se cobran prorrateados por los días que faltan del periodo; el importe mostrado es el de un periodo completo."
+    "prorationNote": "Los cambios de licencias se cobran prorrateados por los días que faltan del periodo; el importe mostrado es el de un periodo completo.",
+    "managedCharge": "Servicios administrados {line}",
+    "managedPercent": "{percent}% del estado de cuenta",
+    "managedNote": "Los servicios administrados se cobran cada mes en tu estado de cuenta, como un porcentaje de lo facturado por cada línea de servicio."
   },
   "cart": {
     "title": "Carrito",
@@ -634,7 +644,10 @@
     "directCancel": "Cancelar",
     "directNotice": "Al confirmar, el pedido se envía a Microsoft de inmediato y puede no ser reversible. Reducir licencias o cancelar solo es posible dentro del plazo de 6 días.",
     "directSent": "Tu pedido fue enviado a Microsoft. Puede tardar hasta {minutes, plural, one {# minuto} other {# minutos}} en verse reflejado en tus suscripciones.",
-    "directHeld": "Tu pedido se envió a tu proveedor para revisión: por ahora no se puede aplicar automáticamente en Microsoft para tu organización."
+    "directHeld": "Tu pedido se envió a tu proveedor para revisión: por ahora no se puede aplicar automáticamente en Microsoft para tu organización.",
+    "managedName": "Servicios administrados {line} · {name}",
+    "managedDetail": "{percent}% de tu estado de cuenta mensual de {line} · Frecuencia de cobro: mensual",
+    "managedAmount": "{percent}%"
   },
   "catalog": {
     "selectOrganization": "Selecciona una organización para ver el marketplace.",
@@ -662,7 +675,13 @@
     "compare": "Comparar",
     "clear": "Limpiar",
     "filter": "Filtrar {title}",
-    "all": "Todos"
+    "all": "Todos",
+    "managedTitle": "Servicios administrados",
+    "managedLead": "Planes independientes por línea de servicio: contrata uno de Microsoft 365, uno de Microsoft Azure o ambos. Se cobran como un porcentaje de tu estado de cuenta mensual.",
+    "managedLine": {
+      "Microsoft365": "Administración de tu tenant de licenciamiento. El porcentaje se aplica a lo facturado de Microsoft 365 y licencias (no Azure).",
+      "Azure": "Administración de tus servicios de nube de Azure. El porcentaje se aplica a lo facturado de Azure."
+    }
   },
   "productCard": {
     "added": "Agregaste {quantity} × {name} ({variant}) al carrito.",
@@ -675,7 +694,9 @@
     "adding": "Agregando…",
     "addToPlan": "Agregar al plan →",
     "add": "Agregar",
-    "compare": "Comparar"
+    "compare": "Comparar",
+    "addPlan": "Agregar al carrito",
+    "planAdded": "Plan {name} de {line} agregado al carrito."
   },
   "price": {
     "custom": "A medida",
@@ -685,7 +706,11 @@
     "spoken": "{amount} dólares {unit}",
     "perUserMonth": "por usuario / mes",
     "addOn": "Add-on",
-    "bestFor": "Ideal para"
+    "bestFor": "Ideal para",
+    "percentOf": "de tu estado de cuenta mensual de {line}",
+    "percentSpoken": "{percent}% de tu estado de cuenta mensual de {line}",
+    "billingFrequency": "Frecuencia de cobro: mensual",
+    "calculatedOnStatement": "se calcula en tu estado de cuenta"
   },
   "quote": {
     "sent": "Solicitud enviada. Tu proveedor te contactará para la propuesta.",
@@ -998,7 +1023,10 @@
     "addFromPartnerCenter": "+ Agregar un producto desde Partner Center",
     "created": "\"{name}\" creado. Complétalo y publícalo.",
     "categories": "Categorías",
-    "saved": "\"{name}\" guardado."
+    "saved": "\"{name}\" guardado.",
+    "serviceLine": "Línea de servicio",
+    "percentOfStatement": "del estado de cuenta mensual de {line}",
+    "percentValue": "{percent}%"
   },
   "belowCost": {
     "panelTitle": "Precios en pérdida ({count})",
@@ -1027,7 +1055,7 @@
     "creating": "Creando…",
     "createRecommended": "Crear categorías recomendadas",
     "managedTitle": "Servicios administrados",
-    "managedText": "Crea la categoría y tres planes de ejemplo (Essential $49, Professional $79 y Enterprise a medida) como borradores, listos para editar antes de publicar. Son servicios tuyos: no se envían a Partner Center.",
+    "managedText": "Crea la categoría y seis planes de ejemplo como borradores: Business (10%), Enterprise (15%) y VIP (25%) del estado de cuenta mensual, para Microsoft 365 y para Microsoft Azure. Son servicios tuyos: no se envían a Partner Center.",
     "createManaged": "Crear servicios administrados",
     "created": "Categoría \"{name}\" creada.",
     "name": "Nombre",
@@ -1195,7 +1223,13 @@
     "marginOption": "Margen %",
     "fixedOption": "Precio fijo USD",
     "value": "Valor",
-    "apply": "Aplicar"
+    "apply": "Aplicar",
+    "pricingModel": "Cómo se cobra",
+    "perUnitPricing": "Por usuario",
+    "percentPricing": "% del estado de cuenta",
+    "serviceLine": "Línea de servicio",
+    "percentOfStatement": "Porcentaje del estado de cuenta mensual",
+    "percentHint": "Se calcula sobre lo facturado de {line} en el estado de cuenta mensual del cliente. Un cliente puede tener un solo plan por línea de servicio."
   },
   "organizations": {
     "title": "Organizaciones",
@@ -1604,5 +1638,17 @@
     "noted": "Nota guardada.",
     "escalated": "Caso escalado a {level}.",
     "updated": "Caso actualizado."
+  },
+  "managed": {
+    "line": {
+      "Microsoft365": "Microsoft 365",
+      "Azure": "Microsoft Azure"
+    },
+    "eyebrow": "Servicios administrados · {line}",
+    "howTitle": "Cómo se cobra",
+    "howPercent": "Se cobra el {percent}% de lo facturado en tu estado de cuenta mensual por {line}, antes de impuestos.",
+    "howFrequency": "Frecuencia de cobro: mensual, en tu mismo estado de cuenta.",
+    "howOnePerLine": "Puedes tener un solo plan de servicios administrados de {line}; el de la otra línea de servicio es independiente.",
+    "calculated": "El monto se calcula en tu estado de cuenta mensual."
   }
 }

@@ -50,6 +50,9 @@ export const orderErrorKeys = {
   "subscription-quantity-rejected": "quantityRejected",
   "subscription-refresh-too-soon": "refreshTooSoon",
   "subscription-refresh-unavailable": "refreshUnavailable",
+  // MANAGED-01: one managed-services plan per service line and customer.
+  "managed-plan-line-taken-microsoft365": "managedLineTakenMicrosoft365",
+  "managed-plan-line-taken-azure": "managedLineTakenAzure",
 } as const;
 
 export type OrderErrorKey = (typeof orderErrorKeys)[keyof typeof orderErrorKeys];

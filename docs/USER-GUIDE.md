@@ -14,6 +14,7 @@ Un cliente nunca ve la consola. Un miembro del partner sin cliente asignado no v
 Pestañas: **Inicio · Marketplace · Mis suscripciones · Pedidos · Facturación**, más el **Carrito** arriba a la derecha.
 
 - **Marketplace**: tarjetas de producto con precio en USD, filtros por categoría y tipo, búsqueda y orden. Eliges cantidad con − / + y pulsas **Agregar**.
+- **Servicios administrados** (en el Marketplace): planes **Business**, **Enterprise** y **VIP**, independientes por línea de servicio. **Microsoft 365** es la administración de tu tenant de licenciamiento y **Microsoft Azure**, la de tus servicios de nube de Azure. No tienen precio fijo: cuestan el **10 %, 15 % o 25 % de tu estado de cuenta mensual** de esa línea (lo facturado de Microsoft 365 y licencias, o lo facturado de Azure, antes de impuestos). Frecuencia de cobro: mensual. Puedes tener uno de Microsoft 365, uno de Azure o ambos, pero solo uno por línea: para cambiar de plan pide a tu proveedor que finalice el actual. En el carrito y en el pedido verás el porcentaje; el monto aparece en tu estado de cuenta, en la sección **Servicios administrados**.
 - **Mis suscripciones**: cada suscripción muestra sus licencias. Con − / + eliges la nueva cantidad y pulsas **Subir a N** o **Bajar a N**. **Cancelar** solo aparece dentro de la ventana de Microsoft (normalmente 7 días después de la compra o renovación). Fuera de ella solo se puede subir.
 - **Carrito**: un borrador de pedido. Quita líneas y pulsa **Enviar pedido**.
 - **Pedidos**: estado de cada pedido. El **Administrador** del cliente aprueba los pedidos enviados por un **Usuario**.
@@ -46,6 +47,7 @@ Menú lateral: **Resumen · Aprobaciones · Clientes y accesos · Catálogo y pr
    - publicación: **todos los clientes** o **clientes seleccionados**;
    - **precios especiales por cliente** (margen o precio fijo solo para ese cliente).
 4. **Publicar / Despublicar** desde la tarjeta.
+5. **Servicios administrados**: **Crear servicios administrados** crea la categoría y seis planes en borrador, Business (10 %), Enterprise (15 %) y VIP (25 %) del estado de cuenta mensual, para Microsoft 365 y para Microsoft Azure. Al editarlos eliges **% del estado de cuenta**, la línea de servicio y el porcentaje (o **Por usuario** para un servicio propio con precio fijo). Un plan por porcentaje no admite precios especiales por cliente. Al generar los estados de cuenta, cada plan activo del cliente agrega una línea con el porcentaje de lo facturado en esa línea de servicio.
 
 El marketplace del cliente muestra los destacados arriba, luego **Planes** con pestañas por familia y al final **Add-ons**.
 

@@ -20,15 +20,17 @@ export interface InvoiceRow {
 
 /**
  * Lines of one section, merged for reading: licenses by product (Microsoft splits them per charge type and
- * proration), Azure consumption by subscription. Adjustments are kept one per line.
+ * proration), Azure consumption by subscription. Adjustments and managed-services plans are kept one per line.
  */
 export function sectionRows(lines: StatementLine[], category: StatementLineCategory): InvoiceRow[] {
   const rows = new Map<string, InvoiceRow>();
   for (const l of lines.filter((x) => x.category === category)) {
     const product = l.description.split(" · ")[0];
-    const key = category === "Adjustment" ? l.id : category === "AzureConsumption" ? `${product}|${l.subscriptionId ?? ""}` : product;
+    // MANAGED-01: each managed-services plan is its own row, with its full description (percentage and base).
+    const own = category === "Adjustment" || category === "ManagedService";
+    const key = own ? l.id : category === "AzureConsumption" ? `${product}|${l.subscriptionId ?? ""}` : product;
     const row = rows.get(key) ?? { key, description: product, quantity: 0, amount: 0, periodStart: l.chargeStartDate, periodEnd: l.chargeEndDate, lines: 0 };
-    if (category === "Adjustment") row.description = l.description;
+    if (own) row.description = l.description;
     // Quantities net out across purchases and cancellations of the same product.
     row.quantity += l.quantity;
     row.amount = Math.round((row.amount + l.revenue) * 100) / 100;

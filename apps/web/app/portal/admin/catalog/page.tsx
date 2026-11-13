@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { BulkImport } from "../../../../components/BulkImport";
 import { PriceListBuilder } from "../../../../components/PriceListBuilder";
 import { effectiveMargin, managedServicesTemplate, withPublication } from "../../../../lib/catalogAdmin";
+import { isPercentPlan, percentText } from "../../../../lib/managedServices";
 import { toneFor } from "../../../../lib/marketplace";
 import { isPartnerManager } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
@@ -35,6 +36,7 @@ export default function CatalogAdminPage() {
   const t = useTranslations("catalogAdmin");
   const common = useTranslations("common");
   const price = useTranslations("price");
+  const lineNames = useTranslations("managed.line");
   const format = useFormat();
   const labels = useLabels();
   const errorMessage = useErrorMessage();
@@ -112,12 +114,25 @@ export default function CatalogAdminPage() {
               </div>
               <h3>{i.name}</h3>
               <p className="muted small">{labels.termAndCycle(i.termDuration, i.billingCycle)} · <code>{i.sku}</code></p>
+              {isPercentPlan(i) ? (
+                // MANAGED-01: a percentage of the customer's monthly statement for one service line, no unit price.
+                <>
+                <dl className="money">
+                  <div><dt>{t("serviceLine")}</dt><dd>{lineNames(i.serviceLine ?? "Microsoft365")}</dd></div>
+                  <div><dt>{t("customerPrice")}</dt><dd><strong>{t("percentValue", { percent: percentText(i.percentOfStatement!) })}</strong></dd></div>
+                </dl>
+                <p className="muted small">{t("percentOfStatement", { line: lineNames(i.percentBase ?? i.serviceLine ?? "Microsoft365") })}</p>
+                </>
+              ) : (
+              <>
               <dl className="money">
                 <div><dt>{t("cost")}</dt><dd>{format.usd(i.costUsd)}</dd></div>
                 <div><dt>{i.fixedListPriceUsd !== null ? t("fixedPrice") : t("margin")}</dt><dd>{i.fixedListPriceUsd !== null ? format.usd(i.fixedListPriceUsd) : t("percent", { value: i.defaultMarginPercent })}</dd></div>
                 <div><dt>{t("customerPrice")}</dt><dd><strong>{format.usd(i.listPrice.unitPriceUsd)}</strong></dd></div>
               </dl>
               {margin !== null && margin < 0 && <p className="alert small">{t("belowCost", { margin })}</p>}
+              </>
+              )}
               <p className="small">
                 <span className={`badge ${i.isPublished ? "ok" : ""}`}>{i.isPublished ? t("published") : t("draft")}</span>{" "}
                 <span className="muted">{i.publishToAllCustomers ? t("allCustomers") : t("customerCount", { count: i.audience.length })}</span>

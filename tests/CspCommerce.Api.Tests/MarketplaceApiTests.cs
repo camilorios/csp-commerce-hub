@@ -373,12 +373,12 @@ public sealed class MarketplaceApiTests : IDisposable
         var op = _factory.CreateClientAs(_operator);
         var categoryId = await _factory.WithDbAsync(db => db.ProductCategories.Select(c => c.Id).SingleAsync());
         UpsertCatalogItemRequest Service(string sku, bool quoteOnly, string? pcProduct = null, CatalogItemKind kind = CatalogItemKind.ManagedService) =>
-            new(sku, "Professional", null, categoryId, kind, "P1M", "monthly", 40m, 0m, 1, 1000, true, pcProduct, null, null, null,
+            new(sku, "Soporte en sitio", null, categoryId, kind, "P1M", "monthly", 40m, 0m, 1, 1000, true, pcProduct, null, null, null,
                 FixedListPriceUsd: quoteOnly ? null : 79m, Highlights: ["24/7 helpdesk"], IsQuoteOnly: quoteOnly);
 
-        var professional = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-PRO", false), Json);
-        var enterprise = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-ENT", true), Json);
-        var mapped = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("MS-BAD", false, "CFQ7TTC0LH18"), Json);
+        var professional = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("SVC-ONSITE", false), Json);
+        var enterprise = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("SVC-PROJECT", true), Json);
+        var mapped = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("SVC-BAD", false, "CFQ7TTC0LH18"), Json);
         var quoteLicense = await op.PostAsJsonAsync("/api/v1/marketplace/admin/items", Service("LIC-Q", true, "CFQ7TTC0LH18", CatalogItemKind.Microsoft365License), Json);
         var pro = (await professional.Content.ReadFromJsonAsync<CatalogItemAdminDto>(Json))!;
         var ent = (await enterprise.Content.ReadFromJsonAsync<CatalogItemAdminDto>(Json))!;

@@ -12,7 +12,7 @@ import type { Statement, StatementLineCategory } from "../../../lib/types";
 import { useLoader } from "../../../lib/useLoader";
 
 // Title and hint of each section are messages `statements.section.<category>`.
-const sections: StatementLineCategory[] = ["License", "AzureConsumption", "Adjustment"];
+const sections: StatementLineCategory[] = ["License", "AzureConsumption", "ManagedService", "Adjustment"];
 
 export default function StatementsPage() {
   const { api, organizationId, me } = useSession();
@@ -84,7 +84,7 @@ export default function StatementsPage() {
 }
 
 function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; customerName?: string }) {
-  const totals = s.totals ?? { licenses: s.revenue, azureConsumption: 0, adjustments: 0 };
+  const totals = s.totals ?? { licenses: s.revenue, azureConsumption: 0, adjustments: 0, managedServices: 0 };
   const t = useTranslations("statements");
   const format = useFormat();
   const money = (value: number) => format.money(value, s.currency);
@@ -105,6 +105,7 @@ function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; 
       <div className="invoice-totals">
         <div><span>{t("section.License.title")}</span><strong>{money(totals.licenses)}</strong></div>
         <div><span>{t("section.AzureConsumption.title")}</span><strong>{money(totals.azureConsumption)}</strong></div>
+        {totals.managedServices !== 0 && <div><span>{t("section.ManagedService.title")}</span><strong>{money(totals.managedServices)}</strong></div>}
         {totals.adjustments !== 0 && <div><span>{t("section.Adjustment.title")}</span><strong>{money(totals.adjustments)}</strong></div>}
         <div className="grand"><span>{t("monthTotal")}</span><strong>{money(s.revenue)}</strong></div>
       </div>

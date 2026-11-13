@@ -27,4 +27,16 @@ describe("monthly invoice", () => {
     expect(sectionRows(lines, "AzureConsumption").map((r) => r.amount)).toEqual([60, 40]);
     expect(sectionRows(lines, "Adjustment")).toMatchObject([{ description: "Descuento por volumen", amount: -5 }]);
   });
+
+  it("keeps each managed-services plan as its own row with its full description (MANAGED-01)", () => {
+    const lines = [
+      line("m1", "ManagedService", "Servicios administrados Microsoft 365 · Plan Enterprise · 15% de 1,000.00 USD de Microsoft 365", 1, 150),
+      line("m2", "ManagedService", "Servicios administrados Microsoft Azure · Plan VIP · 25% de 200.00 USD de Microsoft Azure", 1, 50),
+    ];
+    expect(sectionRows(lines, "ManagedService").map((r) => [r.description, r.amount])).toEqual([
+      ["Servicios administrados Microsoft 365 · Plan Enterprise · 15% de 1,000.00 USD de Microsoft 365", 150],
+      ["Servicios administrados Microsoft Azure · Plan VIP · 25% de 200.00 USD de Microsoft Azure", 50],
+    ]);
+  });
 });
+

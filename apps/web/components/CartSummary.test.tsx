@@ -23,4 +23,18 @@ describe("CartSummary", () => {
     expect(screen.getByText("Cargo mensual")).toBeInTheDocument();
     expect(screen.queryByText(/Estimado mensual equivalente/)).not.toBeInTheDocument();
   });
+
+  it("lists managed-services plans by their percentage of the statement, not as an amount (MANAGED-01)", () => {
+    render(<CartSummary order={order({
+      totalsByCycle: [],
+      lines: [{ id: "m1", kind: "NewSubscription", catalogItemId: "p", targetSubscriptionId: null, quantity: 1, previousQuantity: null, unitPriceUsd: 0,
+        lineTotalUsd: 0, itemName: "Enterprise", sku: "MS-M365-ENTERPRISE", termDuration: null, billingCycle: "monthly",
+        percentOfStatement: 15, percentBase: "Microsoft365", serviceLine: "Microsoft365" }],
+    })} />);
+
+    expect(screen.getByText("Servicios administrados Microsoft 365")).toBeInTheDocument();
+    expect(screen.getByText("15% del estado de cuenta")).toBeInTheDocument();
+    expect(screen.getByText(/se cobran cada mes en tu estado de cuenta/)).toBeInTheDocument();
+    expect(screen.queryByText("Sin cargos todavía.")).not.toBeInTheDocument();
+  });
 });

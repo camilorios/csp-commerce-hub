@@ -4114,6 +4114,36 @@
           },
           "isQuoteOnly": {
             "type": "boolean"
+          },
+          "pricingModel": {
+            "$ref": "#/components/schemas/CatalogPricingModel"
+          },
+          "serviceLine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
+          },
+          "percentOfStatement": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "percentBase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
           }
         }
       },
@@ -4218,6 +4248,36 @@
           },
           "productKey": {
             "type": "string"
+          },
+          "pricingModel": {
+            "$ref": "#/components/schemas/CatalogPricingModel"
+          },
+          "serviceLine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
+          },
+          "percentOfStatement": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "percentBase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
           }
         }
       },
@@ -4229,6 +4289,13 @@
           "Software",
           "ManagedService"
         ]
+      },
+      "CatalogPricingModel": {
+        "enum": [
+          "PerUnit",
+          "PercentOfStatement"
+        ],
+        "default": "PerUnit"
       },
       "CategoryDto": {
         "required": [
@@ -4884,6 +4951,13 @@
         ],
         "default": "Graph"
       },
+      "ManagedServiceLine": {
+        "enum": [
+          "Microsoft365",
+          "Azure",
+          null
+        ]
+      },
       "MeDto": {
         "required": [
           "objectId",
@@ -5309,6 +5383,33 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "percentOfStatement": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "percentBase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
+          },
+          "serviceLine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
             ]
           }
         }
@@ -6555,7 +6656,8 @@
         "enum": [
           "License",
           "AzureConsumption",
-          "Adjustment"
+          "Adjustment",
+          "ManagedService"
         ]
       },
       "StatementLineDto": {
@@ -6663,6 +6765,11 @@
           "adjustments": {
             "type": "number",
             "format": "double"
+          },
+          "managedServices": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -7905,6 +8012,36 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "pricingModel": {
+            "$ref": "#/components/schemas/CatalogPricingModel"
+          },
+          "serviceLine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
+          },
+          "percentOfStatement": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "percentBase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
             ]
           }
         }

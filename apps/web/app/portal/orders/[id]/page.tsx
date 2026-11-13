@@ -11,6 +11,7 @@ import { StatusBadge } from "../../../../components/StatusBadge";
 import { useErrorMessage, useFormat, useLabels } from "../../../../lib/i18n";
 import { availableActions } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
+import { isPercentLine, percentText } from "../../../../lib/managedServices";
 import type { Order } from "../../../../lib/types";
 import { useLoader } from "../../../../lib/useLoader";
 
@@ -29,6 +30,7 @@ export default function OrderDetailPage() {
   );
   const partner = (me?.partnerRoles.length ?? 0) > 0;
   const t = useTranslations("orders");
+  const lineNames = useTranslations("managed.line");
   const format = useFormat();
   const labels = useLabels();
   const errorMessage = useErrorMessage();
@@ -88,8 +90,15 @@ export default function OrderDetailPage() {
                   <td>{l.itemName ?? l.catalogItemId}</td>
                   <td>{labels.lineKind(l.kind)}</td>
                   <td className="num">{l.previousQuantity != null ? `${l.previousQuantity} → ${l.quantity}` : l.quantity}</td>
-                  <td className="num">{format.usd(l.unitPriceUsd)}</td>
-                  <td className="num">{format.usd(l.lineTotalUsd)}</td>
+                  {isPercentLine(l) ? (
+                    // MANAGED-01: a percentage plan's amount is calculated in the monthly statement of account.
+                    <td className="num" colSpan={2}>{t("managedAmount", { percent: percentText(l.percentOfStatement!), line: lineNames(l.percentBase ?? l.serviceLine ?? "Microsoft365") })}</td>
+                  ) : (
+                    <>
+                      <td className="num">{format.usd(l.unitPriceUsd)}</td>
+                      <td className="num">{format.usd(l.lineTotalUsd)}</td>
+                    </>
+                  )}
                   {editable && <td><button onClick={() => remove(l.id)} aria-label={t("removeLineLabel", { name: l.itemName ?? "" })}>{t("remove")}</button></td>}
                 </tr>
               ))}

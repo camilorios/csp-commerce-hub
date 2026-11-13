@@ -75,6 +75,12 @@ public sealed class AddOrderLineHandler(
             {
                 return OrderUseCaseResult.Invalid("quantity", $"Quantity must be between {item.MinQuantity} and {item.MaxQuantity}.");
             }
+            // MANAGED-01: one managed-services plan per service line and customer (no plan-change flow yet: refuse clearly).
+            if (item.Kind == CatalogItemKind.ManagedService && item.ServiceLine is { } serviceLine &&
+                await ManagedServicePlans.LineConflictAsync(db, organizationId, order.Id, null, serviceLine, ct) is { } taken)
+            {
+                return OrderUseCaseResult.Conflict(taken, ManagedServicePlans.LineTakenCode(serviceLine));
+            }
             var unit = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
             line = new OrderLine { Kind = OrderLineKind.NewSubscription, CatalogItemId = item.Id, Quantity = quantity, UnitPriceUsd = unit, LineTotalUsd = unit * quantity };
         }

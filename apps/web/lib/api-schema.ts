@@ -3670,6 +3670,11 @@ export interface components {
             highlights: string[];
             isFeatured: boolean;
             isQuoteOnly: boolean;
+            pricingModel?: components["schemas"]["CatalogPricingModel"];
+            serviceLine?: null | components["schemas"]["ManagedServiceLine"];
+            /** Format: double */
+            percentOfStatement?: null | number;
+            percentBase?: null | components["schemas"]["ManagedServiceLine"];
         };
         CatalogItemDto: {
             /** Format: uuid */
@@ -3693,9 +3698,19 @@ export interface components {
             isFeatured: boolean;
             isQuoteOnly: boolean;
             productKey: string;
+            pricingModel?: components["schemas"]["CatalogPricingModel"];
+            serviceLine?: null | components["schemas"]["ManagedServiceLine"];
+            /** Format: double */
+            percentOfStatement?: null | number;
+            percentBase?: null | components["schemas"]["ManagedServiceLine"];
         };
         /** @enum {unknown} */
         CatalogItemKind: "Microsoft365License" | "AzurePlan" | "AzureReservation" | "Software" | "ManagedService";
+        /**
+         * @default PerUnit
+         * @enum {unknown}
+         */
+        CatalogPricingModel: "PerUnit" | "PercentOfStatement";
         CategoryDto: {
             /** Format: uuid */
             id: string;
@@ -3864,6 +3879,8 @@ export interface components {
          * @enum {unknown}
          */
         InvoiceSource: "Graph" | "Upload";
+        /** @enum {unknown} */
+        ManagedServiceLine: "Microsoft365" | "Azure" | null;
         MeDto: {
             /** Format: uuid */
             objectId: null | string;
@@ -3974,6 +3991,10 @@ export interface components {
             sku: null | string;
             termDuration: null | string;
             billingCycle: null | string;
+            /** Format: double */
+            percentOfStatement?: null | number;
+            percentBase?: null | components["schemas"]["ManagedServiceLine"];
+            serviceLine?: null | components["schemas"]["ManagedServiceLine"];
         };
         /** @enum {unknown} */
         OrderLineKind: "NewSubscription" | "QuantityChange" | "Cancellation";
@@ -4313,7 +4334,7 @@ export interface components {
             unassignedLines: number;
         };
         /** @enum {unknown} */
-        StatementLineCategory: "License" | "AzureConsumption" | "Adjustment";
+        StatementLineCategory: "License" | "AzureConsumption" | "Adjustment" | "ManagedService";
         StatementLineDto: {
             /** Format: uuid */
             id: string;
@@ -4344,6 +4365,11 @@ export interface components {
             azureConsumption: number;
             /** Format: double */
             adjustments: number;
+            /**
+             * Format: double
+             * @default 0
+             */
+            managedServices: number;
         };
         /** Format: binary */
         Stream: string;
@@ -4657,6 +4683,11 @@ export interface components {
             /** @default false */
             allowBelowCost: boolean;
             justification?: null | string;
+            pricingModel?: components["schemas"]["CatalogPricingModel"];
+            serviceLine?: null | components["schemas"]["ManagedServiceLine"];
+            /** Format: double */
+            percentOfStatement?: null | number;
+            percentBase?: null | components["schemas"]["ManagedServiceLine"];
         };
         UpsertUseCaseItem: {
             role: components["schemas"]["UseCaseItemRole"];

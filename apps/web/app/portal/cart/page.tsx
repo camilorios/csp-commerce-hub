@@ -11,6 +11,7 @@ import { QuantityInput } from "../../../components/ui/QuantityInput";
 import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { roleIn } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
+import { isPercentLine, percentText } from "../../../lib/managedServices";
 import { billingFrequency, termLines } from "../../../lib/subscriptions";
 import type { Order } from "../../../lib/types";
 import { useCartCache, useDraft, useSubscriptionSyncStatus } from "../../../lib/queries";
@@ -27,6 +28,7 @@ export default function CartPage() {
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const t = useTranslations("cart");
   const common = useTranslations("common");
+  const lineNames = useTranslations("managed.line");
   const format = useFormat();
   const labels = useLabels();
   const errorMessage = useErrorMessage();
@@ -86,16 +88,25 @@ export default function CartPage() {
             {order.lines.length === 0 && <p className="muted">{t("noLines")}</p>}
             {order.lines.map((l) => (
               <div key={l.id} className="cart-line">
+                {isPercentLine(l) ? (
+                  <div>
+                    <strong>{t("managedName", { line: lineNames(l.serviceLine ?? "Microsoft365"), name: l.itemName ?? t("product") })}</strong>
+                    <div className="muted small">{t("managedDetail", { percent: percentText(l.percentOfStatement!), line: lineNames(l.percentBase ?? l.serviceLine ?? "Microsoft365") })}</div>
+                  </div>
+                ) : (
                 <div>
                   <strong>{l.itemName ?? t("product")}</strong>
                   <div className="muted small">{labels.lineKind(l.kind)}{l.kind === "QuantityChange" && t("changeDetail", { from: l.previousQuantity ?? 0, to: l.quantity })}{l.kind === "NewSubscription" && t("newDetail", { quantity: l.quantity })}{l.kind === "Cancellation" && t("cancelDetail")}</div>
                 </div>
+                )}
                 <div className="cart-line-end">
-                  {l.kind === "NewSubscription" && (
+                  {l.kind === "NewSubscription" && !isPercentLine(l) && (
                     <LineQuantity quantity={l.quantity} disabled={busy}
                       onSave={(q) => run(() => api.updateLineQuantity(order, l.id, q), t("quantityUpdated"))} />
                   )}
-                  <strong>{format.usd(l.lineTotalUsd)}</strong>
+                  {isPercentLine(l)
+                    ? <strong>{t("managedAmount", { percent: percentText(l.percentOfStatement!) })}</strong>
+                    : <strong>{format.usd(l.lineTotalUsd)}</strong>}
                   <button className="link" disabled={busy} onClick={() => run(() => api.removeLine(order, l.id), t("removed"))}>{t("remove")}</button>
                 </div>
               </div>
@@ -132,7 +143,9 @@ export default function CartPage() {
           {termLines(order).length > 0 ? <PurchaseTerms order={order} /> : (
             <ul className="plain review-lines">
               {order.lines.map((l) => (
-                <li key={l.id}><span>{l.itemName ?? t("product")} · {labels.lineKind(l.kind)}{l.kind !== "Cancellation" ? ` · ${l.quantity}` : ""}</span><strong>{format.usd(l.lineTotalUsd)}</strong></li>
+                isPercentLine(l)
+                  ? <li key={l.id}><span>{t("managedName", { line: lineNames(l.serviceLine ?? "Microsoft365"), name: l.itemName ?? t("product") })}</span><strong>{t("managedAmount", { percent: percentText(l.percentOfStatement!) })}</strong></li>
+                  : <li key={l.id}><span>{l.itemName ?? t("product")} · {labels.lineKind(l.kind)}{l.kind !== "Cancellation" ? ` · ${l.quantity}` : ""}</span><strong>{format.usd(l.lineTotalUsd)}</strong></li>
               ))}
             </ul>
           )}

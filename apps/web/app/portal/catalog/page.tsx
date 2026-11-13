@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ProductCard } from "../../../components/marketplace/ProductCard";
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { groupByServiceLine, isPercentPlan } from "../../../lib/managedServices";
 import { categoriesWithItems, emptyFilters, filterCatalog, type SortKey } from "../../../lib/marketplace";
 import { useCatalog, useCategories } from "../../../lib/queries";
 import { useSession } from "../../../lib/session";
@@ -33,13 +34,16 @@ function Marketplace() {
   const categories = useCategories();
   const items = useCatalog();
   const t = useTranslations("catalog");
+  const lines = useTranslations("managed.line");
 
   if (!organizationId) return <p className="alert" role="alert">{t("selectOrganization")}</p>;
 
   const cats = categories.data ?? [];
   const groupOf = new Map(cats.map((c) => [c.id, c.group]));
   const all = filterCatalog(items.data ?? [], { ...emptyFilters, search, sort });
-  const groups = groupVariants(all);
+  // MANAGED-01: managed-services plans have their own section, grouped by service line, never mixed with licenses.
+  const managed = groupByServiceLine(all);
+  const groups = groupVariants(all.filter((i) => !isPercentPlan(i)));
   const plans = groups.filter((g) => groupOf.get(g.primary.categoryId) !== "AddOn");
   const addOns = groups.filter((g) => groupOf.get(g.primary.categoryId) === "AddOn");
   // Featured plans appear once: in their own row, not again among the plans (Diagnóstico 5.1-6).
@@ -69,14 +73,14 @@ function Marketplace() {
           </select>
         </div>
       </div>
-      <p className="sr-only" aria-live="polite">{items.data ? t("resultCount", { count: groups.length }) : ""}</p>
+      <p className="sr-only" aria-live="polite">{items.data ? t("resultCount", { count: groups.length + managed.reduce((n, g) => n + g.plans.length, 0) }) : ""}</p>
 
       {items.error && <p className="alert" role="alert">{items.error}</p>}
       {items.loading && <div className="skeleton-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton skeleton-card" />)}</div>}
       {items.data && items.data.length === 0 && (
         <EmptyState icon={PackageSearch} title={t("emptyTitle")}>{t("emptyText")}</EmptyState>
       )}
-      {items.data && items.data.length > 0 && groups.length === 0 && (
+      {items.data && items.data.length > 0 && groups.length === 0 && managed.length === 0 && (
         <EmptyState icon={PackageSearch} title={t("noResultsTitle")}>{t("noResultsText", { search: search.trim() })}</EmptyState>
       )}
 
@@ -92,6 +96,22 @@ function Marketplace() {
       {regular.length > 0 && <Section title={t("plans")} subtitle={t("planCount", { count: regular.length })} groups={regular} cats={cats} group="Plan" param="cat" compareProps={compareProps} />}
       {addOns.length > 0 && (
         <Section title={t("addOns")} subtitle={t("addOnCount", { count: addOns.length })} groups={addOns} cats={cats} group="AddOn" param="addon" compareProps={compareProps} />
+      )}
+
+      {managed.length > 0 && (
+        <section className="market-section managed-services" aria-labelledby="managed-services">
+          <h2 id="managed-services" className="section-title">{t("managedTitle")}</h2>
+          <p className="muted small">{t("managedLead")}</p>
+          {managed.map(({ line, plans: linePlans }) => (
+            <div key={line} className="service-line" role="group" aria-labelledby={`line-${line}`}>
+              <h3 id={`line-${line}`}>{lines(line)}</h3>
+              <p className="muted small">{t(`managedLine.${line}`)}</p>
+              <div className="plan-grid">
+                {linePlans.map((item) => <ProductCard key={item.id} group={{ key: item.productKey, primary: item, variants: [item] }} cats={cats} variant="plan" />)}
+              </div>
+            </div>
+          ))}
+        </section>
       )}
 
       {compare.length > 0 && (

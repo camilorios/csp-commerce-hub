@@ -1,4 +1,5 @@
 using CspCommerce.Api.Domain;
+using CspCommerce.Api.Marketplace;
 using CspCommerce.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
@@ -54,7 +55,8 @@ public static class DevDataSeeder
         var enterprise = new ProductCategory { Name = "Enterprise", Slug = "enterprise", SortOrder = 20 };
         var security = new ProductCategory { Name = "Seguridad", Slug = "addon-security", SortOrder = 50, Group = CategoryGroup.AddOn };
         var ai = new ProductCategory { Name = "IA y analítica", Slug = "addon-ai", SortOrder = 60, Group = CategoryGroup.AddOn };
-        var services = new ProductCategory { Name = "Servicios gestionados", Slug = "managed-services", SortOrder = 90, Group = CategoryGroup.AddOn };
+        // MANAGED-01: same category as the console's managed-services template.
+        var services = new ProductCategory { Name = "Servicios administrados", Slug = "servicios-administrados", SortOrder = 90, Group = CategoryGroup.Plan };
         foreach (var category in new[] { business, enterprise, security, ai, services })
         {
             // Keep categories an administrator already created with the same slug.
@@ -108,23 +110,28 @@ public static class DevDataSeeder
             highlights: ["Protección contra phishing", "Safe Links"]);
         var copilot = License("DEV-COPILOT-P1Y", "Microsoft 365 Copilot", ai, "DEVPROD0006", "P1Y", BillingCycles.Annual, 360.00m,
             badge: "Nuevo", highlights: ["Copilot en Word, Excel y Teams"]);
-        var managed = new CatalogItem
+        // MANAGED-01: Business 10 %, Enterprise 15 % and VIP 25 % of the monthly statement, for Microsoft 365 and for Azure.
+        var managed = ManagedServicePlans.Templates.Select(t => new CatalogItem
         {
-            Sku = "DEV-SVC-MANAGED",
-            Name = "Soporte gestionado Microsoft 365",
-            Description = "Mesa de ayuda y administración del tenant por el partner.",
+            Sku = t.Sku,
+            Name = t.Name,
             CategoryId = services.Id,
             Kind = CatalogItemKind.ManagedService,
             BillingCycle = BillingCycles.Monthly,
-            CostUsd = 0,
-            DefaultMarginPercent = 0,
+            MinQuantity = 1,
+            MaxQuantity = 1,
             IsPublished = true,
-            IsQuoteOnly = true,
-            Highlights = ["Mesa de ayuda 8×5", "Altas y bajas de usuarios"],
-        };
+            PricingModel = CatalogPricingModel.PercentOfStatement,
+            ServiceLine = t.ServiceLine,
+            PercentOfStatement = t.Percent,
+            BestFor = t.BestFor,
+            Badge = t.Badge,
+            Highlights = [.. t.Highlights],
+        }).ToList();
         var unpublished = License("DEV-M365-F3-P1Y", "Microsoft 365 F3 (borrador)", enterprise, "DEVPROD0007", "P1Y", BillingCycles.Annual, 90.00m);
         unpublished.IsPublished = false;
-        db.CatalogItems.AddRange(basicMonthly, basicAnnual, standardMonthly, standardAnnual, premiumAnnual, e3Annual, defender, copilot, managed, unpublished);
+        db.CatalogItems.AddRange(basicMonthly, basicAnnual, standardMonthly, standardAnnual, premiumAnnual, e3Annual, defender, copilot, unpublished);
+        db.CatalogItems.AddRange(managed);
 
         var demo = new Organization
         {

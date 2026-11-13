@@ -31,7 +31,7 @@ public sealed record StatementLineDto(Guid Id, StatementLineKind Kind, Statement
     decimal Quantity, decimal Revenue, decimal? Cost, string? PricingBasis, DateTimeOffset? ChargeStartDate, DateTimeOffset? ChargeEndDate);
 
 /// <summary>Revenue per invoice section, so the customer sees licenses and Azure consumption separately.</summary>
-public sealed record StatementTotalsDto(decimal Licenses, decimal AzureConsumption, decimal Adjustments);
+public sealed record StatementTotalsDto(decimal Licenses, decimal AzureConsumption, decimal Adjustments, decimal ManagedServices = 0);
 
 public sealed record StatementDto(
     Guid Id, string Number, Guid OrganizationId, string MicrosoftInvoiceNumber, StatementStatus Status, string Currency,
@@ -480,7 +480,8 @@ public static class BillingEndpoints
                     includeCost ? l.CostUsd : null, includeCost ? l.PricingBasis : null, l.ChargeStartDate, l.ChargeEndDate)).ToList(),
             // The billing period comes from the charges themselves: Microsoft invoices are registered by number only.
             charges.Min(l => l.ChargeStartDate), charges.Max(l => l.ChargeEndDate),
-            new StatementTotalsDto(Sum(StatementLineCategory.License), Sum(StatementLineCategory.AzureConsumption), Sum(StatementLineCategory.Adjustment)),
+            new StatementTotalsDto(Sum(StatementLineCategory.License), Sum(StatementLineCategory.AzureConsumption), Sum(StatementLineCategory.Adjustment),
+                Sum(StatementLineCategory.ManagedService)),
             s.FiscalCertifiedAt ?? s.ApprovedAt);
     }
 

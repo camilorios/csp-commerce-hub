@@ -21,7 +21,7 @@ const statement = (status: Statement["status"]): Statement => ({
     revenue: 360, cost: null, pricingBasis: null, chargeStartDate: "2026-10-01T00:00:00Z", chargeEndDate: "2026-10-31T00:00:00Z",
   }],
   periodStart: "2026-10-01T00:00:00Z", periodEnd: "2026-10-31T00:00:00Z",
-  totals: { licenses: 360, azureConsumption: 0, adjustments: 0 },
+  totals: { licenses: 360, azureConsumption: 0, adjustments: 0, managedServices: 0 },
 });
 
 describe("customer statement (V2-02)", () => {

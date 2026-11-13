@@ -22,6 +22,27 @@ precio_cop          = redondear(precio_usd × TRM_vigente, 0)
 - TRM vigente = la tasa USD/COP con la fecha efectiva más reciente que sea ≤ hoy. Las tasas son inmutables por fecha y las registra Finanzas con su fuente.
 - Los clientes ven solo el precio, nunca el costo ni el margen. El personal del partner ve el detalle en `/marketplace/admin/items`.
 
+## Servicios administrados (MANAGED-01)
+
+Planes propios del partner (`Kind = ManagedService`, nunca van a Partner Center), **independientes por línea de servicio** (`ServiceLine`):
+
+| Línea | Qué administra | Base del porcentaje en el estado de cuenta |
+|-------|----------------|---------------------------------------------|
+| `Microsoft365` | El tenant de licenciamiento | Cargos de la sección **Licencias** (`StatementLineCategory.License`: Microsoft 365 y toda licencia que no sea Azure) |
+| `Azure` | Los servicios de nube de Azure | Cargos de **Consumo de Azure** (`StatementLineCategory.AzureConsumption`) |
+
+| Plan | SKU Microsoft 365 | SKU Azure | Precio |
+|------|-------------------|-----------|--------|
+| Business | `MS-M365-BUSINESS` | `MS-AZURE-BUSINESS` | 10 % |
+| Enterprise | `MS-M365-ENTERPRISE` | `MS-AZURE-ENTERPRISE` | 15 % |
+| VIP | `MS-M365-VIP` | `MS-AZURE-VIP` | 25 % |
+
+- **Precio**: `PricingModel = PercentOfStatement` con `PercentOfStatement` (0-100) y `PercentBase` opcional (null = la propia línea; configurable por plan). No tienen precio unitario (`Price = null` para el cliente), ni precio fijo, ni cotización, ni precio especial por cliente; cantidad 1 y sin plazo NCE. Frecuencia de cobro: mensual.
+- **Un plan activo por línea y cliente**: al agregar al carrito y al enviar, `409` con `code` `managed-plan-line-taken-microsoft365` o `managed-plan-line-taken-azure` si el cliente ya tiene un plan de esa línea entregado, otra línea del mismo pedido lo pide o hay otro pedido en curso con uno. El aprovisionamiento lo vuelve a comprobar. No existe todavía un flujo de **cambio de plan**: se rechaza con mensaje claro hasta que el partner finalice el actual.
+- **Plan activo** = línea `NewSubscription` del plan con su operación de aprovisionamiento `Live` en `Succeeded` (no cuenta DryRun). El porcentaje y la base se toman de la instantánea de la línea del pedido (`OrderLine.PercentOfStatement/PercentBase/ServiceLine`); las compras anteriores a MANAGED-01 usan los del catálogo.
+- **Cálculo** (al generar o regenerar los borradores de estados de cuenta, `ManagedServicePlans.BuildStatementLines`): por cada plan activo a la fecha de fin del periodo de la factura de Microsoft, una línea `Charge` de categoría `ManagedService` = `redondear(porcentaje × subtotal de la base, 2)` en la moneda del estado de cuenta, con costo 0 y base de precio `managed-percent`. El subtotal es la suma de los cargos de la base **antes de impuestos** (los estados de cuenta ya se construyen con el `Subtotal` de Microsoft, sin `TaxTotal`) y **sin ajustes manuales**. Si la base es 0 o negativa (solo créditos), **se omite la línea**. Sin prorrateo: un plan entregado después del fin del periodo empieza en el siguiente estado de cuenta.
+- La base por línea (licencias para Microsoft 365, Azure para Azure) es una **inferencia razonable** del pedido de negocio; si se quiere otra, se cambia `PercentBase` del plan.
+
 ## Pedidos y aprobaciones
 
 ```mermaid

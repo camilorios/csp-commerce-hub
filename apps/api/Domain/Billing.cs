@@ -136,6 +136,9 @@ public enum StatementLineCategory
     License,
     AzureConsumption,
     Adjustment,
+
+    /// <summary>MANAGED-01: the partner's managed-services plans, a percentage of the license or Azure charges.</summary>
+    ManagedService,
 }
 
 public static class BillingCategories

@@ -457,7 +457,9 @@
       "Increase": "Aumento",
       "Decrease": "Reducción",
       "Cancellation": "Cancelación",
-      "StatusChange": "Cambio de estado"
+      "StatusChange": "Cambio de estado",
+      "PlanTagAdded": "Etiqueta de plan asignada",
+      "PlanTagRemoved": "Etiqueta de plan quitada"
     },
     "historySource": {
       "SelfServicePortal": "Portal",
@@ -1485,7 +1487,9 @@
       "Increase": "Aumento",
       "Decrease": "Reducción",
       "Cancellation": "Cancelación",
-      "StatusChange": "Cambio de estado"
+      "StatusChange": "Cambio de estado",
+      "PlanTagAdded": "Etiqueta de plan asignada",
+      "PlanTagRemoved": "Etiqueta de plan quitada"
     },
     "sourceValue": {
       "SelfServicePortal": "Portal autoservicio",
@@ -1714,7 +1718,36 @@
     "confirmText": "Desde el mes en curso se cobrará el {percent}% de {line} en cada estado de cuenta. Los periodos anteriores no se cobran.",
     "endedOn": "Plan finalizado: se cobra hasta el {date}.",
     "endedNow": "Plan finalizado sin cargos.",
-    "confirmed": "Plan confirmado: se cobra desde el mes en curso."
+    "confirmed": "Plan confirmado: se cobra desde el mes en curso.",
+    "fromTag": "Desde la etiqueta del cliente en Partner Center: sin cobro hasta que lo confirmes"
+  },
+  "planTags": {
+    "title": "Etiquetas de plan en Partner Center",
+    "lead": "El plan de cada cliente es el del Hub más sus etiquetas «M365 = Business/Enterprise/VIP» y «Azure = Business/Enterprise/VIP» en Partner Center. Las etiquetas «Plan-*» y las demás se ignoran.",
+    "manual": "Partner Center no documenta una API para escribir etiquetas del cliente: las etiquetas se asignan y quitan a mano en Partner Center (Clientes → cliente → Cuenta → Etiquetas) y la siguiente sincronización de clientes lo verifica.",
+    "openCount": "{count, plural, one {# pendiente} other {# pendientes}}",
+    "showDone": "Mostrar también las resueltas",
+    "none": "No hay nada pendiente con las etiquetas de plan.",
+    "colCustomer": "Cliente",
+    "colKind": "Qué",
+    "colLine": "Tecnología",
+    "colTag": "Etiqueta",
+    "colDetail": "Detalle",
+    "colDate": "Fecha",
+    "colActions": "Acciones",
+    "replaces": "Quitar «{tag}»",
+    "markDone": "Marcar hecha",
+    "acknowledge": "Entendido",
+    "doneMessage": "Listo. La siguiente sincronización de clientes comprueba las etiquetas.",
+    "doneOn": "Resuelta el {date}",
+    "kind": {
+      "AssignTag": "Asignar etiqueta en Partner Center",
+      "RemoveTag": "Quitar etiqueta en Partner Center",
+      "TierConflict": "Varios niveles en la misma tecnología",
+      "PlanMismatch": "La etiqueta no coincide con el plan del Hub",
+      "EnrollmentCreated": "Plan creado desde una etiqueta",
+      "EnrollmentEnded": "Plan finalizado por etiqueta eliminada"
+    }
   },
   "learning": {
     "title": "{brand} Learning",

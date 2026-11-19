@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, OrganizationRole, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationRole, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -217,6 +217,10 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     /** "Confirmar" a plan delivered before MANAGED-02: it is charged from the current month. */
     confirmManagedPlan: (e: ManagedPlanEnrollment) =>
       request<ManagedPlanEnrollment>("POST", `${org(e.organizationId)}/managed-plans/${e.id}/confirm`, { concurrencyStamp: e.concurrencyStamp }),
+    /** PLAN-TAGS-01: «Etiquetas de plan en Partner Center» (open items by default). */
+    planTagTasks: (open = true) => request<PlanTagTaskList>("GET", `/api/v1/plan-tag-tasks?${new URLSearchParams({ open: String(open) })}`),
+    completePlanTagTask: (task: PlanTagTask) =>
+      request<PlanTagTask>("POST", `/api/v1/plan-tag-tasks/${task.id}/done`, { concurrencyStamp: task.concurrencyStamp }),
     adminItems: () => request<CatalogItemAdmin[]>("GET", "/api/v1/marketplace/admin/items"),
     useCases: (organizationId: string) =>
       request<UseCase[]>("GET", `/api/v1/marketplace/use-cases?${new URLSearchParams({ organizationId })}`),

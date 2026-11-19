@@ -22,11 +22,9 @@ const instant = fc.integer({ min: Date.UTC(2025, 0, 1), max: Date.UTC(2028, 0, 1
 function dotnetPercentText(text: string): string {
   const negative = text.startsWith("-");
   const [whole, fraction = ""] = (negative ? text.slice(1) : text).split(".");
-  // BigInt() instead of literals: the project targets ES2017.
-  const hundred = BigInt(100);
-  let cents = BigInt(whole) * hundred + BigInt((fraction + "00").slice(0, 2));
+  let cents = BigInt(whole) * BigInt(100) + BigInt((fraction + "00").slice(0, 2));
   if (fraction.length > 2 && Number(fraction[2]) >= 5) cents += BigInt(1);
-  const value = `${cents / hundred}.${(cents % hundred).toString().padStart(2, "0")}`.replace(/\.?0+$/, "");
+  const value = `${cents / BigInt(100)}.${(cents % BigInt(100)).toString().padStart(2, "0")}`.replace(/\.?0+$/, "");
   return negative && cents !== BigInt(0) ? `-${value}` : value;
 }
 

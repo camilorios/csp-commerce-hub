@@ -61,6 +61,13 @@ Tabla `managed_plan_enrollments` (`ManagedPlanEnrollment`): organización, líne
   - `POST /api/v1/organizations/{id}/managed-plans/{enrollmentId}/end` `{ concurrencyStamp, endsOn?, reason? }` → `EndsAt` según D1; la línea queda libre. Un plan pendiente de confirmar termina hoy, sin cargos. Una reserva de un pedido en curso no se finaliza aquí (se rechaza o cancela el pedido): `409`.
   - `POST /api/v1/organizations/{id}/managed-plans/{enrollmentId}/confirm` `{ concurrencyStamp }` → `PendingConfirmation` pasa a `Active`, cobrando desde el mes en curso (nunca periodos anteriores).
 
+### Etiquetas del cliente en Partner Center (PLAN-TAGS-01)
+
+El plan también se lee y se refleja en las etiquetas `M365 = <Plan>` / `Azure = <Plan>` del cliente en Partner Center
+(origen `PartnerCenterTag`, pendiente de confirmación). Al borrar la etiqueta en Partner Center, **baja inmediata del
+plan** (decisión confirmada por Alber el 19/11/2026; el cobro sigue D1). La escritura es manual (no hay API documentada).
+Ver [PLAN-TAGS.md](PLAN-TAGS.md).
+
 ### Decisiones de negocio parametrizadas (`ManagedServices:*`)
 
 Valores **confirmados por el partner (Alber Pérez) el 19-nov-2026**: los valores por defecto de la tabla son la decisión vigente. Se pueden cambiar en `appsettings` / variables de entorno (`ManagedServices__EndMode`, etc.) sin migraciones:

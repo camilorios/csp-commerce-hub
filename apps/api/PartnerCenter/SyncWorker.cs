@@ -50,10 +50,13 @@ public sealed class SyncRunner(
     ILogger<SyncRunner> logger)
 {
     /// <summary>New customer tenants can sign in as soon as their sync finishes.</summary>
-    private async Task<SyncCounts> SyncCustomersAndRefreshDirectoryAsync(PartnerCenterSyncService sync, AppDbContext db, string correlationId, CancellationToken ct)
+    private async Task<SyncCounts> SyncCustomersAndRefreshDirectoryAsync(
+        PartnerCenterSyncService sync, Marketplace.PlanTagService planTags, AppDbContext db, string correlationId, CancellationToken ct)
     {
         var counts = await sync.SyncCustomersAsync(db, correlationId, ct);
         tenantDirectory.RequestRefresh();
+        // PLAN-TAGS-01: the customers' plan tags («M365 = Enterprise») against their plans in the Hub.
+        await planTags.ReconcileAllAsync(db, correlationId, ct);
         // GDAP-01: the customers' GDAP relationships (Gdap:Enabled; never fails the customer sync).
         await RefreshGdapAsync(db, ct);
         return counts;
@@ -105,7 +108,8 @@ public sealed class SyncRunner(
             {
                 counts = run.Kind switch
                 {
-                    SyncKind.Customers => await SyncCustomersAndRefreshDirectoryAsync(sync, db, correlationId, ct),
+                    SyncKind.Customers => await SyncCustomersAndRefreshDirectoryAsync(
+                        sync, scope.ServiceProvider.GetRequiredService<Marketplace.PlanTagService>(), db, correlationId, ct),
                     SyncKind.Subscriptions => await sync.SyncSubscriptionsAsync(db, correlationId, TargetOf(run), ct),
                     SyncKind.Products => await sync.SyncProductsAsync(db, correlationId, ct),
                     _ => throw new InvalidOperationException($"Unknown sync kind {run.Kind}"),

@@ -70,7 +70,7 @@ export function ManagedPlansPanel({ api, organizationId, organizationName }: { a
               {plans.data.items.map((p) => (
                 <tr key={p.id}>
                   <td>{lineNames(p.serviceLine ?? "Microsoft365")}</td>
-                  <td><strong>{p.planName}</strong>{p.origin === "Backfill" && <div className="muted small">{t("backfill")}</div>}</td>
+                  <td><strong>{p.planName}</strong>{p.origin === "Backfill" && <div className="muted small">{t("backfill")}</div>}{p.origin === "PartnerCenterTag" && <div className="muted small">{t("fromTag")}</div>}</td>
                   <td>{t("percentOf", { percent: percentText(p.percentOfStatement), line: lineNames(p.percentBase ?? p.serviceLine ?? "Microsoft365") })}</td>
                   <td>{t(`state.${enrollmentState(p)}`)}</td>
                   <td>{t("period", { from: format.date(p.startsAt), to: p.endsAt ? format.date(p.endsAt) : t("open") })}{p.endReason && <div className="muted small">{p.endReason}</div>}</td>

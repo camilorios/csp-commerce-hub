@@ -13,7 +13,8 @@ public sealed record PcCollection<T>(int TotalCount, IReadOnlyList<T> Items, PcL
 
 public sealed record PcCompanyProfile(string? TenantId, string? Domain, string? CompanyName);
 
-public sealed record PcCustomer(string Id, PcCompanyProfile? CompanyProfile, string? RelationshipToPartner);
+/// <param name="Tags">PLAN-TAGS-01: the partner's tags on the customer (Customer resource «tags»); null when the response does not carry them.</param>
+public sealed record PcCustomer(string Id, PcCompanyProfile? CompanyProfile, string? RelationshipToPartner, List<string>? Tags = null);
 
 public sealed record PcProductType(string? Id, string? DisplayName);
 

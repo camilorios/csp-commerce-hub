@@ -9,6 +9,13 @@ namespace CspCommerce.Api.PartnerCenter;
 public interface IPartnerCenterClient
 {
     IAsyncEnumerable<PcCustomer> GetCustomersAsync(string correlationId, CancellationToken ct);
+
+    /// <summary>
+    /// PLAN-TAGS-01: one customer (<c>GET /v1/customers/{id}</c>), read only to get its tags when the customer list does not
+    /// carry them. Null when the client cannot read it (the default for test doubles).
+    /// </summary>
+    Task<PcCustomer?> GetCustomerAsync(Guid customerTenantId, string correlationId, CancellationToken ct) => Task.FromResult<PcCustomer?>(null);
+
     IAsyncEnumerable<PcSubscription> GetSubscriptionsAsync(Guid customerTenantId, string correlationId, CancellationToken ct);
     IAsyncEnumerable<PcProduct> GetProductsAsync(string country, string targetView, string correlationId, CancellationToken ct);
 
@@ -71,6 +78,13 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
 
     public IAsyncEnumerable<PcInvoice> GetInvoicesAsync(string correlationId, CancellationToken ct) =>
         PageAsync<PcInvoice>("invoices", correlationId, ct);
+
+    public async Task<PcCustomer?> GetCustomerAsync(Guid customerTenantId, string correlationId, CancellationToken ct)
+    {
+        using var request = Build(HttpMethod.Get, $"customers/{customerTenantId}", correlationId, null);
+        using var response = await SendOrThrowAsync(request, ct);
+        return await response.Content.ReadFromJsonAsync<PcCustomer>(Json, ct);
+    }
 
     public async Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct)
     {

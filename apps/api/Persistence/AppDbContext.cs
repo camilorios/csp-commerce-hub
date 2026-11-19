@@ -28,6 +28,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<FeatureActivation> FeatureActivations => Set<FeatureActivation>();
     public DbSet<SubscriptionChangeLogEntry> SubscriptionChangeLog => Set<SubscriptionChangeLogEntry>();
     public DbSet<ManagedPlanEnrollment> ManagedPlanEnrollments => Set<ManagedPlanEnrollment>();
+    public DbSet<PlanTagTask> PlanTagTasks => Set<PlanTagTask>();
+
+    /// <summary>PLAN-TAGS-01: one open console item per key. Portable to SQLite and PostgreSQL.</summary>
+    internal const string OpenPlanTagTaskFilter = "\"Status\" = 'Open' AND NOT \"IsDeleted\"";
 
     /// <summary>Live operations that block another purchase of the same line (PROV-AUTO-02). Portable to SQLite and PostgreSQL.</summary>
     /// <summary>Sync runs that block another run of the same kind and scope (SYNC-ONLINE-01). Portable to SQLite and PostgreSQL.</summary>
@@ -73,6 +77,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(o => o.CountryCode).HasMaxLength(2).IsFixedLength().IsRequired();
             b.Property(o => o.Status).HasConversion<string>().HasMaxLength(32);
             b.Property(o => o.ConcurrencyStamp).IsConcurrencyToken();
+            b.Property(o => o.PartnerCenterTags).HasMaxLength(8000);
             b.HasIndex(o => o.PartnerCenterTenantId).IsUnique();
             b.HasIndex(o => o.Name);
             // Tenant isolation: customers only see organizations they belong to.
@@ -314,6 +319,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
                 (CurrentUserIsPartnerStaff ||
                  OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
                      (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<PlanTagTask>(b =>
+        {
+            // PLAN-TAGS-01: the partner's console items about customer plan tags. Partner staff only (EF filter and RLS).
+            b.ToTable("plan_tag_tasks");
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(24);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ServiceLine).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Tag).HasMaxLength(PlanTagTask.TagMaxLength);
+            b.Property(x => x.ReplacesTag).HasMaxLength(PlanTagTask.TagMaxLength);
+            b.Property(x => x.Detail).HasMaxLength(PlanTagTask.DetailMaxLength);
+            b.Property(x => x.DedupKey).HasMaxLength(200);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => new { x.OrganizationId, x.DedupKey }).IsUnique().HasFilter(OpenPlanTagTaskFilter);
+            b.HasIndex(x => new { x.Status, x.CreatedAt });
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted && CurrentUserIsPartnerStaff);
         });
 
         modelBuilder.Entity<ManagedPlanEnrollment>(b =>

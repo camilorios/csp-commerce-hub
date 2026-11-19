@@ -457,7 +457,9 @@
       "Increase": "Increase",
       "Decrease": "Reduction",
       "Cancellation": "Cancellation",
-      "StatusChange": "Status change"
+      "StatusChange": "Status change",
+      "PlanTagAdded": "Plan tag assigned",
+      "PlanTagRemoved": "Plan tag removed"
     },
     "historySource": {
       "SelfServicePortal": "Portal",
@@ -1485,7 +1487,9 @@
       "Increase": "Increase",
       "Decrease": "Reduction",
       "Cancellation": "Cancellation",
-      "StatusChange": "Status change"
+      "StatusChange": "Status change",
+      "PlanTagAdded": "Plan tag assigned",
+      "PlanTagRemoved": "Plan tag removed"
     },
     "sourceValue": {
       "SelfServicePortal": "Self-service portal",
@@ -1714,7 +1718,36 @@
     "confirmText": "From the current month, {percent}% of {line} will be charged in each statement. Earlier periods are not charged.",
     "endedOn": "Plan ended: charged until {date}.",
     "endedNow": "Plan ended with no charges.",
-    "confirmed": "Plan confirmed: charged from the current month."
+    "confirmed": "Plan confirmed: charged from the current month.",
+    "fromTag": "From the customer's tag in Partner Center: not charged until you confirm it"
+  },
+  "planTags": {
+    "title": "Plan tags in Partner Center",
+    "lead": "Each customer's plan is the Hub's plus its «M365 = Business/Enterprise/VIP» and «Azure = Business/Enterprise/VIP» tags in Partner Center. «Plan-*» and any other tags are ignored.",
+    "manual": "Partner Center documents no API to write customer tags: assign and remove them by hand in Partner Center (Customers → customer → Account → Tags); the next customer sync checks them.",
+    "openCount": "{count, plural, one {# pending} other {# pending}}",
+    "showDone": "Also show resolved items",
+    "none": "Nothing pending with plan tags.",
+    "colCustomer": "Customer",
+    "colKind": "What",
+    "colLine": "Technology",
+    "colTag": "Tag",
+    "colDetail": "Detail",
+    "colDate": "Date",
+    "colActions": "Actions",
+    "replaces": "Remove «{tag}»",
+    "markDone": "Mark done",
+    "acknowledge": "Got it",
+    "doneMessage": "Done. The next customer sync checks the tags.",
+    "doneOn": "Resolved on {date}",
+    "kind": {
+      "AssignTag": "Assign tag in Partner Center",
+      "RemoveTag": "Remove tag in Partner Center",
+      "TierConflict": "Several levels of one technology",
+      "PlanMismatch": "Tag does not match the Hub plan",
+      "EnrollmentCreated": "Plan created from a tag",
+      "EnrollmentEnded": "Plan ended: tag removed"
+    }
   },
   "learning": {
     "title": "{brand} Learning",

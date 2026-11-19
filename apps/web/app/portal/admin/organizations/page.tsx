@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { AccessRequestsPanel } from "../../../../components/access-requests/AccessRequestsPanel";
 import { ManagedPlansPanel } from "../../../../components/managed/ManagedPlansPanel";
+import { PlanTagTasksPanel } from "../../../../components/managed/PlanTagTasksPanel";
 import { GdapConsoleSummary, GdapStateBadge, GDAP_STATES } from "../../../../components/gdap/GdapConsole";
 import { isGuid } from "../../../../lib/catalogAdmin";
 import { useErrorMessage, useLabels } from "../../../../lib/i18n";
@@ -94,6 +95,7 @@ export default function OrganizationsAdminPage() {
         />
       )}
       {selected && <ManagedPlansPanel key={`plans-${selected.id}`} api={api} organizationId={selected.id} organizationName={selected.name} />}
+      <PlanTagTasksPanel api={api} />
     </>
   );
 }

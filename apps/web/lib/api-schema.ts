@@ -2701,6 +2701,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-tag-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    open?: boolean;
+                    organizationId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanTagTaskListDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan-tag-tasks/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompletePlanTagTaskRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanTagTaskDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/orders/{orderId}/provision": {
         parameters: {
             query?: never;
@@ -4270,7 +4349,7 @@ export interface components {
         /** @enum {unknown} */
         CategoryGroup: "Plan" | "AddOn";
         /** @enum {unknown} */
-        ChangeAction: "Purchase" | "Increase" | "Decrease" | "Cancellation" | "StatusChange";
+        ChangeAction: "Purchase" | "Increase" | "Decrease" | "Cancellation" | "StatusChange" | "PlanTagAdded" | "PlanTagRemoved";
         /** @enum {unknown} */
         ChangeActorRole: "Customer" | "Operator" | "Admin" | "System";
         /** @enum {unknown} */
@@ -4283,6 +4362,10 @@ export interface components {
             lines: number;
             /** Format: double */
             subtotal: number;
+        };
+        CompletePlanTagTaskRequest: {
+            /** Format: uuid */
+            concurrencyStamp: string;
         };
         ConfirmManagedPlanRequest: {
             /** Format: uuid */
@@ -4621,7 +4704,7 @@ export interface components {
             endOfCurrentMonth: string;
         };
         /** @enum {unknown} */
-        ManagedPlanEnrollmentOrigin: "Purchase" | "Backfill";
+        ManagedPlanEnrollmentOrigin: "Purchase" | "Backfill" | "PartnerCenterTag";
         /** @enum {unknown} */
         ManagedPlanEnrollmentStatus: "Requested" | "PendingConfirmation" | "Active" | "Ended";
         /** @enum {unknown} */
@@ -4868,6 +4951,41 @@ export interface components {
         };
         /** @enum {unknown} */
         PlanActivityType: "Request" | "Incident";
+        PlanTagTaskDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            organizationName: string;
+            /** Format: uuid */
+            customerTenantId: null | string;
+            kind: components["schemas"]["PlanTagTaskKind"];
+            status: components["schemas"]["PlanTagTaskStatus"];
+            serviceLine: components["schemas"]["ManagedServiceLine"];
+            tag: string;
+            replacesTag: null | string;
+            detail: string;
+            /** Format: uuid */
+            enrollmentId: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: uuid */
+            completedBy: null | string;
+            /** Format: uuid */
+            concurrencyStamp: string;
+        };
+        /** @enum {unknown} */
+        PlanTagTaskKind: "AssignTag" | "RemoveTag" | "TierConflict" | "PlanMismatch" | "EnrollmentCreated" | "EnrollmentEnded";
+        PlanTagTaskListDto: {
+            items: components["schemas"]["PlanTagTaskDto"][];
+            /** Format: int32 */
+            openCount: number;
+            writesEnabled: boolean;
+        };
+        /** @enum {unknown} */
+        PlanTagTaskStatus: "Open" | "Done";
         PriceListOfferDto: {
             productId: string;
             skuId: string;

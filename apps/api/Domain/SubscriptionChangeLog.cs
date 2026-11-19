@@ -53,6 +53,12 @@ public enum ChangeAction
 
     /// <summary>Detected by a sync: the subscription's status changed (e.g. suspended, deleted) in Partner Center.</summary>
     StatusChange,
+
+    /// <summary>PLAN-TAGS-01: a managed-services plan started from (or was written as) a customer tag in Partner Center.</summary>
+    PlanTagAdded,
+
+    /// <summary>PLAN-TAGS-01: a managed-services plan's tag disappeared from the customer in Partner Center (or must be removed).</summary>
+    PlanTagRemoved,
 }
 
 /// <summary>

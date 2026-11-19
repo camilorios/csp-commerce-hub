@@ -2833,6 +2833,83 @@
         }
       }
     },
+    "/api/v1/plan-tag-tasks": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "open",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanTagTaskListDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-tag-tasks/{id}/done": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletePlanTagTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanTagTaskDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organizationId}/orders/{orderId}/provision": {
       "post": {
         "tags": [
@@ -4870,7 +4947,9 @@
           "Increase",
           "Decrease",
           "Cancellation",
-          "StatusChange"
+          "StatusChange",
+          "PlanTagAdded",
+          "PlanTagRemoved"
         ]
       },
       "ChangeActorRole": {
@@ -4924,6 +5003,18 @@
           "subtotal": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "CompletePlanTagTaskRequest": {
+        "required": [
+          "concurrencyStamp"
+        ],
+        "type": "object",
+        "properties": {
+          "concurrencyStamp": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -6238,7 +6329,8 @@
       "ManagedPlanEnrollmentOrigin": {
         "enum": [
           "Purchase",
-          "Backfill"
+          "Backfill",
+          "PartnerCenterTag"
         ]
       },
       "ManagedPlanEnrollmentStatus": {
@@ -7166,6 +7258,135 @@
         "enum": [
           "Request",
           "Incident"
+        ]
+      },
+      "PlanTagTaskDto": {
+        "required": [
+          "id",
+          "organizationId",
+          "organizationName",
+          "customerTenantId",
+          "kind",
+          "status",
+          "serviceLine",
+          "tag",
+          "replacesTag",
+          "detail",
+          "enrollmentId",
+          "createdAt",
+          "completedAt",
+          "completedBy",
+          "concurrencyStamp"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "customerTenantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlanTagTaskKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanTagTaskStatus"
+          },
+          "serviceLine": {
+            "$ref": "#/components/schemas/ManagedServiceLine"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "replacesTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "enrollmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "concurrencyStamp": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PlanTagTaskKind": {
+        "enum": [
+          "AssignTag",
+          "RemoveTag",
+          "TierConflict",
+          "PlanMismatch",
+          "EnrollmentCreated",
+          "EnrollmentEnded"
+        ]
+      },
+      "PlanTagTaskListDto": {
+        "required": [
+          "items",
+          "openCount",
+          "writesEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanTagTaskDto"
+            }
+          },
+          "openCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "writesEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlanTagTaskStatus": {
+        "enum": [
+          "Open",
+          "Done"
         ]
       },
       "PriceListOfferDto": {

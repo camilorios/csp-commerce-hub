@@ -18,6 +18,11 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public List<PcCustomer> Customers { get; } = [];
+
+    /// <summary>PLAN-TAGS-01: what <c>GET /v1/customers/{id}</c> returns when it differs from the list (e.g. the list has no tags).</summary>
+    public ConcurrentDictionary<string, PcCustomer> CustomerById { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly System.Text.Json.JsonSerializerOptions WebJson = new(System.Text.Json.JsonSerializerDefaults.Web);
     public ConcurrentDictionary<Guid, List<PcSubscription>> Subscriptions { get; } = new();
     public List<(string Country, string View, PcProduct Product)> Products { get; } = [];
 
@@ -391,6 +396,13 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         }
 
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // PLAN-TAGS-01: one customer (read for its tags when the list does not carry them).
+        if (segments is ["v1", "customers", var oneId] && Guid.TryParse(oneId, out _))
+        {
+            var one = Customers.FirstOrDefault(c => string.Equals(c.Id, oneId, StringComparison.OrdinalIgnoreCase));
+            return one is null ? Error(HttpStatusCode.NotFound, 600001, "Customer not found")
+                : JsonResponse(HttpStatusCode.OK, System.Text.Json.JsonSerializer.SerializeToNode(CustomerById.TryGetValue(oneId, out var full) ? full : one, WebJson)!);
+        }
         if (segments is ["v1", "customers", var customerId, "subscriptions"] && Guid.TryParse(customerId, out var tenantId))
         {
             if (FailingCustomers.TryGetValue(tenantId, out var status))

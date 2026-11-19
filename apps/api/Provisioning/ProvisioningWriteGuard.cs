@@ -117,4 +117,50 @@ public static class ProvisioningWriteGuard
                 return $"{Code}: {line.Kind} lines do not PATCH subscriptions. Nothing was sent.";
         }
     }
+
+    /// <summary>Partner Center's limits for customer tags (https://learn.microsoft.com/en-us/partner-center/customers/manage-customers-with-tags).</summary>
+    public const int MaxCustomerTags = 150;
+
+    public const int MaxCustomerTagLength = 50;
+
+    /// <summary>
+    /// PLAN-TAGS-01: whether the Hub may write a customer's tags in Partner Center: the flag
+    /// <c>PartnerCenter:Writes:CustomerTags</c> is on, writes are Live, the tenant is allowlisted, the current tags were read,
+    /// the result respects Partner Center's limits, and the only tags that change are plan tags («M365 = …»/«Azure = …») of
+    /// <paramref name="line"/>: every other tag of the customer is kept exactly.
+    /// </summary>
+    public static string? CheckCustomerTags(
+        PartnerCenter.PartnerCenterWriteOptions writes, Guid? tenantId, IReadOnlyList<string>? current, IReadOnlyList<string> desired, ManagedServiceLine line)
+    {
+        if (!writes.CustomerTags)
+        {
+            return $"{Code}: PartnerCenter:Writes:CustomerTags is off. Nothing was sent.";
+        }
+        if (writes.Mode != PartnerCenter.PartnerCenterWriteMode.Live)
+        {
+            return $"{Code}: Partner Center writes are {writes.Mode}, not Live. Nothing was sent.";
+        }
+        if (tenantId is not { } tenant || !writes.IsTenantAllowed(tenant))
+        {
+            return $"{Code}: the customer tenant is not in the write allowlist. Nothing was sent.";
+        }
+        if (current is null)
+        {
+            return $"{Code}: the customer's current tags were never read; writing them could remove tags. Nothing was sent.";
+        }
+        if (desired.Count > MaxCustomerTags || desired.Any(t => string.IsNullOrWhiteSpace(t) || t.Length > MaxCustomerTagLength))
+        {
+            return $"{Code}: Partner Center allows up to {MaxCustomerTags} tags of up to {MaxCustomerTagLength} characters. Nothing was sent.";
+        }
+        var changed = current.Except(desired, StringComparer.Ordinal).Concat(desired.Except(current, StringComparer.Ordinal));
+        if (changed.Any(t => Marketplace.PlanTagParser.Parse(t) is not { } p || p.Line != line))
+        {
+            return $"{Code}: only the plan tags of {line} may change. Nothing was sent.";
+        }
+        if (desired.Count(t => Marketplace.PlanTagParser.Parse(t)?.Line == line) > 1)
+        {
+            return $"{Code}: a customer keeps at most one plan tag per technology. Nothing was sent.";
+        }
+        return null;
+    }
 }

@@ -66,6 +66,9 @@ public static class CatalogEndpoints
             .ValidateOnStart();
         // MANAGED-02: decisions D1-D3 about ending and changing managed-services plans (docs/MARKETPLACE.md).
         services.AddOptions<ManagedServicesOptions>().BindConfiguration(ManagedServicesOptions.Section).ValidateOnStart();
+        // PLAN-TAGS-01: plan = Hub + customer tags in Partner Center. No documented API writes tags: the default writer sends nothing.
+        services.AddSingleton<ICustomerTagWriter, UndocumentedCustomerTagWriter>();
+        services.AddScoped<PlanTagService>();
         services.AddScoped<PricingService>();
         // Order use cases (Diagnóstico BE-08).
         services.AddScoped<AddOrderLineHandler>();

@@ -103,6 +103,9 @@ export type Member = S["MemberDto"];
 /** MANAGED-02: a customer's managed-services plan (enrollment) and the console's list with the D1-D3 settings. */
 export type ManagedPlanEnrollment = S["ManagedPlanEnrollmentDto"];
 export type ManagedPlanEnrollmentList = S["ManagedPlanEnrollmentListDto"];
+/** PLAN-TAGS-01: console items about the customers' plan tags in Partner Center. */
+export type PlanTagTask = S["PlanTagTaskDto"];
+export type PlanTagTaskList = S["PlanTagTaskListDto"];
 
 export type CatalogItemAdmin = S["CatalogItemAdminDto"];
 

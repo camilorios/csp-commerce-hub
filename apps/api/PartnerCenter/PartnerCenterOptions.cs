@@ -70,6 +70,13 @@ public sealed class PartnerCenterOptions
 
     public PartnerCenterWriteOptions Writes { get; set; } = new();
 
+    /// <summary>
+    /// PLAN-TAGS-01: when the customer list carries no tags, how many customers are read one by one at a time to get them
+    /// (0 = never: the tags stay unknown and no plan is reconciled from them).
+    /// </summary>
+    [Range(0, 20)]
+    public int CustomerTagsReadParallelism { get; set; } = 5;
+
     /// <summary>SYNC-ONLINE-01: near-real-time mirroring of subscriptions (read-only).</summary>
     public OnlineSyncOptions OnlineSync { get; set; } = new();
 }
@@ -226,6 +233,14 @@ public sealed class PartnerCenterWriteOptions
     public int CancellationWindowHours { get; set; } = Domain.CancellationWindow.DefaultPortalHours;
 
     public TimeSpan CancellationWindow => TimeSpan.FromHours(Math.Clamp(CancellationWindowHours, 1, Domain.CancellationWindow.MicrosoftHours));
+
+    /// <summary>
+    /// PLAN-TAGS-01: whether the Hub may write the customer's plan tags («M365 = Enterprise») in Partner Center. Off by
+    /// default; even when on, every write also needs Live mode and an allowlisted tenant (<see cref="Provisioning.ProvisioningWriteGuard.CheckCustomerTags"/>).
+    /// Microsoft Learn documents no API to write customer tags, so the default writer sends nothing and the console gets
+    /// the task «Asignar etiqueta … en Partner Center» (variable de entorno PartnerCenter__Writes__CustomerTags).
+    /// </summary>
+    public bool CustomerTags { get; set; }
 
     public bool IsTenantAllowed(Guid tenantId) =>
         TenantAllowlist?.Any(t => Guid.TryParse(t, out var g) && g == tenantId) == true;

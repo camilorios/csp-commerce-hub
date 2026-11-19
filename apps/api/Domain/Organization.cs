@@ -21,6 +21,15 @@ public class Organization : Entity
 
     public OrganizationStatus Status { get; set; } = OrganizationStatus.Active;
 
+    /// <summary>
+    /// PLAN-TAGS-01: the customer's tags in Partner Center as the last customer sync read them, one per line; null when the
+    /// sync could not read them (then nothing is reconciled). Partner data: never shown to the customer.
+    /// </summary>
+    public string? PartnerCenterTags { get; set; }
+
+    /// <summary>PLAN-TAGS-01: when a sync last found <see cref="PartnerCenterTags"/> different (only real changes are written and audited).</summary>
+    public DateTimeOffset? PartnerCenterTagsChangedAt { get; set; }
+
     public List<OrganizationMembership> Memberships { get; set; } = [];
 }
 

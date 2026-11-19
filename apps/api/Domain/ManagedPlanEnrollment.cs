@@ -28,6 +28,12 @@ public enum ManagedPlanEnrollmentOrigin
 
     /// <summary>Created by the ManagedEnrollments01 migration from a plan delivered before MANAGED-02.</summary>
     Backfill,
+
+    /// <summary>
+    /// PLAN-TAGS-01: created by the customer sync from a «&lt;Tecnología&gt; = &lt;Plan&gt;» tag of the customer in Partner Center
+    /// with no plan in the Hub. Pending the partner's confirmation (never charged before it), like a backfilled plan.
+    /// </summary>
+    PartnerCenterTag,
 }
 
 /// <summary>
@@ -73,6 +79,12 @@ public class ManagedPlanEnrollment : Entity
     public DateTimeOffset? EndedAt { get; set; }
     public Guid? EndedBy { get; set; }
     public string? EndReason { get; set; }
+
+    /// <summary>
+    /// PLAN-TAGS-01: when the Hub first saw (or wrote) this plan's tag («M365 = Enterprise») on the customer in Partner Center.
+    /// Only a plan whose tag was once seen is ended when the tag disappears (a purchase whose tag is not assigned yet is not).
+    /// </summary>
+    public DateTimeOffset? TagSeenAt { get; set; }
 
     /// <summary>Holds its service line: no other plan of the line can be requested or delivered.</summary>
     public bool HoldsLine => EndsAt is null && Status is ManagedPlanEnrollmentStatus.Requested or ManagedPlanEnrollmentStatus.PendingConfirmation

@@ -142,6 +142,7 @@ app.MapUseCaseEndpoints();
 app.MapQuoteEndpoints();
 app.MapOrderEndpoints();
 app.MapManagedPlanEnrollmentEndpoints();
+app.MapPlanTagEndpoints();
 app.MapSubscriptionChangeEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();

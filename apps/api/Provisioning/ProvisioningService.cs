@@ -22,7 +22,8 @@ public sealed class ProvisioningService(
     TimeProvider clock,
     ILogger<ProvisioningService> logger,
     PartnerCenterSyncService sync,
-    IOptions<ManagedServicesOptions> managedServices)
+    IOptions<ManagedServicesOptions> managedServices,
+    PlanTagService planTags)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -257,6 +258,8 @@ public sealed class ProvisioningService(
                     Finish(op, ProvisioningStatus.Failed, taken);
                     return;
                 }
+                // PLAN-TAGS-01 (a): the plan's tag in Partner Center (written when allowed, else a console task). Never fails the delivery.
+                await planTags.OnPlanActivatedAsync(db, line.Id, correlationId, ct);
             }
             Finish(op, op.Mode == ProvisioningMode.DryRun ? ProvisioningStatus.DryRunCompleted : ProvisioningStatus.Succeeded, null);
             if (op.Mode == ProvisioningMode.Live)

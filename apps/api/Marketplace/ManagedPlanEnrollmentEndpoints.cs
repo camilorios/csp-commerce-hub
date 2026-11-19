@@ -70,7 +70,7 @@ public static class ManagedPlanEnrollmentEndpoints
     /// </summary>
     private static async Task<IResult> EndAsync(
         Guid organizationId, Guid enrollmentId, EndManagedPlanRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
-        IOptions<ManagedServicesOptions> options, CancellationToken ct)
+        IOptions<ManagedServicesOptions> options, PlanTagService planTags, CancellationToken ct)
     {
         var e = await db.ManagedPlanEnrollments.FirstOrDefaultAsync(x => x.Id == enrollmentId && x.OrganizationId == organizationId, ct);
         if (e is null)
@@ -112,6 +112,8 @@ public static class ManagedPlanEnrollmentEndpoints
         {
             return Conflict("The plan was modified by someone else. Reload and retry.");
         }
+        // PLAN-TAGS-01: its tag in Partner Center goes too (written when allowed, else «Quitar etiqueta …» in the console).
+        await planTags.OnPlanEndedAsync(db, e, e.Id.ToString(), ct);
         return Results.Ok(ToDto(e));
     }
 

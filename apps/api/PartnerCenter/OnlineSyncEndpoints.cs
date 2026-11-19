@@ -344,7 +344,9 @@ public static class OnlineSyncEndpoints
         }
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, OrganizationEndpoints.MaxPageSize);
-        var query = db.SubscriptionChangeLog.AsNoTracking().Where(e => e.OrganizationId == id);
+        // PLAN-TAGS-01: the partner's tag rows are not part of the customer's history.
+        var query = db.SubscriptionChangeLog.AsNoTracking()
+            .Where(e => e.OrganizationId == id && e.Action != ChangeAction.PlanTagAdded && e.Action != ChangeAction.PlanTagRemoved);
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(e => e.OccurredAtMs).ThenByDescending(e => e.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);

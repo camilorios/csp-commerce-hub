@@ -105,6 +105,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("PartnerCenter:OnlineSync:CustomersIntervalHours", "0");
         builder.UseSetting("PartnerCenter:OnlineSync:ProductsIntervalHours", "0");
         builder.UseSetting("PartnerCenter:OnlineSync:PendingReconcilerEnabled", "false");
+        // PLAN-TAGS-01: no per-customer tag reads unless a test turns them on (they would add GETs other tests count).
+        builder.UseSetting("PartnerCenter:CustomerTagsReadParallelism", "0");
         // HOME-01: never read Microsoft's public status feeds from tests.
         builder.UseSetting("ServiceStatus:Enabled", "false");
         foreach (var (key, value) in Settings)

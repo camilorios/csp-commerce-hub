@@ -40,6 +40,9 @@ public sealed class PartnerCenterSyncService(
         var existing = await db.Organizations
             .Where(o => o.PartnerCenterTenantId != null)
             .ToDictionaryAsync(o => o.PartnerCenterTenantId!.Value, ct);
+        var now = clock.GetUtcNow();
+        // PLAN-TAGS-01: the tags each customer has in Partner Center (null = the response did not carry them).
+        var tagsByTenant = new Dictionary<Guid, List<string>?>();
 
         await foreach (var customer in client.GetCustomersAsync(correlationId, ct))
         {
@@ -52,6 +55,7 @@ public sealed class PartnerCenterSyncService(
                 continue;
             }
             name = name.Length > Organization.NameMaxLength ? name[..Organization.NameMaxLength] : name;
+            tagsByTenant[tenantId] = customer.Tags;
 
             if (existing.TryGetValue(tenantId, out var org))
             {
@@ -83,7 +87,66 @@ public sealed class PartnerCenterSyncService(
         }
 
         await db.SaveChangesAsync(ct);
+        await StoreTagsAsync(db, existing, tagsByTenant, correlationId, now, ct);
         return new SyncCounts(read, created, updated, failed);
+    }
+
+    /// <summary>
+    /// PLAN-TAGS-01: records the tags of each customer as read. When the list carries no tags at all (as portal-soporte saw),
+    /// each customer is read on its own (<see cref="PartnerCenterOptions.CustomerTagsReadParallelism"/> at a time, only the
+    /// customers of <see cref="PartnerCenterOptions.SubscriptionSyncTenantIds"/> when it is set); a customer
+    /// whose tags cannot be read keeps the previous value, so nothing is reconciled from a failed read.
+    /// </summary>
+    private async Task StoreTagsAsync(
+        AppDbContext db, Dictionary<Guid, Organization> orgs, Dictionary<Guid, List<string>?> tagsByTenant, string correlationId, DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (tagsByTenant.Count > 0 && tagsByTenant.Values.All(t => t is null) && options.Value.CustomerTagsReadParallelism > 0)
+        {
+            var read = new System.Collections.Concurrent.ConcurrentDictionary<Guid, List<string>?>();
+            // The per-customer allowlist of the subscription sync also limits these per-customer reads.
+            var tenants = tagsByTenant.Keys.ToList();
+            if (options.Value.SubscriptionSyncTenantIds is { Length: > 0 } allowlist)
+            {
+                var allowed = allowlist.Select(Guid.Parse).ToHashSet();
+                tenants = tenants.Where(allowed.Contains).ToList();
+            }
+            await Parallel.ForEachAsync(tenants,
+                new ParallelOptions { MaxDegreeOfParallelism = options.Value.CustomerTagsReadParallelism, CancellationToken = ct }, async (tenant, token) =>
+                {
+                    try
+                    {
+                        read[tenant] = (await client.GetCustomerAsync(tenant, correlationId, token))?.Tags;
+                    }
+                    catch (Exception ex) when (ex is PartnerCenterException or HttpRequestException)
+                    {
+                        logger.LogWarning("Could not read the tags of a Partner Center customer: {Error}", ex.GetType().Name);
+                    }
+                });
+            foreach (var (tenant, tags) in read)
+            {
+                tagsByTenant[tenant] = tags;
+            }
+        }
+        var changed = false;
+        foreach (var (tenant, tags) in tagsByTenant)
+        {
+            if (tags is null || !orgs.TryGetValue(tenant, out var org))
+            {
+                continue;
+            }
+            var stored = Marketplace.PlanTagParser.Join(tags);
+            if (org.PartnerCenterTags != stored)
+            {
+                org.PartnerCenterTags = stored;
+                org.PartnerCenterTagsChangedAt = now;
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     /// <summary>Every Partner Center-linked customer (limited by <see cref="PartnerCenterOptions.SubscriptionSyncTenantIds"/>), as the console's manual sync.</summary>

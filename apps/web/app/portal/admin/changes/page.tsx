@@ -11,7 +11,7 @@ import { changeResults as results, groupByOrder, resultTone } from "../../../../
 import type { ChangeAction, ChangeSource, OrganizationSummary, SubscriptionChange } from "../../../../lib/types";
 import { useLoader } from "../../../../lib/useLoader";
 
-const actions: ChangeAction[] = ["Purchase", "Increase", "Decrease", "Cancellation", "StatusChange"];
+const actions: ChangeAction[] = ["Purchase", "Increase", "Decrease", "Cancellation", "StatusChange", "PlanTagAdded", "PlanTagRemoved"];
 const sources: ChangeSource[] = [
   "SelfServicePortal", "AdminConsole", "AutoProvisioning", "PartnerCenterSync", "ProvisioningReadBack", "PendingReconciler", "CustomerRefresh",
 ];

@@ -18,5 +18,7 @@
 </ItemGroup><ItemGroup>
   <!-- Liberation Sans (SIL OFL 1.1, see Billing/Fonts/OFL.txt) embedded for the statement PDF. -->
   <EmbeddedResource Include="Billing/Fonts/*.ttf" LogicalName="CspCommerce.Api.Billing.Fonts.%(Filename)%(Extension)" />
+  <Content Remove="Support/PlanActivities/plan-activities.json" />
+  <EmbeddedResource Include="Support/PlanActivities/plan-activities.json" LogicalName="CspCommerce.Api.Support.PlanActivities.plan-activities.json" />
   <None Include="Billing/Fonts/OFL.txt" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="PreserveNewest" />
 </ItemGroup><ItemGroup><InternalsVisibleTo Include="CspCommerce.Api.Tests" /></ItemGroup></Project>

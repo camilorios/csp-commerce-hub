@@ -515,6 +515,55 @@
         }
       }
     },
+    "/api/v1/plan-activities": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanActivitiesDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationId}/plan": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerPlanDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -4626,6 +4675,57 @@
           }
         }
       },
+      "CustomerPlanDto": {
+        "required": [
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerPlanLineDto"
+            }
+          }
+        }
+      },
+      "CustomerPlanLineDto": {
+        "required": [
+          "serviceLine",
+          "tier",
+          "planName",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "serviceLine": {
+            "$ref": "#/components/schemas/ManagedServiceLine"
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedPlanTier"
+              }
+            ]
+          },
+          "planName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "CustomerPriceDto": {
         "required": [
           "organizationId",
@@ -4950,6 +5050,13 @@
           "Upload"
         ],
         "default": "Graph"
+      },
+      "ManagedPlanTier": {
+        "enum": [
+          "Business",
+          "Enterprise",
+          "VIP"
+        ]
       },
       "ManagedServiceLine": {
         "enum": [
@@ -5768,6 +5875,90 @@
             ]
           }
         }
+      },
+      "PlanActivitiesDto": {
+        "required": [
+          "version",
+          "source",
+          "plans",
+          "serviceLines"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedPlanTier"
+            }
+          },
+          "serviceLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanActivityLineDto"
+            }
+          }
+        }
+      },
+      "PlanActivityDto": {
+        "required": [
+          "id",
+          "area",
+          "type",
+          "name",
+          "levels"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PlanActivityType"
+          },
+          "name": {
+            "type": "string"
+          },
+          "levels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "PlanActivityLineDto": {
+        "required": [
+          "serviceLine",
+          "activities"
+        ],
+        "type": "object",
+        "properties": {
+          "serviceLine": {
+            "$ref": "#/components/schemas/ManagedServiceLine"
+          },
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanActivityDto"
+            }
+          }
+        }
+      },
+      "PlanActivityType": {
+        "enum": [
+          "Request",
+          "Incident"
+        ]
       },
       "PriceListOfferDto": {
         "required": [
@@ -8498,6 +8689,9 @@
       "name": "Billing"
     },
     {
+      "name": "Support"
+    },
+    {
       "name": "Identity"
     },
     {
@@ -8514,9 +8708,6 @@
     },
     {
       "name": "Provisioning"
-    },
-    {
-      "name": "Support"
     }
   ]
 }

@@ -1,0 +1,1175 @@
+{
+  "version": "2026-11-18.1",
+  "source": "Planes_Servicios_Administrados_Microsoft_365 (portal-soporte @ 6117f08, PlanesCatalogo.cs), erratas corregidas",
+  "plans": [
+    "Business",
+    "Enterprise",
+    "VIP"
+  ],
+  "serviceLines": [
+    {
+      "serviceLine": "Microsoft365",
+      "activities": [
+        {
+          "id": "m365-001",
+          "area": "CSP",
+          "type": "Request",
+          "name": "Verificación de plan de soporte",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-002",
+          "area": "CSP",
+          "type": "Request",
+          "name": "Verificación del tipo de licenciamiento",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-003",
+          "area": "CSP",
+          "type": "Request",
+          "name": "Verificación del estado de los servicios de Microsoft 365",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-004",
+          "area": "CSP",
+          "type": "Request",
+          "name": "Consultas sobre el estado general de los servicios de Microsoft 365",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-005",
+          "area": "CSP",
+          "type": "Request",
+          "name": "Cambio de contraseña a administradores globales (con verificación)",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-006",
+          "area": "CSP",
+          "type": "Request",
+          "name": "Redirección a comercial si no tiene plan de soporte",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-007",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Creación cuenta Administrador de Tenant",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-008",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Crear cuentas de usuario",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-009",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Crear invitados",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-010",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Modificar propiedades de cuentas de usuarios",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-011",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Asignar licencias a los usuarios",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-012",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Recuperar Usuario Eliminado",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-013",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Restablecimiento/cambio de contraseña de los usuarios",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-014",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Restablecer MFA cuentas de usuario y global admin",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-015",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Bloquear/desbloquear cuenta de usuario",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-016",
+          "area": "Tareas Generales",
+          "type": "Request",
+          "name": "Validar estado del dominio en Microsoft 365",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-017",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Configuración de archivado de buzones.",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-018",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear, eliminar y modificar buzones de usuarios.",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-019",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear, eliminar y modificar alias de buzones de usuarios.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-020",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear y revisar buzones compartidos.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-021",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Generar PST de buzones",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-022",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear, modificar y eliminar grupos de distribución y de seguridad.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-023",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Asignar y modificar delegación de permisos de acceso a buzones Exchange Online.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-024",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Configuración de buzones para envío de correo masivo por SMTP.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-025",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Orientación para respuestas automáticas de fuera de la oficina para los usuarios.",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-026",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Aplicar y modificar políticas de retención a buzones.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-027",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Aplicar y modificar políticas de retención a buzón de archivado.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-028",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Configurar delegaciones de acceso para permitir que otros usuarios gestionen calendarios y correos en nombre de otros.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-029",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear y gestionar recursos para reuniones presenciales",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-030",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Revisar y monitorear los flujos de correo para detectar problemas o anomalías.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-031",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear y validar listas de direcciones globales y personalizadas.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-032",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear y administrar contactos permitidos en la organización",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-033",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Aplicar y validar directivas de movilidad para dispositivos móviles.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-034",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Administrar aplicaciones de correo electrónico y dispositivos móviles",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-035",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Revisar y Modificar reglas para archivos adjuntos en correos electrónicos.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-036",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Gestionar límite de peso para archivos adjuntos en correos.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-037",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Gestionar límite de destinatarios por correo CC y CCO",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-038",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Gestionar suspensión por litigio de buzones",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-039",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Crear y validar reglas de transporte para controlar el flujo y el procesamiento de correos electrónicos dentro de la organización.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-040",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Supervisar y solucionar problemas de rendimiento y conectividad.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-041",
+          "area": "Exchange Online",
+          "type": "Request",
+          "name": "Modificar configuraciones avanzadas de PowerShell para Exchange Online.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-042",
+          "area": "Microsoft Teams",
+          "type": "Request",
+          "name": "Añadir/quitar miembros a equipos",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-043",
+          "area": "Microsoft Teams",
+          "type": "Request",
+          "name": "Cambiar roles de miembros (propietario/miembro)",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-044",
+          "area": "Microsoft Teams",
+          "type": "Request",
+          "name": "Validar canales de equipos (crear, eliminar, modificar).",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-045",
+          "area": "Microsoft Teams",
+          "type": "Request",
+          "name": "Revisar y Modificar reuniones y eventos en vivo.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-046",
+          "area": "Microsoft Teams",
+          "type": "Request",
+          "name": "Crear y eliminar equipos.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-047",
+          "area": "Microsoft Teams",
+          "type": "Request",
+          "name": "Revisar y Modificar estadísticas de actividad y uso en Teams.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-048",
+          "area": "Microsoft Teams",
+          "type": "Request",
+          "name": "Verificación de directivas para colaboración externa",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-049",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Crear, eliminar y recuperar sitios de SharePoint que se encuentren en la papelera",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-050",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Agregar permisos y acceso a sitios",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-051",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Revisar y Modificar bibliotecas de documentos",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-052",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Crear listas y bibliotecas (añadir, eliminar, modificar elementos).",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-053",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Revisar y Modificar permisos heredados y únicos en sitios y bibliotecas.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-054",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Revisar y Modificar estadísticas de uso y actividad de sitios.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-055",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Administración de control de acceso de los datos alojados en SPO",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-056",
+          "area": "SharePoint Online",
+          "type": "Request",
+          "name": "Recuperación de cuentas OneDrive depuradas no superior a 93 días",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-057",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Crear y eliminar cuentas de usuario de OneDrive",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-058",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Restablecer contraseñas de usuario",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-059",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Asignar y revocar permisos de archivos y carpetas",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-060",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Consultar el almacenamiento utilizado por los usuarios",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-061",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Recuperar archivos eliminados desde la papelera de reciclaje",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-062",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Revisar y Modificar políticas de retención de documentos.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-063",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Revisar y Modificar directivas de uso compartido (interno y externo).",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-064",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Revisar y Modificar políticas de DLP (Prevención de Pérdida de Datos).",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-065",
+          "area": "Microsoft OneDrive",
+          "type": "Request",
+          "name": "Administrar permisos de acceso a sitio OneDrive desde otras cuentas internas (no propietaria)",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-066",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Agregar y eliminar usuarios administrador del Tenant",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-067",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Restablecer contraseña de Administrador del Tenant",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-068",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Agregar, habilitar, deshabilitar y eliminar usuarios",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-069",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Asignar y revocar roles y permisos de usuario",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-070",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Restablecer contraseñas de usuarios",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-071",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Crear o modificar grupos de seguridad y de Entra ID",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-072",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Revisar y Modificar la autenticación multifactor (MFA).",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-073",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Validar y supervisar registros de auditoría y actividad.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-074",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Modificar políticas de acceso condicional.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-075",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Request",
+          "name": "Auditoría de inicios de sesión usuarios e invitados",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-076",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Verificar correos electrónicos bloqueados y reportes de phishing",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-077",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Verificar correos electrónicos en cuarentena",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-078",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Revisar y liberar correos electrónicos en cuarentena",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-079",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Revisar políticas de anti-spam y anti-malware.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-080",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Crear y modificar las listas de permitidos y bloqueados.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-081",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Revisar y Modificar políticas de filtrado de contenido.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-082",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Revisar y Modificar políticas de enlaces seguros y adjuntos seguros.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-083",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Desbloqueo de entidades restringidas (Cuentas bloqueadas por envío de SPAM)",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-084",
+          "area": "Microsoft Purview y DLP",
+          "type": "Request",
+          "name": "Revisar y Modificar políticas de prevención de pérdida de datos (DLP).",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-085",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Request",
+          "name": "Verificar alertas del Defender For Office 365",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-086",
+          "area": "Microsoft Purview y DLP",
+          "type": "Request",
+          "name": "Revisar y Modificar políticas de retención y archivado.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-087",
+          "area": "Microsoft Purview y DLP",
+          "type": "Request",
+          "name": "Modificar y gestionar políticas de clasificación de datos.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-088",
+          "area": "Microsoft Purview y DLP",
+          "type": "Request",
+          "name": "Revisar y Modificar políticas básicas de DLP (Prevención de Pérdida de Datos).",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-089",
+          "area": "Microsoft Purview y DLP",
+          "type": "Request",
+          "name": "Modificar las directivas de retención y eliminación.",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-090",
+          "area": "Escalations Support",
+          "type": "Request",
+          "name": "Escalaciones a soporte Microsoft Tier III",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-091",
+          "area": "Escalations Support",
+          "type": "Request",
+          "name": "Bugs y otras irregularidades en el servicio",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-092",
+          "area": "Escalations Support",
+          "type": "Request",
+          "name": "Interrupciones de red a gran escala",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-093",
+          "area": "Escalations Support",
+          "type": "Request",
+          "name": "Impacto regional, multiinquilino",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-094",
+          "area": "Escalations Support",
+          "type": "Request",
+          "name": "Disponibilidad - Servicio no accesible",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-095",
+          "area": "Escalations Support",
+          "type": "Request",
+          "name": "Break/fix - Problemas con el servicio",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-096",
+          "area": "Tenant Microsoft 365",
+          "type": "Incident",
+          "name": "Falla de Acceso",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-097",
+          "area": "Tenant Microsoft 365",
+          "type": "Incident",
+          "name": "Licenciamiento",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-098",
+          "area": "Exchange Online",
+          "type": "Incident",
+          "name": "Verificar el estado de los buzones en Exchange Online",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-099",
+          "area": "Exchange Online",
+          "type": "Incident",
+          "name": "Grupos de distribución",
+          "levels": {
+            "Business": 1,
+            "Enterprise": 1,
+            "VIP": 1
+          }
+        },
+        {
+          "id": "m365-100",
+          "area": "Microsoft Teams",
+          "type": "Incident",
+          "name": "Grabaciones y Contenido",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-101",
+          "area": "SharePoint Online",
+          "type": "Incident",
+          "name": "Acceso a Sitios",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-102",
+          "area": "Microsoft OneDrive",
+          "type": "Incident",
+          "name": "Acceso a Archivos",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-103",
+          "area": "Azure Entra ID (Azure AD)",
+          "type": "Incident",
+          "name": "Accesos y Grupos",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 2,
+            "VIP": 2
+          }
+        },
+        {
+          "id": "m365-104",
+          "area": "Microsoft Defender for Microsoft 365",
+          "type": "Incident",
+          "name": "Verificar y Revisar Alertas e Incidentes",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        },
+        {
+          "id": "m365-105",
+          "area": "Microsoft Purview y DLP",
+          "type": "Incident",
+          "name": "Revisar y modificar Políticas DLP",
+          "levels": {
+            "Business": 0,
+            "Enterprise": 0,
+            "VIP": 3
+          }
+        }
+      ]
+    },
+    {
+      "serviceLine": "Azure",
+      "activities": []
+    }
+  ]
+}

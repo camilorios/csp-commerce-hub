@@ -788,3 +788,15 @@ tr.group-row th { text-align: left; border-top: 2px solid var(--border-strong); 
 .support-transcript-meta { font-size: 0.85rem; }
 .support-reply { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-4); }
 @media (max-width: 56rem) { .support-desk { grid-template-columns: 1fr; } }
+
+/* PLANS-CAT-01: «Qué incluye mi plan». */
+.info-note { color: var(--text); background: var(--info-bg); padding: 0.75rem 1rem; border-radius: var(--radius); border-left: 4px solid var(--info); }
+.plan-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.plan-line-card { display: flex; flex-direction: column; gap: var(--sp-1); text-align: left; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; }
+.plan-line-card.selected { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--primary-soft); }
+.plan-line-name { font-weight: var(--fw-semibold); }
+.plan-area { margin-top: var(--sp-5); }
+.plan-matrix th[scope="row"] { font-weight: var(--fw-regular, 400); text-align: left; }
+.plan-matrix th.mine, .plan-matrix td.mine { background: var(--primary-soft); }
+.plan-level { text-align: center; white-space: nowrap; font-weight: var(--fw-semibold); }
+.plan-level.none { color: var(--muted); font-weight: var(--fw-regular, 400); }

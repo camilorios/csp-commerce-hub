@@ -90,7 +90,7 @@ describe("simulated sign-in (PORTAL_AUTH_MODE)", () => {
 
 describe("navigation and formatting", () => {
   it("separates the customer portal from the partner console", () => {
-    expect(customerNavigation(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/solutions", "/portal/subscriptions", "/portal/orders", "/portal/statements"]);
+    expect(customerNavigation(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/solutions", "/portal/subscriptions", "/portal/orders", "/portal/plan", "/portal/statements"]);
     expect(partnerNavigation(customerUser)).toEqual([]);
     expect(customerNavigation(finance)).toEqual([]);
     expect(partnerNavigation(finance).map((i) => i.href)).toEqual(["/portal/admin", "/portal/admin/billing"]);

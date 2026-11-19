@@ -492,6 +492,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan-activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanActivitiesDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerPlanDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -3788,6 +3860,16 @@ export interface components {
             orderId: null | string;
             orderNumber: null | string;
         };
+        CustomerPlanDto: {
+            lines: components["schemas"]["CustomerPlanLineDto"][];
+        };
+        CustomerPlanLineDto: {
+            serviceLine: components["schemas"]["ManagedServiceLine"];
+            tier: null | components["schemas"]["ManagedPlanTier"];
+            planName: null | string;
+            /** Format: date-time */
+            since: null | string;
+        };
         CustomerPriceDto: {
             /** Format: uuid */
             organizationId: string;
@@ -3879,6 +3961,8 @@ export interface components {
          * @enum {unknown}
          */
         InvoiceSource: "Graph" | "Upload";
+        /** @enum {unknown} */
+        ManagedPlanTier: "Business" | "Enterprise" | "VIP";
         /** @enum {unknown} */
         ManagedServiceLine: "Microsoft365" | "Azure" | null;
         MeDto: {
@@ -4099,6 +4183,27 @@ export interface components {
             ingestProgressAt?: null | string;
             correlationRef?: null | string;
         };
+        PlanActivitiesDto: {
+            version: string;
+            source: string;
+            plans: components["schemas"]["ManagedPlanTier"][];
+            serviceLines: components["schemas"]["PlanActivityLineDto"][];
+        };
+        PlanActivityDto: {
+            id: string;
+            area: string;
+            type: components["schemas"]["PlanActivityType"];
+            name: string;
+            levels: {
+                [key: string]: number;
+            };
+        };
+        PlanActivityLineDto: {
+            serviceLine: components["schemas"]["ManagedServiceLine"];
+            activities: components["schemas"]["PlanActivityDto"][];
+        };
+        /** @enum {unknown} */
+        PlanActivityType: "Request" | "Incident";
         PriceListOfferDto: {
             productId: string;
             skuId: string;

@@ -168,7 +168,8 @@
     "changes": "Registro de cambios",
     "changesDescription": "Cambios de suscripciones de los clientes",
     "support": "Soporte",
-    "supportDescription": "Casos que el chat no resolvió"
+    "supportDescription": "Casos que el chat no resolvió",
+    "plan": "Qué incluye mi plan"
   },
   "landing": {
     "title": "Tus licencias Microsoft, en autoservicio",
@@ -1650,5 +1651,35 @@
     "howFrequency": "Frecuencia de cobro: mensual, en tu mismo estado de cuenta.",
     "howOnePerLine": "Puedes tener un solo plan de servicios administrados de {line}; el de la otra línea de servicio es independiente.",
     "calculated": "El monto se calcula en tu estado de cuenta mensual."
+  },
+  "plan": {
+    "title": "Qué incluye mi plan",
+    "lead": "Las actividades de soporte que cubre cada plan de servicios administrados y el nivel que las atiende (L1, L2 o L3).",
+    "serviceLine": "Línea de servicio",
+    "yourPlan": "Tu plan: {plan}",
+    "noPlan": "Sin plan de servicios administrados",
+    "noPlanText": "No tienes un plan de servicios administrados de {line}: las actividades de la tabla no están incluidas y te redirigimos con el equipo comercial.",
+    "seePlans": "Ver planes en el Marketplace",
+    "emptyTitle": "Aún no publicamos la matriz de {line}",
+    "emptyText": "Mientras tanto, consulta con tu ejecutivo de cuenta qué incluye tu plan o escríbenos en el chat de soporte.",
+    "search": "Buscar actividad",
+    "onlyMine": "Solo lo que incluye {plan}",
+    "includedCount": "{plan}: {count} de {total}",
+    "legend": "L1: primera línea del partner · L2 y L3: especialistas · No incluida: se redirige al equipo comercial.",
+    "noMatches": "Ninguna actividad coincide con la búsqueda.",
+    "activity": "Actividad",
+    "type": "Tipo",
+    "yourColumn": "{plan} (tu plan)",
+    "activityType": {
+      "Request": "Requerimiento",
+      "Incident": "Incidente"
+    },
+    "level": {
+      "none": "No incluida",
+      "L1": "L1",
+      "L2": "L2",
+      "L3": "L3"
+    },
+    "version": "Versión de la matriz: {version}"
   }
 }

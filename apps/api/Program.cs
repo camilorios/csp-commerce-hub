@@ -140,6 +140,7 @@ app.MapSubscriptionChangeEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();
 app.MapSupportEndpoints();
+app.MapPlanActivityEndpoints();
 app.MapMeEndpoints();
 if (AuthModes.Resolve(app.Configuration, app.Environment) == AuthModes.Dev)
 {

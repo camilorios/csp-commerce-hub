@@ -168,7 +168,8 @@
     "changes": "Change log",
     "changesDescription": "Customers' subscription changes",
     "support": "Support",
-    "supportDescription": "Cases the chat could not solve"
+    "supportDescription": "Cases the chat could not solve",
+    "plan": "What my plan includes"
   },
   "landing": {
     "title": "Your Microsoft licenses, self-service",
@@ -1650,5 +1651,35 @@
     "howFrequency": "Billing frequency: monthly, on your same statement of account.",
     "howOnePerLine": "You can have a single {line} managed-services plan; the plan of the other service line is independent.",
     "calculated": "The amount is calculated on your monthly statement of account."
+  },
+  "plan": {
+    "title": "What my plan includes",
+    "lead": "The support activities each managed-services plan covers and the line that handles them (L1, L2 or L3).",
+    "serviceLine": "Service line",
+    "yourPlan": "Your plan: {plan}",
+    "noPlan": "No managed-services plan",
+    "noPlanText": "You have no {line} managed-services plan: the activities in the table are not included and we refer you to the sales team.",
+    "seePlans": "See plans in the Marketplace",
+    "emptyTitle": "The {line} matrix is not published yet",
+    "emptyText": "Meanwhile, ask your account executive what your plan includes or write to us in the support chat.",
+    "search": "Search activity",
+    "onlyMine": "Only what {plan} includes",
+    "includedCount": "{plan}: {count} of {total}",
+    "legend": "L1: partner's first line · L2 and L3: specialists · Not included: referred to the sales team.",
+    "noMatches": "No activity matches the search.",
+    "activity": "Activity",
+    "type": "Type",
+    "yourColumn": "{plan} (your plan)",
+    "activityType": {
+      "Request": "Request",
+      "Incident": "Incident"
+    },
+    "level": {
+      "none": "Not included",
+      "L1": "L1",
+      "L2": "L2",
+      "L3": "L3"
+    },
+    "version": "Matrix version: {version}"
   }
 }

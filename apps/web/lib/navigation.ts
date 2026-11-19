@@ -14,6 +14,9 @@ export type NavKey = keyof Messages["nav"];
 /** The customer's Marketplace (catalog); "Comprar" and "¿Qué licencia necesito?" on the home page lead here (SUPPORT-03). */
 export const MARKETPLACE_PATH = "/portal/catalog";
 
+/** «Qué incluye mi plan» (PLANS-CAT-01). */
+export const PLAN_PATH = "/portal/plan";
+
 /** Customer self-service portal: what a customer's users see for their own organization. */
 export function customerNavigation(me: Me): NavItem[] {
   if (me.organizations.length === 0) return [];
@@ -23,6 +26,8 @@ export function customerNavigation(me: Me): NavItem[] {
     { href: "/portal/solutions", label: "solutions" },
     { href: "/portal/subscriptions", label: "subscriptions" },
     { href: "/portal/orders", label: "orders" },
+    // PLANS-CAT-01: what the customer's managed-services plan includes.
+    { href: PLAN_PATH, label: "plan" },
     { href: "/portal/statements", label: "statements" },
   ];
 }

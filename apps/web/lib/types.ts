@@ -101,6 +101,13 @@ export type QuoteRequest = S["QuoteRequestDto"];
 
 export type BelowCostPrice = S["BelowCostPriceDto"];
 
+// PLANS-CAT-01: what each managed-services plan includes (versioned matrix) and the customer's plan per service line.
+export type PlanActivities = S["PlanActivitiesDto"];
+export type PlanActivity = S["PlanActivityDto"];
+export type PlanTier = S["ManagedPlanTier"];
+export type CustomerPlan = S["CustomerPlanDto"];
+export type CustomerPlanLine = S["CustomerPlanLineDto"];
+
 // Support (SUPPORT-01): chat with the assistant, L1 cases and the ITSM connector.
 export type SupportChat = S["SupportChatDto"];
 export type SupportMessage = S["SupportMessageDto"];

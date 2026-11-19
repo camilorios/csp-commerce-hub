@@ -4,6 +4,7 @@ import { InteractionRequiredAuthError, InteractionStatus } from "@azure/msal-bro
 import { useIsAuthenticated, useMsal } from "@azure/msal-react";
 import { useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import type { SignedInIdentity } from "./accessErrors";
 
 /**
  * What the pages need from sign-in, independent of how it happens: Microsoft Entra ID through MSAL, or the simulated
@@ -19,6 +20,11 @@ export interface PortalAuth {
   signIn: () => void;
   signOut: () => void;
   getToken: () => Promise<string>;
+  /**
+   * ACCESS-AUTO-02: tenant and object ID of the signed-in account, as the browser knows them (MSAL), so the access screen
+   * can show them even when the API did not answer. Null with the simulated sign-in or before signing in.
+   */
+  identity?: SignedInIdentity | null;
 }
 
 const AuthContext = createContext<PortalAuth | null>(null);
@@ -54,6 +60,9 @@ export function MsalAuthBridge({ apiScope, children }: { apiScope: string; child
     }
   }, [instance, apiScope, t]);
 
+  const active = instance.getActiveAccount();
+  const tenantId = active?.tenantId ?? null;
+  const objectId = (active?.idTokenClaims?.oid as string | undefined) ?? active?.localAccountId ?? null;
   const value = useMemo<PortalAuth>(() => ({
     simulated: false,
     signedIn,
@@ -62,7 +71,8 @@ export function MsalAuthBridge({ apiScope, children }: { apiScope: string; child
     signIn: () => void instance.loginRedirect({ scopes: [apiScope] }),
     signOut: () => void instance.logoutRedirect({ account: instance.getActiveAccount() ?? undefined }),
     getToken,
-  }), [signedIn, inProgress, instance, apiScope, getToken]);
+    identity: tenantId || objectId ? { tenantId, objectId } : null,
+  }), [signedIn, inProgress, instance, apiScope, getToken, tenantId, objectId]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

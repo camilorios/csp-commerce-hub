@@ -30,7 +30,9 @@ export function SignInError({ brand, clientId, reason, detail, occurredAt, onRet
   const info = parseAuthError(detail);
   const kind = reason === "initFailed" && info.kind === "generic" ? "initFailed" : info.kind;
   const app = brand.name;
-  const consentUrl = info.kind === "consentRequired" && clientId ? adminConsentUrl(clientId, info.tenantId) : null;
+  // ACCESS-AUTO-02: back to this portal after consenting, not to the app's first reply URL.
+  const back = typeof window === "undefined" ? undefined : `${window.location.origin}/`;
+  const consentUrl = info.kind === "consentRequired" && clientId ? adminConsentUrl(clientId, info.tenantId, back) : null;
   const code = info.aadsts ? `AADSTS${info.aadsts}` : info.errorCode;
   const details: [label: string, value: string | undefined][] = [
     [t("code"), code && info.aadsts && info.errorCode ? `${code} (${info.errorCode})` : code],
@@ -58,6 +60,7 @@ export function SignInError({ brand, clientId, reason, detail, occurredAt, onRet
             <p className="muted">{t("adminHint")}</p>
             <a className="button primary block" href={consentUrl}>{t("adminAction")}</a>
             <CopyButton value={consentUrl} label={t("copyLink")} />
+            <p className="muted small">{t("consentDelay")}</p>
           </div>
         )}
 
@@ -81,6 +84,29 @@ export function SignInError({ brand, clientId, reason, detail, occurredAt, onRet
             </p>
           )}
         </details>
+      </div>
+    </main>
+  );
+}
+
+/**
+ * ACCESS-AUTO-02: Entra sent the administrator back after the admin consent link (`?admin_consent=True`). The consent
+ * can take a few minutes to apply, and the session must be new to carry it (and the roles activated in PIM).
+ */
+export function ConsentGranted({ brand, tenant, onSignIn }: { brand: PortalConfig["brand"]; tenant?: string; onSignIn: () => void }) {
+  const t = useTranslations("auth.consentGranted");
+  return (
+    <main className="auth-page">
+      <div className="auth-card">
+        <div className="auth-head">
+          <Wordmark brand={brand} />
+          <LanguageSwitcher />
+        </div>
+        <h1>{t("title", { app: brand.name })}</h1>
+        <p className="auth-lead" role="status">{t("text")}</p>
+        <p className="muted small">{t("pim")}</p>
+        <button type="button" className="primary block" onClick={onSignIn}>{t("signIn")}</button>
+        {tenant && <p className="muted small">{t("tenant")} <code>{tenant}</code></p>}
       </div>
     </main>
   );

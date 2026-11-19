@@ -35,9 +35,20 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <SessionProvider fallback={(error) => error
-      ? <p className="center alert" role="alert">{error}</p>
-      : <p className="center muted" role="status">{t("loadingProfile")}</p>}>
+    <SessionProvider
+      fallback={<p className="center muted" role="status">{t("loadingProfile")}</p>}
+      errorScreen={(panel) => (
+        // ACCESS-AUTO-02: the profile could not be loaded; the access screen says why and how to get in.
+        <main className="auth-page">
+          <div className="auth-card wide">
+            <div className="auth-head">
+              <Wordmark brand={config.brand} />
+              <LanguageSwitcher />
+            </div>
+            {panel}
+          </div>
+        </main>
+      )}>
       <AppShell>{children}</AppShell>
     </SessionProvider>
   );

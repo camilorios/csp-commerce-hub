@@ -7,10 +7,10 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { DevAuthProvider, MsalAuthBridge, usePortalAuth } from "../lib/auth";
-import { simulatedRedirectError } from "../lib/authErrors";
+import { adminConsentReturn, simulatedRedirectError } from "../lib/authErrors";
 import { isAuthConfigured, isSimulatedAuth, type PortalConfig } from "../lib/config";
 import { DevModeBanner } from "./DevSignIn";
-import { SignInError } from "./SignInError";
+import { ConsentGranted, SignInError } from "./SignInError";
 import { ToastProvider } from "./ui/Toast";
 import { Wordmark } from "./Wordmark";
 
@@ -27,6 +27,8 @@ type State =
   | { kind: "error"; reason: "redirectFailed" | "initFailed"; detail: unknown; occurredAt: string; retry?: boolean }
   | { kind: "unconfigured"; config: PortalConfig }
   | { kind: "ready"; config: PortalConfig; msal: PublicClientApplication }
+  /** ACCESS-AUTO-02: back from the admin consent link; a fresh sign-in picks the consent up. */
+  | { kind: "consented"; config: PortalConfig; tenant?: string; signIn: () => void }
   | { kind: "simulated"; config: PortalConfig };
 
 /** Removes MSAL's in-progress markers and cached request state from sessionStorage. */
@@ -93,6 +95,20 @@ async function bootstrap(config: PortalConfig): Promise<State> {
     clearMsalInteraction();
     return failRedirect(e);
   }
+  // ACCESS-AUTO-02: the admin consent link answers in the query string (MSAL uses the fragment).
+  const consent = adminConsentReturn(window.location);
+  if (consent && !consent.granted) return failRedirect({ errorCode: consent.errorCode, errorMessage: consent.errorMessage });
+  if (consent?.granted) {
+    history.replaceState(null, "", window.location.pathname);
+    return {
+      kind: "consented",
+      config,
+      tenant: consent.tenant,
+      // A new session: the tokens cached before the consent (or before activating the role in PIM) are dropped.
+      signIn: () => void msal.clearCache().catch(() => undefined)
+        .then(() => msal.loginRedirect({ scopes: [config.entra.apiScope], prompt: "select_account", redirectStartPage: `${window.location.origin}/portal` })),
+    };
+  }
   const account = redirect?.account ?? msal.getAllAccounts()[0];
   if (account) msal.setActiveAccount(account);
   msal.addEventCallback((event) => {
@@ -155,6 +171,12 @@ export function Providers({ children, config }: { children: ReactNode; config: P
           occurredAt={state.occurredAt}
           onRetry={state.retry ? retry : undefined}
         />
+      );
+    case "consented":
+      return (
+        <ConfigContext.Provider value={state.config}>
+          <ConsentGranted brand={state.config.brand} tenant={state.tenant} onSignIn={state.signIn} />
+        </ConfigContext.Provider>
       );
     case "unconfigured":
       return (

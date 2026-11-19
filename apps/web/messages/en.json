@@ -33,7 +33,6 @@
     "tooManyRequests": "Too many requests. Please wait a moment.",
     "unexpected": "Something went wrong. Please try again.",
     "noActiveSession": "There is no active session.",
-    "profile": "Couldn't load your profile. Check that your account has access to the portal.",
     "withRef": "{message} (ref. {ref})",
     "provisioning": {
       "writeDisabled": "Could not provision: Partner Center write mode is disabled (PARTNER_CENTER_WRITE_MODE=Disabled).",
@@ -105,7 +104,7 @@
         "generic": "Sign-in failed"
       },
       "text": {
-        "consentRequired": "Ask your Microsoft 365 administrator to authorize {app} for your whole organization. It only needs to be done once; after that you can sign in with your work account.",
+        "consentRequired": "Ask your Microsoft 365 administrator (Global Administrator) to authorize {app} for your whole organization. It only needs to be done once; after that you can sign in with your work account.",
         "accountNotAllowed": "Sign in with your organization's work or school account, not a personal account or one from another organization. If you already did, your organization may not be enabled in the portal yet: contact your account executive.",
         "notAssigned": "Your organization requires each user to be assigned to the app. Ask your Microsoft 365 administrator to assign you to {app} in Enterprise applications.",
         "conditionalAccess": "A Conditional Access policy of your organization didn't allow signing in from this device, network or location. Ask your IT team for help or sign in from a device your organization manages.",
@@ -116,6 +115,7 @@
       "adminHint": "Are you the administrator? Authorize now. Otherwise, copy the link and send it to them.",
       "adminAction": "Authorize as administrator",
       "copyLink": "Copy link",
+      "consentDelay": "After authorizing, Microsoft can take a few minutes to apply it. If you see this notice again when you come back, sign out, wait a few minutes and sign in again.",
       "retry": "Try again",
       "details": "Technical details for support",
       "code": "Code",
@@ -124,6 +124,13 @@
       "time": "Time (UTC)",
       "tenant": "Tenant",
       "support": "Send these details to"
+    },
+    "consentGranted": {
+      "title": "Authorization recorded for {app}",
+      "text": "Microsoft recorded your organization's authorization. It can take a few minutes to apply: sign in again and, if you see the authorization notice again, wait a few minutes and retry.",
+      "pim": "If your Global Administrator role is eligible in PIM, activate it before signing in.",
+      "signIn": "Sign in again",
+      "tenant": "Tenant:"
     }
   },
   "shell": {
@@ -985,7 +992,8 @@
         "title": "Invoice",
         "text": "Import Microsoft's reconciliation, generate statements and approve them."
       }
-    }
+    },
+    "toPortal": "Go to the self-service portal"
   },
   "catalogAdmin": {
     "unpublished": "\"{name}\" is no longer shown to customers.",
@@ -1404,21 +1412,40 @@
     "reason": {
       "NotGlobalAdmin": "Only Global Administrators of your organization can enter. If you use PIM, activate the role before signing in.",
       "WidsMissing": "We could not check your Microsoft Entra roles: your session does not include directory roles. Let your provider know.",
-      "TenantNotCustomer": "Your Microsoft organization is not a customer of this portal.",
+      "TenantNotCustomer": "Your Microsoft organization is not a customer of this portal, or it is not synced from Partner Center yet.",
       "OrganizationSuspended": "Your organization's access to this portal is suspended. Contact your provider.",
       "GdapInactive": "Your organization has no active delegated administration (GDAP) relationship with your provider. Contact them to renew it.",
       "Granted": "Your account is not linked to any organization in this portal.",
-      "none": "Your account is not linked to any organization in this portal."
+      "none": "Your account is not linked to any organization in this portal.",
+      "TokenExpired": "Your session expired. Sign out and sign in again.",
+      "SessionInvalid": "We could not validate your session. Sign out and sign in again; if it keeps happening, send the details below to your provider.",
+      "PortalMisconfigured": "The portal does not accept the kind of session Microsoft issued (app configuration). Let your provider know with the details below.",
+      "CustomerTenantsDisabled": "The self-service portal is not enabled for customer organizations yet. Let your provider know.",
+      "ConsentPending": "Your organization has just authorized the portal, or has not yet. After authorizing it can take a few minutes to apply: sign out, wait a few minutes and sign in again.",
+      "SignInIncomplete": "We could not complete your session in this browser. Sign out and sign in again.",
+      "Forbidden": "Your account is not allowed to view the portal.",
+      "PartnerRoleMissing": "Your account belongs to the partner's team but has no console role (PlatformAdmin, PartnerOperator or FinanceAnalyst). Ask a platform administrator to assign one.",
+      "ServerError": "The portal did not answer as expected. Try again in a few minutes.",
+      "Network": "We could not reach the portal. Check your connection and try again."
     },
     "pimTitle": "Do you use Privileged Identity Management (PIM)?",
     "pimSteps": "Activate the Global Administrator role in Microsoft Entra, sign out and sign in again: the portal only sees the roles active when you sign in.",
+    "howTitle": "How to get the portal view",
+    "howGlobalAdmin": "Sign in with an account that is a Global Administrator of your organization in Microsoft Entra. If the role is eligible in PIM, activate it before signing in.",
+    "howAsk": "If you are not a Global Administrator, ask a Global Administrator of your organization to assign you the role, or ask your {brand} account executive to help you enable access.",
+    "howSignInAgain": "After any change (role activated, organization authorized) sign out and sign in again: the portal only sees what your session carries when it starts, and the authorization can take a few minutes.",
     "signOut": "Sign out",
+    "retry": "Try again",
     "contact": "Write to your provider",
-    "details": "Details for your provider",
+    "details": "Technical details for support",
+    "code": "Code",
+    "correlationId": "Correlation",
     "userId": "User ID",
     "tenantId": "Microsoft tenant",
     "copy": "Copy",
-    "mailSubject": "Portal access"
+    "detailsHint": "Send these details to your provider if you need help.",
+    "mailSubject": "Portal access",
+    "titleTransient": "We could not open the portal"
   },
   "changeLog": {
     "title": "Subscription change log",

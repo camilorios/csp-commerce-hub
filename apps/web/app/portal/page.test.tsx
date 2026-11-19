@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { render } from "../../test/intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { customerAdmin, customerUser, order, USER } from "../../test/fixtures";
+import { customerAdmin, customerUser, operator, order, USER } from "../../test/fixtures";
 import type { CatalogItem, Me, Subscription } from "../../lib/types";
 
 const api = { orders: vi.fn(), customerStatements: vi.fn(), customerHome: vi.fn(), gdapStatus: vi.fn() };
@@ -10,7 +10,10 @@ let subscriptions: Subscription[] | null = [];
 let catalog: CatalogItem[] | null = [];
 
 const signOut = vi.fn();
-vi.mock("../../lib/session", () => ({ useSession: () => ({ api, me: session.me, signOut, organizationId: session.me.organizations[0]?.id ?? null }) }));
+const refreshMe = vi.fn();
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("../../lib/session", () => ({ useSession: () => ({ api, me: session.me, signOut, refreshMe, organizationId: session.me.organizations[0]?.id ?? null }) }));
 vi.mock("../../components/Providers", () => ({ usePortalConfig: () => ({ brand: { supportEmail: null, name: "Tigo Business" } }) }));
 vi.mock("../../lib/queries", () => ({
   useSubscriptions: () => ({ data: subscriptions, error: null, loading: subscriptions === null, reload: () => {} }),
@@ -34,6 +37,7 @@ const copilot = {
 
 describe("customer home (UX-10)", () => {
   beforeEach(() => {
+    replace.mockReset();
     session.me = customerAdmin;
     subscriptions = [e3];
     catalog = [copilot];
@@ -116,6 +120,28 @@ describe("customer home (UX-10)", () => {
     expect(screen.queryByRole("heading", { name: "Solicitar acceso" })).not.toBeInTheDocument();
     screen.getByRole("button", { name: "Cerrar sesión" }).click();
     expect(signOut).toHaveBeenCalled();
+  });
+
+  it("ACCESS-AUTO-02: sends partner staff without a customer organization to the console", () => {
+    session.me = operator;
+    render(<CustomerHome />);
+    expect(replace).toHaveBeenCalledWith("/portal/admin");
+    expect(screen.queryByRole("heading", { name: "No puedes entrar al portal" })).not.toBeInTheDocument();
+  });
+
+  it("ACCESS-AUTO-02: keeps a customer Global Administrator in the portal", async () => {
+    render(<CustomerHome />);
+    await screen.findByRole("region", { name: "Esperan tu aprobación" });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("ACCESS-AUTO-02: a partner-tenant account without a console role is told what to ask for, and can retry", () => {
+    session.me = { ...operator, isPartnerStaff: false, partnerRoles: [] };
+    render(<CustomerHome />);
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("PlatformAdmin, PartnerOperator o FinanceAnalyst");
+    screen.getByRole("button", { name: "Volver a intentar" }).click();
+    expect(refreshMe).toHaveBeenCalled();
   });
 
   it("GDAP-01: shows the managed support card with its state when the partner turned the read on", async () => {

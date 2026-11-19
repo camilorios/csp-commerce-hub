@@ -3,7 +3,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../test/intl";
-import { SignInError, type SignInErrorProps } from "./SignInError";
+import { ConsentGranted, SignInError, type SignInErrorProps } from "./SignInError";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }) }));
 
@@ -26,9 +26,11 @@ describe("SignInError (AUTH-01)", () => {
   it("AADSTS650052: explains the missing authorization and links the customer's admin consent", () => {
     show();
     expect(screen.getByRole("heading", { level: 1, name: "Tu organización aún no ha autorizado CSP Commerce Hub" })).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Pide a tu administrador de Microsoft 365 que autorice CSP Commerce Hub");
-    expect(screen.getByRole("link", { name: "Autorizar como administrador" }))
-      .toHaveAttribute("href", `https://login.microsoftonline.com/${TENANT}/adminconsent?client_id=${PORTAL}`);
+    expect(screen.getByRole("alert")).toHaveTextContent("Pide a tu administrador de Microsoft 365 (Administrador global) que autorice CSP Commerce Hub");
+    // ACCESS-AUTO-02: Entra sends the administrator back to this portal, not to the app's first reply URL (localhost).
+    expect(screen.getByRole("link", { name: "Autorizar como administrador" })).toHaveAttribute("href",
+      `https://login.microsoftonline.com/${TENANT}/adminconsent?client_id=${PORTAL}&redirect_uri=${encodeURIComponent(`${window.location.origin}/`)}`);
+    expect(screen.getByText(/puede tardar unos minutos en aplicarlo.*cierra sesión, espera unos minutos y vuelve a entrar/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Copiar enlace" })).toBeVisible();
     // Entra's raw English text is never shown.
     expect(screen.queryByText(/lacks a service principal/)).not.toBeInTheDocument();
@@ -73,5 +75,29 @@ describe("SignInError (AUTH-01)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "No se pudo preparar el inicio de sesión" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Volver a intentar" })).not.toBeInTheDocument();
     expect(screen.getByText("2026-11-08T20:01:03.000Z", { exact: false })).toBeInTheDocument();
+  });
+
+  it("ACCESS-AUTO-02: tells that the consent can take a few minutes, in English too", () => {
+    show({}, "en");
+    expect(screen.getByText(/can take a few minutes to apply it.*sign out, wait a few minutes and sign in again/)).toBeVisible();
+  });
+
+  it("ACCESS-AUTO-02: AADSTS90094 (admin approval required) also offers the admin consent link", () => {
+    show({ detail: new ServerError("access_denied", "msal", "AADSTS90094: Admin consent is required for the permissions requested by this application.") });
+    expect(screen.getByRole("link", { name: "Autorizar como administrador" })).toBeVisible();
+  });
+});
+
+describe("ConsentGranted (ACCESS-AUTO-02)", () => {
+  it("explains the delay after the admin consent and signs in again", async () => {
+    const onSignIn = vi.fn();
+    render(<ConsentGranted brand={brand} tenant={TENANT} onSignIn={onSignIn} />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Autorización registrada para CSP Commerce Hub" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Puede tardar unos minutos en aplicarse");
+    expect(screen.getByText(/actívalo antes de iniciar sesión/)).toBeVisible();
+    expect(screen.getByText(TENANT)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Iniciar sesión de nuevo" }));
+    expect(onSignIn).toHaveBeenCalledOnce();
   });
 });

@@ -3,13 +3,15 @@
 import { CalendarClock, CheckCircle2, HelpCircle, ListChecks, Receipt, ShoppingCart, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { AccessDeniedPanel } from "../../components/AccessDeniedPanel";
 import { GdapCard } from "../../components/gdap/GdapCard";
 import { HomeServicePanel } from "../../components/home/HomeServicePanel";
 import { usePortalConfig } from "../../components/Providers";
 import { StatusBadge } from "../../components/StatusBadge";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { accessViewFromMe } from "../../lib/accessErrors";
 import { awaitingMyApproval, isActive, latestStatement, monthlyEstimate, recentOrders, recommendations, upcomingRenewals } from "../../lib/dashboard";
 import { useFormat } from "../../lib/i18n";
 import { invoiceMonth } from "../../lib/invoice";
@@ -21,9 +23,16 @@ import { useLoader } from "../../lib/useLoader";
 
 /** Customer home (Diagnóstico UX-10): what it costs, what renews soon, what waits on me, recent orders and suggestions. */
 export default function CustomerHome() {
-  const { me, signOut } = useSession();
+  const { me, signOut, refreshMe } = useSession();
   const config = usePortalConfig();
   const t = useTranslations("dashboard");
+  const router = useRouter();
+  // ACCESS-AUTO-02: partner staff land on the console after signing in; the self-service portal is only for those who
+  // belong to a customer organization (staff with a customer membership keep both, with the area switch).
+  const toConsole = me.isPartnerStaff && me.organizations.length === 0;
+  useEffect(() => {
+    if (toConsole) router.replace("/portal/admin");
+  }, [toConsole, router]);
 
   if (me.organizations.length === 0) {
     return (
@@ -36,7 +45,7 @@ export default function CustomerHome() {
           </div>
         ) : (
           // ACCESS-AUTO-01: nothing to request; the screen explains why the automatic rule did not let the user in.
-          <AccessDeniedPanel me={me} supportEmail={config.brand.supportEmail} onSignOut={signOut} />
+          <AccessDeniedPanel view={accessViewFromMe(me)} brand={config.brand.name} supportEmail={config.brand.supportEmail} onSignOut={signOut} onRetry={refreshMe} />
         )}
       </>
     );

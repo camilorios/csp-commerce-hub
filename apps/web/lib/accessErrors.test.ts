@@ -47,14 +47,14 @@ describe("accessViewFromError (ACCESS-AUTO-02): every failure of /me maps to a r
     // MSAL 5 keeps the AADSTS number in errorNo (the message is a link to its docs).
     const e = new InteractionRequiredAuthError("consent_required", "", "", "2026-11-19 16:00:00Z", "t", "c-9", "", "65001");
     expect(accessViewFromError(e, identity)).toMatchObject({ reason: "ConsentPending", code: "AADSTS65001" });
-    expect(accessViewFromError(new InteractionRequiredAuthError("consent_required"), identity)).toMatchObject({ reason: "ConsentPending", code: "consent_required" });
+    expect(accessViewFromError(new InteractionRequiredAuthError("consent_required", ""), identity)).toMatchObject({ reason: "ConsentPending", code: "consent_required" });
     expect(accessViewFromError(new ServerError("invalid_client", "msal", "AADSTS650052: no service principal"), null))
       .toMatchObject({ reason: "ConsentPending", code: "AADSTS650052", objectId: null, tenantId: null });
   });
 
   it("any other token failure → SignInIncomplete", () => {
     expect(accessViewFromError(new Error("No hay una sesión activa."), identity)).toMatchObject({ reason: "SignInIncomplete", code: "token" });
-    expect(accessViewFromError(new InteractionRequiredAuthError("interaction_required"), identity))
+    expect(accessViewFromError(new InteractionRequiredAuthError("interaction_required", ""), identity))
       .toMatchObject({ reason: "SignInIncomplete", code: "interaction_required" });
   });
 });

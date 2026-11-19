@@ -22,17 +22,22 @@ public class EntraIssuerTests
         AllowCustomerTenants = true,
     };
 
+    private static bool Allowed(string issuer, Guid tid, EntraIdOptions options, ICustomerTenantDirectory directory, bool liveLookup = false) =>
+        EntraIssuer.IsAllowed(issuer, tid.ToString(), options, directory, liveLookup);
+
     [Fact]
     public void AcceptsPartnerAndKnownCustomerTenants_Only()
     {
         var directory = new Directory(Customer);
+        var home = Guid.Parse(TestUser.HomeTenantId);
+        var other = Guid.NewGuid();
 
-        Assert.True(EntraIssuer.IsAllowed($"https://login.microsoftonline.com/{TestUser.HomeTenantId}/v2.0", Options, directory));
-        Assert.True(EntraIssuer.IsAllowed($"https://login.microsoftonline.com/{Customer}/v2.0", Options, directory));
-        Assert.False(EntraIssuer.IsAllowed($"https://login.microsoftonline.com/{Guid.NewGuid()}/v2.0", Options, directory));
-        Assert.False(EntraIssuer.IsAllowed($"https://evil.example.test/{Customer}/v2.0", Options, directory));
-        Assert.False(EntraIssuer.IsAllowed($"https://login.microsoftonline.com/{Customer}/v1.0", Options, directory));
-        Assert.False(EntraIssuer.IsAllowed("https://login.microsoftonline.com/common/v2.0", Options, directory));
+        Assert.True(Allowed($"https://login.microsoftonline.com/{TestUser.HomeTenantId}/v2.0", home, Options, directory));
+        Assert.True(Allowed($"https://login.microsoftonline.com/{Customer}/v2.0", Customer, Options, directory));
+        Assert.False(Allowed($"https://login.microsoftonline.com/{other}/v2.0", other, Options, directory));
+        Assert.False(Allowed($"https://evil.example.test/{Customer}/v2.0", Customer, Options, directory));
+        Assert.False(Allowed($"https://login.microsoftonline.com/{Customer}/v1.0", Customer, Options, directory));
+        Assert.False(EntraIssuer.IsAllowed("https://login.microsoftonline.com/common/v2.0", "common", Options, directory));
     }
 
     [Fact]
@@ -40,7 +45,8 @@ public class EntraIssuerTests
     {
         var singleTenant = new EntraIdOptions { TenantId = TestUser.HomeTenantId, Audience = "api://x", AllowCustomerTenants = false };
 
-        Assert.False(EntraIssuer.IsAllowed($"https://login.microsoftonline.com/{Customer}/v2.0", singleTenant, new Directory(Customer)));
+        Assert.False(Allowed($"https://login.microsoftonline.com/{Customer}/v2.0", Customer, singleTenant, new Directory(Customer)));
+        Assert.False(Allowed($"https://login.microsoftonline.com/{Customer}/v2.0", Customer, singleTenant, new Directory(), liveLookup: true));
     }
 }
 

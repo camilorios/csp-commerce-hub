@@ -1,63 +1,63 @@
 #!/usr/bin/env bash
-# Registers the portal (SPA) in Microsoft Entra ID and lets it call the API. Run by an Entra admin. Idempotent.
-#  1. Exposes the delegated scope 'access_as_user' on the API app registration.
-#  2. Creates the SPA app registration (PKCE, no secret) with redirect URIs for local dev and the dev portal.
-#  3. Grants the SPA the API scope with tenant-wide admin consent.
-#  4. Lists the SPA as a known client of the API (combined consent in customer tenants, AUTH-01).
-#  5. Makes the API's access tokens carry wids (groupMembershipClaims=DirectoryRole, ACCESS-AUTO-01).
-#  6. Stores the SPA client ID as the GitHub 'dev' environment variable ENTRA_PORTAL_CLIENT_ID.
-# Partner users still need an app role (PlatformAdmin/PartnerOperator/FinanceAnalyst); customer users get in automatically
-# as Global Administrators of their tenant (ACCESS-AUTO-01).
+# Registers the portal (SPA) in Microsoft Entra ID as the ONE app of CSP Commerce Hub (ACCESS-AUTO-03): the portal asks
+# for an access token for itself, so the API accepts the portal's client ID as audience. Run by an Entra admin of the
+# partner tenant, with jq. Idempotent.
+#  1. Creates the SPA app registration (PKCE, no secret) with redirect URIs for local dev and the dev portal.
+#  2. Exposes api://<portal>/access_as_user on the portal app itself, with v2 tokens (requestedAccessTokenVersion = 2).
+#  3. Lists its own scope in its required permissions (not the old API app) and grants tenant-wide admin consent.
+#  4. Makes its access tokens carry wids (groupMembershipClaims = DirectoryRole, ACCESS-AUTO-01).
+#  5. Defines the partner roles on it, copied from the old API app when it exists (API_APP_ID; COPY_ROLE_ASSIGNMENTS=1
+#     also copies who has each role).
+#  6. Stores the SPA client ID as the GitHub environment variable ENTRA_PORTAL_CLIENT_ID (when gh is available).
+# Multi-tenant sign-in for customers: scripts/enable-customer-self-service.sh.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
-# shellcheck source-path=SCRIPTDIR source=lib/entra-known-clients.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/entra-known-clients.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/entra-wids.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/entra-wids.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/entra-single-app.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/entra-single-app.sh"
 
-API_APP_ID="${API_APP_ID:-260de6b2-077a-4abb-8605-e4c4fd0f8e98}"
+API_APP_ID="${API_APP_ID:-260de6b2-077a-4abb-8605-e4c4fd0f8e98}"   # old separate API app; empty = none
 PORTAL_APP_NAME="${PORTAL_APP_NAME:-csp-commerce-hub-portal-dev}"
 PORTAL_URL="${PORTAL_URL:?Set PORTAL_URL to the deployed portal origin, e.g. https://ca-cspch-dev-web.<domain>}"
 REPO="${REPO:-alberperez/csp-commerce-hub}"
-SCOPE_ID="${SCOPE_ID:-7d4f6a3e-2b1c-4e8f-9a0d-5c6b7a8e9f01}"
+GH_ENV="${GH_ENV:-dev}"
+SCOPE_ID="${SCOPE_ID:-}"
+COPY_ROLE_ASSIGNMENTS="${COPY_ROLE_ASSIGNMENTS:-0}"
 
-API_OBJ="$(az ad app show --id "$API_APP_ID" --query id -o tsv)"
-EXISTING_SCOPE="$(az ad app show --id "$API_APP_ID" --query "api.oauth2PermissionScopes[?value=='access_as_user'].id | [0]" -o tsv)"
-if [[ -z "$EXISTING_SCOPE" ]]; then
-  az rest --method PATCH --uri "https://graph.microsoft.com/v1.0/applications/$API_OBJ" \
-    --headers Content-Type=application/json --body "{
-      \"api\": {
-        \"requestedAccessTokenVersion\": 2,
-        \"oauth2PermissionScopes\": [{
-          \"id\": \"$SCOPE_ID\", \"value\": \"access_as_user\", \"type\": \"User\", \"isEnabled\": true,
-          \"adminConsentDisplayName\": \"Access CSP Commerce Hub API\",
-          \"adminConsentDescription\": \"Allows the portal to call the CSP Commerce Hub API on behalf of the signed-in user.\",
-          \"userConsentDisplayName\": \"Access CSP Commerce Hub\",
-          \"userConsentDescription\": \"Allows the portal to call the CSP Commerce Hub API on your behalf.\"
-        }]
-      }
-    }"
-  EXISTING_SCOPE="$SCOPE_ID"
-fi
+command -v jq >/dev/null || { echo "ERROR: jq is required (Azure Cloud Shell has it)." >&2; exit 1; }
 
-PORTAL_APP_ID="$(az ad app list --display-name "$PORTAL_APP_NAME" --query "[0].appId" -o tsv)"
+# 1
+PORTAL_APP_ID="$(az ad app list --display-name "$PORTAL_APP_NAME" --query "[0].appId" -o tsv | tr -d '\r')"
 if [[ -z "$PORTAL_APP_ID" ]]; then
-  PORTAL_APP_ID="$(az ad app create --display-name "$PORTAL_APP_NAME" --sign-in-audience AzureADMyOrg --query appId -o tsv)"
+  PORTAL_APP_ID="$(az ad app create --display-name "$PORTAL_APP_NAME" --sign-in-audience AzureADMyOrg --query appId -o tsv | tr -d '\r')"
 fi
-PORTAL_OBJ="$(az ad app show --id "$PORTAL_APP_ID" --query id -o tsv)"
+PORTAL_OBJ="$(az ad app show --id "$PORTAL_APP_ID" --query id -o tsv | tr -d '\r')"
 az rest --method PATCH --uri "https://graph.microsoft.com/v1.0/applications/$PORTAL_OBJ" \
   --headers Content-Type=application/json --body "{
-    \"spa\": { \"redirectUris\": [\"http://localhost:3000/\", \"$PORTAL_URL/\"] },
-    \"requiredResourceAccess\": [{
-      \"resourceAppId\": \"$API_APP_ID\",
-      \"resourceAccess\": [{ \"id\": \"$EXISTING_SCOPE\", \"type\": \"Scope\" }]
-    }]
+    \"spa\": { \"redirectUris\": [\"http://localhost:3000/\", \"${PORTAL_URL%/}/\"] }
   }"
+# 2
+ensure_self_api_scope "$PORTAL_APP_ID" "$SCOPE_ID"
+# 3
+ensure_self_resource_access "$PORTAL_APP_ID" "$SELF_SCOPE_ID" "$API_APP_ID"
 az ad sp show --id "$PORTAL_APP_ID" -o none 2>/dev/null || az ad sp create --id "$PORTAL_APP_ID" -o none
 az ad app permission admin-consent --id "$PORTAL_APP_ID"
-ensure_known_client_application "$API_APP_ID" "$PORTAL_APP_ID"
-ensure_wids_claim "$API_APP_ID"
+# 4
+ensure_wids_claim "$PORTAL_APP_ID"
+# 5
+if [[ -n "$API_APP_ID" ]] && az ad app show --id "$API_APP_ID" -o none 2>/dev/null; then
+  copy_app_roles "$API_APP_ID" "$PORTAL_APP_ID"
+  if [[ "$COPY_ROLE_ASSIGNMENTS" != "0" ]]; then
+    copy_role_assignments "$API_APP_ID" "$PORTAL_APP_ID"
+  fi
+else
+  echo "No old API app: define the roles PlatformAdmin, PartnerOperator and FinanceAnalyst on $PORTAL_APP_ID (App roles)."
+fi
 
-gh variable set ENTRA_PORTAL_CLIENT_ID -R "$REPO" -e dev -b "$PORTAL_APP_ID"
-echo "Portal client ID: $PORTAL_APP_ID"
-echo "Assign app roles to users in Enterprise applications > csp-commerce-hub-api-dev > Users and groups, then redeploy."
+# 6
+if [[ "${SET_GH_VARS:-1}" != "0" ]] && command -v gh >/dev/null; then
+  gh variable set ENTRA_PORTAL_CLIENT_ID -R "$REPO" -e "$GH_ENV" -b "$PORTAL_APP_ID"
+fi
+echo "Portal client ID: $PORTAL_APP_ID (also the API audience with singleAppAuth=true)."
+echo "Assign app roles to partner staff in Enterprise applications > $PORTAL_APP_NAME > Users and groups, then redeploy."

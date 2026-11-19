@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # Shared by enable-customer-self-service.sh and register-portal-app.sh (ACCESS-AUTO-01). Source it; do not run it.
+# ACCESS-AUTO-03: called with the PORTAL app (the one app whose access tokens the API accepts); before, the API app.
 #
 # ensure_wids_claim <api-app-id>
 #   Makes the API app registration emit the "wids" claim (the user's active Entra directory roles, by template ID) in

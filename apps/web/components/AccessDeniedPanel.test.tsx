@@ -100,4 +100,22 @@ describe("AccessDeniedPanel (ACCESS-AUTO-01/02)", () => {
     expect(screen.getByText(/ask your Tigo Business account executive/)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("sign out, wait a few minutes and sign in again");
   });
+
+  it("ACCESS-AUTO-03: Partner Center unavailable is temporary: retry first, no access steps", () => {
+    render(<AccessDeniedPanel view={{ reason: "PartnerCenterUnavailable", code: "PartnerCenterUnavailable" }} brand="Tigo Business" supportEmail={null}
+      onSignOut={() => {}} onRetry={() => {}} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("No pudimos confirmar con Microsoft Partner Center que tu organización es cliente");
+    expect(screen.getByRole("heading", { name: /No pudimos abrir el portal/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: HOW })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Volver a intentar" })).toHaveClass("primary");
+  });
+
+  it("ACCESS-AUTO-03: AADSTS650052 says to tell the provider, without the Global Administrator steps", () => {
+    render(<AccessDeniedPanel view={{ reason: "AppNotFullyAuthorized", code: "AADSTS650052" }} brand="Tigo Business" supportEmail={null} />, { language: "en" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Authorizing again does not fix it");
+    expect(screen.queryByRole("heading", { name: "How to get the portal view" })).not.toBeInTheDocument();
+    expect(screen.getByText("AADSTS650052")).toBeInTheDocument();
+  });
 });

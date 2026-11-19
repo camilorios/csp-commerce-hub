@@ -197,6 +197,9 @@ public class IgnoreQueryFiltersArchitectureTests
         // SUPPORT-02: the caller's own conversations in one organization (explicit OrganizationId and UserObjectId, RLS still
         // applies), soft-deleted ones included, so the derived ID of the next conversation is never reused.
         ["SupportEndpoints.ConversationsOfUserAsync"] = "número de conversaciones propias para el ID de la siguiente",
+        // ACCESS-AUTO-03: the live tenant lookup (RLS-exempt actor) checks whether the signing-in tenant already has an
+        // organization, deleted or not (unique PartnerCenterTenantId): a deleted one is not recreated, a concurrent one is reused.
+        ["CustomerTenantOnboarding.FindAsync"] = "organización del tenant que inicia sesión, incluida la borrada",
         // Development-only demo seed (SystemActor): idempotency check that also sees a soft-deleted demo organization.
         ["DevDataSeeder.SeedAsync"] = "semilla de desarrollo idempotente",
     };

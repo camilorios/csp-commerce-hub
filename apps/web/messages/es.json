@@ -96,6 +96,7 @@
     "error": {
       "title": {
         "consentRequired": "Tu organización aún no ha autorizado {app}",
+        "appNotFullyAuthorized": "Falta autorizar una aplicación del proveedor",
         "accountNotAllowed": "Esta cuenta no puede entrar a {app}",
         "notAssigned": "Tu cuenta aún no tiene acceso a {app}",
         "conditionalAccess": "Tu organización bloqueó este inicio de sesión",
@@ -105,6 +106,7 @@
       },
       "text": {
         "consentRequired": "Pide a tu administrador de Microsoft 365 (Administrador global) que autorice {app} para toda tu organización. Solo se hace una vez; después podrás entrar con tu cuenta de trabajo.",
+        "appNotFullyAuthorized": "Microsoft indica que en tu organización falta otra aplicación de {app} (AADSTS650052). Volver a autorizar no lo resuelve: es un ajuste de tu proveedor. Envíale los detalles técnicos de abajo.",
         "accountNotAllowed": "Entra con la cuenta de trabajo o escuela de tu organización, no con una cuenta personal ni de otra organización. Si ya lo hiciste, es posible que tu organización aún no esté habilitada en el portal: contacta a tu ejecutivo de cuenta.",
         "notAssigned": "Tu organización exige que cada usuario esté asignado a la aplicación. Pide a tu administrador de Microsoft 365 que te asigne a {app} en Aplicaciones empresariales.",
         "conditionalAccess": "Una política de acceso condicional de tu organización no permitió entrar desde este dispositivo, red o ubicación. Pide ayuda a tu equipo de TI o entra desde un dispositivo administrado por tu organización.",
@@ -951,14 +953,15 @@
     "triggerValue": {
       "Manual": "Manual",
       "Scheduled": "Automática",
-      "Customer": "Cliente"
+      "Customer": "Cliente",
+      "FirstSignIn": "Primer inicio de sesión"
     },
     "scheduleTitle": "Sincronización automática",
     "scheduleEvery": "Cada {minutes, plural, one {# minuto} other {# minutos}}",
     "scheduleOff": "Desactivada",
     "scheduleNext": "Próxima: {time}",
     "scheduleLast": "Última automática: {time} ({status})",
-    "lastRunIs": "La última ejecución fue {trigger, select, Scheduled {automática} Customer {pedida por un cliente} other {manual}}.",
+    "lastRunIs": "La última ejecución fue {trigger, select, Scheduled {automática} Customer {pedida por un cliente} FirstSignIn {del primer inicio de sesión de un cliente} other {manual}}.",
     "changesLink": "Ver el registro de cambios de suscripciones"
   },
   "console": {
@@ -1421,6 +1424,8 @@
       "SessionInvalid": "No pudimos validar tu sesión. Cierra sesión y vuelve a entrar; si sigue pasando, envía los datos de abajo a tu proveedor.",
       "PortalMisconfigured": "El portal no acepta el tipo de sesión que entregó Microsoft (configuración de la aplicación). Avisa a tu proveedor con los datos de abajo.",
       "CustomerTenantsDisabled": "El portal de autoservicio aún no está habilitado para organizaciones cliente. Avisa a tu proveedor.",
+      "AppNotFullyAuthorized": "Tu organización autorizó el portal, pero Microsoft dice que falta registrar en ella otra aplicación del proveedor (AADSTS650052). Volver a autorizar no lo resuelve: avisa a tu proveedor con los datos de abajo para que actualice la configuración del portal.",
+      "PartnerCenterUnavailable": "No pudimos confirmar con Microsoft Partner Center que tu organización es cliente de tu proveedor. Suele ser temporal: vuelve a intentarlo en unos minutos; si sigue pasando, avisa a tu proveedor con los datos de abajo.",
       "ConsentPending": "Tu organización acaba de autorizar el portal o aún no lo ha hecho. Tras autorizarlo puede tardar unos minutos en aplicarse: cierra sesión, espera unos minutos y vuelve a entrar.",
       "SignInIncomplete": "No pudimos completar tu sesión en este navegador. Cierra sesión y vuelve a entrar.",
       "Forbidden": "Tu cuenta no tiene permiso para ver el portal.",

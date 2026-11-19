@@ -1,6 +1,6 @@
 # ADR 0005: Acceso de los usuarios de clientes (app multi-tenant)
 
-- **Estado:** Aceptado · 2026-10-20 (decisión del propietario)
+- **Estado:** Aceptado · 2026-10-20 (decisión del propietario) · enmendado el 2026-11-19 (ACCESS-AUTO-03: una sola app y alta en vivo)
 
 ## Contexto
 
@@ -14,7 +14,7 @@ Opciones:
 
 Usar una **app multi-tenant** con validación estricta en el API:
 
-1. **Emisores permitidos**: solo el tenant del partner o un tenant de un cliente **sincronizado desde Partner Center** (`Organization.PartnerCenterTenantId`, en caché 5 minutos). Se rechaza cualquier otro tenant y cualquier emisor mal formado o v1.
+1. **Emisores permitidos**: solo el tenant del partner o un tenant de un cliente **sincronizado desde Partner Center** (`Organization.PartnerCenterTenantId`, en caché 5 minutos). Se rechaza cualquier otro tenant y cualquier emisor mal formado o v1. *Enmienda ACCESS-AUTO-03*: el emisor debe ser exactamente `https://login.microsoftonline.com/{guid}/v2.0` con el `guid` igual al `tid` del token, y un tenant aún no sincronizado se consulta **en vivo** en Partner Center (`GET /v1/customers/{tid}`, solo lectura, caché 5 min): si es cliente se crea su organización; si responde 404 se rechaza (`TenantNotCustomer`); si falla, se rechaza (`PartnerCenterUnavailable`, falla cerrado).
 2. **Roles del partner** (`PlatformAdmin`, `PartnerOperator` y `FinanceAnalyst`): **solo se aceptan desde el tenant del partner** (`PartnerRoleClaimsTransformation`, más `IsPartnerStaff` exige el tenant propio). Sin esto, el administrador de un cliente podría asignarse `PlatformAdmin` en la app empresarial de su propio tenant.
 3. **Aislamiento**: un usuario de un tenant cliente solo ve la organización **cuyo tenant coincide con el suyo**, aunque tenga por error una membresía en otra. Esta regla está en todos los filtros globales de EF.
 4. **Onboarding** (sustituido el 19/11/2026 por ACCESS-AUTO-01): ~~un usuario sin membresía genera una solicitud de acceso
@@ -38,3 +38,27 @@ El alcance del autoservicio es **solo suscripciones**: comprar, subir o bajar li
 - El portal traduce los códigos AADSTS habituales (consentimiento, cuenta o tenant no permitido, usuario no asignado, acceso condicional, consentimiento cancelado) a mensajes claros en español e inglés, y deja el código, el Trace ID, el Correlation ID y la hora en un bloque plegado para soporte.
 - Las pruebas y las mutaciones de control cubren: roles ignorados desde tenants externos, el aislamiento por tenant y (desde ACCESS-AUTO-01) la regla de acceso automático (`CustomerAccessTests`).
 - ACCESS-AUTO-01: la app del API debe emitir `wids` en sus tokens de acceso (`groupMembershipClaims = DirectoryRole`, lo aplican los mismos scripts).
+
+## Enmienda ACCESS-AUTO-03 (19/11/2026): una sola app
+
+**Contexto.** Con dos apps (portal SPA `ed6c0188-…` y API `260de6b2-…`), el portal pide el token para el API. En el
+tenant del cliente CCoE (`cdffd03c-…`) el *service principal* del API no existía y el Administrador global recibía
+**AADSTS650052**; `knownClientApplications` no lo resolvió. Crear el *service principal* del API a mano en cada uno de
+los ~878 clientes quedó **descartado** por Alber.
+
+**Decisión.** Como camilorios/portal-soporte, **una sola app multi-tenant**: el portal expone su propio scope
+(`api://{portal-client-id}/access_as_user`, tokens v2, `wids` por `groupMembershipClaims = DirectoryRole`, roles del
+partner en la misma app) y pide el token para sí mismo; la API acepta como audiencia el client ID del portal
+(`Authentication:EntraId:Audience`). La audiencia del API viejo se acepta de forma **configurable y transitoria**
+(`Authentication:EntraId:AdditionalAudiences`, Bicep `acceptLegacyApiAudience`) para no romper al personal del partner
+durante la migración. Todo token debe traer `scp` con `access_as_user` para que el ID token del portal (misma audiencia)
+no valga como token de acceso. Activación por despliegue (`singleAppAuth`, `false` por defecto).
+
+**Consecuencias.**
+- El primer consentimiento del Administrador global de cada cliente crea **un solo** *service principal*, automáticamente.
+  `knownClientApplications` deja de ser necesario.
+- Los roles del partner se asignan en la app empresarial del **portal** (el script copia definiciones y asignaciones).
+- El acceso de un cliente ya no depende de que la sincronización de clientes haya corrido: se consulta en vivo y se crea su
+  organización (auditada). Si Partner Center no responde, un cliente **nuevo** no puede entrar hasta que responda (falla
+  cerrado); los ya conocidos no dependen de Partner Center para entrar.
+- Pasos de migración: [AZURE-DEPLOYMENT.md](../../deployment/AZURE-DEPLOYMENT.md#una-sola-app-access-auto-03-migración).

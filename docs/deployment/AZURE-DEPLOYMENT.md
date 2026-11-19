@@ -8,6 +8,7 @@
 | PostgreSQL | **centralus**: la suscripción tiene restringido PostgreSQL Flexible Server en eastus2, eastus, southcentralus y westus2 (verificado el 2026-10-19) |
 | Identidad de despliegue | `id-csp-` (rg-csp-analytics-dev), **compartida** con csp-regional-analytics por decisión del propietario; credencial federada `github-csp-commerce-hub-dev` |
 | App Entra de la API | `csp-commerce-hub-api-dev` (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`), tokens v2, roles PlatformAdmin/PartnerOperator/FinanceAnalyst |
+| App Entra del portal | `csp-commerce-hub-portal-dev` (`ed6c0188-0a1a-4053-b307-788e5452229c`); desde ACCESS-AUTO-03 (`singleAppAuth=true`) es la **única** app: expone `api://ed6c0188-…/access_as_user`, tokens v2, `wids` y los roles del partner |
 | Workflow | `.github/workflows/deploy-dev.yml` (manual, environment `dev`, OIDC) |
 
 ## Arquitectura
@@ -62,7 +63,10 @@ flowchart LR
 
 ## Acceso de clientes (multi-tenant, ADR 0005)
 
-`scripts/enable-customer-self-service.sh` (lo ejecuta un administrador de Entra del tenant del partner; es idempotente):
+> **ACCESS-AUTO-03:** desde este cambio el script deja **una sola app** (la del portal) y los pasos 1-3 de abajo quedan
+> como historia del modelo de dos apps. Usa [Una sola app (ACCESS-AUTO-03, migración)](#una-sola-app-access-auto-03-migración).
+
+Modelo anterior (dos apps). `scripts/enable-customer-self-service.sh` hacía (lo ejecuta un administrador de Entra del tenant del partner; es idempotente):
 
 1. Pone `signInAudience = AzureADMultipleOrgs` en las apps del API y del portal.
 2. Añade el portal (`ed6c0188-0a1a-4053-b307-788e5452229c`) a `api.knownClientApplications` de la app del API (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`), conservando los clientes que ya estén listados (`PATCH` de Graph `applications(appId='…')` con `az rest`), y lo verifica. Es el **consentimiento combinado**: al consentir el portal, Entra crea también el *service principal* del API en el tenant del cliente. Sin este paso, los usuarios de los clientes reciben **AADSTS650052**.
@@ -85,6 +89,77 @@ https://login.microsoftonline.com/{tenant-del-cliente}/adminconsent?client_id=ed
 ```
 
 `{tenant-del-cliente}` es el ID del tenant o su dominio (`contoso.onmicrosoft.com`); con `organizations`, el tenant es el de la cuenta con la que entra el administrador. Si un usuario del cliente intenta entrar antes, el portal le muestra este mismo enlace, construido con el tenant del error. Tras el consentimiento, los Administradores globales del cliente entran automáticamente (con PIM, con el rol activado antes de iniciar sesión); el resto ve el motivo del rechazo.
+
+## Una sola app (ACCESS-AUTO-03, migración)
+
+Objetivo: que el Administrador global de un cliente entre sin **AADSTS650052** y sin crear nada a mano en su tenant. El
+portal (`ed6c0188-0a1a-4053-b307-788e5452229c`) pasa a pedir el token para sí mismo y la API acepta esa audiencia; la del
+API viejo (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`) sigue aceptada mientras dure la migración. Detalle:
+[CUSTOMER-ACCESS.md](../integrations/CUSTOMER-ACCESS.md#una-sola-app-y-alta-en-vivo-access-auto-03) y ADR 0005.
+
+1. **Entra (Cloud Shell, tenant del partner, administrador de Entra).** Idempotente; solo cambia la app del portal:
+
+   ```bash
+   git -C csp-commerce-hub pull && cd csp-commerce-hub
+   PORTAL_URL=https://ca-cspch-dev-web.yellowtree-df56856d.eastus2.azurecontainerapps.io \
+     bash scripts/enable-customer-self-service.sh
+   ```
+
+   Deja la app del portal con `AzureADMultipleOrgs`, `api://ed6c0188-…/access_as_user`, `requestedAccessTokenVersion = 2`,
+   `groupMembershipClaims = DirectoryRole`, sus permisos requeridos = su propio scope (sin el API viejo), los roles del
+   partner copiados del API **con sus asignaciones** (`COPY_ROLE_ASSIGNMENTS=0` para no copiarlas) y el consentimiento en
+   el tenant del partner; al final verifica todo. Si `gh` está disponible pone `CUSTOMER_SELF_SERVICE=true` y
+   `ENTRA_SINGLE_APP=true` en el environment `dev` (`SET_GH_VARS=0` para no tocarlas). Comprobación (solo lectura):
+
+   ```bash
+   az rest --method GET --uri "https://graph.microsoft.com/v1.0/applications(appId='ed6c0188-0a1a-4053-b307-788e5452229c')?\$select=signInAudience,identifierUris,groupMembershipClaims,api,requiredResourceAccess,appRoles" \
+     --query "{aud:signInAudience, uris:identifierUris, gmc:groupMembershipClaims, ver:api.requestedAccessTokenVersion, scopes:api.oauth2PermissionScopes[].value, rra:requiredResourceAccess[].resourceAppId, roles:appRoles[].value}"
+   ```
+
+2. **Parámetros del despliegue** (variables del environment `dev` o `-p` del `az deployment group create` de Cloud Shell):
+
+   | Variable (GitHub) | Parámetro Bicep | Valor |
+   |---|---|---|
+   | `ENTRA_SINGLE_APP` | `singleAppAuth` | `true` |
+   | `ENTRA_ACCEPT_LEGACY_AUDIENCE` | `acceptLegacyApiAudience` | `true` (por defecto) durante la migración; `false` cuando nadie use el API viejo |
+   | `ENTRA_PORTAL_CLIENT_ID` | `portalClientId` | `ed6c0188-0a1a-4053-b307-788e5452229c` (obligatorio con `singleAppAuth`: vacío, la API no arranca) |
+   | `ENTRA_API_AUDIENCE` | `apiAudience` | `260de6b2-077a-4abb-8605-e4c4fd0f8e98` (sin cambios: es la audiencia transitoria) |
+   | `CUSTOMER_SELF_SERVICE` | `customerSelfService` | `true` |
+   | `PARTNER_CENTER_ENABLED` | `partnerCenterEnabled` | `true` para el alta en vivo; con `false` solo entran clientes ya sincronizados |
+   | `CUSTOMER_LIVE_TENANT_LOOKUP` | `customerLiveTenantLookup` | `true` (por defecto) |
+
+   Resultado en los contenedores: API `Authentication__EntraId__Audience = ed6c0188-…`,
+   `Authentication__EntraId__AdditionalAudiences__0 = 260de6b2-…`, `CustomerAccess__LiveTenantLookup = true`; web
+   `PORTAL_ENTRA_API_SCOPE = api://ed6c0188-…/access_as_user`.
+
+3. **Desplegar** la imagen de este cambio (API y web) con esos parámetros (workflow `deploy-dev.yml` o el script de Cloud
+   Shell de siempre).
+
+4. **Job de migración con la imagen nueva.** ACCESS-AUTO-03 no trae migraciones, pero el job debe quedar con la imagen
+   desplegada (el entorno `Dev` no migra al arrancar):
+
+   ```bash
+   RG=rg-csp-commerce-hub-dev; SHA=<sha-desplegado>
+   ACR=$(az acr list -g "$RG" --query "[0].loginServer" -o tsv)
+   az containerapp job update -g "$RG" -n job-cspch-dev-migrate --image "$ACR/csp-commerce-api:$SHA"
+   az containerapp job start -g "$RG" -n job-cspch-dev-migrate
+   az containerapp job execution list -g "$RG" -n job-cspch-dev-migrate --query "[0].{status:properties.status, start:properties.startTime}" -o table
+   ```
+
+5. **Probar.** Personal del partner: cerrar sesión y volver a entrar (el token nuevo es para el portal y sus roles salen de
+   la app empresarial del **portal**). Cliente CCoE (`admin@…`, tenant `cdffd03c-…`): entrar a `/portal`; si su
+   organización no estaba sincronizada, el log muestra `Customer tenant cdffd03c-… onboarded from Partner Center` y la
+   consola, una sincronización «Primer inicio de sesión». Si la organización no autorizó todavía la app, el portal ofrece
+   el enlace `adminconsent` (consiente solo al portal: un único *service principal*). Logs:
+
+   ```bash
+   az containerapp logs show -g rg-csp-commerce-hub-dev -n ca-cspch-dev-api --type console --tail 300 --format text \
+     | grep -Ei "Entra token rejected|onboarded from Partner Center|Live customer lookup|Customer access"
+   ```
+
+6. **Cerrar la migración** (cuando ningún token del API viejo siga en uso, p. ej. al día siguiente): `acceptLegacyApiAudience=false`
+   y redeploy. Opcional después: quitar los roles y asignaciones de la app empresarial del API viejo. Volver atrás:
+   `singleAppAuth=false` y redeploy (el API viejo no se tocó).
 
 ## Desplegar
 

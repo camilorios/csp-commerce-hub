@@ -96,6 +96,15 @@ param apiMinReplicas int = 1
 @description('Customer self-service: users of synced customer tenants can sign in (multi-tenant apps required)')
 param customerSelfService bool = false
 
+@description('ACCESS-AUTO-03: one Entra app. The portal asks for its access token for itself (api://{portalClientId}/access_as_user) and the API accepts the portal client ID as audience, so a customer admin consent creates a single service principal (no AADSTS650052). Needs scripts/enable-customer-self-service.sh run first and portalClientId set. Default false: the separate API app (apiAudience) as before')
+param singleAppAuth bool = false
+
+@description('ACCESS-AUTO-03: with singleAppAuth, the API also accepts tokens for the old API app (apiAudience) while sessions from before the move exist. Set false once nobody uses it')
+param acceptLegacyApiAudience bool = true
+
+@description('ACCESS-AUTO-03: a customer tenant that is not an organization yet is looked up live in Partner Center (GET /customers/{tid}, read only) at sign-in and its organization is created when Partner Center knows it. Only with partnerCenterEnabled; otherwise only synced customers get in')
+param customerLiveTenantLookup bool = true
+
 @description('ACCESS-AUTO-01: customer Global Administrators also need an active GDAP relationship to enter (only applies with gdapEnabled; ignored with a startup warning otherwise)')
 param customerAccessRequireActiveGdap bool = false
 
@@ -222,6 +231,10 @@ var notificationsEnv = concat([
   { name: 'Notifications__Email__SenderUserId', value: notificationsEmailSender }
   { name: 'Notifications__Teams__Enabled', value: string(notificationsTeamsEnabled) }
 ], notificationsTeamsEnabled ? [{ name: 'Notifications__Teams__WebhookUrl', secretRef: 'teams-webhook-url' }] : [], notificationRecipientsEnv)
+// ACCESS-AUTO-03: which app the access token is for (the portal itself with singleAppAuth) and the transitional audience.
+var tokenAudience = singleAppAuth ? portalClientId : apiAudience
+var portalApiScope = 'api://${tokenAudience}/access_as_user'
+var legacyAudienceEnv = singleAppAuth && acceptLegacyApiAudience && !empty(apiAudience) && apiAudience != portalClientId ? [{ name: 'Authentication__EntraId__AdditionalAudiences__0', value: apiAudience }] : []
 var pcAllowlistEnv = [for (tenantId, i) in pcAllowlist: { name: 'PartnerCenter__SubscriptionSyncTenantIds__${i}', value: trim(tenantId) }]
 var webUrl = 'https://ca-${prefix}-web.${env.properties.defaultDomain}'
 var apiUrl = 'https://ca-${prefix}-api.${env.properties.defaultDomain}'
@@ -504,8 +517,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             // With least privilege the API cannot run DDL: migrations run in the migration job instead.
             { name: 'Database__MigrateOnStartup', value: string(!databaseLeastPrivilege) }
             { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
-            { name: 'Authentication__EntraId__Audience', value: apiAudience }
+            { name: 'Authentication__EntraId__Audience', value: tokenAudience }
             { name: 'Authentication__EntraId__AllowCustomerTenants', value: string(customerSelfService) }
+            { name: 'CustomerAccess__LiveTenantLookup', value: string(customerLiveTenantLookup) }
             { name: 'PartnerCenter__Enabled', value: string(partnerCenterEnabled) }
             { name: 'Marketplace__LocalCurrency', value: localCurrency }
             { name: 'Billing__Enabled', value: string(billingEnabled) }
@@ -520,7 +534,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Cors__AllowedOrigins__0', value: webUrl }
             { name: 'Notifications__PortalBaseUrl', value: webUrl }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
-          ], pcAllowlistEnv, pcWriteEnv, billingStatementEnv, notificationsEnv, supportEnv)
+          ], legacyAudienceEnv, pcAllowlistEnv, pcWriteEnv, billingStatementEnv, notificationsEnv, supportEnv)
           probes: [
             {
               type: 'Liveness'
@@ -588,7 +602,7 @@ resource migrationJob 'Microsoft.App/jobs@2024-03-01' = if (deployApps && databa
             { name: 'Database__UseEntraAuthentication', value: 'true' }
             { name: 'Database__ApplicationRole', value: apiIdentity.name }
             { name: 'Authentication__EntraId__TenantId', value: entraTenantId }
-            { name: 'Authentication__EntraId__Audience', value: apiAudience }
+            { name: 'Authentication__EntraId__Audience', value: tokenAudience }
           ]
         }
       ]
@@ -636,7 +650,7 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             // 'organizations' lets users of any customer tenant sign in; the API decides who is allowed.
             { name: 'PORTAL_ENTRA_TENANT_ID', value: customerSelfService ? 'organizations' : entraTenantId }
             { name: 'PORTAL_ENTRA_CLIENT_ID', value: portalClientId }
-            { name: 'PORTAL_ENTRA_API_SCOPE', value: 'api://${apiAudience}/access_as_user' }
+            { name: 'PORTAL_ENTRA_API_SCOPE', value: portalApiScope }
             { name: 'PORTAL_BRAND_NAME', value: portalBrandName }
           ]
         }

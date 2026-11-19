@@ -19,6 +19,10 @@ export type AccessReason =
   | "CustomerTenantsDisabled"
   /** Entra still asks for consent for the API (just authorized: it can take a few minutes). */
   | "ConsentPending"
+  /** ACCESS-AUTO-03: AADSTS650052, the portal asks a token for another app of the provider that the organization lacks. */
+  | "AppNotFullyAuthorized"
+  /** ACCESS-AUTO-03: the API could not ask Partner Center whether the organization is a customer (temporary, fail closed). */
+  | "PartnerCenterUnavailable"
   /** The portal could not get a token for the API (session in this browser incomplete). */
   | "SignInIncomplete"
   /** 403 without a reason the portal knows. */
@@ -57,6 +61,8 @@ const UNAUTHORIZED: Record<string, AccessReason> = {
   CustomerTenantsDisabled: "CustomerTenantsDisabled",
   TokenVersionUnsupported: "PortalMisconfigured",
   TokenAudienceInvalid: "PortalMisconfigured",
+  TokenScopeMissing: "PortalMisconfigured",
+  PartnerCenterUnavailable: "PartnerCenterUnavailable",
 };
 
 /** Why `/me` (or the token for it) failed. */
@@ -82,7 +88,7 @@ export function accessViewFromError(e: unknown, identity: SignedInIdentity | nul
   const info = parseAuthError(e);
   return {
     ...base,
-    reason: info.kind === "consentRequired" ? "ConsentPending" : "SignInIncomplete",
+    reason: info.kind === "consentRequired" ? "ConsentPending" : info.kind === "appNotFullyAuthorized" ? "AppNotFullyAuthorized" : "SignInIncomplete",
     code: info.aadsts ? `AADSTS${info.aadsts}` : info.errorCode ?? "token",
     tenantId: info.tenantId ?? base.tenantId,
     correlationId: info.correlationId ?? null,
@@ -99,4 +105,5 @@ export function accessViewFromMe(me: Me): AccessView {
 }
 
 /** Reasons that are not about permissions: the screen offers to retry instead of explaining how to get access. */
-export const isTransient = (reason: AccessReason) => reason === "Network" || reason === "ServerError";
+export const isTransient = (reason: AccessReason) =>
+  reason === "Network" || reason === "ServerError" || reason === "PartnerCenterUnavailable";

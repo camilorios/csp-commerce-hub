@@ -96,6 +96,7 @@
     "error": {
       "title": {
         "consentRequired": "Your organization hasn't authorized {app} yet",
+        "appNotFullyAuthorized": "An app of the provider isn't authorized",
         "accountNotAllowed": "This account can't sign in to {app}",
         "notAssigned": "Your account doesn't have access to {app} yet",
         "conditionalAccess": "Your organization blocked this sign-in",
@@ -105,6 +106,7 @@
       },
       "text": {
         "consentRequired": "Ask your Microsoft 365 administrator (Global Administrator) to authorize {app} for your whole organization. It only needs to be done once; after that you can sign in with your work account.",
+        "appNotFullyAuthorized": "Microsoft says another {app} app is missing in your organization (AADSTS650052). Authorizing again doesn't fix it: it's a setting of your provider. Send them the technical details below.",
         "accountNotAllowed": "Sign in with your organization's work or school account, not a personal account or one from another organization. If you already did, your organization may not be enabled in the portal yet: contact your account executive.",
         "notAssigned": "Your organization requires each user to be assigned to the app. Ask your Microsoft 365 administrator to assign you to {app} in Enterprise applications.",
         "conditionalAccess": "A Conditional Access policy of your organization didn't allow signing in from this device, network or location. Ask your IT team for help or sign in from a device your organization manages.",
@@ -951,14 +953,15 @@
     "triggerValue": {
       "Manual": "Manual",
       "Scheduled": "Automatic",
-      "Customer": "Customer"
+      "Customer": "Customer",
+      "FirstSignIn": "First sign-in"
     },
     "scheduleTitle": "Automatic sync",
     "scheduleEvery": "Every {minutes, plural, one {# minute} other {# minutes}}",
     "scheduleOff": "Off",
     "scheduleNext": "Next: {time}",
     "scheduleLast": "Last automatic: {time} ({status})",
-    "lastRunIs": "The latest run was {trigger, select, Scheduled {automatic} Customer {requested by a customer} other {manual}}.",
+    "lastRunIs": "The latest run was {trigger, select, Scheduled {automatic} Customer {requested by a customer} FirstSignIn {from a customer's first sign-in} other {manual}}.",
     "changesLink": "See the subscription change log"
   },
   "console": {
@@ -1421,6 +1424,8 @@
       "SessionInvalid": "We could not validate your session. Sign out and sign in again; if it keeps happening, send the details below to your provider.",
       "PortalMisconfigured": "The portal does not accept the kind of session Microsoft issued (app configuration). Let your provider know with the details below.",
       "CustomerTenantsDisabled": "The self-service portal is not enabled for customer organizations yet. Let your provider know.",
+      "AppNotFullyAuthorized": "Your organization authorized the portal, but Microsoft says another app of the provider is missing in it (AADSTS650052). Authorizing again does not fix it: let your provider know with the details below so they update the portal's configuration.",
+      "PartnerCenterUnavailable": "We could not confirm with Microsoft Partner Center that your organization is a customer of your provider. It is usually temporary: try again in a few minutes; if it keeps happening, let your provider know with the details below.",
       "ConsentPending": "Your organization has just authorized the portal, or has not yet. After authorizing it can take a few minutes to apply: sign out, wait a few minutes and sign in again.",
       "SignInIncomplete": "We could not complete your session in this browser. Sign out and sign in again.",
       "Forbidden": "Your account is not allowed to view the portal.",

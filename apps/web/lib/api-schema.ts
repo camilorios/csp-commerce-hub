@@ -5397,7 +5397,7 @@ export interface components {
          * @default Manual
          * @enum {unknown}
          */
-        SyncTrigger: "Manual" | "Scheduled" | "Customer";
+        SyncTrigger: "Manual" | "Scheduled" | "Customer" | "FirstSignIn";
         UnassignedCustomer: {
             /** Format: uuid */
             customerTenantId: string;

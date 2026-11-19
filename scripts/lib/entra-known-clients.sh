@@ -1,6 +1,10 @@
 # shellcheck shell=bash
 # Shared by enable-customer-self-service.sh and register-portal-app.sh (AUTH-01). Source it; do not run it.
 #
+# ACCESS-AUTO-03: with ONE app (lib/entra-single-app.sh) the portal no longer asks for a token for a separate API app, so
+# knownClientApplications is not needed any more and the scripts do not call ensure_known_client_application; it stays
+# for the old two-app model only. admin_consent_url is still used.
+#
 # ensure_known_client_application <api-app-id> <client-app-id>
 #   Adds <client-app-id> to api.knownClientApplications of the API app registration, keeping the clients already listed,
 #   and verifies the result. Idempotent: does nothing when the client is already there.

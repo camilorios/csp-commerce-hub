@@ -1,6 +1,6 @@
 import { ServerError } from "@azure/msal-browser";
 import { describe, expect, it } from "vitest";
-import { adminConsentUrl, parseAuthError, simulatedRedirectError, type AuthErrorKind } from "./authErrors";
+import { adminConsentReturn, adminConsentUrl, parseAuthError, simulatedRedirectError, type AuthErrorKind } from "./authErrors";
 
 const PORTAL = "ed6c0188-0a1a-4053-b307-788e5452229c";
 const CUSTOMER_TENANT = "9e3d6e01-5b2a-4c3d-9e8f-0a1b2c3d4e5f";
@@ -73,6 +73,24 @@ describe("adminConsentUrl", () => {
   it("falls back to 'organizations' without a usable tenant", () => {
     expect(adminConsentUrl(PORTAL)).toBe(`https://login.microsoftonline.com/organizations/adminconsent?client_id=${PORTAL}`);
     expect(adminConsentUrl(PORTAL, "evil.com/../x?y")).toBe(`https://login.microsoftonline.com/organizations/adminconsent?client_id=${PORTAL}`);
+  });
+});
+
+describe("adminConsentUrl with the way back (ACCESS-AUTO-02)", () => {
+  it("adds the portal as redirect_uri", () => {
+    expect(adminConsentUrl(PORTAL, CUSTOMER_TENANT, "https://portal.example.test/"))
+      .toBe(`https://login.microsoftonline.com/${CUSTOMER_TENANT}/adminconsent?client_id=${PORTAL}&redirect_uri=https%3A%2F%2Fportal.example.test%2F`);
+  });
+});
+
+describe("adminConsentReturn (ACCESS-AUTO-02)", () => {
+  it("reads Entra's answer to the admin consent link", () => {
+    expect(adminConsentReturn({ search: `?admin_consent=True&tenant=${CUSTOMER_TENANT}` })).toEqual({ granted: true, tenant: CUSTOMER_TENANT });
+    expect(adminConsentReturn({ search: "?admin_consent=True&tenant=evil/../x" })).toEqual({ granted: true, tenant: undefined });
+    expect(adminConsentReturn({ search: "?error=access_denied&error_description=AADSTS65004%3A+declined" }))
+      .toEqual({ granted: false, errorCode: "access_denied", errorMessage: "AADSTS65004: declined" });
+    expect(adminConsentReturn({ search: "" })).toBeNull();
+    expect(adminConsentReturn({ search: "?admin_consent=False" })).toBeNull();
   });
 });
 

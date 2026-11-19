@@ -1,0 +1,147 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace CspCommerce.Api.Security;
+
+/// <summary>
+/// ACCESS-AUTO-02: why Microsoft Entra's access token was rejected, as a stable code the portal can show. Before this,
+/// a rejected token answered a bare <c>401</c> (no body, <c>WWW-Authenticate</c> not readable cross-origin) and nothing
+/// was logged (<c>Microsoft.AspNetCore</c> logs at Warning), so a customer whose tenant is not synced saw the portal's
+/// generic «No se pudo cargar tu perfil» and the logs said nothing.
+/// </summary>
+public static class EntraTokenRejection
+{
+    /// <summary>No bearer token in the request.</summary>
+    public const string TokenMissing = "TokenMissing";
+
+    /// <summary>The token expired: the portal must get a new one (sign out and in).</summary>
+    public const string TokenExpired = "TokenExpired";
+
+    /// <summary>Issued for another API (audience).</summary>
+    public const string TokenAudienceInvalid = "TokenAudienceInvalid";
+
+    /// <summary>A v1 token (<c>https://sts.windows.net/{tid}/</c>): the API app must request v2 (requestedAccessTokenVersion = 2).</summary>
+    public const string TokenVersionUnsupported = "TokenVersionUnsupported";
+
+    /// <summary>A customer tenant while <c>AllowCustomerTenants</c> (CUSTOMER_SELF_SERVICE) is off.</summary>
+    public const string CustomerTenantsDisabled = "CustomerTenantsDisabled";
+
+    /// <summary>
+    /// Well-formed token of a tenant that is not the partner's nor a customer synced from Partner Center: same reason as
+    /// <see cref="CustomerAccessReason.TenantNotCustomer"/>, so the portal shows the same screen.
+    /// </summary>
+    public static readonly string TenantNotCustomer = nameof(CustomerAccessReason.TenantNotCustomer);
+
+    /// <summary>Anything else (signature, malformed token, not yet valid…).</summary>
+    public const string TokenInvalid = "TokenInvalid";
+
+    public const string LoggerCategory = "CspCommerce.Api.Security.EntraAuthentication";
+
+    private static readonly Regex V1Issuer = new(@"^https://sts\.windows\.net/[0-9a-fA-F-]{36}/$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    /// <summary>
+    /// What went wrong, and the token's tenant read <b>without validating</b> it: only for the log and to echo back to the
+    /// same caller, never to authorize.
+    /// </summary>
+    public static (string Code, Guid? TenantId, string? Issuer) Classify(Exception? failure, string? rawToken, EntraIdOptions options)
+    {
+        var (tenantId, issuer) = Peek(rawToken);
+        if (string.IsNullOrEmpty(rawToken))
+        {
+            return (TokenMissing, null, null);
+        }
+        var code = Unwrap(failure) switch
+        {
+            SecurityTokenExpiredException => TokenExpired,
+            SecurityTokenInvalidAudienceException => TokenAudienceInvalid,
+            SecurityTokenInvalidIssuerException => IssuerCode(issuer, tenantId, options),
+            _ => TokenInvalid,
+        };
+        return (code, tenantId, issuer);
+    }
+
+    private static string IssuerCode(string? issuer, Guid? tenantId, EntraIdOptions options)
+    {
+        if (issuer is not null && V1Issuer.IsMatch(issuer))
+        {
+            return TokenVersionUnsupported;
+        }
+        var v2 = tenantId is { } tid
+            && string.Equals(issuer, $"{options.Instance.TrimEnd('/')}/{tid}/v2.0", StringComparison.OrdinalIgnoreCase);
+        if (!v2)
+        {
+            return TokenInvalid;
+        }
+        return options.AllowCustomerTenants ? TenantNotCustomer : CustomerTenantsDisabled;
+    }
+
+    private static Exception? Unwrap(Exception? failure) =>
+        failure is AggregateException { InnerExceptions.Count: > 0 } aggregate ? aggregate.InnerExceptions[0] : failure;
+
+    private static (Guid? TenantId, string? Issuer) Peek(string? rawToken)
+    {
+        if (string.IsNullOrEmpty(rawToken))
+        {
+            return (null, null);
+        }
+        try
+        {
+            var token = new JsonWebToken(rawToken);
+            var tid = token.TryGetPayloadValue<string>(HttpCurrentUser.TenantIdClaim, out var t) && Guid.TryParse(t, out var g) ? g : (Guid?)null;
+            return (tid, string.IsNullOrEmpty(token.Issuer) ? null : token.Issuer);
+        }
+        catch (Exception ex) when (ex is ArgumentException or SecurityTokenException or FormatException or System.Text.Json.JsonException)
+        {
+            return (null, null);
+        }
+    }
+
+    /// <summary>The message the portal shows if it does not know the code (Spanish; the portal translates by code).</summary>
+    public static string Message(string code) => code switch
+    {
+        TokenMissing => "Inicia sesión para continuar.",
+        TokenExpired => "Tu sesión expiró. Cierra sesión y vuelve a entrar.",
+        TokenVersionUnsupported or TokenAudienceInvalid => "La sesión no es válida para este portal. Avisa a tu proveedor.",
+        CustomerTenantsDisabled => "El portal de autoservicio no está habilitado para organizaciones cliente.",
+        _ when code == TenantNotCustomer => CustomerAccessRule.Message(CustomerAccessReason.TenantNotCustomer),
+        _ => "No pudimos validar tu sesión. Cierra sesión y vuelve a entrar.",
+    };
+
+    internal static string? BearerToken(HttpRequest request)
+    {
+        var header = request.Headers.Authorization.ToString();
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
+    }
+
+    /// <summary>
+    /// Events of the Entra JWT bearer handler: logs each rejected token at Warning with its code and tenant, and answers
+    /// the challenge with a ProblemDetails <c>{ code, tenantId }</c> (readable by the portal through CORS).
+    /// </summary>
+    public static JwtBearerEvents Events(EntraIdOptions options) => new()
+    {
+        OnAuthenticationFailed = context =>
+        {
+            var (code, tid, issuer) = Classify(context.Exception, BearerToken(context.Request), options);
+            context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LoggerCategory).LogWarning(
+                "Entra token rejected on {Path}: {Code} (tenant {TenantId}, issuer {Issuer}, {Failure})",
+                context.Request.Path.Value, code, tid, issuer, Unwrap(context.Exception)?.GetType().Name);
+            return Task.CompletedTask;
+        },
+        OnChallenge = async context =>
+        {
+            context.HandleResponse();
+            var token = BearerToken(context.Request);
+            var (code, tid, _) = Classify(context.AuthenticateFailure, token, options);
+            context.Response.Headers.WWWAuthenticate = code == TokenMissing ? "Bearer" : $"Bearer error=\"invalid_token\", error_description=\"{code}\"";
+            var extensions = new Dictionary<string, object?> { ["code"] = code };
+            if (tid is { } tenant)
+            {
+                extensions["tenantId"] = tenant;
+            }
+            await Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: Message(code), extensions: extensions)
+                .ExecuteAsync(context.HttpContext);
+        },
+    };
+}

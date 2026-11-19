@@ -70,6 +70,8 @@ public static class SecurityServiceCollectionExtensions
                     EntraIssuer.IsAllowed(issuer, o, customers)
                         ? issuer
                         : throw new Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException($"Issuer is not an allowed tenant.");
+                // ACCESS-AUTO-02: a rejected token is logged (code + tenant) and answered with ProblemDetails { code, tenantId }.
+                jwt.Events = EntraTokenRejection.Events(o);
             });
 
         services.AddAuthorizationBuilder()

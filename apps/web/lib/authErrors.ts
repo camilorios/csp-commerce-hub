@@ -35,6 +35,9 @@ const KIND_BY_CODE: Record<string, AuthErrorKind> = {
   // AADSTS650052: the API has no service principal in the tenant (missing combined consent); 65001: no consent yet.
   "650052": "consentRequired",
   "65001": "consentRequired",
+  // 90094/90095: the organization requires an administrator to grant the permissions (admin consent workflow).
+  "90094": "consentRequired",
+  "90095": "consentRequired",
   // 65004: the person declined the consent prompt.
   "65004": "consentCancelled",
   // 50020: account from another tenant or a personal account; 700016: the app does not exist in that tenant;
@@ -96,10 +99,32 @@ export function parseAuthError(e: unknown): AuthErrorInfo {
 /**
  * Admin consent link for the customer's Microsoft 365 administrator: one consent for the whole organization. Without a
  * known tenant, `organizations` uses the tenant of the account the administrator signs in with.
+ *
+ * ACCESS-AUTO-02: with `redirectUri` (the portal's own sign-in redirect, already registered on the app) Entra sends the
+ * administrator back to the portal (`?admin_consent=True&tenant=…` or `?error=…`) instead of the app's default reply
+ * URL, which in dev is `http://localhost:3000/` (the first one registered): the "it never opens the portal" of the report.
  */
-export function adminConsentUrl(clientId: string, tenantId?: string): string {
+export function adminConsentUrl(clientId: string, tenantId?: string, redirectUri?: string): string {
   const tenant = tenantId && new RegExp(`^(?:${GUID}|${DOMAIN})$`, "i").test(tenantId) ? tenantId : "organizations";
-  return `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/adminconsent?client_id=${encodeURIComponent(clientId)}`;
+  const redirect = redirectUri ? `&redirect_uri=${encodeURIComponent(redirectUri)}` : "";
+  return `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/adminconsent?client_id=${encodeURIComponent(clientId)}${redirect}`;
+}
+
+/** What Entra sent back from the admin consent link (query string, never MSAL's fragment). */
+export type AdminConsentReturn =
+  | { granted: true; tenant?: string }
+  | { granted: false; errorCode: string; errorMessage: string };
+
+/** ACCESS-AUTO-02: reads `?admin_consent=True&tenant=…` or `?error=…&error_description=…` after the admin consent link. */
+export function adminConsentReturn(location: Pick<Location, "search">): AdminConsentReturn | null {
+  const params = new URLSearchParams(location.search.replace(/^\?/, ""));
+  const error = params.get("error");
+  if (error) return { granted: false, errorCode: error, errorMessage: params.get("error_description") ?? "" };
+  if (params.get("admin_consent")?.toLowerCase() === "true") {
+    const tenant = params.get("tenant");
+    return { granted: true, tenant: tenant && new RegExp(`^(?:${GUID}|${DOMAIN})$`, "i").test(tenant) ? tenant : undefined };
+  }
+  return null;
 }
 
 /**

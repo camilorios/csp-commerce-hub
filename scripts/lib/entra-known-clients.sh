@@ -41,6 +41,12 @@ ensure_known_client_application() {
 }
 
 # Admin consent URL for a customer tenant (GUID or domain); 'organizations' lets the admin's own sign-in pick it.
+# admin_consent_url <portal-app-id> [tenant] [portal-url]: with the portal URL, Entra sends the administrator back to the
+# portal (ACCESS-AUTO-02) instead of the app's first registered reply URL (http://localhost:3000/ in dev).
 admin_consent_url() {
-  echo "https://login.microsoftonline.com/${2:-organizations}/adminconsent?client_id=$1"
+  local redirect=""
+  if [[ -n "${3:-}" ]]; then
+    redirect="&redirect_uri=$(printf '%s/' "${3%/}" | jq -sRr @uri)"
+  fi
+  echo "https://login.microsoftonline.com/${2:-organizations}/adminconsent?client_id=$1$redirect"
 }

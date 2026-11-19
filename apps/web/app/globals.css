@@ -585,6 +585,8 @@ button, .button { display: inline-flex; align-items: center; gap: var(--sp-2); }
   background: radial-gradient(48rem 22rem at 50% -8%, var(--brand-100), transparent 70%);
 }
 .auth-card { width: min(30rem, 100%); display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8); background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--primary); border-radius: var(--r-lg); box-shadow: var(--shadow-3); }
+.auth-card.wide { width: min(46rem, 100%); }
+.auth-card .access-panel .card { box-shadow: none; }
 .auth-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
 .auth-card .wordmark { color: var(--heading); font-size: var(--fs-lg); }
 .auth-lead { margin: 0; color: var(--muted); }

@@ -36,6 +36,14 @@ Entra no acepta tokens de tenants clientes.
 - **Denegado**: `GET /api/v1/me` responde `200` con `access = { granted: false, reason, message }` y sin organizaciones;
   el portal muestra la pantalla «No puedes entrar al portal» con el motivo, los pasos de PIM, «Cerrar sesión» y los IDs
   para el proveedor. Cualquier otra llamada a `/api` responde `403` ProblemDetails con `code` = motivo.
+- **Token rechazado antes de la regla (ACCESS-AUTO-02)**: el validador de *issuer* de la API solo acepta el tenant del
+  partner y los tenants de organizaciones sincronizadas (`CustomerTenantDirectory`, refrescado cada 5 minutos y tras cada
+  sincronización de clientes). Un tenant que **no** está sincronizado nunca llega a la regla: la API responde `401`. Desde
+  ACCESS-AUTO-02 ese `401` trae ProblemDetails `{ code, tenantId }` (`TenantNotCustomer`, `CustomerTenantsDisabled`,
+  `TokenExpired`, `TokenVersionUnsupported`, `TokenAudienceInvalid`, `TokenInvalid`, `TokenMissing`) y queda en el log como
+  advertencia `Entra token rejected on /api/v1/me: <code> (tenant <tid>, issuer <iss>, <excepción>)`. Antes era un `401`
+  vacío, sin log (la categoría `Microsoft.AspNetCore` registra desde Warning), y el portal mostraba el texto genérico «No
+  se pudo cargar tu perfil».
 - **Auditoría**: cada alta o baja automática deja en `audit_entries` una fila `AccessGranted`/`AccessRevoked`
   (`EntityType = OrganizationMembership`) con el `oid` del usuario (`ActorObjectId`), su `tid` (`TenantId`) y el motivo
   (`Reason`), además del registro normal del cambio de la membresía. Las denegaciones sin membresía solo se registran en
@@ -97,6 +105,133 @@ decide el acceso: solo se muestra su estado.
 - `POST /api/v1/organizations/{id}/members` se mantiene para cuentas del tenant del partner (p. ej. personal que abre la
   vista de un cliente, usado por las E2E); la consola ya no lo ofrece y, para un usuario de un tenant cliente, la regla
   automática vuelve a decidir en su siguiente solicitud.
+
+## Cómo entra cada tipo de usuario (ACCESS-AUTO-02)
+
+Una sola aplicación web (`https://ca-cspch-dev-web.yellowtree-df56856d.eastus2.azurecontainerapps.io` en dev) con dos
+áreas: el **portal de autoservicio** (`/portal`) y la **consola del partner** (`/portal/admin`). El inicio de sesión es
+el mismo (MSAL, autoridad `organizations` si `CUSTOMER_SELF_SERVICE=true`, si no la del tenant del partner); qué área ve
+cada uno lo decide `GET /api/v1/me`.
+
+| Usuario | Tenant (`tid`) | Rol que necesita | Entra a | Depende de `CUSTOMER_SELF_SERVICE` |
+|---------|----------------|------------------|---------|-----------------------------------|
+| Personal del partner | Tenant de inicio (`Authentication:EntraId:TenantId`) | Rol de aplicación `PlatformAdmin`, `PartnerOperator` o `FinanceAnalyst` en *Aplicaciones empresariales → csp-commerce-hub-api-dev → Usuarios y grupos* | `/portal/admin` (al entrar a `/portal` sin organizaciones de cliente se le redirige a la consola) | **No**: su token siempre es del tenant de inicio y la regla de Administrador global no se evalúa |
+| Cuenta del tenant del partner sin rol | Tenant de inicio | — | Pantalla de acceso con el motivo «sin rol de la consola» | No |
+| Administrador global del cliente | Tenant de una organización sincronizada desde Partner Center y `Active` | Administrador global activo en `wids` (con PIM, activado **antes** de entrar) | `/portal` como `CustomerAdmin` | **Sí**: apagado, la API rechaza el token (`401 CustomerTenantsDisabled`) |
+| Otro usuario del cliente | Tenant de cliente | — | Pantalla de acceso con el motivo y cómo pedir acceso | Sí |
+
+- **Un usuario de cliente nunca ve la consola**: los roles de partner de un tenant que no es el de inicio se descartan
+  (`PartnerRoleClaimsTransformation`, aunque el administrador del cliente se asigne `PlatformAdmin` en su propio tenant),
+  la API responde `403` a los endpoints de la consola y el portal envía a `/portal` a quien abra una dirección
+  `/portal/admin` sin ser personal del partner (`app/portal/admin/layout.tsx`).
+- **El personal del partner no queda en el portal**: sin organizaciones de cliente, `/portal` lo lleva a `/portal/admin`.
+  Si además es miembro de un cliente (p. ej. las E2E) conserva ambas áreas con el selector «Portal / Consola».
+- Pruebas: .NET `EntraTokenRejectionTests` (con el *pipeline* JWT real: personal del partner con y sin
+  `CUSTOMER_SELF_SERVICE`, Administrador global del cliente con `PlatformAdmin` en su token sin acceso a la consola);
+  Vitest `app/portal/admin/layout.test.tsx` y `app/portal/page.test.tsx`.
+
+## Pantalla de acceso: todos los errores con salida (ACCESS-AUTO-02)
+
+Cualquier fallo al cargar el perfil (`/me`) o al pedir el token muestra la misma pantalla, nunca el texto genérico:
+título, motivo, **«Cómo obtener la vista del portal»** (ser Administrador global con el rol activado en PIM; o pedir a un
+Administrador global de la organización que asigne el rol, o al ejecutivo de cuenta del proveedor —`PORTAL_BRAND_NAME`—
+que ayude a habilitar el acceso; cerrar sesión y volver a entrar tras cualquier cambio), botones **«Cerrar sesión»** y
+**«Volver a intentar»** y **detalles técnicos** (código, tenant, ID de usuario, correlación).
+
+| Respuesta | Motivo en el portal |
+|-----------|---------------------|
+| `200` con `access.reason` | El de la regla (`NotGlobalAdmin`, `WidsMissing`, `TenantNotCustomer`, `OrganizationSuspended`, `GdapInactive`) |
+| `200` sin organizaciones, cuenta del tenant del partner sin rol | `PartnerRoleMissing` |
+| `401 TenantNotCustomer` / `CustomerTenantsDisabled` / `TokenExpired` | El mismo nombre |
+| `401 TokenVersionUnsupported` / `TokenAudienceInvalid` | `PortalMisconfigured` |
+| Otro `401` | `SessionInvalid` (cerrar sesión y volver a entrar) |
+| `403` con código de la regla / sin él | Ese motivo / `Forbidden` |
+| `404`, `5xx` | `ServerError` (sin pasos de acceso; «Volver a intentar» primero) |
+| Red, DNS, CORS (`TypeError` de `fetch`) | `Network` |
+| MSAL no obtiene el token: `consent_required`, AADSTS65001/650052/90094 | `ConsentPending` (puede tardar unos minutos: cerrar sesión, esperar y volver a entrar) |
+| Otro error de MSAL | `SignInIncomplete` |
+
+El mapeo está en `apps/web/lib/accessErrors.ts` (pruebas `lib/accessErrors.test.ts`, `lib/session.test.tsx`,
+`components/AccessDeniedPanel.test.tsx`).
+
+**Consentimiento del administrador.** La pantalla «Tu organización aún no ha autorizado…» (AADSTS650052, 65001, 90094,
+90095) avisa que, tras autorizar, Microsoft puede tardar unos minutos y que hay que cerrar sesión y volver a entrar. El
+enlace `adminconsent` lleva ahora `redirect_uri` = la raíz del portal (ya registrada como URI de redirección SPA); sin él,
+Entra devuelve al administrador a la **primera** URI registrada de la app, que en dev es `http://localhost:3000/`. Al volver
+con `?admin_consent=True&tenant=…` el portal muestra «Autorización registrada» y un botón que borra la caché de MSAL e
+inicia una sesión nueva; con `?error=…` muestra la pantalla de error de inicio de sesión con el código.
+
+## Solución de problemas
+
+### Caso reportado (19/11/2026): Administrador global de un cliente autoriza y el portal no abre
+
+Síntoma: «Tu organización aún no ha autorizado CSP Commerce Hub» → «Autorizar como administrador» → login y MFA → no
+vuelve al portal; al entrar a `/portal`, «No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal.»
+
+Diagnóstico (código de `main` @ 89ec310):
+
+1. La pantalla de consentimiento sale por AADSTS650052/65001: la API (`260de6b2-…`) aún no tenía *service principal* en el
+   tenant del cliente. Es lo esperado la primera vez.
+2. El enlace de consentimiento no tenía `redirect_uri`: Entra regresa a la primera URI registrada del portal
+   (`http://localhost:3000/` según `scripts/register-portal-app.sh`), por eso «nunca abre el portal».
+3. Al volver a entrar, el token se emitió, pero `/me` no respondió `200`: el portal solo muestra «No se pudo cargar tu
+   perfil» cuando `/me` falla (cualquier `401`, `403`, `5xx`, red o token). Con `/me` en `200` (p. ej. `NotGlobalAdmin`,
+   `WidsMissing` o PIM sin activar) se habría visto la pantalla de ACCESS-AUTO-01, así que esas hipótesis quedan
+   descartadas.
+4. **Causa más probable**: el tenant del cliente no es una organización sincronizada desde Partner Center (o la
+   organización no tiene `PartnerCenterTenantId`): el validador de *issuer* rechaza el token con `401` antes de la regla,
+   sin cuerpo y sin log. En dev `PARTNER_CENTER_ENABLED` es `false` por defecto, así que solo hay organizaciones creadas a
+   mano. Alternativas menos probables: `CUSTOMER_SELF_SERVICE` apagado en la API (`401` igual), token v1 (la app del API
+   debe tener `requestedAccessTokenVersion = 2`; si no, tampoco entraría el personal del partner) o un `500` (se vería en
+   el log como excepción).
+
+Cómo confirmarlo (solo lectura):
+
+```bash
+# 1) Respuesta de /me en el navegador: DevTools → Red → /api/v1/me. Con main @ 89ec310: 401 y
+#    WWW-Authenticate: Bearer error="invalid_token", error_description="The issuer '(null)' is invalid" ⇒ tenant no aceptado.
+#    Con ACCESS-AUTO-02: cuerpo { "code": "TenantNotCustomer", "tenantId": "…" }.
+
+# 2) Logs de la API (Cloud Shell, tenant del partner)
+az containerapp logs show -g rg-csp-commerce-hub-dev -n ca-cspch-dev-api --type console --tail 300 --format text \
+  | grep -Ei "Entra token rejected|Customer access|AccessGranted|AccessRevoked|WidsMissing|NotGlobalAdmin|TenantNotCustomer"
+
+# 3) Lo mismo en Log Analytics
+WS=$(az monitor log-analytics workspace list -g rg-csp-commerce-hub-dev --query "[0].customerId" -o tsv)
+az monitor log-analytics query -w "$WS" -t P1D --analytics-query "
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == 'ca-cspch-dev-api'
+| where Log_s has_any ('Entra token rejected', 'Customer access', 'AccessRevoked', 'AccessGranted', 'WidsMissing', 'TenantNotCustomer')
+| project TimeGenerated, Log_s | order by TimeGenerated desc | take 50" -o table
+
+# 4) Códigos de respuesta de /me (Application Insights)
+AI=$(az monitor app-insights component show -g rg-csp-commerce-hub-dev --query "[0].appId" -o tsv)
+az monitor app-insights query --app "$AI" --offset 1d --analytics-query "
+requests | where url endswith '/api/v1/me' | summarize count() by resultCode, bin(timestamp, 1h) | order by timestamp desc" -o table
+
+# 5) Interruptor y audiencia de la API
+az containerapp show -g rg-csp-commerce-hub-dev -n ca-cspch-dev-api \
+  --query "properties.template.containers[0].env[?starts_with(name,'Authentication__EntraId')]" -o table
+
+# 6) URIs de redirección del portal (la primera es a donde volvía el consentimiento sin redirect_uri)
+az ad app show --id ed6c0188-0a1a-4053-b307-788e5452229c --query "{spa:spa.redirectUris, web:web.redirectUris}"
+
+# 7) Versión de token y wids de la app del API
+az rest --method GET --uri "https://graph.microsoft.com/v1.0/applications(appId='260de6b2-077a-4abb-8605-e4c4fd0f8e98')?\$select=groupMembershipClaims,api" \
+  --query "{groupMembershipClaims:groupMembershipClaims, tokenVersion:api.requestedAccessTokenVersion, knownClients:api.knownClientApplications}"
+```
+
+- **¿El tenant está sincronizado?** En la consola, *Clientes y accesos*, busca el ID del tenant del cliente (la búsqueda
+  acepta el tenant). Si no aparece, sincroniza clientes desde Partner Center (o crea la organización con ese
+  `PartnerCenterTenantId`); el directorio de tenants se refresca tras la sincronización o en ≤ 5 minutos.
+- **El token (jwt.ms)**: en el portal, DevTools → Red → `/api/v1/me` → copia el valor de `Authorization` sin «Bearer » y
+  pégalo en <https://jwt.ms>. Comprueba `iss = https://login.microsoftonline.com/<tid>/v2.0`, `ver = 2.0`,
+  `aud = 260de6b2-077a-4abb-8605-e4c4fd0f8e98`, el `tid` del cliente y que `wids` contiene
+  `62e90394-69f5-4237-9190-012177145e10` (si falta, PIM sin activar o rol no asignado). No compartas el token: es una
+  credencial válida hasta que vence.
+- **Service principal en el tenant cliente**: no se ve desde el tenant del partner. Un administrador del cliente lo
+  comprueba en su Entra (*Aplicaciones empresariales*, buscar `260de6b2-…` y `ed6c0188-…`); ambos aparecen tras el
+  consentimiento. Si acaba de autorizar, espera unos minutos, cierra sesión y vuelve a entrar.
 
 ## Consola
 

@@ -33,7 +33,6 @@
     "tooManyRequests": "Demasiadas solicitudes. Espera un momento.",
     "unexpected": "Ocurrió un error inesperado. Inténtalo de nuevo.",
     "noActiveSession": "No hay una sesión activa.",
-    "profile": "No se pudo cargar tu perfil. Verifica que tu cuenta tenga acceso al portal.",
     "withRef": "{message} (ref. {ref})",
     "provisioning": {
       "writeDisabled": "No se pudo aprovisionar: el modo de escritura de Partner Center está deshabilitado (PARTNER_CENTER_WRITE_MODE=Disabled).",
@@ -105,7 +104,7 @@
         "generic": "No se pudo iniciar sesión"
       },
       "text": {
-        "consentRequired": "Pide a tu administrador de Microsoft 365 que autorice {app} para toda tu organización. Solo se hace una vez; después podrás entrar con tu cuenta de trabajo.",
+        "consentRequired": "Pide a tu administrador de Microsoft 365 (Administrador global) que autorice {app} para toda tu organización. Solo se hace una vez; después podrás entrar con tu cuenta de trabajo.",
         "accountNotAllowed": "Entra con la cuenta de trabajo o escuela de tu organización, no con una cuenta personal ni de otra organización. Si ya lo hiciste, es posible que tu organización aún no esté habilitada en el portal: contacta a tu ejecutivo de cuenta.",
         "notAssigned": "Tu organización exige que cada usuario esté asignado a la aplicación. Pide a tu administrador de Microsoft 365 que te asigne a {app} en Aplicaciones empresariales.",
         "conditionalAccess": "Una política de acceso condicional de tu organización no permitió entrar desde este dispositivo, red o ubicación. Pide ayuda a tu equipo de TI o entra desde un dispositivo administrado por tu organización.",
@@ -116,6 +115,7 @@
       "adminHint": "¿Eres el administrador? Autoriza ahora. Si no, copia el enlace y envíaselo.",
       "adminAction": "Autorizar como administrador",
       "copyLink": "Copiar enlace",
+      "consentDelay": "Después de autorizar, Microsoft puede tardar unos minutos en aplicarlo. Si al volver ves este aviso otra vez, cierra sesión, espera unos minutos y vuelve a entrar.",
       "retry": "Volver a intentar",
       "details": "Detalles técnicos para soporte",
       "code": "Código",
@@ -124,6 +124,13 @@
       "time": "Hora (UTC)",
       "tenant": "Tenant",
       "support": "Envía estos datos a"
+    },
+    "consentGranted": {
+      "title": "Autorización registrada para {app}",
+      "text": "Microsoft registró la autorización de tu organización. Puede tardar unos minutos en aplicarse: inicia sesión de nuevo y, si vuelves a ver el aviso de autorización, espera unos minutos y reintenta.",
+      "pim": "Si tu rol de Administrador global es elegible en PIM, actívalo antes de iniciar sesión.",
+      "signIn": "Iniciar sesión de nuevo",
+      "tenant": "Tenant:"
     }
   },
   "shell": {
@@ -985,7 +992,8 @@
         "title": "Factura",
         "text": "Importa la conciliación de Microsoft, genera estados de cuenta y apruébalos."
       }
-    }
+    },
+    "toPortal": "Ir al portal de autoservicio"
   },
   "catalogAdmin": {
     "unpublished": "\"{name}\" ya no se muestra a los clientes.",
@@ -1404,21 +1412,40 @@
     "reason": {
       "NotGlobalAdmin": "Solo los Administradores globales de tu organización pueden entrar. Si usas PIM, activa el rol antes de iniciar sesión.",
       "WidsMissing": "No pudimos comprobar tus roles de Microsoft Entra: tu sesión no incluye los roles de directorio. Avisa a tu proveedor.",
-      "TenantNotCustomer": "Tu organización de Microsoft no es cliente de este portal.",
+      "TenantNotCustomer": "Tu organización de Microsoft no es cliente de este portal, o aún no está sincronizada desde Partner Center.",
       "OrganizationSuspended": "El acceso de tu organización a este portal está suspendido. Contacta a tu proveedor.",
       "GdapInactive": "Tu organización no tiene una relación de administración delegada (GDAP) activa con tu proveedor. Contáctalo para renovarla.",
       "Granted": "Tu cuenta no está asociada a ninguna organización de este portal.",
-      "none": "Tu cuenta no está asociada a ninguna organización de este portal."
+      "none": "Tu cuenta no está asociada a ninguna organización de este portal.",
+      "TokenExpired": "Tu sesión expiró. Cierra sesión y vuelve a entrar.",
+      "SessionInvalid": "No pudimos validar tu sesión. Cierra sesión y vuelve a entrar; si sigue pasando, envía los datos de abajo a tu proveedor.",
+      "PortalMisconfigured": "El portal no acepta el tipo de sesión que entregó Microsoft (configuración de la aplicación). Avisa a tu proveedor con los datos de abajo.",
+      "CustomerTenantsDisabled": "El portal de autoservicio aún no está habilitado para organizaciones cliente. Avisa a tu proveedor.",
+      "ConsentPending": "Tu organización acaba de autorizar el portal o aún no lo ha hecho. Tras autorizarlo puede tardar unos minutos en aplicarse: cierra sesión, espera unos minutos y vuelve a entrar.",
+      "SignInIncomplete": "No pudimos completar tu sesión en este navegador. Cierra sesión y vuelve a entrar.",
+      "Forbidden": "Tu cuenta no tiene permiso para ver el portal.",
+      "PartnerRoleMissing": "Tu cuenta es del equipo del partner pero no tiene un rol de la consola (PlatformAdmin, PartnerOperator o FinanceAnalyst). Pide a un administrador de la plataforma que te lo asigne.",
+      "ServerError": "El portal no respondió como esperábamos. Vuelve a intentarlo en unos minutos.",
+      "Network": "No pudimos conectar con el portal. Revisa tu conexión y vuelve a intentarlo."
     },
     "pimTitle": "¿Usas Privileged Identity Management (PIM)?",
     "pimSteps": "Activa el rol Administrador global en Microsoft Entra, cierra sesión y vuelve a iniciarla: el portal solo ve los roles activos al iniciar sesión.",
+    "howTitle": "Cómo obtener la vista del portal",
+    "howGlobalAdmin": "Entra con una cuenta que sea Administrador global de tu organización en Microsoft Entra. Si el rol es elegible en PIM, actívalo antes de iniciar sesión.",
+    "howAsk": "Si no eres Administrador global, pide a un Administrador global de tu organización que te asigne el rol, o a tu ejecutivo de cuenta de {brand} que te ayude a habilitar el acceso.",
+    "howSignInAgain": "Después de cualquier cambio (rol activado, autorización de la organización) cierra sesión y vuelve a entrar: el portal solo ve lo que trae tu sesión al iniciarla, y la autorización puede tardar unos minutos.",
     "signOut": "Cerrar sesión",
+    "retry": "Volver a intentar",
     "contact": "Escribir a tu proveedor",
-    "details": "Datos para tu proveedor",
+    "details": "Detalles técnicos para soporte",
+    "code": "Código",
+    "correlationId": "Correlación",
     "userId": "ID de usuario",
     "tenantId": "Tenant de Microsoft",
     "copy": "Copiar",
-    "mailSubject": "Acceso al portal"
+    "detailsHint": "Envía estos datos a tu proveedor si necesitas ayuda.",
+    "mailSubject": "Acceso al portal",
+    "titleTransient": "No pudimos abrir el portal"
   },
   "changeLog": {
     "title": "Registro de cambios de suscripciones",

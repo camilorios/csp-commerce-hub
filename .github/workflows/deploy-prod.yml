@@ -128,6 +128,7 @@ jobs:
                billingAutoImportPublishStatements="${{ vars.BILLING_AUTO_IMPORT_PUBLISH || 'false' }}" \
                billingStatementTenantIds="${{ vars.BILLING_STATEMENT_TENANT_IDS }}" \
                customerSelfService="${{ vars.CUSTOMER_SELF_SERVICE || 'false' }}" \
+               customerAccessRequireActiveGdap="${{ vars.CUSTOMER_ACCESS_REQUIRE_ACTIVE_GDAP || 'false' }}" \
                apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
           echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
           echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"

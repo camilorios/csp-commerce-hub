@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationRole, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -119,9 +119,6 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
 
   return {
     me: () => request<Me>("GET", "/api/v1/me"),
-    /** "Solicitar acceso" (UX-11): idempotent per user and tenant; sending again updates (or reopens) the same request. */
-    requestAccess: (companyName: string, message?: string) =>
-      request<NonNullable<Me["accessRequest"]>>("POST", "/api/v1/me/access-request", { companyName, message: message || null }),
     categories: () => request<Category[]>("GET", "/api/v1/marketplace/categories"),
     catalog: (organizationId: string, opts: { search?: string; categoryId?: string; page?: number } = {}) => {
       const q = new URLSearchParams({ organizationId, page: String(opts.page ?? 1), pageSize: "50" });
@@ -205,9 +202,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     gdapSummary: () => request<GdapOverview>("GET", "/api/v1/gdap/summary"),
     /** HOME-01: plans, licenses, active cases and Microsoft service status for the customer's home. */
     customerHome: (organizationId: string) => request<CustomerHome>("GET", `${org(organizationId)}/home`),
+    /** ACCESS-AUTO-01: read-only list (partner console), including members the automatic rule removed. */
     members: (organizationId: string) => request<Member[]>("GET", `${org(organizationId)}/members`),
-    addMember: (organizationId: string, userObjectId: string, role: OrganizationRole) =>
-      request<Member>("POST", `${org(organizationId)}/members`, { userObjectId, role }),
     /** MANAGED-02: the customer's managed-services plans (partner console). */
     managedPlans: (organizationId: string) => request<ManagedPlanEnrollmentList>("GET", `${org(organizationId)}/managed-plans`),
     /** "Finalizar plan": `endsOn` (yyyy-mm-dd) only when the platform lets the partner choose the date (D1). */
@@ -314,11 +310,6 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     /** The monthly statement as a server-rendered PDF (UX-13): same access as the detail, never with cost. */
     statementPdf: async (organizationId: string, statementId: string): Promise<Blob> =>
       (await send("GET", `${org(organizationId)}/statements/${encodeURIComponent(statementId)}/pdf`)).blob(),
-    accessRequests: () => request<AccessRequest[]>("GET", "/api/v1/access-requests"),
-    /** Approves an access request; one without organization needs the organization the partner assigns (UX-11). */
-    approveAccess: (id: string, role: OrganizationRole, organizationId?: string) =>
-      request<void>("POST", `/api/v1/access-requests/${id}/approve`, organizationId ? { role, organizationId } : { role }),
-    rejectAccess: (id: string) => request<void>("POST", `/api/v1/access-requests/${id}/reject`),
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
     syncSchedule: () => request<SyncSchedule[]>("GET", "/api/v1/partner-center/sync/schedule"),

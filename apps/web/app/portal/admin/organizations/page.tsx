@@ -2,19 +2,17 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { AccessRequestsPanel } from "../../../../components/access-requests/AccessRequestsPanel";
 import { ManagedPlansPanel } from "../../../../components/managed/ManagedPlansPanel";
 import { PlanTagTasksPanel } from "../../../../components/managed/PlanTagTasksPanel";
 import { GdapConsoleSummary, GdapStateBadge, GDAP_STATES } from "../../../../components/gdap/GdapConsole";
-import { isGuid } from "../../../../lib/catalogAdmin";
-import { useErrorMessage, useLabels } from "../../../../lib/i18n";
+import { useFormat, useLabels } from "../../../../lib/i18n";
 import { isPartnerManager } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
-import type { GdapState, OrganizationRole, OrganizationSummary } from "../../../../lib/types";
+import type { GdapState, Member, OrganizationSummary } from "../../../../lib/types";
 import { useLoader } from "../../../../lib/useLoader";
 
 export default function OrganizationsAdminPage() {
-  const { api, me, refreshMe, setOrganizationId } = useSession();
+  const { api, me } = useSession();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -38,7 +36,6 @@ export default function OrganizationsAdminPage() {
     <>
       <h1>{t("title")}</h1>
       <p className="muted">{t("lead")}</p>
-      <AccessRequestsPanel api={api} onApproved={refreshMe} />
       <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); setSelected(null); }}>
         <label>
           {t("searchLabel")}
@@ -73,7 +70,7 @@ export default function OrganizationsAdminPage() {
                     <td>{o.countryCode}</td>
                     <td><code>{o.partnerCenterTenantId ?? "—"}</code></td>
                     {gdapOn && <td>{o.gdap ? <GdapStateBadge status={o.gdap} /> : "—"}</td>}
-                    <td><button onClick={() => setSelected(o)}>{t("members")}</button></td>
+                    <td><button onClick={() => setSelected(o)} aria-label={`${t("members")}: ${o.name}`}>{t("members")}</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -87,12 +84,7 @@ export default function OrganizationsAdminPage() {
         </>
       )}
       {selected && (
-        <MembersPanel
-          key={selected.id}
-          organization={selected}
-          myObjectId={me.objectId}
-          onSelfAdded={() => { refreshMe(); setOrganizationId(selected.id); }}
-        />
+        <MembersPanel key={selected.id} organization={selected} myObjectId={me.objectId} />
       )}
       {selected && <ManagedPlansPanel key={`plans-${selected.id}`} api={api} organizationId={selected.id} organizationName={selected.name} />}
       <PlanTagTasksPanel api={api} />
@@ -100,66 +92,64 @@ export default function OrganizationsAdminPage() {
   );
 }
 
-function MembersPanel({ organization, myObjectId, onSelfAdded }: {
-  organization: OrganizationSummary;
-  myObjectId: string | null;
-  onSelfAdded: () => void;
-}) {
+/**
+ * ACCESS-AUTO-01: read-only. Customers' Global Administrators get in automatically and lose access when the role is gone,
+ * so the console only shows who got in, their last session, whether they still were Global Administrator, and why the
+ * rule removed someone.
+ */
+function MembersPanel({ organization, myObjectId }: { organization: OrganizationSummary; myObjectId: string | null }) {
   const { api } = useSession();
   const members = useLoader(() => api.members(organization.id), [api, organization.id]);
-  const [objectId, setObjectId] = useState("");
-  const [role, setRole] = useState<OrganizationRole>("CustomerAdmin");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const t = useTranslations("organizations");
   const labels = useLabels();
-  const errorMessage = useErrorMessage();
+  const format = useFormat();
 
-  async function add() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const id = objectId.trim();
-      await api.addMember(organization.id, id, role);
-      setMessage({ ok: true, text: t("memberAdded") });
-      setObjectId("");
-      members.reload();
-      if (id.toLowerCase() === myObjectId?.toLowerCase()) onSelfAdded();
-    } catch (e) {
-      setMessage({ ok: false, text: errorMessage(e) });
-    } finally {
-      setBusy(false);
-    }
-  }
+  const globalAdmin = (m: Member) => (m.isGlobalAdmin == null ? t("unknown") : m.isGlobalAdmin ? t("yes") : t("no"));
+  const status = (m: Member) => {
+    if (m.active) return t("active");
+    const since = t("revoked", { date: m.revokedAt ? format.dateTime(m.revokedAt) : t("never") });
+    const key = `revokedReason.${m.revokedReason}` as "revokedReason.NotGlobalAdmin";
+    const reason = m.revokedReason && t.has(key) ? t(key) : null;
+    return reason ? `${since} · ${reason}` : since;
+  };
 
   return (
     <section className="card mt-6" aria-labelledby="members-title">
       <h2 id="members-title" className="mt-0">{t("membersOf", { name: organization.name })}</h2>
+      <p className="muted">{t("membersLead")}</p>
       {members.error && <p className="alert" role="alert">{members.error}</p>}
       {members.data?.length === 0 && <p className="muted">{t("noMembers")}</p>}
       {members.data && members.data.length > 0 && (
-        <ul>
-          {members.data.map((m) => (
-            <li key={m.id}><code>{m.userObjectId}</code> · {labels.role(m.role)}{m.userObjectId === myObjectId && ` ${t("you")}`}</li>
-          ))}
-        </ul>
+        <div className="table-wrap">
+          <table>
+            <caption className="sr-only">{t("membersOf", { name: organization.name })}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("colMember")}</th>
+                <th scope="col">{t("colOrigin")}</th>
+                <th scope="col">{t("colLastSignIn")}</th>
+                <th scope="col">{t("colGlobalAdmin")}</th>
+                <th scope="col">{t("colStatus")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.data.map((m) => (
+                <tr key={m.id}>
+                  <td>
+                    <strong>{m.email ?? <code>{m.userObjectId}</code>}</strong>
+                    {m.userObjectId === myObjectId && ` ${t("you")}`}
+                    <br /><span className="muted">{labels.role(m.role)}</span>
+                  </td>
+                  <td>{t(`origin.${m.origin ?? "Manual"}`)}</td>
+                  <td>{m.lastSignInAt ? format.dateTime(m.lastSignInAt) : t("never")}</td>
+                  <td>{globalAdmin(m)}</td>
+                  <td><span className={m.active ? "badge ok" : "badge bad"}>{status(m)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      <form className="actions" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-        <label>
-          {t("objectIdLabel")}
-          <input value={objectId} onChange={(e) => setObjectId(e.target.value)} placeholder="00000000-0000-0000-0000-000000000000" className="min-w-88" />
-        </label>
-        {myObjectId && <button type="button" onClick={() => setObjectId(myObjectId)}>{t("useMyId")}</button>}
-        <label>
-          {t("role")}
-          <select value={role} onChange={(e) => setRole(e.target.value as OrganizationRole)}>
-            <option value="CustomerAdmin">{labels.role("CustomerAdmin")}</option>
-            <option value="CustomerUser">{labels.role("CustomerUser")}</option>
-          </select>
-        </label>
-        <button type="submit" className="primary" disabled={busy || !isGuid(objectId)}>{t("add")}</button>
-      </form>
-      <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
     </section>
   );
 }

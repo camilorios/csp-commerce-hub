@@ -39,7 +39,24 @@ public enum OrganizationRole
     CustomerAdmin,
 }
 
-/// <summary>Grants a Microsoft Entra user (by object ID) access to one organization.</summary>
+/// <summary>How a membership came to be (ACCESS-AUTO-01).</summary>
+public enum MembershipOrigin
+{
+    /// <summary>Assigned by the partner (before ACCESS-AUTO-01, or the partner's own staff through the API).</summary>
+    Manual,
+
+    /// <summary>
+    /// Created just in time because the user signed in from their organization's own tenant with the Entra role Global
+    /// Administrator active in the token (claim <c>wids</c>). Re-evaluated on every session.
+    /// </summary>
+    AutoGlobalAdmin,
+}
+
+/// <summary>
+/// Grants a Microsoft Entra user (by object ID) access to one organization. For users of customer tenants the rule of
+/// ACCESS-AUTO-01 decides on every session (see <see cref="Security.CustomerAccessService"/>): a membership that no longer
+/// meets it is soft deleted, with <see cref="RevokedReason"/>.
+/// </summary>
 public class OrganizationMembership : Entity
 {
     public Guid OrganizationId { get; set; }
@@ -57,40 +74,20 @@ public class OrganizationMembership : Entity
     /// request. Null until known; members without it get no email.
     /// </summary>
     public string? Email { get; set; }
-}
 
-public enum AccessRequestStatus
-{
-    Pending,
-    Approved,
-    Rejected,
-}
+    /// <summary>ACCESS-AUTO-01: who created the membership; existing rows were migrated as <see cref="MembershipOrigin.Manual"/>.</summary>
+    public MembershipOrigin Origin { get; set; } = MembershipOrigin.Manual;
 
-/// <summary>
-/// Raised when a user from a customer's own Entra tenant signs in without a membership, or when any signed-in user
-/// without an organization fills the "Solicitar acceso" form (Diagnóstico UX-11). Holds the minimum needed for the
-/// partner to recognise the person (display name and UPN from the token) and, from the form, the company they say they
-/// belong to. One per user and tenant.
-/// </summary>
-public class AccessRequest : Entity
-{
-    public const int CompanyNameMaxLength = 200;
-    public const int MessageMaxLength = 1000;
+    /// <summary>ACCESS-AUTO-01: last time the rule was evaluated for this user (refreshed at most every few minutes). Bookkeeping: not audited.</summary>
+    public DateTimeOffset? LastSignInAt { get; set; }
 
-    /// <summary>The organization of the requester's own tenant; null when no organization matches yet (the partner assigns it on approval).</summary>
-    public Guid? OrganizationId { get; set; }
-    public Guid UserObjectId { get; set; }
-    public Guid TenantId { get; set; }
-    public string? DisplayName { get; set; }
-    public string? UserPrincipalName { get; set; }
-    public AccessRequestStatus Status { get; set; } = AccessRequestStatus.Pending;
-    public Guid? DecidedBy { get; set; }
+    /// <summary>ACCESS-AUTO-01: whether the last token carried the Global Administrator role; null before the first evaluation or without <c>wids</c>.</summary>
+    public bool? IsGlobalAdmin { get; set; }
 
-    /// <summary>Company name the user typed in the request form.</summary>
-    public string? RequestedCompanyName { get; set; }
+    public const int RevokedReasonMaxLength = 32;
 
-    /// <summary>Optional note from the user to the partner.</summary>
-    public string? Message { get; set; }
+    /// <summary>ACCESS-AUTO-01: why the rule removed the membership (a <see cref="Security.CustomerAccessReason"/>); null while active.</summary>
+    public string? RevokedReason { get; set; }
 }
 
 /// <summary>Append-only record of a change to a sensitive entity. Stores property names only, never values, to avoid persisting PII.</summary>
@@ -104,4 +101,12 @@ public class AuditEntry
     public Guid EntityId { get; set; }
     public string? ChangedProperties { get; set; }
     public string? CorrelationId { get; set; }
+
+    /// <summary>ACCESS-AUTO-01: Entra tenant (tid) of the user for automatic access grants and revocations; null otherwise.</summary>
+    public Guid? TenantId { get; set; }
+
+    public const int ReasonMaxLength = 32;
+
+    /// <summary>ACCESS-AUTO-01: rule outcome behind an automatic grant or revocation (a <see cref="Security.CustomerAccessReason"/>).</summary>
+    public string? Reason { get; set; }
 }

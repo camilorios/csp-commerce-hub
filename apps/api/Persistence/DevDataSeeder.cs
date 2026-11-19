@@ -142,7 +142,6 @@ public static class DevDataSeeder
             Memberships =
             [
                 new OrganizationMembership { UserObjectId = DevUsers.CustomerAdmin.ObjectId, Role = OrganizationRole.CustomerAdmin },
-                new OrganizationMembership { UserObjectId = DevUsers.CustomerUser.ObjectId, Role = OrganizationRole.CustomerUser },
             ],
         };
         // A second customer with no dev users, to see tenant isolation from the customer side.

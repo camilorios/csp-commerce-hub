@@ -44,13 +44,21 @@ public static class AuthModes
 }
 
 /// <summary>A simulated user for <see cref="AuthModes.Dev"/>. Customer users belong to the seeded demo organization.</summary>
-public sealed record DevUser(string Key, Guid ObjectId, string Name, string Email, Guid? TenantId, string[] Roles, string Description);
+/// <remarks>
+/// <c>GlobalAdmin</c> (ACCESS-AUTO-01) puts the Entra role Global Administrator in the simulated <c>wids</c> claim, so the
+/// automatic access rule runs as in production.
+/// </remarks>
+public sealed record DevUser(string Key, Guid ObjectId, string Name, string Email, Guid? TenantId, string[] Roles, string Description,
+    bool GlobalAdmin = false);
 
 /// <summary>The fixed users of the simulated sign-in; the development seed gives the customer ones their memberships.</summary>
 public static class DevUsers
 {
     /// <summary>Entra tenant of the demo customer organization (fictitious).</summary>
     public static readonly Guid CustomerTenantId = Guid.Parse("c0ffee00-0000-4000-8000-00000000c001");
+
+    /// <summary>Template ID of the default Entra "User" role, present in <c>wids</c> for every member user.</summary>
+    public const string UserRoleTemplateId = "b79fbf4d-3ef9-4689-8143-76b194e85509";
 
     public static readonly DevUser PartnerAdmin = new("partner-admin", Guid.Parse("de000000-0000-4000-8000-000000000001"),
         "Ana Admin (partner)", "ana.admin@partner.dev.test", null, [PartnerRoles.PlatformAdmin], "Partner · PlatformAdmin");
@@ -62,13 +70,14 @@ public static class DevUsers
         "Fernanda Finanzas (partner)", "fernanda.finanzas@partner.dev.test", null, [PartnerRoles.FinanceAnalyst], "Partner · FinanceAnalyst");
 
     public static readonly DevUser CustomerAdmin = new("customer-admin", Guid.Parse("de000000-0000-4000-8000-000000000011"),
-        "Carla Cliente (admin)", "carla@contoso-demo.dev.test", CustomerTenantId, [], "Contoso Demo · administradora");
+        "Carla Cliente (admin)", "carla@contoso-demo.dev.test", CustomerTenantId, [], "Contoso Demo · Administradora global", GlobalAdmin: true);
 
     public static readonly DevUser CustomerUser = new("customer-user", Guid.Parse("de000000-0000-4000-8000-000000000012"),
-        "Bruno Comprador", "bruno@contoso-demo.dev.test", CustomerTenantId, [], "Contoso Demo · usuario (necesita aprobación)");
+        "Bruno Comprador", "bruno@contoso-demo.dev.test", CustomerTenantId, [], "Contoso Demo · sin rol de Administrador global (acceso denegado)");
 
     public static readonly DevUser NewCustomerUser = new("customer-new", Guid.Parse("de000000-0000-4000-8000-000000000013"),
-        "Nora Nueva", "nora@contoso-demo.dev.test", CustomerTenantId, [], "Contoso Demo · sin acceso (solicitud de acceso)");
+        "Nora Nueva", "nora@contoso-demo.dev.test", CustomerTenantId, [], "Contoso Demo · Administradora global nueva (entra automáticamente)",
+        GlobalAdmin: true);
 
     public static readonly IReadOnlyList<DevUser> All = [PartnerAdmin, PartnerOperator, Finance, CustomerAdmin, CustomerUser, NewCustomerUser];
 
@@ -123,6 +132,15 @@ public sealed class DevAuthHandler(
             new(MeEndpoints.UserPrincipalNameClaim, user.Email),
         };
         claims.AddRange(user.Roles.Select(r => new Claim("roles", r)));
+        if (user.TenantId is not null)
+        {
+            // Like Entra with groupMembershipClaims=DirectoryRole: every member has the "User" template; admins also theirs.
+            claims.Add(new Claim(CustomerAccessRule.WidsClaim, DevUsers.UserRoleTemplateId));
+            if (user.GlobalAdmin)
+            {
+                claims.Add(new Claim(CustomerAccessRule.WidsClaim, CustomerAccessRule.GlobalAdministratorRoleTemplateId));
+            }
+        }
         var identity = new ClaimsIdentity(claims, SchemeName, "name", "roles");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }

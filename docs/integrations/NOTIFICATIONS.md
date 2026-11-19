@@ -13,7 +13,6 @@ Sin avisos, el flujo de aprobación se queda parado: nadie sabe que hay un pedid
    | `OrderApproved` | el partner aprueba | administradores y quien envió el pedido |
    | `OrderRejected` | un administrador o el partner rechaza (con el motivo) | administradores y quien envió el pedido |
    | `OrderProvisioningFinished` | termina el aprovisionamiento | éxito: cliente; error: partner y Teams |
-   | `AccessRequested` | un usuario de un tenant cliente pide acceso | partner y Teams |
    | `StatementIssued` | se emite un estado de cuenta | administradores de la organización |
    | `SupportCaseOpened` | el chat de soporte abre un caso que el asistente no resolvió ([SUPPORT-01](SUPPORT.md)) | partner |
    | `SupportCaseUpdated` | un agente responde al cliente (no las notas internas), o el caso se marca resuelto o se escala a L2/L3 ([SUPPORT-02](SUPPORT.md#aviso-al-cliente-support-02)) | solo quien abrió el caso; como máximo un aviso por caso cada `Support:CustomerNotices:MinInterval` (15 min) |

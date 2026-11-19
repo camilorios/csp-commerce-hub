@@ -119,6 +119,8 @@ app.UseCors();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+// ACCESS-AUTO-01: customer-tenant users enter only as Global Administrators of a synced, active organization.
+app.UseMiddleware<CustomerAccessMiddleware>();
 
 // Liveness: process is up. Kept at /health for compatibility with existing deployment docs.
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "csp-commerce-api" }))
@@ -153,6 +155,12 @@ app.MapGdapEndpoints();
 app.MapCustomerHomeEndpoints();
 app.MapPlanActivityEndpoints();
 app.MapMeEndpoints();
+var customerAccess = app.Configuration.GetSection(CustomerAccessOptions.Section).Get<CustomerAccessOptions>() ?? new();
+if (customerAccess.RequireActiveGdap && !app.Configuration.GetValue<bool>($"{GdapOptions.Section}:Enabled"))
+{
+    app.Logger.LogWarning("CustomerAccess:RequireActiveGdap=true is ignored while Gdap:Enabled=false: customer access does not require GDAP. " +
+        "Turn the GDAP read on (GDAP_ENABLED) for the requirement to apply.");
+}
 if (AuthModes.Resolve(app.Configuration, app.Environment) == AuthModes.Dev)
 {
     app.Logger.LogWarning("Auth:Mode=Dev: simulated sign-in is enabled. Never use this mode outside local development and tests.");

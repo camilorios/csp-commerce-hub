@@ -67,8 +67,6 @@ public static class NotificationTemplates
                 [org, new("Pedido", e.OrderNumber)],
                 "Abrir aprobaciones", Link("/portal/admin/approvals")),
 
-            AccessRequested e => AccessRequestedContent(e, organizationName, org, brand, Link("/portal/admin/organizations")),
-
             StatementIssued e => new(NotificationAudience.Customer, nameof(StatementIssued),
                 $"[{brand}] Tu estado de cuenta {e.StatementNumber} está disponible",
                 "Nuevo estado de cuenta",
@@ -109,29 +107,5 @@ public static class NotificationTemplates
         };
         return new(NotificationAudience.Customer, nameof(SupportCaseUpdated), subject, title, summary,
             [org, new("Caso", e.CaseNumber), new("Asunto", e.Subject)], "Abrir el portal", link);
-    }
-
-    private static NotificationContent AccessRequestedContent(AccessRequested e, string organizationName, NotificationFact org, string brand, string? link)
-    {
-        var company = string.IsNullOrWhiteSpace(e.RequestedCompanyName) ? null : e.RequestedCompanyName;
-        var unassigned = e.OrganizationId is null;
-        // Without organization the partner must find the customer: the company the user typed is the subject.
-        var who = unassigned ? company ?? NoOrganization : organizationName;
-        List<NotificationFact> facts = [org, new("Usuario", e.DisplayName ?? "Sin nombre"), new("Cuenta", e.UserPrincipalName ?? "Sin cuenta")];
-        if (company is not null)
-        {
-            facts.Add(new("Empresa indicada", company));
-        }
-        if (!string.IsNullOrWhiteSpace(e.Message))
-        {
-            facts.Add(new("Mensaje", e.Message));
-        }
-        return new(NotificationAudience.Partner, nameof(AccessRequested),
-            $"[{brand}] Solicitud de acceso de {who}",
-            "Nueva solicitud de acceso",
-            unassigned
-                ? $"{e.DisplayName ?? "Un usuario"} pidió acceso al portal para {who}, que no coincide con ninguna organización. Asígnale una al aprobarla desde la consola, o recházala."
-                : $"{e.DisplayName ?? "Un usuario"} pidió acceso al portal para {organizationName}. Apruébala o recházala desde la consola.",
-            facts, "Revisar solicitudes", link);
     }
 }

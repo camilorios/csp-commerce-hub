@@ -20,7 +20,7 @@ Opción 3 como barrera principal, con pruebas de aislamiento obligatorias por en
 - Política `cspch_tenant_isolation` en `organizations`, `organization_memberships`, `customer_subscriptions`, `quote_requests`, `catalog_item_audiences`, `customer_prices`, `orders`, `provisioning_operations` y `customer_statements`: `cspch_rls_bypass() OR "OrganizationId" IN (SELECT cspch_current_org_ids())` (en `organizations`, por `"Id"`). Se aplica a lectura y escritura (`WITH CHECK` implícito), así que un cliente tampoco puede insertar filas en otra organización.
 - Lecturas adicionales: un usuario ve sus propias membresías, y un usuario de un tenant cliente puede **leer** la organización de su tenant (lo necesita la solicitud de acceso de autoservicio antes de tener membresía).
 - `outbox_messages` (notificaciones, BE-10): solo el worker (sistema) y el partner leen o actualizan; un usuario solo puede encolar eventos de sus organizaciones o de la organización de su tenant.
-- `access_requests`: cada usuario solo ve y crea las suyas. `reconciliation_lines` (costos del partner): solo partner y sistema.
+- `access_requests` (eliminada en ACCESS-AUTO-01): cada usuario solo veía y creaba las suyas. `reconciliation_lines` (costos del partner): solo partner y sistema.
 - Sin ajustes de sesión (una conexión cruda sin interceptor) no se ve nada: falla cerrado.
 
 ### Exenciones explícitas

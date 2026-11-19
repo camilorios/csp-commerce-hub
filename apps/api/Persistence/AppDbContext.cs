@@ -40,7 +40,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     internal const string ActiveLiveOperationFilter =
         "\"Mode\" = 'Live' AND \"Status\" IN ('Pending', 'InProgress', 'Succeeded', 'Accepted', 'NeedsReconciliation') AND NOT \"IsDeleted\"";
     public DbSet<PartnerInvoice> PartnerInvoices => Set<PartnerInvoice>();
-    public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
     public DbSet<BillingImportRun> BillingImportRuns => Set<BillingImportRun>();
     public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
@@ -93,6 +92,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.ToTable("organization_memberships");
             b.Property(m => m.Role).HasConversion<string>().HasMaxLength(32);
             b.Property(m => m.Email).HasMaxLength(OrganizationMembership.EmailMaxLength);
+            b.Property(m => m.Origin).HasConversion<string>().HasMaxLength(32);
+            b.Property(m => m.RevokedReason).HasMaxLength(OrganizationMembership.RevokedReasonMaxLength);
             b.Property(m => m.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(m => new { m.OrganizationId, m.UserObjectId }).IsUnique();
             b.HasIndex(m => m.UserObjectId);
@@ -462,24 +463,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.Key).HasMaxLength(64);
         });
 
-        modelBuilder.Entity<AccessRequest>(b =>
-        {
-            b.ToTable("access_requests");
-            b.Property(x => x.DisplayName).HasMaxLength(200);
-            b.Property(x => x.UserPrincipalName).HasMaxLength(256);
-            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
-            b.Property(x => x.RequestedCompanyName).HasMaxLength(AccessRequest.CompanyNameMaxLength);
-            b.Property(x => x.Message).HasMaxLength(AccessRequest.MessageMaxLength);
-            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
-            // One request per user and tenant (the organization may still be unknown), so the form is idempotent.
-            b.HasIndex(x => new { x.UserObjectId, x.TenantId }).IsUnique();
-            b.HasIndex(x => x.OrganizationId);
-            b.HasIndex(x => x.Status);
-            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
-            // Users see their own requests; partner staff see all.
-            b.HasQueryFilter(x => !x.IsDeleted && (CurrentUserIsPartnerStaff || x.UserObjectId == CurrentUserId));
-        });
-
         modelBuilder.Entity<PartnerInvoice>(b =>
         {
             b.ToTable("partner_invoices");
@@ -733,6 +716,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(a => a.EntityType).HasMaxLength(128);
             b.Property(a => a.ChangedProperties).HasMaxLength(2000);
             b.Property(a => a.CorrelationId).HasMaxLength(64);
+            b.Property(a => a.Reason).HasMaxLength(AuditEntry.ReasonMaxLength);
             b.HasIndex(a => new { a.EntityType, a.EntityId });
             b.HasIndex(a => a.OccurredAt);
         });
@@ -817,10 +801,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         entry.Entity.ConcurrencyStamp = Guid.NewGuid();
     }
 
-    private static readonly string[] SyncBookkeeping = [nameof(CustomerSubscription.LastSyncedAt), nameof(GdapRelationship.LastReadId)];
+    private static readonly string[] SyncBookkeeping =
+        [nameof(CustomerSubscription.LastSyncedAt), nameof(GdapRelationship.LastReadId), nameof(OrganizationMembership.LastSignInAt)];
 
+    // ACCESS-AUTO-01: refreshing a member's "last session" alone is bookkeeping too.
     private static bool OnlySyncBookkeeping(EntityEntry<Entity> entry) =>
-        entry.Entity is CustomerSubscription or PartnerCenterProduct or GdapRelationship &&
+        entry.Entity is CustomerSubscription or PartnerCenterProduct or GdapRelationship or OrganizationMembership &&
         entry.Properties.Where(p => p.IsModified).All(p => SyncBookkeeping.Contains(p.Metadata.Name));
 
     private static string ChangedPropertyNames(EntityEntry<Entity> entry)

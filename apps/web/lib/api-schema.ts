@@ -790,78 +790,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/me/access-request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Solicitar acceso a una empresa (idempotente por usuario y tenant). */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateAccessRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MyAccessRequestDto"];
-                    };
-                };
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MyAccessRequestDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Too Many Requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/organizations": {
         parameters: {
             query?: never;
@@ -4018,142 +3946,10 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/access-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    status?: components["schemas"]["AccessRequestStatus"];
-                    unassigned?: boolean;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AccessRequestDto"][];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/access-requests/{id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DecideAccessRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/access-requests/{id}/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        AccessRequestDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            organizationId: null | string;
-            organizationName: null | string;
-            /** Format: uuid */
-            userObjectId: string;
-            /** Format: uuid */
-            tenantId: string;
-            displayName: null | string;
-            userPrincipalName: null | string;
-            status: components["schemas"]["AccessRequestStatus"];
-            /** Format: date-time */
-            createdAt: string;
-            requestedCompanyName?: null | string;
-            message?: null | string;
-        };
-        /** @enum {unknown} */
-        AccessRequestStatus: "Pending" | "Approved" | "Rejected";
         AddMemberRequest: {
             /** Format: uuid */
             userObjectId: string;
@@ -4371,10 +4167,6 @@ export interface components {
             /** Format: uuid */
             concurrencyStamp: string;
         };
-        CreateAccessRequest: {
-            companyName: null | string;
-            message: null | string;
-        };
         CreateCategoryRequest: {
             name: null | string;
             slug: null | string;
@@ -4402,6 +4194,13 @@ export interface components {
             userCount: null | number;
             source: null | string;
         };
+        CustomerAccessDto: {
+            granted: boolean;
+            reason: components["schemas"]["CustomerAccessReason"];
+            message: string;
+        };
+        /** @enum {unknown} */
+        CustomerAccessReason: "Granted" | "NotGlobalAdmin" | "WidsMissing" | "TenantNotCustomer" | "OrganizationSuspended" | "GdapInactive";
         CustomerChangeLogDto: {
             /** Format: uuid */
             id: string;
@@ -4475,11 +4274,6 @@ export interface components {
             billingCycle: string;
             /** Format: double */
             totalUsd: number;
-        };
-        DecideAccessRequest: {
-            role: components["schemas"]["OrganizationRole"];
-            /** Format: uuid */
-            organizationId?: null | string;
         };
         EndManagedPlanRequest: {
             /** Format: uuid */
@@ -4600,17 +4394,6 @@ export interface components {
             /** Format: date-time */
             since: null | string;
         };
-        HttpValidationProblemDetails: {
-            type?: null | string;
-            title?: null | string;
-            /** Format: int32 */
-            status?: null | number;
-            detail?: null | string;
-            instance?: null | string;
-            errors?: {
-                [key: string]: string[];
-            };
-        };
         /** Format: binary */
         IFormFile: string;
         /** @enum {unknown} */
@@ -4721,7 +4504,7 @@ export interface components {
             isPartnerStaff: boolean;
             partnerRoles: string[];
             organizations: components["schemas"]["MyOrganizationDto"][];
-            accessRequest: null | components["schemas"]["MyAccessRequestDto"];
+            access: null | components["schemas"]["CustomerAccessDto"];
         };
         MemberDto: {
             /** Format: uuid */
@@ -4729,17 +4512,22 @@ export interface components {
             /** Format: uuid */
             userObjectId: string;
             role: components["schemas"]["OrganizationRole"];
+            email?: null | string;
+            origin?: components["schemas"]["MembershipOrigin"];
+            /** Format: date-time */
+            lastSignInAt?: null | string;
+            isGlobalAdmin?: null | boolean;
+            /** @default true */
+            active: boolean;
+            revokedReason?: null | string;
+            /** Format: date-time */
+            revokedAt?: null | string;
         };
-        MyAccessRequestDto: {
-            /** Format: uuid */
-            id: string;
-            organizationName: string;
-            status: components["schemas"]["AccessRequestStatus"];
-            /** Format: uuid */
-            organizationId?: null | string;
-            requestedCompanyName?: null | string;
-            message?: null | string;
-        };
+        /**
+         * @default Manual
+         * @enum {unknown}
+         */
+        MembershipOrigin: "Manual" | "AutoGlobalAdmin";
         MyOrganizationDto: {
             /** Format: uuid */
             id: string;

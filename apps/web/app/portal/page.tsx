@@ -4,7 +4,7 @@ import { CalendarClock, CheckCircle2, HelpCircle, ListChecks, Receipt, ShoppingC
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
-import { AccessRequestPanel } from "../../components/AccessRequestPanel";
+import { AccessDeniedPanel } from "../../components/AccessDeniedPanel";
 import { GdapCard } from "../../components/gdap/GdapCard";
 import { HomeServicePanel } from "../../components/home/HomeServicePanel";
 import { usePortalConfig } from "../../components/Providers";
@@ -21,7 +21,7 @@ import { useLoader } from "../../lib/useLoader";
 
 /** Customer home (Diagnóstico UX-10): what it costs, what renews soon, what waits on me, recent orders and suggestions. */
 export default function CustomerHome() {
-  const { api, me, refreshMe } = useSession();
+  const { me, signOut } = useSession();
   const config = usePortalConfig();
   const t = useTranslations("dashboard");
 
@@ -35,7 +35,8 @@ export default function CustomerHome() {
             <p>{t.rich("partnerText", { console: (chunks) => <Link href="/portal/admin">{chunks}</Link> })}</p>
           </div>
         ) : (
-          <AccessRequestPanel me={me} api={api} supportEmail={config.brand.supportEmail} onSent={refreshMe} />
+          // ACCESS-AUTO-01: nothing to request; the screen explains why the automatic rule did not let the user in.
+          <AccessDeniedPanel me={me} supportEmail={config.brand.supportEmail} onSignOut={signOut} />
         )}
       </>
     );

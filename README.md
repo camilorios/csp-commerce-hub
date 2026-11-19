@@ -52,11 +52,11 @@ flowchart LR
 - **Chat de soporte flotante**: un asistente responde sobre licenciamiento de Microsoft, la administración del tenant de Microsoft 365 (Outlook, Teams, OneDrive, Entra ID, Defender, Purview y DLP, Copilot, Power Platform, Dynamics 365, Power BI, Fabric) y Azure, citando la documentación oficial. Si no lo resuelve, abre un caso y un agente del partner continúa en el mismo chat ([SUPPORT-01](docs/integrations/SUPPORT.md)).
 
 **Partner (consola)**
-- Organizaciones, miembros y solicitudes de acceso de usuarios de tenants clientes.
+- Organizaciones y acceso automático de los Administradores globales de cada tenant cliente (ACCESS-AUTO-01, [detalle](docs/integrations/CUSTOMER-ACCESS.md)).
 - Catálogo: ítems, categorías, precios por cliente, listas de precios de Partner Center, guarda contra precios bajo costo con justificación auditada.
 - Revisión y aprobación de pedidos, aprovisionamiento idempotente (`DryRun`/`Live` con allowlist de tenants).
 - **Soporte**: bandeja de los casos que el chat no resolvió (L1), respuesta al cliente en el mismo hilo, notas internas, y escalamiento a L2 y L3 hacia la herramienta ITSM (webhook firmado o ServiceNow).
-- Notificaciones por correo (Graph) y Teams de pedidos, solicitudes de acceso, estados de cuenta y casos de soporte nuevos.
+- Notificaciones por correo (Graph) y Teams de pedidos, estados de cuenta y casos de soporte nuevos.
 - Sincronización con Partner Center (clientes, suscripciones, productos), automática y casi en línea para «Mis suscripciones» ([SYNC-ONLINE-01](docs/integrations/ONLINE-SYNC.md)), conciliación de facturación y rentabilidad.
 
 **Plataforma**
@@ -82,16 +82,16 @@ Al arrancar en `Development`, la API aplica las migraciones y carga **datos semi
 
 ### Inicio de sesión simulado (solo Development/Test)
 
-El stack local no necesita Entra ID: la API corre con `Auth:Mode=Dev` y el portal con `PORTAL_AUTH_MODE=dev`. En la portada eliges un usuario de prueba y cada llamada lleva `Authorization: Bearer dev.<usuario>`; la API emite los mismos claims que Entra (`oid`, `tid`, `roles`), así que el aislamiento y los permisos se comportan igual que en producción.
+El stack local no necesita Entra ID: la API corre con `Auth:Mode=Dev` y el portal con `PORTAL_AUTH_MODE=dev`. En la portada eliges un usuario de prueba y cada llamada lleva `Authorization: Bearer dev.<usuario>`; la API emite los mismos claims que Entra (`oid`, `tid`, `roles`, y `wids` para los usuarios cliente), así que el aislamiento y los permisos se comportan igual que en producción.
 
 | Usuario | Rol |
 |---------|-----|
 | `partner-admin` | Partner · PlatformAdmin |
 | `partner-operator` | Partner · PartnerOperator |
 | `finance` | Partner · FinanceAnalyst |
-| `customer-admin` | Contoso Demo · administradora (`CustomerAdmin`) |
-| `customer-user` | Contoso Demo · usuario (`CustomerUser`, sus pedidos requieren aprobación) |
-| `customer-new` | Tenant de Contoso sin membresía (genera una solicitud de acceso) |
+| `customer-admin` | Contoso Demo · Administradora global (`wids`), `CustomerAdmin` |
+| `customer-user` | Contoso Demo · sin Administrador global: ve «No puedes entrar al portal» (ACCESS-AUTO-01) |
+| `customer-new` | Contoso Demo · Administradora global sin membresía sembrada: entra automáticamente |
 
 Guardas: la API **no arranca** con `Auth:Mode=Dev` fuera de los entornos `Development`, `Testing` o `Test` (prueba `DevAuthModeTests`), y el portal rechaza `PORTAL_AUTH_MODE=dev|test` en un servidor de producción (`next start` o la imagen del contenedor). La semilla solo corre en `Development`. El portal muestra un aviso permanente mientras el modo simulado está activo.
 

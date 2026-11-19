@@ -3,7 +3,10 @@
 import { Headset, MessageCircle, Minus, RotateCcw, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useErrorMessage } from "../../lib/i18n";
+import { MY_CASES_PATH } from "../../lib/navigation";
+import { OPEN_SUPPORT_CHAT_EVENT } from "../../lib/support";
 import { useSession } from "../../lib/session";
 import type { SupportChat as Chat, SupportMessage } from "../../lib/types";
 import { MessageBody } from "./MessageBody";
@@ -74,6 +77,13 @@ function ChatWidget({ organizationId }: { organizationId: string }) {
     if (open) input.current?.focus();
   }, [open]);
 
+  // SUPPORT-04: «Mis casos» opens the chat to keep writing on a case (or to start a new request).
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(OPEN_SUPPORT_CHAT_EVENT, show);
+    return () => window.removeEventListener(OPEN_SUPPORT_CHAT_EVENT, show);
+  }, []);
+
   /** Minimizing marks what is on screen as read; a later answer from the agent lights the button. */
   function toggle() {
     if (open) setSeen(messageCount);
@@ -137,7 +147,7 @@ function ChatWidget({ organizationId }: { organizationId: string }) {
               <strong>{t("title")}</strong>
               <span>
                 {chat?.case
-                  ? t("subtitleAgent", { number: chat.case.number, status: t(`caseStatus.${chat.case.status}`) })
+                  ? t("subtitleAgentLevel", { number: chat.case.number, status: t(`caseStatus.${chat.case.status}`), level: chat.case.level })
                   : t("subtitleAssistant")}
               </span>
             </div>
@@ -179,7 +189,11 @@ function ChatWidget({ organizationId }: { organizationId: string }) {
           </form>
           <footer className="support-foot">
             {escalated ? (
-              <span>{t("agentNotice")}</span>
+              <>
+                <span>{t("agentNotice")}</span>
+                {/* SUPPORT-04: the case, its state and its history in «Mis casos». */}
+                {chat?.case && <Link href={`${MY_CASES_PATH}/${chat.case.id}`}>{t("seeCase")}</Link>}
+              </>
             ) : (
               <>
                 {chat?.conversationId && assistantOn && (

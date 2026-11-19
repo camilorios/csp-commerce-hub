@@ -90,7 +90,7 @@ describe("simulated sign-in (PORTAL_AUTH_MODE)", () => {
 
 describe("navigation and formatting", () => {
   it("separates the customer portal from the partner console", () => {
-    expect(customerNavigation(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/solutions", "/portal/subscriptions", "/portal/orders", "/portal/plan", "/portal/statements"]);
+    expect(customerNavigation(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/solutions", "/portal/subscriptions", "/portal/orders", "/portal/plan", "/portal/statements", "/portal/support"]);
     expect(partnerNavigation(customerUser)).toEqual([]);
     expect(customerNavigation(finance)).toEqual([]);
     expect(partnerNavigation(finance).map((i) => i.href)).toEqual(["/portal/admin", "/portal/admin/billing"]);
@@ -100,7 +100,8 @@ describe("navigation and formatting", () => {
       "/portal/admin/changes",
     ]);
     // The customer sees statements, not invoices; the console keeps "Facturación" for the Microsoft invoice side.
-    expect(customerNavigation(customerUser).at(-1)?.label).toBe("statements");
+    expect(customerNavigation(customerUser).at(-2)?.label).toBe("statements");
+    expect(customerNavigation(customerUser).at(-1)?.label).toBe("myCases");
     expect(partnerNavigation(finance).at(-1)?.label).toBe("billing");
     expect(isConsolePath("/portal/admin/sync")).toBe(true);
     expect(isConsolePath("/portal/catalog")).toBe(false);

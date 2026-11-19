@@ -16,3 +16,17 @@ export function inView(c: Pick<SupportCase, "status" | "level">, view: SupportVi
     default: return true;
   }
 }
+
+/**
+ * SUPPORT-04: «Mis casos» opens the floating chat to keep writing on a case. The chat listens for this window event,
+ * so the page and the chat stay independent components.
+ */
+export const OPEN_SUPPORT_CHAT_EVENT = "cspch:open-support-chat";
+
+export function openSupportChat(): void {
+  window.dispatchEvent(new Event(OPEN_SUPPORT_CHAT_EVENT));
+}
+
+/** Customer views of «Mis casos»: the open ones (default) or all. */
+export const customerCaseViews = ["open", "all"] as const;
+export type CustomerCaseView = (typeof customerCaseViews)[number];

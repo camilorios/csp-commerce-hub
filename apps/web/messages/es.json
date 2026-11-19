@@ -169,6 +169,7 @@
     "changesDescription": "Cambios de suscripciones de los clientes",
     "support": "Soporte",
     "supportDescription": "Casos que el chat no resolvió",
+    "myCases": "Mis casos",
     "plan": "Qué incluye mi plan"
   },
   "landing": {
@@ -1519,7 +1520,6 @@
     "openUnread": "Soporte, tienes una respuesta nueva",
     "title": "Soporte",
     "subtitleAssistant": "Asistente de Microsoft 365 y Azure",
-    "subtitleAgent": "Caso {number} · {status}",
     "minimize": "Minimizar el chat",
     "newConversation": "Nueva conversación",
     "confirmNew": "¿Terminar esta conversación y empezar una nueva? Si tienes un caso abierto se marcará como resuelto.",
@@ -1560,7 +1560,9 @@
     "docs": "Documentación oficial",
     "copyCommand": "Copiar comando",
     "copied": "Copiado",
-    "tooLong": "El mensaje admite hasta {max} caracteres."
+    "tooLong": "El mensaje admite hasta {max} caracteres.",
+    "subtitleAgentLevel": "Caso {number} · {status} · {level}",
+    "seeCase": "Ver el caso en «Mis casos»"
   },
   "supportDesk": {
     "title": "Soporte",
@@ -1651,6 +1653,42 @@
     "howFrequency": "Frecuencia de cobro: mensual, en tu mismo estado de cuenta.",
     "howOnePerLine": "Puedes tener un solo plan de servicios administrados de {line}; el de la otra línea de servicio es independiente.",
     "calculated": "El monto se calcula en tu estado de cuenta mensual."
+  },
+  "myCases": {
+    "title": "Mis casos",
+    "lead": "Sigue el estado de tus solicitudes de soporte. Para escribir sobre un caso o pedir algo nuevo usa el chat de soporte.",
+    "newRequest": "Pedir ayuda en el chat",
+    "view": "Casos",
+    "views": {
+      "open": "Abiertos",
+      "all": "Todos"
+    },
+    "emptyOpenTitle": "No tienes casos abiertos",
+    "emptyTitle": "Aún no tienes casos de soporte",
+    "emptyText": "Cuando el asistente no resuelva una consulta o pidas hablar con un agente, el caso aparecerá aquí.",
+    "number": "Caso",
+    "subject": "Asunto",
+    "status": "Estado",
+    "level": "Nivel",
+    "severity": "Urgencia",
+    "requester": "Solicitado por",
+    "lastActivity": "Última actividad",
+    "opened": "Abierto",
+    "product": "Tecnología",
+    "noProduct": "Sin definir",
+    "you": "Tú",
+    "colleague": "Otro usuario de tu organización",
+    "back": "← Volver a Mis casos",
+    "caseTitle": "Caso {number}",
+    "continueInChat": "Seguir en el chat",
+    "history": "Historial",
+    "closedHint": "Esta conversación terminó. Si necesitas algo más, empieza una nueva en el chat de soporte.",
+    "colleagueHint": "Este caso lo abrió otro usuario de tu organización: puedes seguir su estado, pero solo quien lo abrió escribe en su chat.",
+    "levelName": {
+      "L1": "L1 · Primera línea",
+      "L2": "L2 · Especialistas",
+      "L3": "L3 · Especialistas avanzados"
+    }
   },
   "plan": {
     "title": "Qué incluye mi plan",

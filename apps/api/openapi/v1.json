@@ -3275,6 +3275,86 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationId}/support/cases": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerSupportCaseDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationId}/support/cases/{caseId}": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSupportCaseDetailDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/support/settings": {
       "get": {
         "tags": [
@@ -4759,6 +4839,96 @@
           },
           "price": {
             "$ref": "#/components/schemas/PriceQuote"
+          }
+        }
+      },
+      "CustomerSupportCaseDetailDto": {
+        "required": [
+          "case",
+          "canContinueInChat",
+          "messages"
+        ],
+        "type": "object",
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/CustomerSupportCaseDto"
+          },
+          "canContinueInChat": {
+            "type": "boolean"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportMessageDto"
+            }
+          }
+        }
+      },
+      "CustomerSupportCaseDto": {
+        "required": [
+          "id",
+          "number",
+          "subject",
+          "product",
+          "severity",
+          "status",
+          "level",
+          "requestedByName",
+          "isMine",
+          "createdAt",
+          "lastMessageAt",
+          "resolvedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "product": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/SupportSeverity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupportCaseStatus"
+          },
+          "level": {
+            "$ref": "#/components/schemas/SupportLevel"
+          },
+          "requestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isMine": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastMessageAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

@@ -3204,6 +3204,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/support/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    open?: boolean;
+                };
+                header?: never;
+                path: {
+                    organizationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerSupportCaseDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/support/cases/{caseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                    caseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerSupportCaseDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support/settings": {
         parameters: {
             query?: never;
@@ -3879,6 +3956,29 @@ export interface components {
             /** Format: double */
             fixedUnitPriceUsd: null | number;
             price: components["schemas"]["PriceQuote"];
+        };
+        CustomerSupportCaseDetailDto: {
+            case: components["schemas"]["CustomerSupportCaseDto"];
+            canContinueInChat: boolean;
+            messages: components["schemas"]["SupportMessageDto"][];
+        };
+        CustomerSupportCaseDto: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            subject: string;
+            product: null | string;
+            severity: components["schemas"]["SupportSeverity"];
+            status: components["schemas"]["SupportCaseStatus"];
+            level: components["schemas"]["SupportLevel"];
+            requestedByName: null | string;
+            isMine: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastMessageAt: string;
+            /** Format: date-time */
+            resolvedAt: null | string;
         };
         CycleTotalDto: {
             billingCycle: string;

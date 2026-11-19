@@ -118,6 +118,9 @@ export type SupportCaseStatus = S["SupportCaseStatus"];
 export type SupportLevel = S["SupportLevel"];
 export type SupportSeverity = S["SupportSeverity"];
 export type SupportSettings = S["SupportSettingsDto"];
+// SUPPORT-04: «Mis casos», the customer's read-only view of their cases.
+export type CustomerSupportCase = S["CustomerSupportCaseDto"];
+export type CustomerSupportCaseDetail = S["CustomerSupportCaseDetailDto"];
 
 export type CustomerPriceRow = S["CustomerPriceDto"];
 

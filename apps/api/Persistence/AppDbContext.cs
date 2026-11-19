@@ -577,7 +577,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => new { x.OrganizationId, x.UserObjectId, x.Status });
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
-            b.HasQueryFilter(x => !x.IsDeleted && (CurrentUserIsPartnerStaff || x.UserObjectId == CurrentUserId));
+            // SUPPORT-04: the organization's customer admins also read the conversations that became a case («Mis casos»).
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff || x.UserObjectId == CurrentUserId ||
+                 (SupportCases.Any(c => c.ConversationId == x.Id) && OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId && m.Role == OrganizationRole.CustomerAdmin && (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId)))));
         });
 
         modelBuilder.Entity<SupportMessage>(b =>
@@ -592,7 +595,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
-                 (!x.IsInternal && SupportConversations.Any(c => c.Id == x.ConversationId && c.UserObjectId == CurrentUserId))));
+                 (!x.IsInternal && SupportConversations.Any(c => c.Id == x.ConversationId &&
+                     (c.UserObjectId == CurrentUserId || (SupportCases.Any(sc => sc.ConversationId == c.Id) && OrganizationMemberships.Any(m => m.OrganizationId == c.OrganizationId && m.UserObjectId == CurrentUserId && m.Role == OrganizationRole.CustomerAdmin && (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))))))));
         });
 
         modelBuilder.Entity<SupportCase>(b =>
@@ -615,9 +619,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasIndex(x => x.Number).IsUnique();
             b.HasIndex(x => x.ConversationId).IsUnique();
             b.HasIndex(x => new { x.Status, x.Level });
+            // «Mis casos» (SUPPORT-04) lists one organization's cases.
+            b.HasIndex(x => new { x.OrganizationId, x.Status });
             b.HasOne<SupportConversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
-            b.HasQueryFilter(x => !x.IsDeleted && (CurrentUserIsPartnerStaff || x.RequestedBy == CurrentUserId));
+            // SUPPORT-04: whoever opened the case, and the organization's customer admins («Mis casos» of the organization).
+            b.HasQueryFilter(x => !x.IsDeleted && (CurrentUserIsPartnerStaff || x.RequestedBy == CurrentUserId || OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId && m.Role == OrganizationRole.CustomerAdmin && (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
         });
 
         modelBuilder.Entity<CspCommerce.Api.Notifications.OutboxMessage>(b =>

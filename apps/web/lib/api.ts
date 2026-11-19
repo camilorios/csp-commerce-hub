@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, CustomerPlan, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -232,6 +232,10 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     supportChat: (organizationId: string) => request<SupportChat>("GET", `${org(organizationId)}/support/conversation`),
     sendSupportMessage: (organizationId: string, text: string) => request<SupportChat>("POST", `${org(organizationId)}/support/messages`, { text }),
     escalateSupportChat: (organizationId: string, reason: string | null) => request<SupportChat>("POST", `${org(organizationId)}/support/escalate`, { reason }),
+    customerSupportCases: (organizationId: string, open = false) =>
+      request<CustomerSupportCase[]>("GET", `${org(organizationId)}/support/cases${open ? "?open=true" : ""}`),
+    customerSupportCase: (organizationId: string, caseId: string) =>
+      request<CustomerSupportCaseDetail>("GET", `${org(organizationId)}/support/cases/${caseId}`),
     closeSupportChat: (organizationId: string) => request<SupportChat>("POST", `${org(organizationId)}/support/close`),
     supportSettings: () => request<SupportSettings>("GET", "/api/v1/support/settings"),
     supportCases: (filter: { open?: boolean; status?: SupportCaseStatus; level?: SupportLevel } = {}) => {

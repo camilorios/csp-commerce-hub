@@ -789,6 +789,16 @@ tr.group-row th { text-align: left; border-top: 2px solid var(--border-strong); 
 .support-reply { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-4); }
 @media (max-width: 56rem) { .support-desk { grid-template-columns: 1fr; } }
 
+/* SUPPORT-04: «Mis casos». */
+.case-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+.case-facts dt { font-size: var(--fs-sm); color: var(--muted); }
+.case-facts dd { margin: 0; font-weight: var(--fw-semibold); }
+.case-history { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.case-entry { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); background: var(--surface); }
+.case-entry.from-customer { border-left: 4px solid var(--primary); }
+.case-entry.from-agent { border-left: 4px solid var(--accent); }
+.case-entry.from-system { background: var(--surface-muted); }
+.case-entry-head { display: flex; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-1); }
 /* PLANS-CAT-01: «Qué incluye mi plan». */
 .info-note { color: var(--text); background: var(--info-bg); padding: 0.75rem 1rem; border-radius: var(--radius); border-left: 4px solid var(--info); }
 .plan-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }

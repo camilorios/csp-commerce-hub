@@ -82,6 +82,14 @@ Para usar la Claude API directa: `Support:Assistant:Provider=Anthropic` y la cla
 
 El caso recibe un número `SUP-AAMMDD-XXXXXX`, nace en **L1 / Nuevo** y la conversación pasa a manos del agente: desde ese momento el asistente ya no responde. El partner recibe la notificación `SupportCaseOpened` por los canales configurados ([NOTIFICATIONS.md](NOTIFICATIONS.md)).
 
+## «Mis casos» del cliente (SUPPORT-04)
+
+`/portal/support` (menú del cliente, «Mis casos»): lista de **solo lectura** de los casos con número, asunto, estado, nivel (L1/L2/L3), urgencia, quién lo pidió y última actividad; vistas «Abiertos» y «Todos». El detalle (`/portal/support/{id}`) muestra los datos del caso y su historial (lo que escribió el cliente, el asistente, los agentes y los avisos), **nunca las notas internas** ni las referencias del ITSM.
+
+- **Quién ve qué**: cada usuario ve los casos que abrió; los **administradores de la organización** (`CustomerAdmin`) ven todos los casos de su organización y su historial, para hacer seguimiento. Un usuario sin rol de administrador no ve los casos de sus compañeros. El chat de cada usuario sigue siendo personal: leer el caso de otro no abre su conversación.
+- **No hay formulario de caso nuevo** (decisión S2 de Alber, 18/11/2026): el cliente escribe en el chat; si necesita a una persona usa «Hablar con un agente» (o el asistente llama a `escalate_to_support`) y L1 sube el caso a L2/L3 desde la consola. «Pedir ayuda en el chat» y, en un caso propio aún abierto, «Seguir en el chat» abren el chat flotante. El administrador que sigue el caso de un compañero no escribe en él.
+- **En el chat**: la cabecera muestra «Caso SUP-… · estado · nivel» y el pie enlaza «Ver el caso en «Mis casos»».
+
 ## Consola del partner · Soporte
 
 `/portal/admin/support` (roles `PlatformAdmin` y `PartnerOperator`):
@@ -177,7 +185,7 @@ La consola muestra si el asistente y el ITSM están activos (`GET /api/v1/suppor
 
 - **Qué recibe el modelo (Claude, a través de Microsoft Foundry)**: las instrucciones del sistema y el texto de la conversación. No se envían el nombre del usuario, su correo, el nombre de la organización ni el identificador del tenant. Las suscripciones del cliente solo se envían con `IncludeSubscriptions=true`.
 - **Aviso al cliente**: el pie del chat pide verificar los pasos antes de aplicar cambios y no compartir contraseñas (desde SUPPORT-03 ya no dice que las respuestas las genera una IA; el asistente se presenta como tal en la cabecera).
-- **Aislamiento**: una conversación es de quien la abrió. Ni otro miembro de la misma organización la ve. Tres barreras: filtros globales de EF, políticas RLS de PostgreSQL (`support_conversations`, `support_cases`, `support_messages`; las notas internas quedan excluidas para todo el que no sea del partner) y autorización por rol en `/api/v1/support/*`.
+- **Aislamiento**: una conversación es de quien la abrió. Otro usuario de la misma organización no la ve; desde SUPPORT-04 los administradores de la organización (`CustomerAdmin`) leen los casos de su organización y la conversación detrás de cada caso, sin notas internas (conversaciones que no llegaron a caso siguen siendo privadas). Tres barreras: filtros globales de EF, políticas RLS de PostgreSQL (`support_conversations`, `support_cases`, `support_messages`, con la función `cspch_current_admin_org_ids()` de la migración `SupportCases01`; las notas internas quedan excluidas para todo el que no sea del partner) y autorización por rol en `/api/v1/support/*`.
 - **Costo**: cada mensaje del cliente con asistente activo es una llamada al modelo; el tope de salida (`MaxTokens`, 2048), la cuota diaria y mensual por usuario, el límite por hora y el tope de búsquedas por respuesta (`WebSearchMaxUses`, 2) acotan el gasto.
 - **Qué recibe la herramienta ITSM al escalar a L2/L3 (tercero)**: además del asunto, resumen, producto y severidad, el ticket lleva **la conversación completa con las notas internas de los agentes**, el **nombre y correo del solicitante**, el nombre de la organización, su ID interno y el **ID de tenant de Microsoft (Partner Center)** del cliente, y el nombre del agente que escala. Esos datos quedan en la herramienta del tercero con sus propias reglas de retención y acceso: tenlo en cuenta en el contrato o acuerdo de tratamiento de datos con el proveedor del ITSM, y no escribas en las notas internas nada que no deba salir del portal.
 
@@ -191,6 +199,8 @@ Cliente (miembros de la organización):
 | `POST` | `/api/v1/organizations/{id}/support/messages` | Envía un mensaje; responde el asistente o queda para el agente |
 | `POST` | `/api/v1/organizations/{id}/support/escalate` | «Hablar con un agente» |
 | `POST` | `/api/v1/organizations/{id}/support/close` | Termina la conversación |
+| `GET` | `/api/v1/organizations/{id}/support/cases?open=` | «Mis casos»: los casos propios, o todos los de la organización para sus administradores (SUPPORT-04) |
+| `GET` | `/api/v1/organizations/{id}/support/cases/{caseId}` | Detalle e historial sin notas internas; `canContinueInChat` si es propio y la conversación sigue abierta |
 
 Partner (`/api/v1/support`, lectura para el staff; escritura para `PlatformAdmin` y `PartnerOperator`): `GET /settings`, `GET /cases?open=&status=&level=`, `GET /cases/{id}`, `POST /cases/{id}/reply`, `/assign`, `/status` y `/escalate`.
 

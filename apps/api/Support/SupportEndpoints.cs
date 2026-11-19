@@ -32,6 +32,20 @@ public sealed record SupportCaseDto(
 
 public sealed record SupportCaseDetailDto(SupportCaseDto Case, List<SupportMessageDto> Messages);
 
+/// <summary>
+/// A case as the customer sees it in «Mis casos» (SUPPORT-04): no internal notes, no ITSM references, no agent IDs.
+/// <c>IsMine</c> tells the caller's own cases from those of colleagues (customer admins see the whole organization).
+/// </summary>
+public sealed record CustomerSupportCaseDto(
+    Guid Id, string Number, string Subject, string? Product, SupportSeverity Severity, SupportCaseStatus Status, SupportLevel Level,
+    string? RequestedByName, bool IsMine, DateTimeOffset CreatedAt, DateTimeOffset LastMessageAt, DateTimeOffset? ResolvedAt);
+
+/// <summary>
+/// One case with its history for the customer. <c>CanContinueInChat</c> is true when the case is the caller's own and its
+/// conversation is still going on: they keep writing in the chat, which is the only way to add to a case.
+/// </summary>
+public sealed record CustomerSupportCaseDetailDto(CustomerSupportCaseDto Case, bool CanContinueInChat, List<SupportMessageDto> Messages);
+
 /// <summary>What the console needs to know about the integrations, without any secret.</summary>
 public sealed record SupportSettingsDto(bool AssistantEnabled, string? AssistantModel, bool ItsmEnabled, string? ItsmName);
 
@@ -81,6 +95,9 @@ public static class SupportEndpoints
         chat.MapPost("/messages", SendMessageAsync).Produces<SupportChatDto>().RequireRateLimiting(RateLimitPolicies.SupportChat);
         chat.MapPost("/escalate", EscalateChatAsync).Produces<SupportChatDto>().RequireRateLimiting(RateLimitPolicies.SupportChat);
         chat.MapPost("/close", CloseChatAsync).Produces<SupportChatDto>();
+        // SUPPORT-04: «Mis casos», read only. New messages go through the chat.
+        chat.MapGet("/cases", ListCustomerCasesAsync).Produces<List<CustomerSupportCaseDto>>();
+        chat.MapGet("/cases/{caseId:guid}", GetCustomerCaseAsync).Produces<CustomerSupportCaseDetailDto>();
 
         var desk = app.MapGroup("/api/v1/support").WithTags("Support").RequireAuthorization(Policies.PartnerStaff);
         desk.MapGet("/settings", Settings).Produces<SupportSettingsDto>();
@@ -411,6 +428,51 @@ public static class SupportEndpoints
             .Where(s => s.OrganizationId == organizationId && s.Status == "active")
             .Select(s => new { s.OfferName, s.FriendlyName, s.Quantity, s.TermDuration, s.BillingCycle }).Take(100).ToListAsync(ct);
         return rows.Select(s => $"{s.OfferName ?? s.FriendlyName} × {s.Quantity} ({s.TermDuration}, {s.BillingCycle})").Order().ToList();
+    }
+
+    // ----- Customer cases (SUPPORT-04) -----
+
+    /// <summary>Most cases a customer list returns; the newest activity first.</summary>
+    public const int CustomerCaseListLimit = 200;
+
+    private static IQueryable<CustomerSupportCaseDto> ProjectForCustomer(AppDbContext db, IQueryable<SupportCase> query, Guid? userId) =>
+        from c in query
+        join v in db.SupportConversations on c.ConversationId equals v.Id
+        select new CustomerSupportCaseDto(c.Id, c.Number, c.Subject, c.Product, c.Severity, c.Status, c.Level, c.RequestedByName,
+            userId != null && c.RequestedBy == userId, c.CreatedAt, v.LastMessageAt, c.ResolvedAt);
+
+    /// <summary>
+    /// The cases of the organization the caller can see: their own, or every case of the organization for its customer
+    /// admins. The query filters and RLS decide; this endpoint only narrows to the organization in the route.
+    /// </summary>
+    private static async Task<IResult> ListCustomerCasesAsync(Guid organizationId, AppDbContext db, ICurrentUser user, bool open = false, CancellationToken ct = default)
+    {
+        if (!await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
+        {
+            return Results.NotFound();
+        }
+        var query = db.SupportCases.AsNoTracking().Where(c => c.OrganizationId == organizationId);
+        if (open)
+        {
+            query = query.Where(c => c.Status != SupportCaseStatus.Resolved && c.Status != SupportCaseStatus.Closed);
+        }
+        var rows = await ProjectForCustomer(db, query, user.ObjectId).ToListAsync(ct);
+        return Results.Ok(rows.OrderByDescending(c => c.LastMessageAt).Take(CustomerCaseListLimit).ToList());
+    }
+
+    private static async Task<IResult> GetCustomerCaseAsync(Guid organizationId, Guid caseId, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        var dto = await ProjectForCustomer(db, db.SupportCases.AsNoTracking().Where(c => c.Id == caseId && c.OrganizationId == organizationId), user.ObjectId)
+            .SingleOrDefaultAsync(ct);
+        if (dto is null)
+        {
+            return Results.NotFound();
+        }
+        var conversation = await db.SupportCases.AsNoTracking().Where(c => c.Id == caseId)
+            .Join(db.SupportConversations, c => c.ConversationId, v => v.Id, (c, v) => new { v.Id, v.Status }).SingleAsync(ct);
+        // Never the internal notes, whoever asks (partner staff reading through the customer route included).
+        var messages = await MessagesAsync(db, conversation.Id, includeInternal: false, ct);
+        return Results.Ok(new CustomerSupportCaseDetailDto(dto, dto.IsMine && conversation.Status != SupportConversationStatus.Closed, messages));
     }
 
     // ----- Partner console -----

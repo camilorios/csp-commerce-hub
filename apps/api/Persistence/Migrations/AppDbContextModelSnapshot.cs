@@ -2096,7 +2096,7 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.HasIndex("Number")
                         .IsUnique();
 
-                    b.HasIndex("OrganizationId");
+                    b.HasIndex("OrganizationId", "Status");
 
                     b.HasIndex("Status", "Level");
 

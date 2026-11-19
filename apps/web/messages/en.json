@@ -169,6 +169,7 @@
     "changesDescription": "Customers' subscription changes",
     "support": "Support",
     "supportDescription": "Cases the chat could not solve",
+    "myCases": "My cases",
     "plan": "What my plan includes"
   },
   "landing": {
@@ -1519,7 +1520,6 @@
     "openUnread": "Support, you have a new reply",
     "title": "Support",
     "subtitleAssistant": "Microsoft 365 and Azure assistant",
-    "subtitleAgent": "Case {number} · {status}",
     "minimize": "Minimize chat",
     "newConversation": "New conversation",
     "confirmNew": "End this conversation and start a new one? An open case will be marked as resolved.",
@@ -1560,7 +1560,9 @@
     "docs": "Official documentation",
     "copyCommand": "Copy command",
     "copied": "Copied",
-    "tooLong": "Messages can be up to {max} characters."
+    "tooLong": "Messages can be up to {max} characters.",
+    "subtitleAgentLevel": "Case {number} · {status} · {level}",
+    "seeCase": "See the case in «My cases»"
   },
   "supportDesk": {
     "title": "Support",
@@ -1651,6 +1653,42 @@
     "howFrequency": "Billing frequency: monthly, on your same statement of account.",
     "howOnePerLine": "You can have a single {line} managed-services plan; the plan of the other service line is independent.",
     "calculated": "The amount is calculated on your monthly statement of account."
+  },
+  "myCases": {
+    "title": "My cases",
+    "lead": "Follow the state of your support requests. To write about a case or ask for something new, use the support chat.",
+    "newRequest": "Ask for help in the chat",
+    "view": "Cases",
+    "views": {
+      "open": "Open",
+      "all": "All"
+    },
+    "emptyOpenTitle": "You have no open cases",
+    "emptyTitle": "You have no support cases yet",
+    "emptyText": "When the assistant cannot solve a question or you ask to talk to an agent, the case shows up here.",
+    "number": "Case",
+    "subject": "Subject",
+    "status": "Status",
+    "level": "Level",
+    "severity": "Urgency",
+    "requester": "Requested by",
+    "lastActivity": "Last activity",
+    "opened": "Opened",
+    "product": "Technology",
+    "noProduct": "Not set",
+    "you": "You",
+    "colleague": "Another user of your organization",
+    "back": "← Back to My cases",
+    "caseTitle": "Case {number}",
+    "continueInChat": "Continue in the chat",
+    "history": "History",
+    "closedHint": "This conversation ended. If you need anything else, start a new one in the support chat.",
+    "colleagueHint": "Another user of your organization opened this case: you can follow its state, but only who opened it writes in its chat.",
+    "levelName": {
+      "L1": "L1 · First line",
+      "L2": "L2 · Specialists",
+      "L3": "L3 · Senior specialists"
+    }
   },
   "plan": {
     "title": "What my plan includes",

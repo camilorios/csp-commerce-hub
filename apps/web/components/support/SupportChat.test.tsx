@@ -1,9 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customerUser } from "../../test/fixtures";
 import { render } from "../../test/intl";
-import { finished, inView } from "../../lib/support";
+import { finished, inView, openSupportChat } from "../../lib/support";
 import type { SupportChat as Chat, SupportMessage } from "../../lib/types";
 
 const api = { supportChat: vi.fn(), sendSupportMessage: vi.fn(), escalateSupportChat: vi.fn(), closeSupportChat: vi.fn() };
@@ -76,9 +76,18 @@ describe("support chat (SUPPORT-01)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Hablar con un agente" }));
 
     expect(api.escalateSupportChat).toHaveBeenCalledWith(ORG, null);
-    expect(await screen.findByText("Caso SUP-261111-AB12CD · recibido")).toBeInTheDocument();
+    // SUPPORT-04: the case's state and level, and a link to it in «Mis casos».
+    expect(await screen.findByText("Caso SUP-261111-AB12CD · recibido · L1")).toBeInTheDocument();
     expect(screen.getByText(/Un agente de soporte Humano de TIGO atiende este caso/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver el caso en «Mis casos»" })).toHaveAttribute("href", "/portal/support/k1");
     expect(screen.queryByRole("button", { name: "Hablar con un agente" })).not.toBeInTheDocument();
+  });
+
+  it("opens when «Mis casos» asks for it (SUPPORT-04)", async () => {
+    render(<SupportChat />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    act(() => openSupportChat());
+    expect(await screen.findByRole("dialog", { name: "Soporte" })).toBeInTheDocument();
   });
 
   it("keeps the message and explains when sending fails", async () => {

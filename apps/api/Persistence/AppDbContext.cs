@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<ProvisioningOperation> ProvisioningOperations => Set<ProvisioningOperation>();
     public DbSet<FeatureActivation> FeatureActivations => Set<FeatureActivation>();
     public DbSet<SubscriptionChangeLogEntry> SubscriptionChangeLog => Set<SubscriptionChangeLogEntry>();
+    public DbSet<ManagedPlanEnrollment> ManagedPlanEnrollments => Set<ManagedPlanEnrollment>();
 
     /// <summary>Live operations that block another purchase of the same line (PROV-AUTO-02). Portable to SQLite and PostgreSQL.</summary>
     /// <summary>Sync runs that block another run of the same kind and scope (SYNC-ONLINE-01). Portable to SQLite and PostgreSQL.</summary>
@@ -309,6 +310,36 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
                 .HasDatabaseName("IX_orders_one_draft_per_user");
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<ManagedPlanEnrollment>(b =>
+        {
+            // MANAGED-02: a customer's managed-services plan per service line, with its frozen rate, start and end.
+            b.ToTable("managed_plan_enrollments");
+            b.Property(x => x.ServiceLine).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.PercentBase).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
+            b.Property(x => x.Origin).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.PlanName).HasMaxLength(200);
+            b.Property(x => x.Sku).HasMaxLength(64);
+            b.Property(x => x.PercentOfStatement).HasPrecision(9, 4);
+            b.Property(x => x.EndReason).HasMaxLength(ManagedPlanEnrollment.EndReasonMaxLength);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.Ignore(x => x.HoldsLine);
+            // One open plan (reserved, pending confirmation or active without an end) per organization and service line:
+            // the database decides a race between two submissions or two deliveries.
+            b.HasIndex(x => new { x.OrganizationId, x.ServiceLine }).IsUnique()
+                .HasDatabaseName(CspCommerce.Api.Marketplace.ManagedPlanEnrollments.OpenLineIndexName)
+                .HasFilter(CspCommerce.Api.Marketplace.ManagedPlanEnrollments.OpenLineFilter);
+            b.HasIndex(x => x.SourceOrderLineId).IsUnique().HasFilter("\"SourceOrderLineId\" IS NOT NULL");
+            b.HasIndex(x => new { x.OrganizationId, x.Status });
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<CatalogItem>().WithMany().HasForeignKey(x => x.CatalogItemId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrderLine>().WithMany().HasForeignKey(x => x.SourceOrderLineId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => !x.IsDeleted &&
                 (CurrentUserIsPartnerStaff ||
                  OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&

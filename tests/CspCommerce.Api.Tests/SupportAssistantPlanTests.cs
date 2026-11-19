@@ -69,6 +69,7 @@ public sealed class SupportAssistantPlanTests : IDisposable
         orderLine.SnapshotItem(item);
         var order = new Order { OrganizationId = orgId, Number = $"ORD-{Guid.NewGuid():N}"[..20], Status = OrderStatus.Provisioned, Lines = [orderLine] };
         db.Orders.Add(order);
+        db.AddActiveEnrollment(orgId, order, orderLine, DateTimeOffset.UtcNow.AddDays(-1));
         db.ProvisioningOperations.Add(new ProvisioningOperation
         {
             OrderId = order.Id,

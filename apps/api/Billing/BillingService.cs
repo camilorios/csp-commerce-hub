@@ -85,7 +85,8 @@ public static class Rebilling
 
 /// <summary>Ingests Microsoft's billed reconciliation for one invoice and builds draft customer statements from it.</summary>
 public sealed class BillingService(
-    IGraphBillingClient graph, IOptions<BillingOptions> options, TimeProvider clock, ILogger<BillingService> logger, IServiceProvider services)
+    IGraphBillingClient graph, IOptions<BillingOptions> options, TimeProvider clock, ILogger<BillingService> logger, IServiceProvider services,
+    IOptions<ManagedServicesOptions> managedServices)
 {
     private const int BatchSize = 2000;
 
@@ -430,28 +431,11 @@ public sealed class BillingService(
             var unmapped = 0;
             foreach (var l in group)
             {
-                var (term, cycle) = Rebilling.ParseTermAndBilling(l.TermAndBillingCycle);
-                var item = Rebilling.ResolveItem(itemsBySku.GetValueOrDefault((l.ProductId ?? "", l.SkuId ?? "")) ?? [], l.AvailabilityId, term, cycle);
-                var (revenue, basis) = Rebilling.Revenue(l.Subtotal, l.EffectiveUnitPrice, item, item is null ? null : prices.GetValueOrDefault(item.Id), fallback);
-                if (basis == Rebilling.BasisFallbackMargin)
+                var (line, isUnmapped) = ChargeLine(l, statement.Id, itemsBySku, prices, fallback);
+                if (isUnmapped)
                 {
                     unmapped++;
                 }
-                var line = new StatementLine
-                {
-                    StatementId = statement.Id,
-                    Kind = StatementLineKind.Charge,
-                    Category = BillingCategories.Classify(l.ProductId, l.ProductName),
-                    ReconciliationLineId = l.Id,
-                    Description = Clip($"{l.ProductName ?? l.ProductId} · {l.ChargeType}", 500)!,
-                    SubscriptionId = l.SubscriptionId,
-                    Quantity = l.BillableQuantity,
-                    CostUsd = l.Subtotal,
-                    RevenueUsd = revenue,
-                    ChargeStartDate = l.ChargeStartDate,
-                    ChargeEndDate = l.ChargeEndDate,
-                    PricingBasis = basis,
-                };
                 db.StatementLines.Add(line);
                 // EF relationship fixup may already have added it through the foreign key.
                 if (!statement.Lines.Contains(line))
@@ -459,9 +443,12 @@ public sealed class BillingService(
                     statement.Lines.Add(line);
                 }
             }
-            // MANAGED-01: one line per active managed-services plan, a percentage of this statement's license or Azure charges.
-            var asOf = invoice.BillingPeriodEnd ?? group.Max(l => l.ChargeEndDate) ?? clock.GetUtcNow();
-            var plans = await ManagedServicePlans.ActiveAsync(db, group.Key, asOf, ct);
+            // MANAGED-01: one line per managed-services plan, a percentage of this statement's license or Azure charges.
+            // MANAGED-02: only enrollments active in the period, at their frozen percentage (never the catalog's), so an ended
+            // plan stops being charged and editing the catalog changes nothing already bought.
+            // The statement's period spans its charges; each plan is then charged only on the charges whose period it covers.
+            var (periodStart, periodEnd) = ManagedPeriod(invoice, group, clock.GetUtcNow());
+            var plans = await ManagedPlanEnrollments.ChargedInAsync(db, group.Key, periodStart, periodEnd, managedServices.Value, ct);
             foreach (var managed in ManagedServicePlans.BuildStatementLines(plans, statement.Lines, statement.Currency))
             {
                 managed.StatementId = statement.Id;
@@ -493,6 +480,44 @@ public sealed class BillingService(
 
         await db.SaveChangesAsync(ct);
         return new StatementGenerationResult(created, rebuilt, skipped, unassigned);
+    }
+
+    /// <summary>
+    /// The statement line re-billing one Microsoft charge (ADR 0003), and whether it fell back to the margin because no
+    /// catalog item maps it. Pure: the draft statements and the shadow run (tools/ShadowRun) use the same calculation.
+    /// </summary>
+    public static (StatementLine Line, bool Unmapped) ChargeLine(ReconciliationLine l, Guid statementId,
+        IReadOnlyDictionary<(string ProductId, string SkuId), IReadOnlyList<CatalogItem>> itemsBySku, IReadOnlyDictionary<Guid, CustomerPrice> prices,
+        decimal fallbackMarginPercent)
+    {
+        var (term, cycle) = Rebilling.ParseTermAndBilling(l.TermAndBillingCycle);
+        var item = Rebilling.ResolveItem(itemsBySku.GetValueOrDefault((l.ProductId ?? "", l.SkuId ?? "")) ?? [], l.AvailabilityId, term, cycle);
+        var (revenue, basis) = Rebilling.Revenue(l.Subtotal, l.EffectiveUnitPrice, item, item is null ? null : prices.GetValueOrDefault(item.Id),
+            fallbackMarginPercent);
+        return (new StatementLine
+        {
+            StatementId = statementId,
+            Kind = StatementLineKind.Charge,
+            Category = BillingCategories.Classify(l.ProductId, l.ProductName),
+            ReconciliationLineId = l.Id,
+            Description = Clip($"{l.ProductName ?? l.ProductId} · {l.ChargeType}", 500)!,
+            SubscriptionId = l.SubscriptionId,
+            Quantity = l.BillableQuantity,
+            CostUsd = l.Subtotal,
+            RevenueUsd = revenue,
+            ChargeStartDate = l.ChargeStartDate,
+            ChargeEndDate = l.ChargeEndDate,
+            PricingBasis = basis,
+        }, basis == Rebilling.BasisFallbackMargin);
+    }
+
+    /// <summary>The period whose managed-services enrollments a statement of <paramref name="invoice"/> charges.</summary>
+    public static (DateTimeOffset Start, DateTimeOffset End) ManagedPeriod(PartnerInvoice invoice, IEnumerable<ReconciliationLine> lines, DateTimeOffset now)
+    {
+        var list = lines as IReadOnlyCollection<ReconciliationLine> ?? lines.ToList();
+        var end = invoice.BillingPeriodEnd ?? list.Max(l => l.ChargeEndDate) ?? now;
+        var start = invoice.BillingPeriodStart ?? list.Min(l => l.ChargeStartDate) ?? ManagedPlanEnrollments.StartOfMonth(end);
+        return (start, end);
     }
 
     private static string? Clip(string? value, int max) => value is { Length: var l } && l > max ? value[..max] : value;

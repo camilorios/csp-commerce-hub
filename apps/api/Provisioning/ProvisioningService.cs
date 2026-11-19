@@ -21,7 +21,8 @@ public sealed class ProvisioningService(
     IOptions<PartnerCenterOptions> options,
     TimeProvider clock,
     ILogger<ProvisioningService> logger,
-    PartnerCenterSyncService sync)
+    PartnerCenterSyncService sync,
+    IOptions<ManagedServicesOptions> managedServices)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -246,15 +247,16 @@ public sealed class ProvisioningService(
         // The partner's own services are delivered outside Microsoft: nothing to send to Partner Center.
         if (item.IsPartnerService)
         {
-            // MANAGED-01: never deliver a second plan of the same service line (e.g. two orders approved concurrently).
-            if (op.Mode == ProvisioningMode.Live && (line.ServiceLine ?? item.ServiceLine) is { } serviceLine &&
-                (await ManagedServicePlans.ActiveAsync(db, op.OrganizationId, DateTimeOffset.MaxValue, ct))
-                    .FirstOrDefault(p => p.ServiceLine == serviceLine && p.OrderLineId != line.Id) is { } active)
+            // MANAGED-02: a delivered percentage plan becomes an active enrollment, with the rate frozen on its order line. It
+            // is never delivered while another plan holds the service line (the unique index decides two deliveries at once).
+            if (op.Mode == ProvisioningMode.Live && ManagedPlanEnrollments.IsPercentPlan(line))
             {
-                Finish(op, ProvisioningStatus.Failed,
-                    $"The customer already has the {ManagedServicePlans.LineName(serviceLine)} managed-services plan '{active.Name}'; " +
-                    "only one plan per service line is allowed.");
-                return;
+                var order = await db.Orders.SingleAsync(o => o.Id == line.OrderId, ct);
+                if (await ManagedPlanEnrollments.ActivateAsync(db, order, line, managedServices.Value, clock.GetUtcNow(), ct) is { } taken)
+                {
+                    Finish(op, ProvisioningStatus.Failed, taken);
+                    return;
+                }
             }
             Finish(op, op.Mode == ProvisioningMode.DryRun ? ProvisioningStatus.DryRunCompleted : ProvisioningStatus.Succeeded, null);
             if (op.Mode == ProvisioningMode.Live)

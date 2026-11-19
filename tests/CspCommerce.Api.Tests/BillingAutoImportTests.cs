@@ -110,12 +110,20 @@ public sealed class BillingAutoImportTests : IDisposable
     [Fact]
     public async Task Scheduled_ImportsTheNewInvoice_PublishesStatements_AndRunsOncePerMonth()
     {
-        var factory = Create(Scheduled(publish: true));
+        // The host (and its scheduler, whose first check is immediate) starts with the first database access of the seed.
+        // Before, the clock was already inside the window: under CPU load the scheduler asked Partner Center for invoices
+        // before the test registered them, closed today's attempt as NoNewInvoices and the test failed. Now nothing is due
+        // until the seed is complete and the clock enters the window, however slow the machine is.
+        var factory = Create(Scheduled(publish: true), now: InWindow.AddHours(-2));
+        var clock = (SettableTimeProvider)factory.Clock!;
         var orgA = await SeedAsync(factory);
         factory.PartnerCenter.Invoices.Add(Invoice(BillingFixtures.Invoice, new DateTimeOffset(2026, 11, 8, 0, 0, 0, TimeSpan.Zero)));
         factory.PartnerCenter.Invoices.Add(Invoice("D000000001", new DateTimeOffset(2026, 11, 8, 0, 0, 0, TimeSpan.Zero))); // legacy: ignored
         factory.PartnerCenter.Invoices.Add(Invoice("G000000001", new DateTimeOffset(2026, 6, 8, 0, 0, 0, TimeSpan.Zero)));  // too old: ignored
-        _ = factory.CreateClientAs(_finance); // starts the host and its scheduler
+        _ = factory.CreateClientAs(_finance);
+        await Task.Delay(500); // several scheduler ticks (every 200 ms)
+        Assert.Empty(await factory.WithDbAsync(db => db.BillingImportRuns.ToListAsync())); // before the window: nothing ran
+        clock.Now = InWindow;
 
         var runs = await WaitForRunsAsync(factory, r => r.Any(x => x.Status != BillingImportStatus.Running));
         var run = Assert.Single(runs);

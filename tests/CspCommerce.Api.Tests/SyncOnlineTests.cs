@@ -412,6 +412,13 @@ public sealed class SyncOnlineTests : IDisposable
             await Task.Delay(50);
         }
         Assert.Equal(9, (await SubscriptionAsync(seed.SubscriptionId)).Quantity);
+        // The quantity is saved before the run is closed: until it is, a new "Actualizar" is answered with that run (202),
+        // not with the cooldown (429). Wait for the run itself, not for its side effect (under CPU load the gap is long).
+        for (var i = 0; i < 200 && await _factory.WithDbAsync(db => db.SyncRuns.AnyAsync(r => r.Id == run.Id &&
+                 (r.Status == SyncStatus.Pending || r.Status == SyncStatus.Running))); i++)
+        {
+            await Task.Delay(50);
+        }
         Assert.Equal(3, (await SubscriptionAsync(other.SubscriptionId)).Quantity); // another customer is never read
         Assert.DoesNotContain(_factory.PartnerCenter.Requests, r => r.PathAndQuery.Contains(otherTenant.ToString()));
 

@@ -75,8 +75,9 @@ public sealed class AddOrderLineHandler(
             {
                 return OrderUseCaseResult.Invalid("quantity", $"Quantity must be between {item.MinQuantity} and {item.MaxQuantity}.");
             }
-            // MANAGED-01: one managed-services plan per service line and customer (no plan-change flow yet: refuse clearly).
-            if (item.Kind == CatalogItemKind.ManagedService && item.ServiceLine is { } serviceLine &&
+            // MANAGED-01/02: one managed-services plan per service line and customer; to change plan the partner ends the current
+            // one first. The percentage and base are frozen on the line now (SnapshotItem below) and checked again at submission.
+            if (item.Kind == CatalogItemKind.ManagedService && item.IsPercentPriced && item.ServiceLine is { } serviceLine &&
                 await ManagedServicePlans.LineConflictAsync(db, organizationId, order.Id, null, serviceLine, ct) is { } taken)
             {
                 return OrderUseCaseResult.Conflict(taken, ManagedServicePlans.LineTakenCode(serviceLine));

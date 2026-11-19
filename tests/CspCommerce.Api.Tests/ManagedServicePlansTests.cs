@@ -162,7 +162,10 @@ public sealed class ManagedServicePlansApiTests : IDisposable
     private Task<HttpResponseMessage> AddAsync(Guid orgId, Guid orderId, Guid itemId) =>
         _factory.CreateClientAs(_admin).PostAsJsonAsync($"/api/v1/organizations/{orgId}/orders/{orderId}/lines", new AddOrderLineRequest(itemId, 1, null, null), Json);
 
-    /// <summary>A plan bought and delivered live (what the provisioning of a partner service leaves behind).</summary>
+    /// <summary>
+    /// A plan bought and delivered live (what the provisioning of a partner service leaves behind: since MANAGED-02, an
+    /// active enrollment with the order line's rate; a dry run leaves none).
+    /// </summary>
     private Task<Guid> DeliverAsync(Guid orgId, Guid itemId, DateTimeOffset at, ProvisioningMode mode = ProvisioningMode.Live) =>
         _factory.WithDbAsync(async db =>
         {
@@ -171,6 +174,23 @@ public sealed class ManagedServicePlansApiTests : IDisposable
             line.SnapshotItem(item);
             var order = new Order { OrganizationId = orgId, Number = $"ORD-{Guid.NewGuid():N}"[..20], Status = OrderStatus.Provisioned, Lines = [line] };
             db.Orders.Add(order);
+            if (mode == ProvisioningMode.Live)
+            {
+                db.ManagedPlanEnrollments.Add(new ManagedPlanEnrollment
+                {
+                    OrganizationId = orgId,
+                    ServiceLine = line.ServiceLine!.Value,
+                    CatalogItemId = itemId,
+                    PlanName = line.ItemName!,
+                    Sku = line.Sku,
+                    PercentOfStatement = line.PercentOfStatement!.Value,
+                    PercentBase = line.PercentBase!.Value,
+                    Status = ManagedPlanEnrollmentStatus.Active,
+                    StartsAt = at,
+                    SourceOrderLineId = line.Id,
+                    SourceOrderId = order.Id,
+                });
+            }
             db.ProvisioningOperations.Add(new ProvisioningOperation
             {
                 OrderId = order.Id,
@@ -392,6 +412,109 @@ public sealed class ManagedServicePlansApiTests : IDisposable
 
         Assert.DoesNotContain(statement.Lines, l => l.Category == StatementLineCategory.ManagedService);
         Assert.Equal(80m, statement.RevenueUsd);
+    }
+
+    [Fact]
+    public async Task LineConflict_SaysWhetherThePlanIsHeld_InThisOrder_OrInAnotherOrder()
+    {
+        var (org, plans) = await SeedAsync();
+        var first = await NewOrderAsync(org.Id);
+        Assert.Equal(HttpStatusCode.OK, (await AddAsync(org.Id, first.Id, plans["MS-AZURE-BUSINESS"])).StatusCode);
+        var sameOrder = await AddAsync(org.Id, first.Id, plans["MS-AZURE-VIP"]);
+        var other = await _factory.WithDbAsync(async db =>
+        {
+            var o = await db.Orders.SingleAsync(x => x.Id == first.Id);
+            o.Status = OrderStatus.PendingPartnerReview;
+            await db.SaveChangesAsync();
+            return o.Number;
+        });
+        var second = await NewOrderAsync(org.Id);
+        var otherOrder = await AddAsync(org.Id, second.Id, plans["MS-AZURE-VIP"]);
+
+        Assert.Equal(HttpStatusCode.Conflict, sameOrder.StatusCode);
+        Assert.StartsWith("This order already includes a Microsoft Azure managed-services plan.",
+            (await sameOrder.Content.ReadFromJsonAsync<ProblemDetails>(Json))!.Title);
+        Assert.Equal(HttpStatusCode.Conflict, otherOrder.StatusCode);
+        Assert.StartsWith($"Order {other} already requests a Microsoft Azure managed-services plan.",
+            (await otherOrder.Content.ReadFromJsonAsync<ProblemDetails>(Json))!.Title);
+    }
+
+    [Fact]
+    public async Task LineConflict_IgnoresOtherOrganizations_AndCountsABackfilledPlanWithoutOrderLine()
+    {
+        var (org, plans) = await SeedAsync();
+        var otherOrg = await _factory.SeedOrganizationAsync("Fabrikam " + Guid.NewGuid());
+        await _factory.WithDbAsync(async db =>
+        {
+            var item = await db.CatalogItems.SingleAsync(i => i.Id == plans["MS-M365-VIP"]);
+            var line = new OrderLine { Kind = OrderLineKind.NewSubscription, CatalogItemId = item.Id, Quantity = 1 };
+            line.SnapshotItem(item);
+            db.Orders.Add(new Order { OrganizationId = otherOrg.Id, Number = $"ORD-{Guid.NewGuid():N}"[..20], Status = OrderStatus.PendingPartnerReview, Lines = [line] });
+            return await db.SaveChangesAsync();
+        });
+        var order = await NewOrderAsync(org.Id);
+        var notTaken = await AddAsync(org.Id, order.Id, plans["MS-M365-BUSINESS"]);
+
+        var backfilledOrg = await _factory.SeedOrganizationAsync("Northwind " + Guid.NewGuid(), (_admin.ObjectId, OrganizationRole.CustomerAdmin));
+        await _factory.WithDbAsync(async db =>
+        {
+            db.ManagedPlanEnrollments.Add(new ManagedPlanEnrollment
+            {
+                OrganizationId = backfilledOrg.Id,
+                ServiceLine = ManagedServiceLine.Azure,
+                CatalogItemId = plans["MS-AZURE-ENTERPRISE"],
+                PlanName = "Enterprise",
+                Sku = "MS-AZURE-ENTERPRISE",
+                PercentOfStatement = 15m,
+                PercentBase = ManagedServiceLine.Azure,
+                Status = ManagedPlanEnrollmentStatus.PendingConfirmation,
+                Origin = ManagedPlanEnrollmentOrigin.Backfill,
+                StartsAt = DateTimeOffset.UtcNow.AddMonths(-2),
+                SourceOrderLineId = null,
+            });
+            return await db.SaveChangesAsync();
+        });
+        var backfilledOrder = await NewOrderAsync(backfilledOrg.Id);
+        var taken = await AddAsync(backfilledOrg.Id, backfilledOrder.Id, plans["MS-AZURE-BUSINESS"]);
+
+        Assert.Equal(HttpStatusCode.OK, notTaken.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+        var title = (await taken.Content.ReadFromJsonAsync<ProblemDetails>(Json))!.Title!;
+        Assert.Contains("'Enterprise'", title);
+        Assert.EndsWith("to change plan, ask your provider to end the current one first.", title);
+    }
+
+    [Fact]
+    public async Task NextPeriod_NewPlanStartsAfterTheLatestRunningEnd()
+    {
+        var (org, plans) = await SeedAsync();
+        var now = new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero);
+        var start = await _factory.WithDbAsync(async db =>
+        {
+            foreach (var (sku, ends) in new[] { ("MS-M365-BUSINESS", new DateTimeOffset(2026, 11, 30, 23, 59, 59, TimeSpan.Zero)),
+                                                ("MS-M365-ENTERPRISE", new DateTimeOffset(2026, 12, 31, 23, 59, 59, TimeSpan.Zero)) })
+            {
+                db.ManagedPlanEnrollments.Add(new ManagedPlanEnrollment
+                {
+                    OrganizationId = org.Id,
+                    ServiceLine = ManagedServiceLine.Microsoft365,
+                    CatalogItemId = plans[sku],
+                    PlanName = sku,
+                    Sku = sku,
+                    PercentOfStatement = 10m,
+                    PercentBase = ManagedServiceLine.Microsoft365,
+                    Status = ManagedPlanEnrollmentStatus.Active,
+                    Origin = ManagedPlanEnrollmentOrigin.Purchase,
+                    StartsAt = now.AddMonths(-6),
+                    EndsAt = ends,
+                });
+            }
+            await db.SaveChangesAsync();
+            return await ManagedPlanEnrollments.StartForNewPlanAsync(db, org.Id, ManagedServiceLine.Microsoft365, Guid.NewGuid(),
+                new ManagedServicesOptions { NewPlanStart = ManagedNewPlanStart.NextPeriod }, now, CancellationToken.None);
+        });
+
+        Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), start);
     }
 
     private async Task<CustomerStatement> GenerateAsync(Guid invoiceId, Guid orgId)

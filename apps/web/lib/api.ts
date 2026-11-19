@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, OrganizationRole, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, OrganizationRole, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -54,6 +54,8 @@ export const orderErrorKeys = {
   // MANAGED-01: one managed-services plan per service line and customer.
   "managed-plan-line-taken-microsoft365": "managedLineTakenMicrosoft365",
   "managed-plan-line-taken-azure": "managedLineTakenAzure",
+  // MANAGED-02: the plan's percentage changed in the catalog after it was added to the cart; the cart shows the new one.
+  "managed-plan-price-changed": "managedPriceChanged",
 } as const;
 
 export type OrderErrorKey = (typeof orderErrorKeys)[keyof typeof orderErrorKeys];
@@ -206,6 +208,15 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     members: (organizationId: string) => request<Member[]>("GET", `${org(organizationId)}/members`),
     addMember: (organizationId: string, userObjectId: string, role: OrganizationRole) =>
       request<Member>("POST", `${org(organizationId)}/members`, { userObjectId, role }),
+    /** MANAGED-02: the customer's managed-services plans (partner console). */
+    managedPlans: (organizationId: string) => request<ManagedPlanEnrollmentList>("GET", `${org(organizationId)}/managed-plans`),
+    /** "Finalizar plan": `endsOn` (yyyy-mm-dd) only when the platform lets the partner choose the date (D1). */
+    endManagedPlan: (e: ManagedPlanEnrollment, endsOn?: string, reason?: string) =>
+      request<ManagedPlanEnrollment>("POST", `${org(e.organizationId)}/managed-plans/${e.id}/end`,
+        { concurrencyStamp: e.concurrencyStamp, endsOn: endsOn || null, reason: reason || null }),
+    /** "Confirmar" a plan delivered before MANAGED-02: it is charged from the current month. */
+    confirmManagedPlan: (e: ManagedPlanEnrollment) =>
+      request<ManagedPlanEnrollment>("POST", `${org(e.organizationId)}/managed-plans/${e.id}/confirm`, { concurrencyStamp: e.concurrencyStamp }),
     adminItems: () => request<CatalogItemAdmin[]>("GET", "/api/v1/marketplace/admin/items"),
     useCases: (organizationId: string) =>
       request<UseCase[]>("GET", `/api/v1/marketplace/use-cases?${new URLSearchParams({ organizationId })}`),

@@ -94,6 +94,8 @@ describe("purchase conditions (CART-TERMS-01)", () => {
     expect(en(problem("subscription-cancel-window-closed"))).toContain("The 6-day period to cancel this subscription has ended");
     expect(es(problem("order-purchase-terms-required"))).toContain("debes aceptar las condiciones de cobro");
     expect(en(problem("subscription-not-yet-synced", 400))).toContain("Microsoft hasn't confirmed this subscription yet");
+    expect(es(problem("managed-plan-price-changed", 409))).toContain("vuelve a enviar el pedido para confirmarlo");
+    expect(en(problem("managed-plan-price-changed", 409))).toContain("submit the order again to confirm it");
   });
 });
 
@@ -105,6 +107,7 @@ const api = {
 };
 let syncStatus: SubscriptionSyncStatus | null = null;
 const invalidateSubscriptions = vi.fn(async () => {});
+const invalidateCart = vi.fn(async () => {});
 let draft: Order | null = null;
 let subs: Subscription[] = [];
 vi.mock("./session", () => ({
@@ -113,7 +116,7 @@ vi.mock("./session", () => ({
 }));
 vi.mock("./queries", () => ({
   useDraft: () => ({ data: draft, error: null, loading: false, reload: () => {} }),
-  useCartCache: () => ({ set: () => {}, invalidate: async () => {} }),
+  useCartCache: () => ({ set: () => {}, invalidate: invalidateCart }),
   useSubscriptions: () => ({ data: subs, error: null, loading: false, reload: () => {} }),
   useSubscriptionsCache: () => ({ invalidate: invalidateSubscriptions }),
   useSubscriptionSyncStatus: () => ({ data: syncStatus, error: null, loading: false, reload: () => {} }),
@@ -157,6 +160,20 @@ describe("cart confirmation (CART-TERMS-01)", () => {
     fireEvent.click(send);
 
     expect(api.submit).toHaveBeenCalledWith(draft, true);
+  });
+
+  it("MANAGED-02: when a plan's percentage changed since it was added, reloads the cart and asks to submit again", async () => {
+    draft = order({ lines: [{ ...order().lines[0], id: "l3", itemName: "Enterprise", termDuration: null, percentOfStatement: 15, serviceLine: "Azure", percentBase: "Azure", lineTotalUsd: 0 }] });
+    api.submit.mockReset().mockRejectedValue(new ApiError(409, { title: "changed", code: "managed-plan-price-changed" }, null));
+    invalidateCart.mockClear();
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar y enviar" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar pedido" }));
+
+    expect(await screen.findByText(/cambió desde que lo agregaste.*vuelve a enviar el pedido para confirmarlo/)).toBeInTheDocument();
+    expect(invalidateCart).toHaveBeenCalled();
   });
 
   it("reads in English too", () => {

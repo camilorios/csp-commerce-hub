@@ -64,6 +64,8 @@ public static class CatalogEndpoints
         services.AddOptions<MarketplaceOptions>().BindConfiguration(MarketplaceOptions.Section)
             .Validate(o => Pricing.NormalizeCurrency(o.LocalCurrency) is null or { Length: 3 }, "Marketplace:LocalCurrency must be an ISO 4217 code or empty.")
             .ValidateOnStart();
+        // MANAGED-02: decisions D1-D3 about ending and changing managed-services plans (docs/MARKETPLACE.md).
+        services.AddOptions<ManagedServicesOptions>().BindConfiguration(ManagedServicesOptions.Section).ValidateOnStart();
         services.AddScoped<PricingService>();
         // Order use cases (Diagnóstico BE-08).
         services.AddScoped<AddOrderLineHandler>();

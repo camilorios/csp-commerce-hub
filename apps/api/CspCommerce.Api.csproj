@@ -23,4 +23,4 @@
   <None Include="Billing/Fonts/OFL.txt" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="PreserveNewest" />
   <!-- LEARN-01: Microsoft Learn items the partner recommends (versioned data, from portal-soporte). -->
   <EmbeddedResource Include="Learning/recomendadas.json" LogicalName="CspCommerce.Api.Learning.recomendadas.json" />
-</ItemGroup><ItemGroup><InternalsVisibleTo Include="CspCommerce.Api.Tests" /></ItemGroup></Project>
+</ItemGroup><ItemGroup><InternalsVisibleTo Include="CspCommerce.Api.Tests" /><InternalsVisibleTo Include="CspCommerce.ShadowRun" /></ItemGroup></Project>

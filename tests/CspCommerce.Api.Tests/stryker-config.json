@@ -1,0 +1,12 @@
+{
+  "stryker-config": {
+    "project": "CspCommerce.Api.csproj",
+    "mutate": ["**/Marketplace/ManagedServicePlans.cs", "**/Marketplace/ManagedPlanEnrollments.cs"],
+    "test-case-filter": "FullyQualifiedName~Managed|FullyQualifiedName~ShadowRun",
+    "coverage-analysis": "perTest",
+    "concurrency": 1,
+    "reporters": ["html", "json", "cleartext", "progress"],
+    "thresholds": { "high": 90, "low": 75, "break": 0 },
+    "additional-timeout": 30000
+  }
+}

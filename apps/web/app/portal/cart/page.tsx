@@ -8,6 +8,7 @@ import { CartSummary } from "../../../components/CartSummary";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
+import { ApiError } from "../../../lib/api";
 import { useErrorMessage, useFormat, useLabels } from "../../../lib/i18n";
 import { roleIn } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
@@ -53,6 +54,12 @@ export default function CartPage() {
       cart.set(result);
     } catch (e) {
       setMessage({ ok: false, text: errorMessage(e) });
+      // MANAGED-02: a plan's percentage changed in the catalog: the API saved the new one on the cart, which is reloaded so the
+      // customer reviews it and confirms by submitting again.
+      if (e instanceof ApiError && e.problem?.code === "managed-plan-price-changed") {
+        setUpdated(null);
+        void cart.invalidate();
+      }
     } finally {
       setBusy(false);
     }

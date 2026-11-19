@@ -38,9 +38,40 @@ Planes propios del partner (`Kind = ManagedService`, nunca van a Partner Center)
 | VIP | `MS-M365-VIP` | `MS-AZURE-VIP` | 25 % |
 
 - **Precio**: `PricingModel = PercentOfStatement` con `PercentOfStatement` (0-100) y `PercentBase` opcional (null = la propia línea; configurable por plan). No tienen precio unitario (`Price = null` para el cliente), ni precio fijo, ni cotización, ni precio especial por cliente; cantidad 1 y sin plazo NCE. Frecuencia de cobro: mensual.
-- **Un plan activo por línea y cliente**: al agregar al carrito y al enviar, `409` con `code` `managed-plan-line-taken-microsoft365` o `managed-plan-line-taken-azure` si el cliente ya tiene un plan de esa línea entregado, otra línea del mismo pedido lo pide o hay otro pedido en curso con uno. El aprovisionamiento lo vuelve a comprobar. No existe todavía un flujo de **cambio de plan**: se rechaza con mensaje claro hasta que el partner finalice el actual.
-- **Plan activo** = línea `NewSubscription` del plan con su operación de aprovisionamiento `Live` en `Succeeded` (no cuenta DryRun). El porcentaje y la base se toman de la instantánea de la línea del pedido (`OrderLine.PercentOfStatement/PercentBase/ServiceLine`); las compras anteriores a MANAGED-01 usan los del catálogo.
-- **Cálculo** (al generar o regenerar los borradores de estados de cuenta, `ManagedServicePlans.BuildStatementLines`): por cada plan activo a la fecha de fin del periodo de la factura de Microsoft, una línea `Charge` de categoría `ManagedService` = `redondear(porcentaje × subtotal de la base, 2)` en la moneda del estado de cuenta, con costo 0 y base de precio `managed-percent`. El subtotal es la suma de los cargos de la base **antes de impuestos** (los estados de cuenta ya se construyen con el `Subtotal` de Microsoft, sin `TaxTotal`) y **sin ajustes manuales**. Si la base es 0 o negativa (solo créditos), **se omite la línea**. Sin prorrateo: un plan entregado después del fin del periodo empieza en el siguiente estado de cuenta.
+- **Un plan abierto por línea y cliente**: al agregar al carrito y al enviar, `409` con `code` `managed-plan-line-taken-microsoft365` o `managed-plan-line-taken-azure` si el cliente ya tiene un plan de esa línea (activo sin fecha de fin o pendiente de confirmar), otra línea del mismo pedido lo pide o hay otro pedido **en curso** con uno (pendiente de aprobación, aprobado o aprovisionándose). Los pedidos rechazados, cancelados y con aprovisionamiento fallido (`ProvisioningFailed`) **ya no bloquean** la línea (MANAGED-02). La regla la garantiza la base de datos (ver inscripciones). Solo aplica a planes por porcentaje.
+- **Cambio de plan (MANAGED-02)**: el partner **finaliza** el plan actual en la ficha del cliente; la línea queda libre al instante y el cliente pide el nuevo plan desde el Marketplace. El nuevo plan empieza según D3.
+- **El porcentaje se fija al agregar al carrito** (instantánea en la línea). Si al **enviar** el porcentaje o la base del catálogo cambiaron, el envío responde `409` `managed-plan-price-changed` («El porcentaje … cambió … vuelve a enviar el pedido para confirmarlo»): el carrito queda guardado con el porcentaje vigente y el portal lo recarga para que el cliente lo revise y lo confirme enviando de nuevo. Al enviar ya no se toma un porcentaje distinto en silencio.
+- **Cálculo** (al generar o regenerar los borradores de estados de cuenta, `ManagedServicePlans.BuildStatementLines`): por cada **inscripción activa** vigente en el periodo, una línea `Charge` de categoría `ManagedService` = `redondear(porcentaje de la inscripción × subtotal de la base, 2)` en la moneda del estado de cuenta, con costo 0 y base de precio `managed-percent`. **Nunca se usa el porcentaje actual del catálogo.** Un cargo de la base cuenta para un plan solo si su periodo (`ChargeStartDate`–`ChargeEndDate`) se cruza con la vigencia del plan (`StartsAt`–`EndsAt`); si dos planes de la misma línea se cruzan con un cargo, lo toma el que empezó después. El subtotal es la suma de esos cargos **antes de impuestos** (los estados de cuenta ya se construyen con el `Subtotal` de Microsoft, sin `TaxTotal`) y **sin ajustes manuales**. Si la base es 0 o negativa (solo créditos), **se omite la línea**. Sin prorrateo dentro de un cargo: un plan entregado después del fin del periodo empieza en el siguiente estado de cuenta. Los estados aprobados o emitidos no se recalculan.
+
+### Inscripciones de planes (MANAGED-02)
+
+Tabla `managed_plan_enrollments` (`ManagedPlanEnrollment`): organización, línea de servicio, ítem, nombre y SKU del plan, **porcentaje y base congelados**, estado, origen (`Purchase`/`Backfill`), `StartsAt`, `EndsAt` (inclusive; null = sin fin), línea y pedido de origen, quién y cuándo confirmó o finalizó, motivo, `ConcurrencyStamp`. Filtro global por tenant y Row-Level Security como las demás tablas de organización; cada cambio queda en `audit_entries`.
+
+| Estado | Qué es | ¿Cobra? | ¿Ocupa la línea? |
+|--------|--------|---------|------------------|
+| `Requested` | Reserva creada **al enviar** el pedido, en el mismo guardado | No | Sí, mientras el pedido siga en curso; se libera si el pedido se rechaza, se cancela o falla el aprovisionamiento |
+| `PendingConfirmation` | Plan entregado antes de MANAGED-02 (backfill) | No, hasta que el partner lo confirme (D2) | Sí |
+| `Active` | Entregado en vivo (`Live` + `Succeeded`, nunca DryRun) con el % de su línea de pedido | Sí, en los periodos de su vigencia | Sí mientras no tenga `EndsAt` |
+| `Ended` | Reserva liberada o plan sin confirmar finalizado | Nunca | No |
+
+- **Índice único parcial** `IX_managed_plan_enrollments_OrganizationId_ServiceLine_Open` sobre `(OrganizationId, ServiceLine)` `WHERE "Status" IN ('Requested','PendingConfirmation','Active') AND "EndsAt" IS NULL AND NOT "IsDeleted"`: dos envíos (o dos entregas) simultáneos del mismo plan no pueden pasar ambos; la violación se traduce al `409 managed-plan-line-taken-*`. Índice único adicional por `SourceOrderLineId`.
+- **Aprovisionamiento**: al entregar en vivo, la reserva pasa a `Active` (o se crea, para pedidos enviados antes del despliegue). Si otro plan ocupa la línea, la operación queda `Failed` con el motivo y no se entrega.
+- **Consola** (Organizaciones → elegir cliente): lista «Planes de servicios administrados» con estado, porcentaje y vigencia, y los botones **Finalizar** y **Confirmar** (con diálogo de confirmación que explica desde cuándo rige). Endpoints con la política `ManageOrganizations` (PlatformAdmin y PartnerOperator):
+  - `GET /api/v1/organizations/{id}/managed-plans` → planes y la configuración D1-D3.
+  - `POST /api/v1/organizations/{id}/managed-plans/{enrollmentId}/end` `{ concurrencyStamp, endsOn?, reason? }` → `EndsAt` según D1; la línea queda libre. Un plan pendiente de confirmar termina hoy, sin cargos. Una reserva de un pedido en curso no se finaliza aquí (se rechaza o cancela el pedido): `409`.
+  - `POST /api/v1/organizations/{id}/managed-plans/{enrollmentId}/confirm` `{ concurrencyStamp }` → `PendingConfirmation` pasa a `Active`, cobrando desde el mes en curso (nunca periodos anteriores).
+
+### Decisiones de negocio parametrizadas (`ManagedServices:*`)
+
+Valores **confirmados por el partner (Alber Pérez) el 19-nov-2026**: los valores por defecto de la tabla son la decisión vigente. Se pueden cambiar en `appsettings` / variables de entorno (`ManagedServices__EndMode`, etc.) sin migraciones:
+
+| Clave | Por defecto | Alternativa | Efecto |
+|-------|-------------|-------------|--------|
+| `ManagedServices:EndMode` (D1) | `EndOfCurrentMonth`: «Finalizar» fija `EndsAt` = último segundo del mes en curso (UTC). El mes en curso se cobra; el siguiente, no | `ChosenDate`: el partner elige la fecha (`endsOn`, fin de ese día UTC), desde el inicio del mes en curso y no antes del inicio del plan | Cuándo deja de cobrarse |
+| `ManagedServices:LegacyPurchases` (D2) | `PendingConfirmation`: las compras previas (backfill) no cobran hasta que el partner las confirme | `ChargeFrozenPercent`: se cobran como activas con el % congelado por la migración (el del catálogo al migrar) | Compras anteriores a MANAGED-02. «No crearlas / no cobrar y liberar la línea» = finalizarlas desde la consola |
+| `ManagedServices:NewPlanStart` (D3) | `NextPeriod`: tras finalizar, el plan nuevo de la misma línea empieza el 1.º del mes siguiente al fin del anterior (nunca dos planes de la línea en un periodo) | `SamePeriod`: empieza al entregarse y, en el periodo en que se cruzan, solo se cobra el nuevo | Cambio de plan |
+
+La migración `ManagedEnrollments01` siempre crea las compras previas en `PendingConfirmation` (no cobran); cambiar D2 a `ChargeFrozenPercent` las cobra sin otra migración, y volver a `PendingConfirmation` deja de cobrarlas en los borradores que se regeneren.
 - La base por línea (licencias para Microsoft 365, Azure para Azure) es una **inferencia razonable** del pedido de negocio; si se quiere otra, se cambia `PercentBase` del plan.
 
 ## Pedidos y aprobaciones
@@ -86,6 +117,7 @@ Una línea `QuantityChange` pide una nueva cantidad para una suscripción sincro
 | `GET/POST /api/v1/organizations/{id}/orders` | miembro (crear) / filtro de tenant (leer) |
 | `POST .../orders/{orderId}/lines`, `DELETE .../lines/{lineId}` | miembro, solo en Draft |
 | `POST .../submit`, `/customer-approval`, `/partner-approval`, `/reject`, `/cancel` | según el flujo |
+| `GET /api/v1/organizations/{id}/managed-plans`, `POST .../managed-plans/{enrollmentId}/end`, `/confirm` | ManageOrganizations |
 
 ManageCatalog = PlatformAdmin y PartnerOperator. ManageFinance = PlatformAdmin y FinanceAnalyst.
 

@@ -2705,6 +2705,134 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationId}/managed-plans": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedPlanEnrollmentListDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationId}/managed-plans/{enrollmentId}/end": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "enrollmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndManagedPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedPlanEnrollmentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationId}/managed-plans/{enrollmentId}/confirm": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "enrollmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmManagedPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedPlanEnrollmentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organizationId}/orders/{orderId}/provision": {
       "post": {
         "tags": [
@@ -4799,6 +4927,18 @@
           }
         }
       },
+      "ConfirmManagedPlanRequest": {
+        "required": [
+          "concurrencyStamp"
+        ],
+        "type": "object",
+        "properties": {
+          "concurrencyStamp": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "CreateAccessRequest": {
         "required": [
           "companyName",
@@ -5264,6 +5404,31 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "EndManagedPlanRequest": {
+        "required": [
+          "concurrencyStamp"
+        ],
+        "type": "object",
+        "properties": {
+          "concurrencyStamp": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -5888,6 +6053,201 @@
             "format": "date-time"
           }
         }
+      },
+      "ManagedLegacyPurchases": {
+        "enum": [
+          "PendingConfirmation",
+          "ChargeFrozenPercent"
+        ]
+      },
+      "ManagedNewPlanStart": {
+        "enum": [
+          "NextPeriod",
+          "SamePeriod"
+        ]
+      },
+      "ManagedPlanEndMode": {
+        "enum": [
+          "EndOfCurrentMonth",
+          "ChosenDate"
+        ]
+      },
+      "ManagedPlanEnrollmentDto": {
+        "required": [
+          "id",
+          "organizationId",
+          "serviceLine",
+          "catalogItemId",
+          "planName",
+          "sku",
+          "percentOfStatement",
+          "percentBase",
+          "status",
+          "origin",
+          "startsAt",
+          "endsAt",
+          "sourceOrderId",
+          "sourceOrderLineId",
+          "confirmedAt",
+          "confirmedBy",
+          "endedAt",
+          "endedBy",
+          "endReason",
+          "concurrencyStamp",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceLine": {
+            "$ref": "#/components/schemas/ManagedServiceLine"
+          },
+          "catalogItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "sku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "percentOfStatement": {
+            "type": "number",
+            "format": "double"
+          },
+          "percentBase": {
+            "$ref": "#/components/schemas/ManagedServiceLine"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ManagedPlanEnrollmentStatus"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ManagedPlanEnrollmentOrigin"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sourceOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sourceOrderLineId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "endReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "concurrencyStamp": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ManagedPlanEnrollmentListDto": {
+        "required": [
+          "items",
+          "endMode",
+          "legacyPurchases",
+          "newPlanStart",
+          "endOfCurrentMonth"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedPlanEnrollmentDto"
+            }
+          },
+          "endMode": {
+            "$ref": "#/components/schemas/ManagedPlanEndMode"
+          },
+          "legacyPurchases": {
+            "$ref": "#/components/schemas/ManagedLegacyPurchases"
+          },
+          "newPlanStart": {
+            "$ref": "#/components/schemas/ManagedNewPlanStart"
+          },
+          "endOfCurrentMonth": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ManagedPlanEnrollmentOrigin": {
+        "enum": [
+          "Purchase",
+          "Backfill"
+        ]
+      },
+      "ManagedPlanEnrollmentStatus": {
+        "enum": [
+          "Requested",
+          "PendingConfirmation",
+          "Active",
+          "Ended"
+        ]
       },
       "ManagedPlanTier": {
         "enum": [

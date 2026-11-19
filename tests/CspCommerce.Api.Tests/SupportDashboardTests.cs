@@ -71,6 +71,7 @@ public sealed class SupportDashboardTests : IDisposable
         line.SnapshotItem(item);
         var order = new Order { OrganizationId = orgId, Number = $"ORD-{Guid.NewGuid():N}"[..20], Status = OrderStatus.Provisioned, Lines = [line] };
         db.Orders.Add(order);
+        db.AddActiveEnrollment(orgId, order, line, DateTimeOffset.UtcNow.AddDays(-30));
         db.ProvisioningOperations.Add(new ProvisioningOperation
         {
             OrderId = order.Id,

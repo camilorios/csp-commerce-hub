@@ -265,12 +265,34 @@ public static class OrderEndpoints
         {
             return Conflict("The order was modified by someone else. Reload and retry.");
         }
+        catch (DbUpdateException ex) when (ManagedPlanEnrollments.IsLineTakenViolation(ex))
+        {
+            // MANAGED-02: another submission reserved the same managed-services line at the same time; the unique index decided.
+            return await LineTakenConflictAsync(db, order, ct);
+        }
         catch (DbUpdateException)
         {
             // PROV-AUTO-02: e.g. a concurrent approval already staged this line's purchase (one active live operation per line).
             return Conflict("The order was modified by someone else. Reload and retry.");
         }
         return Results.Ok(ToDto(order));
+    }
+
+    /// <summary>The 409 of a managed-services line taken by another order, naming the line that lost the race.</summary>
+    private static async Task<IResult> LineTakenConflictAsync(AppDbContext db, Order order, CancellationToken ct)
+    {
+        var managed = order.Lines.Where(l => !l.IsDeleted && ManagedPlanEnrollments.IsPercentPlan(l)).Select(l => (l.Id, Line: l.ServiceLine!.Value)).ToList();
+        db.ChangeTracker.Clear();
+        foreach (var (id, line) in managed)
+        {
+            if (await ManagedServicePlans.LineConflictAsync(db, order.OrganizationId, order.Id, id, line, ct) is { } taken)
+            {
+                return Conflict(taken, ManagedServicePlans.LineTakenCode(line));
+            }
+        }
+        var first = managed.Count > 0 ? managed[0].Line : ManagedServiceLine.Microsoft365;
+        return Conflict($"Another order took the {ManagedServicePlans.LineName(first)} managed-services line at the same time. " +
+                        "Only one plan per service line is allowed.", ManagedServicePlans.LineTakenCode(first));
     }
 
     private static async Task<IResult> SubmitAsync(
@@ -293,17 +315,34 @@ public static class OrderEndpoints
             var itemIds = lines.Select(l => l.CatalogItemId).ToList();
             var items = await db.CatalogItems.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
             var visible = await pricing.VisibleItems(organizationId).Where(i => itemIds.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct);
+            var priceChanged = new List<string>();
             foreach (var line in lines)
             {
                 if (!items.TryGetValue(line.CatalogItemId, out var item) || (line.Kind == OrderLineKind.NewSubscription && !visible.Contains(item.Id)))
                 {
                     return Conflict("An item in this order is no longer available.");
                 }
+                // MANAGED-02: a percentage plan keeps the rate and base the customer saw when adding it; if the catalog changed
+                // them since, the cart takes the new ones and the customer must confirm again (never charged in silence).
+                if (line.Kind == OrderLineKind.NewSubscription && (line.PercentOfStatement is not null || item.IsPercentPriced) &&
+                    (line.PercentOfStatement != (item.IsPercentPriced ? item.PercentOfStatement : null) ||
+                     line.PercentBase != (item.IsPercentPriced ? item.EffectivePercentBase : null)))
+                {
+                    priceChanged.Add($"{item.Name}: {ManagedServicePlans.PercentText(line.PercentOfStatement ?? 0)}% → " +
+                                     $"{ManagedServicePlans.PercentText(item.PercentOfStatement ?? 0)}%");
+                }
                 line.UnitPriceUsd = Pricing.UnitPriceUsd(item, prices.GetValueOrDefault(item.Id));
                 line.SnapshotItem(item);
                 line.LineTotalUsd = line.UnitPriceUsd * (line.Quantity - (line.PreviousQuantity ?? 0));
             }
             order.TotalUsd = lines.Sum(l => l.LineTotalUsd);
+            if (priceChanged.Count > 0)
+            {
+                // The draft is saved with the new rate (nothing is submitted), so the cart shows it before the customer confirms.
+                await db.SaveChangesAsync(ct);
+                return Conflict($"The managed-services plan rate changed since it was added to the cart ({string.Join("; ", priceChanged)}). " +
+                                "Review the cart and submit again to accept it.", ManagedPlanEnrollments.PriceChangedCode);
+            }
             // MANAGED-01: re-check one plan per service line at submission (another order may have taken it meanwhile).
             foreach (var managed in lines.Where(l => l.Kind == OrderLineKind.NewSubscription && l.ServiceLine is not null))
             {
@@ -343,6 +382,9 @@ public static class OrderEndpoints
                 db.ChangeTracker.Clear();
                 return closed;
             }
+            // MANAGED-02: the submission reserves each managed-services line in the same save; the unique index refuses a
+            // second open plan of the line, so two submissions at once cannot both succeed.
+            await ManagedPlanEnrollments.ReserveAsync(db, order, lines, now, ct);
         }
 
         if (order.Status != OrderStatus.Draft)

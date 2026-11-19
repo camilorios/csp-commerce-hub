@@ -100,6 +100,10 @@ export type GdapOverview = S["GdapOverviewDto"];
 
 export type Member = S["MemberDto"];
 
+/** MANAGED-02: a customer's managed-services plan (enrollment) and the console's list with the D1-D3 settings. */
+export type ManagedPlanEnrollment = S["ManagedPlanEnrollmentDto"];
+export type ManagedPlanEnrollmentList = S["ManagedPlanEnrollmentListDto"];
+
 export type CatalogItemAdmin = S["CatalogItemAdminDto"];
 
 export type PriceListSummary = S["PriceListSummaryDto"];

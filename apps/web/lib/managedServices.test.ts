@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { managedServiceItem, managedServicesTemplate, withPublication } from "./catalogAdmin";
-import { groupByServiceLine, isPercentLine, isPercentPlan, percentText } from "./managedServices";
+import { canConfirmPlan, canEndPlan, enrollmentState, groupByServiceLine, isPercentLine, isPercentPlan, percentText } from "./managedServices";
 import type { CatalogItem, CatalogItemAdmin } from "./types";
 
 const plan = (id: string, name: string, line: "Microsoft365" | "Azure", percent: number): CatalogItem => ({
@@ -49,5 +49,20 @@ describe("managed-services plans (MANAGED-01)", () => {
       partnerCenterSkuId: null, partnerCenterAvailabilityId: null, concurrencyStamp: "s", listPrice: { unitPriceUsd: 0 }, fixedListPriceUsd: null,
       publishToAllCustomers: true, audience: [], percentBase: null } as unknown as CatalogItemAdmin;
     expect(withPublication(item, true)).toMatchObject({ isPublished: true, pricingModel: "PercentOfStatement", serviceLine: "Microsoft365", percentOfStatement: 25 });
+  });
+
+  it("MANAGED-02: shows each plan's state and only offers the actions the API allows", () => {
+    const now = new Date("2026-10-15T12:00:00Z");
+    expect(enrollmentState({ status: "Active", endsAt: null }, now)).toBe("Active");
+    expect(enrollmentState({ status: "Active", endsAt: "2026-10-31T23:59:59Z" }, now)).toBe("Ending");
+    expect(enrollmentState({ status: "Active", endsAt: "2026-09-30T23:59:59Z" }, now)).toBe("Ended");
+    expect(enrollmentState({ status: "PendingConfirmation", endsAt: null }, now)).toBe("PendingConfirmation");
+    expect(enrollmentState({ status: "Ended", endsAt: "2026-10-15T00:00:00Z" }, now)).toBe("Ended");
+    expect(canEndPlan({ status: "Active", endsAt: null })).toBe(true);
+    expect(canEndPlan({ status: "PendingConfirmation", endsAt: null })).toBe(true);
+    expect(canEndPlan({ status: "Active", endsAt: "2026-10-31T23:59:59Z" })).toBe(false);
+    expect(canEndPlan({ status: "Requested", endsAt: null })).toBe(false);
+    expect(canConfirmPlan({ status: "PendingConfirmation", endsAt: null })).toBe(true);
+    expect(canConfirmPlan({ status: "Active", endsAt: null })).toBe(false);
   });
 });

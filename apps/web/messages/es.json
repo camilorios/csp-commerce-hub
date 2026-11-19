@@ -68,7 +68,8 @@
       "refreshTooSoon": "Tus suscripciones se actualizaron hace un momento. Espera un par de minutos para volver a actualizar.",
       "refreshUnavailable": "La actualización desde Microsoft no está disponible para tu organización en este momento.",
       "managedLineTakenMicrosoft365": "Ya tienes o pediste un plan de servicios administrados de Microsoft 365. Solo se permite un plan por línea de servicio: para cambiar de plan, pide a tu proveedor que finalice el actual.",
-      "managedLineTakenAzure": "Ya tienes o pediste un plan de servicios administrados de Microsoft Azure. Solo se permite un plan por línea de servicio: para cambiar de plan, pide a tu proveedor que finalice el actual."
+      "managedLineTakenAzure": "Ya tienes o pediste un plan de servicios administrados de Microsoft Azure. Solo se permite un plan por línea de servicio: para cambiar de plan, pide a tu proveedor que finalice el actual.",
+      "managedPriceChanged": "El porcentaje de un plan de servicios administrados de tu carrito cambió desde que lo agregaste. Actualizamos el carrito con el porcentaje vigente: revísalo y vuelve a enviar el pedido para confirmarlo."
     }
   },
   "quantity": {
@@ -146,7 +147,6 @@
     "home": "Inicio",
     "marketplace": "Marketplace",
     "solutions": "Soluciones",
-    "learning": "Capacitación",
     "subscriptions": "Mis suscripciones",
     "orders": "Pedidos",
     "billing": "Facturación",
@@ -170,6 +170,7 @@
     "changesDescription": "Cambios de suscripciones de los clientes",
     "support": "Soporte",
     "supportDescription": "Casos que el chat no resolvió",
+    "learning": "Capacitación",
     "supportDashboard": "Seguimiento de soporte",
     "supportDashboardDescription": "Casos abiertos, clientes y planes administrados",
     "myCases": "Mis casos",
@@ -1675,6 +1676,45 @@
     "howFrequency": "Frecuencia de cobro: mensual, en tu mismo estado de cuenta.",
     "howOnePerLine": "Puedes tener un solo plan de servicios administrados de {line}; el de la otra línea de servicio es independiente.",
     "calculated": "El monto se calcula en tu estado de cuenta mensual."
+  },
+  "managedPlans": {
+    "title": "Planes de servicios administrados de {name}",
+    "lead": "Un plan por línea de servicio. Se cobra el porcentaje fijado al comprarlo, no el del catálogo. Al finalizar un plan, la línea queda libre para que el cliente pida otro.",
+    "none": "Este cliente no tiene planes de servicios administrados.",
+    "colLine": "Línea",
+    "colPlan": "Plan",
+    "colPercent": "Porcentaje",
+    "colState": "Estado",
+    "colPeriod": "Vigencia",
+    "colActions": "Acciones",
+    "backfill": "Comprado antes del cambio: sin cobro hasta que lo confirmes",
+    "percentOf": "{percent}% de {line}",
+    "period": "{from} – {to}",
+    "open": "sin fecha de fin",
+    "state": {
+      "Requested": "Pedido en curso",
+      "PendingConfirmation": "Pendiente de confirmar",
+      "Active": "Activo",
+      "Ending": "Finaliza pronto",
+      "Ended": "Finalizado"
+    },
+    "end": "Finalizar",
+    "confirm": "Confirmar",
+    "endTitle": "¿Finalizar el plan {plan}?",
+    "endConfirm": "Finalizar plan",
+    "endMonthText": "El plan se sigue cobrando hasta el {date} (fin del mes en curso) y no aparece en los estados de cuenta siguientes.",
+    "endChosenText": "Elige la fecha de fin: el plan se cobra en los periodos hasta esa fecha, inclusive.",
+    "endPendingText": "Este plan nunca se cobró: termina hoy, sin cargos.",
+    "nextPlanNextPeriod": "La línea queda libre ya: si el cliente pide otro plan, se cobra desde el periodo siguiente.",
+    "nextPlanSamePeriod": "La línea queda libre ya: si el cliente pide otro plan, reemplaza a este desde su entrega.",
+    "endsOn": "Fecha de fin",
+    "reason": "Motivo (opcional)",
+    "confirmTitle": "¿Confirmar el plan {plan}?",
+    "confirmConfirm": "Confirmar plan",
+    "confirmText": "Desde el mes en curso se cobrará el {percent}% de {line} en cada estado de cuenta. Los periodos anteriores no se cobran.",
+    "endedOn": "Plan finalizado: se cobra hasta el {date}.",
+    "endedNow": "Plan finalizado sin cargos.",
+    "confirmed": "Plan confirmado: se cobra desde el mes en curso."
   },
   "learning": {
     "title": "{brand} Learning",

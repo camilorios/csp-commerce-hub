@@ -68,7 +68,8 @@
       "refreshTooSoon": "Your subscriptions were refreshed moments ago. Wait a couple of minutes to refresh again.",
       "refreshUnavailable": "Refreshing from Microsoft is not available for your organization right now.",
       "managedLineTakenMicrosoft365": "You already have or requested a Microsoft 365 managed-services plan. Only one plan per service line is allowed: to change plan, ask your provider to end the current one.",
-      "managedLineTakenAzure": "You already have or requested a Microsoft Azure managed-services plan. Only one plan per service line is allowed: to change plan, ask your provider to end the current one."
+      "managedLineTakenAzure": "You already have or requested a Microsoft Azure managed-services plan. Only one plan per service line is allowed: to change plan, ask your provider to end the current one.",
+      "managedPriceChanged": "The percentage of a managed-services plan in your cart changed since you added it. We updated the cart with the current percentage: review it and submit the order again to confirm it."
     }
   },
   "quantity": {
@@ -146,7 +147,6 @@
     "home": "Home",
     "marketplace": "Marketplace",
     "solutions": "Solutions",
-    "learning": "Training",
     "subscriptions": "My subscriptions",
     "orders": "Orders",
     "billing": "Billing",
@@ -170,6 +170,7 @@
     "changesDescription": "Customers' subscription changes",
     "support": "Support",
     "supportDescription": "Cases the chat could not solve",
+    "learning": "Training",
     "supportDashboard": "Support follow-up",
     "supportDashboardDescription": "Open cases, customers and managed plans",
     "myCases": "My cases",
@@ -1675,6 +1676,45 @@
     "howFrequency": "Billing frequency: monthly, on your same statement of account.",
     "howOnePerLine": "You can have a single {line} managed-services plan; the plan of the other service line is independent.",
     "calculated": "The amount is calculated on your monthly statement of account."
+  },
+  "managedPlans": {
+    "title": "Managed-services plans of {name}",
+    "lead": "One plan per service line. It is charged at the percentage fixed when bought, not the catalog's. Ending a plan frees the line so the customer can order another.",
+    "none": "This customer has no managed-services plans.",
+    "colLine": "Line",
+    "colPlan": "Plan",
+    "colPercent": "Percentage",
+    "colState": "Status",
+    "colPeriod": "In force",
+    "colActions": "Actions",
+    "backfill": "Bought before the change: not charged until you confirm it",
+    "percentOf": "{percent}% of {line}",
+    "period": "{from} – {to}",
+    "open": "no end date",
+    "state": {
+      "Requested": "Order in progress",
+      "PendingConfirmation": "Pending confirmation",
+      "Active": "Active",
+      "Ending": "Ending soon",
+      "Ended": "Ended"
+    },
+    "end": "End",
+    "confirm": "Confirm",
+    "endTitle": "End the {plan} plan?",
+    "endConfirm": "End plan",
+    "endMonthText": "The plan is still charged until {date} (end of the current month) and does not appear in later statements.",
+    "endChosenText": "Choose the end date: the plan is charged in the periods up to that date, inclusive.",
+    "endPendingText": "This plan was never charged: it ends today, with no charges.",
+    "nextPlanNextPeriod": "The line is free at once: if the customer orders another plan, it is charged from the next period.",
+    "nextPlanSamePeriod": "The line is free at once: if the customer orders another plan, it replaces this one from its delivery.",
+    "endsOn": "End date",
+    "reason": "Reason (optional)",
+    "confirmTitle": "Confirm the {plan} plan?",
+    "confirmConfirm": "Confirm plan",
+    "confirmText": "From the current month, {percent}% of {line} will be charged in each statement. Earlier periods are not charged.",
+    "endedOn": "Plan ended: charged until {date}.",
+    "endedNow": "Plan ended with no charges.",
+    "confirmed": "Plan confirmed: charged from the current month."
   },
   "learning": {
     "title": "{brand} Learning",

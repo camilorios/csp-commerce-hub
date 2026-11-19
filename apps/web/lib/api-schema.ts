@@ -2580,6 +2580,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/managed-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManagedPlanEnrollmentListDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/managed-plans/{enrollmentId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                    enrollmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EndManagedPlanRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManagedPlanEnrollmentDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/managed-plans/{enrollmentId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                    enrollmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConfirmManagedPlanRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManagedPlanEnrollmentDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/orders/{orderId}/provision": {
         parameters: {
             query?: never;
@@ -4163,6 +4284,10 @@ export interface components {
             /** Format: double */
             subtotal: number;
         };
+        ConfirmManagedPlanRequest: {
+            /** Format: uuid */
+            concurrencyStamp: string;
+        };
         CreateAccessRequest: {
             companyName: null | string;
             message: null | string;
@@ -4272,6 +4397,13 @@ export interface components {
             role: components["schemas"]["OrganizationRole"];
             /** Format: uuid */
             organizationId?: null | string;
+        };
+        EndManagedPlanRequest: {
+            /** Format: uuid */
+            concurrencyStamp: string;
+            /** Format: date */
+            endsOn?: null | string;
+            reason?: null | string;
         };
         ErpStatementExport: {
             statementNumber: string;
@@ -4437,6 +4569,61 @@ export interface components {
             /** Format: date-time */
             lastModified: null | string;
         };
+        /** @enum {unknown} */
+        ManagedLegacyPurchases: "PendingConfirmation" | "ChargeFrozenPercent";
+        /** @enum {unknown} */
+        ManagedNewPlanStart: "NextPeriod" | "SamePeriod";
+        /** @enum {unknown} */
+        ManagedPlanEndMode: "EndOfCurrentMonth" | "ChosenDate";
+        ManagedPlanEnrollmentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            serviceLine: components["schemas"]["ManagedServiceLine"];
+            /** Format: uuid */
+            catalogItemId: string;
+            planName: string;
+            sku: null | string;
+            /** Format: double */
+            percentOfStatement: number;
+            percentBase: components["schemas"]["ManagedServiceLine"];
+            status: components["schemas"]["ManagedPlanEnrollmentStatus"];
+            origin: components["schemas"]["ManagedPlanEnrollmentOrigin"];
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: null | string;
+            /** Format: uuid */
+            sourceOrderId: null | string;
+            /** Format: uuid */
+            sourceOrderLineId: null | string;
+            /** Format: date-time */
+            confirmedAt: null | string;
+            /** Format: uuid */
+            confirmedBy: null | string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: uuid */
+            endedBy: null | string;
+            endReason: null | string;
+            /** Format: uuid */
+            concurrencyStamp: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ManagedPlanEnrollmentListDto: {
+            items: components["schemas"]["ManagedPlanEnrollmentDto"][];
+            endMode: components["schemas"]["ManagedPlanEndMode"];
+            legacyPurchases: components["schemas"]["ManagedLegacyPurchases"];
+            newPlanStart: components["schemas"]["ManagedNewPlanStart"];
+            /** Format: date-time */
+            endOfCurrentMonth: string;
+        };
+        /** @enum {unknown} */
+        ManagedPlanEnrollmentOrigin: "Purchase" | "Backfill";
+        /** @enum {unknown} */
+        ManagedPlanEnrollmentStatus: "Requested" | "PendingConfirmation" | "Active" | "Ended";
         /** @enum {unknown} */
         ManagedPlanTier: "Business" | "Enterprise" | "VIP";
         /** @enum {unknown} */

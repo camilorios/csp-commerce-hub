@@ -94,6 +94,7 @@ public sealed class PlanActivitiesTests : IDisposable
             line.SnapshotItem(item);
             var order = new Order { OrganizationId = org.Id, Number = $"ORD-{Guid.NewGuid():N}"[..20], Status = OrderStatus.Provisioned, Lines = [line] };
             db.Orders.Add(order);
+            db.AddActiveEnrollment(org.Id, order, line, DateTimeOffset.UtcNow.AddDays(-3));
             db.ProvisioningOperations.Add(new ProvisioningOperation
             {
                 OrderId = order.Id,

@@ -97,6 +97,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("PartnerCenter:OnlineSync:CustomersIntervalHours", "0");
         builder.UseSetting("PartnerCenter:OnlineSync:ProductsIntervalHours", "0");
         builder.UseSetting("PartnerCenter:OnlineSync:PendingReconcilerEnabled", "false");
+        // HOME-01: never read Microsoft's public status feeds from tests.
+        builder.UseSetting("ServiceStatus:Enabled", "false");
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);

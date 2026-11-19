@@ -492,6 +492,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerHomeDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServiceStatusSnapshotDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plan-activities": {
         parameters: {
             query?: never;
@@ -3939,6 +4011,12 @@ export interface components {
             orderId: null | string;
             orderNumber: null | string;
         };
+        CustomerHomeDto: {
+            plans: components["schemas"]["HomePlanDto"][];
+            licenses: components["schemas"]["HomeLicensesDto"];
+            cases: components["schemas"]["HomeCasesDto"];
+            serviceStatus: components["schemas"]["ServiceStatusSnapshotDto"];
+        };
         CustomerPlanDto: {
             lines: components["schemas"]["CustomerPlanLineDto"][];
         };
@@ -4040,6 +4118,42 @@ export interface components {
             /** Format: date */
             effectiveDate: string;
             source: string;
+        };
+        HomeCaseDto: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            subject: string;
+            status: components["schemas"]["SupportCaseStatus"];
+            severity: components["schemas"]["SupportSeverity"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        HomeCasesDto: {
+            /** Format: int32 */
+            open: number;
+            recent: components["schemas"]["HomeCaseDto"][];
+        };
+        HomeLicenseDto: {
+            name: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        HomeLicensesDto: {
+            /** Format: int32 */
+            totalLicenses: number;
+            /** Format: int32 */
+            activeSubscriptions: number;
+            hasAzure: boolean;
+            top: components["schemas"]["HomeLicenseDto"][];
+        };
+        HomePlanDto: {
+            serviceLine: components["schemas"]["ManagedServiceLine"];
+            planName: null | string;
+            /** Format: double */
+            percentOfStatement: null | number;
+            /** Format: date-time */
+            since: null | string;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -4488,6 +4602,33 @@ export interface components {
         SendSupportMessageRequest: {
             text: null | string;
             technology?: null | components["schemas"]["ManagedServiceLine"];
+        };
+        ServiceEventDto: {
+            source: string;
+            title: string;
+            description: string;
+            status: string;
+            /** Format: date-time */
+            publishedAt: null | string;
+            link: string;
+            severe: boolean;
+        };
+        /** @enum {unknown} */
+        ServiceHealth: "Operational" | "Degraded" | "Outage" | "Unknown";
+        ServiceStatusDto: {
+            key: string;
+            name: string;
+            health: components["schemas"]["ServiceHealth"];
+            /** Format: date-time */
+            updatedAt: null | string;
+            link: string;
+            stale: boolean;
+        };
+        ServiceStatusSnapshotDto: {
+            /** Format: date-time */
+            checkedAt: null | string;
+            services: components["schemas"]["ServiceStatusDto"][];
+            events: components["schemas"]["ServiceEventDto"][];
         };
         SetCustomerPriceRequest: {
             /** Format: double */

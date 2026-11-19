@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { AccessRequestPanel } from "../../components/AccessRequestPanel";
+import { HomeServicePanel } from "../../components/home/HomeServicePanel";
 import { usePortalConfig } from "../../components/Providers";
 import { StatusBadge } from "../../components/StatusBadge";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -105,6 +106,8 @@ function Dashboard() {
           </div>
         )}
       </section>
+
+      {organizationId && <HomeServicePanel api={api} organizationId={organizationId} />}
 
       {isAdmin && (
         <section className="dash-section" aria-labelledby="dash-approvals">

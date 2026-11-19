@@ -113,6 +113,10 @@ export type SupportChat = S["SupportChatDto"];
 export type SupportMessage = S["SupportMessageDto"];
 export type SupportMessageRole = S["SupportMessageRole"];
 export type SupportCase = S["SupportCaseDto"];
+/** HOME-01: the customer's «Inicio» (plans, licenses, active cases, Microsoft service status). */
+export type CustomerHome = S["CustomerHomeDto"];
+export type ServiceStatusSnapshot = S["ServiceStatusSnapshotDto"];
+export type ServiceHealth = S["ServiceHealth"];
 export type SupportCaseDetail = S["SupportCaseDetailDto"];
 export type SupportCaseStatus = S["SupportCaseStatus"];
 export type SupportLevel = S["SupportLevel"];

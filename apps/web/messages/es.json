@@ -1673,6 +1673,37 @@
     "howOnePerLine": "Puedes tener un solo plan de servicios administrados de {line}; el de la otra línea de servicio es independiente.",
     "calculated": "El monto se calcula en tu estado de cuenta mensual."
   },
+  "home": {
+    "title": "Tu servicio con nosotros",
+    "planTitle": "Plan de servicios administrados",
+    "plan": "Plan {plan}",
+    "noPlan": "Sin plan",
+    "seePlans": "Ver planes de servicios administrados",
+    "licensesTitle": "Licencias",
+    "licenses": "{count, plural, one {# licencia} other {# licencias}}",
+    "subscriptions": "en {count, plural, one {# suscripción activa} other {# suscripciones activas}}",
+    "azure": "Incluye un plan de Azure (consumo).",
+    "seeSubscriptions": "Ver mis suscripciones",
+    "casesTitle": "Casos de soporte activos",
+    "noCases": "No tienes casos abiertos.",
+    "openCases": "{count, plural, one {# caso abierto} other {# casos abiertos}}",
+    "severity": {
+      "Low": "Baja",
+      "Medium": "Media",
+      "High": "Alta",
+      "Critical": "Crítica"
+    },
+    "statusTitle": "Estado de los servicios Microsoft",
+    "health": {
+      "Operational": "Operativo",
+      "Degraded": "Degradado",
+      "Outage": "Interrupción",
+      "Unknown": "Sin datos"
+    },
+    "stale": "datos desactualizados",
+    "checkedAt": "Consultado el {date} en las páginas públicas de Microsoft.",
+    "notChecked": "Aún no se ha consultado el estado público de Microsoft."
+  },
   "myCases": {
     "title": "Mis casos",
     "lead": "Sigue el estado de tus solicitudes de soporte. Para escribir sobre un caso o pedir algo nuevo usa el chat de soporte.",

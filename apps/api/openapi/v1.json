@@ -515,6 +515,55 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationId}/home": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerHomeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/service-status": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceStatusSnapshotDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plan-activities": {
       "get": {
         "tags": [
@@ -4763,6 +4812,32 @@
           }
         }
       },
+      "CustomerHomeDto": {
+        "required": [
+          "plans",
+          "licenses",
+          "cases",
+          "serviceStatus"
+        ],
+        "type": "object",
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePlanDto"
+            }
+          },
+          "licenses": {
+            "$ref": "#/components/schemas/HomeLicensesDto"
+          },
+          "cases": {
+            "$ref": "#/components/schemas/HomeCasesDto"
+          },
+          "serviceStatus": {
+            "$ref": "#/components/schemas/ServiceStatusSnapshotDto"
+          }
+        }
+      },
       "CustomerPlanDto": {
         "required": [
           "lines"
@@ -5153,6 +5228,136 @@
           },
           "source": {
             "type": "string"
+          }
+        }
+      },
+      "HomeCaseDto": {
+        "required": [
+          "id",
+          "number",
+          "subject",
+          "status",
+          "severity",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupportCaseStatus"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/SupportSeverity"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HomeCasesDto": {
+        "required": [
+          "open",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeCaseDto"
+            }
+          }
+        }
+      },
+      "HomeLicenseDto": {
+        "required": [
+          "name",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "HomeLicensesDto": {
+        "required": [
+          "totalLicenses",
+          "activeSubscriptions",
+          "hasAzure",
+          "top"
+        ],
+        "type": "object",
+        "properties": {
+          "totalLicenses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeSubscriptions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasAzure": {
+            "type": "boolean"
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeLicenseDto"
+            }
+          }
+        }
+      },
+      "HomePlanDto": {
+        "required": [
+          "serviceLine",
+          "planName",
+          "percentOfStatement",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "serviceLine": {
+            "$ref": "#/components/schemas/ManagedServiceLine"
+          },
+          "planName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "percentOfStatement": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -6844,6 +7049,117 @@
                 "$ref": "#/components/schemas/ManagedServiceLine"
               }
             ]
+          }
+        }
+      },
+      "ServiceEventDto": {
+        "required": [
+          "source",
+          "title",
+          "description",
+          "status",
+          "publishedAt",
+          "link",
+          "severe"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "link": {
+            "type": "string"
+          },
+          "severe": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ServiceHealth": {
+        "enum": [
+          "Operational",
+          "Degraded",
+          "Outage",
+          "Unknown"
+        ]
+      },
+      "ServiceStatusDto": {
+        "required": [
+          "key",
+          "name",
+          "health",
+          "updatedAt",
+          "link",
+          "stale"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ServiceHealth"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "link": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ServiceStatusSnapshotDto": {
+        "required": [
+          "checkedAt",
+          "services",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceStatusDto"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceEventDto"
+            }
           }
         }
       },
@@ -8958,13 +9274,13 @@
       "name": "Billing"
     },
     {
+      "name": "Organizations"
+    },
+    {
       "name": "Support"
     },
     {
       "name": "Identity"
-    },
-    {
-      "name": "Organizations"
     },
     {
       "name": "Subscription change log"

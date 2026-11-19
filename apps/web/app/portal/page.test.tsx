@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customerAdmin, customerUser, order, USER } from "../../test/fixtures";
 import type { CatalogItem, Me, Subscription } from "../../lib/types";
 
-const api = { orders: vi.fn(), customerStatements: vi.fn() };
+const api = { orders: vi.fn(), customerStatements: vi.fn(), customerHome: vi.fn() };
 const session: { me: Me } = { me: customerAdmin };
 let subscriptions: Subscription[] | null = [];
 let catalog: CatalogItem[] | null = [];
@@ -41,6 +41,12 @@ describe("customer home (UX-10)", () => {
       order({ id: "o2", number: "ORD-2", status: "Provisioned", submittedAt: "2026-10-01T00:00:00Z" }),
     ]);
     api.customerStatements.mockResolvedValue([]);
+    api.customerHome.mockResolvedValue({
+      plans: [{ serviceLine: "Microsoft365", planName: "Enterprise", percentOfStatement: 15, since: null }, { serviceLine: "Azure", planName: null, percentOfStatement: null, since: null }],
+      licenses: { totalLicenses: 12, activeSubscriptions: 1, hasAzure: false, top: [{ name: "Microsoft 365 E3", quantity: 12 }] },
+      cases: { open: 0, recent: [] },
+      serviceStatus: { checkedAt: null, services: [], events: [] },
+    });
   });
 
   it("sends «¿Qué licencia necesito?» and «Comprar» to the Marketplace (SUPPORT-03)", async () => {

@@ -1673,6 +1673,37 @@
     "howOnePerLine": "You can have a single {line} managed-services plan; the plan of the other service line is independent.",
     "calculated": "The amount is calculated on your monthly statement of account."
   },
+  "home": {
+    "title": "Your service with us",
+    "planTitle": "Managed-services plan",
+    "plan": "{plan} plan",
+    "noPlan": "No plan",
+    "seePlans": "See managed-services plans",
+    "licensesTitle": "Licenses",
+    "licenses": "{count, plural, one {# license} other {# licenses}}",
+    "subscriptions": "in {count, plural, one {# active subscription} other {# active subscriptions}}",
+    "azure": "Includes an Azure plan (consumption).",
+    "seeSubscriptions": "See my subscriptions",
+    "casesTitle": "Active support cases",
+    "noCases": "You have no open cases.",
+    "openCases": "{count, plural, one {# open case} other {# open cases}}",
+    "severity": {
+      "Low": "Low",
+      "Medium": "Medium",
+      "High": "High",
+      "Critical": "Critical"
+    },
+    "statusTitle": "Microsoft service status",
+    "health": {
+      "Operational": "Operational",
+      "Degraded": "Degraded",
+      "Outage": "Outage",
+      "Unknown": "No data"
+    },
+    "stale": "stale data",
+    "checkedAt": "Checked on {date} on Microsoft's public pages.",
+    "notChecked": "Microsoft's public status has not been checked yet."
+  },
   "myCases": {
     "title": "My cases",
     "lead": "Follow the state of your support requests. To write about a case or ask for something new, use the support chat.",

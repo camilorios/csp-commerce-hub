@@ -48,6 +48,7 @@ builder.Services.AddProvisioning();
 builder.Services.AddBilling();
 builder.Services.AddNotifications();
 builder.Services.AddSupport();
+builder.Services.AddCustomerHome();
 // Closes out work interrupted by a restart before any new work is accepted.
 builder.Services.AddSingleton<AppInstance>();
 builder.Services.AddHostedService<InstanceHeartbeatService>();
@@ -140,6 +141,7 @@ app.MapSubscriptionChangeEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();
 app.MapSupportEndpoints();
+app.MapCustomerHomeEndpoints();
 app.MapPlanActivityEndpoints();
 app.MapMeEndpoints();
 if (AuthModes.Resolve(app.Configuration, app.Environment) == AuthModes.Dev)

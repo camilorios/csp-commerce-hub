@@ -129,6 +129,19 @@ El cliente puede escribir desde varias pestañas mientras el modelo responde (ha
 
 Estados: `New` → `InProgress` ⇄ `WaitingCustomer` → `Resolved` → `Closed`. Si el cliente escribe en un caso resuelto, se reabre. Cuando el cliente inicia una conversación nueva con un caso abierto, el caso queda resuelto con un aviso para los agentes.
 
+## Seguimiento de soporte (ADMIN-SUP-01)
+
+Tablero de solo lectura en la consola (`/portal/admin/support/dashboard`, «Seguimiento de soporte»), inspirado en `Admin.cs` de portal-soporte. Solo personal del partner (`PartnerStaff`; en el menú, administradores y operadores).
+
+- **Indicadores**: casos abiertos (nuevos, en atención y esperando al cliente), urgentes abiertos (alta y crítica), cerrados (resueltos y cerrados, histórico), clientes con y sin plan de servicios administrados activo.
+- **Abiertos por urgencia** (con la fecha del más antiguo) y **por antigüedad** (< 1 día, 1–3, 3–7, 7–30, > 30 días).
+- **Clientes**: plan administrado activo (de `ManagedServicePlans.ActiveByOrganizationAsync`, la misma regla que el estado de cuenta), casos abiertos, urgentes, cerrados y el abierto más antiguo; filtro con plan / sin plan / con casos abiertos y búsqueda por nombre o tenant.
+- **Casos abiertos**: los más urgentes y antiguos primero (máx. 500), con enlace al caso en «Soporte».
+- **GDAP**: la columna sale de `ISupportDashboardGdapSource`. `AddGdap` (GDAP-01) registra `GdapDashboardSource`, que lee el espejo `gdap_relationships` de la última lectura correcta: con `Gdap:Enabled=false` responde «no disponible» y la columna no se muestra; sin una lectura reciente correcta cada cliente queda «Sin verificar»; un cliente sin relación queda «Sin relación».
+- **Exportar CSV**: clientes o casos abiertos (UTF-8 con BOM, fechas UTC, protegido contra inyección de fórmulas).
+- **Auditoría de lectura**: cada consulta y exportación deja una línea de log estructurada con la vista, el `oid` del usuario y el `correlationId` (como `Auditar` en portal-soporte), sin datos de clientes. El repo no guarda lecturas en `audit_entries` (solo escrituras).
+- **API**: `GET /api/v1/support/dashboard` y `GET /api/v1/support/dashboard/export?view=customers|cases`.
+
 ## Conector ITSM (L2 y L3)
 
 Al escalar, la API crea el ticket y guarda en el caso el sistema, el identificador y el enlace. Si la herramienta rechaza o no responde, el caso **no cambia** y el agente ve el error (HTTP 502) para reintentar. Sin conector configurado, el nivel queda registrado en el caso y el seguimiento es manual.

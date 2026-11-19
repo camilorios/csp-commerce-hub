@@ -87,20 +87,28 @@ public static class ManagedServicePlans
     /// Plans of the organization delivered on or before <paramref name="asOf"/>, one per service line (the most recent
     /// when legacy data holds more than one).
     /// </summary>
-    public static async Task<List<ActiveManagedPlan>> ActiveAsync(AppDbContext db, Guid organizationId, DateTimeOffset asOf, CancellationToken ct)
+    public static async Task<List<ActiveManagedPlan>> ActiveAsync(AppDbContext db, Guid organizationId, DateTimeOffset asOf, CancellationToken ct) =>
+        (await ActiveByOrganizationAsync(db, organizationId, asOf, ct)).GetValueOrDefault(organizationId) ?? [];
+
+    /// <summary>
+    /// ADMIN-SUP-01: <see cref="ActiveAsync"/> for every organization the caller sees (or only <paramref name="organizationId"/>),
+    /// in one query.
+    /// </summary>
+    public static async Task<Dictionary<Guid, List<ActiveManagedPlan>>> ActiveByOrganizationAsync(
+        AppDbContext db, Guid? organizationId, DateTimeOffset asOf, CancellationToken ct)
     {
         var delivered = await (
             from op in db.ProvisioningOperations.AsNoTracking()
-            where op.OrganizationId == organizationId && op.Mode == ProvisioningMode.Live && op.Status == ProvisioningStatus.Succeeded &&
-                  op.Kind == OrderLineKind.NewSubscription
+            where (organizationId == null || op.OrganizationId == organizationId) && op.Mode == ProvisioningMode.Live &&
+                  op.Status == ProvisioningStatus.Succeeded && op.Kind == OrderLineKind.NewSubscription
             join line in db.OrderLines.AsNoTracking() on op.OrderLineId equals line.Id
-            select new { op.CompletedAt, op.CreatedAt, Line = line }).ToListAsync(ct);
+            select new { op.OrganizationId, op.CompletedAt, op.CreatedAt, Line = line }).ToListAsync(ct);
         // The line's snapshot is the contract; the catalog item fills in lines bought before MANAGED-01. A soft-deleted item is
         // not loaded, so only lines with their own snapshot keep counting then.
         var itemIds = delivered.Select(d => d.Line.CatalogItemId).Distinct().ToList();
         var items = await db.CatalogItems.AsNoTracking().Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
         var rows = delivered
-            .Select(d => new { d.CompletedAt, d.CreatedAt, d.Line, Item = items.GetValueOrDefault(d.Line.CatalogItemId) })
+            .Select(d => new { d.OrganizationId, d.CompletedAt, d.CreatedAt, d.Line, Item = items.GetValueOrDefault(d.Line.CatalogItemId) })
             .Where(r => r.Line.ServiceLine is not null || r.Item?.Kind == CatalogItemKind.ManagedService)
             .ToList();
 
@@ -112,14 +120,18 @@ public static class ManagedServicePlans
                 var percentBase = r.Line.PercentBase ?? r.Item?.EffectivePercentBase;
                 var since = r.CompletedAt ?? r.CreatedAt;
                 return serviceLine is { } sl && percent is { } p && percentBase is { } b && since <= asOf
-                    ? new ActiveManagedPlan(r.Line.CatalogItemId, r.Line.Id, r.Line.ItemName ?? r.Item?.Name ?? "", sl, p, b, since)
-                    : null;
+                    ? (r.OrganizationId, Plan: new ActiveManagedPlan(r.Line.CatalogItemId, r.Line.Id, r.Line.ItemName ?? r.Item?.Name ?? "", sl, p, b, since))
+                    : ((Guid OrganizationId, ActiveManagedPlan Plan)?)null;
             })
-            .OfType<ActiveManagedPlan>()
-            .GroupBy(p => p.ServiceLine)
-            .Select(g => g.OrderByDescending(p => p.Since).First())
-            .OrderBy(p => p.ServiceLine)
-            .ToList();
+            .OfType<(Guid OrganizationId, ActiveManagedPlan Plan)>()
+            .GroupBy(x => x.OrganizationId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => x.Plan)
+                    .GroupBy(p => p.ServiceLine)
+                    .Select(l => l.OrderByDescending(p => p.Since).First())
+                    .OrderBy(p => p.ServiceLine)
+                    .ToList());
     }
 
     private static readonly OrderStatus[] OpenStatuses =

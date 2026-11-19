@@ -85,6 +85,10 @@ export type ChangeActorRole = S["ChangeActorRole"];
 
 export type OrganizationSummary = S["OrganizationDto"];
 
+/** ADMIN-SUP-01: follow-up board of the support desk. */
+export type SupportDashboard = S["SupportDashboardDto"];
+export type SupportDashboardCustomer = S["SupportDashboardCustomerDto"];
+
 /** GDAP-01: the customer's delegated admin relationship with the partner. */
 export type GdapState = S["GdapState"];
 export type GdapStatus = S["GdapStatusDto"];

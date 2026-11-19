@@ -143,6 +143,7 @@ app.MapSubscriptionChangeEndpoints();
 app.MapProvisioningEndpoints();
 app.MapBillingEndpoints();
 app.MapSupportEndpoints();
+app.MapSupportDashboardEndpoints();
 app.MapGdapEndpoints();
 app.MapCustomerHomeEndpoints();
 app.MapPlanActivityEndpoints();

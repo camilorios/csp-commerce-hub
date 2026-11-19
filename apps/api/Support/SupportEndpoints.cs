@@ -5,6 +5,7 @@ using CspCommerce.Api.Notifications;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace CspCommerce.Api.Support;
@@ -94,6 +95,8 @@ public static class SupportEndpoints
 
     public static IServiceCollection AddSupport(this IServiceCollection services)
     {
+        // ADMIN-SUP-01: GDAP column of the follow-up board; GDAP-01 replaces this source when it is deployed.
+        services.TryAddSingleton<ISupportDashboardGdapSource, NoGdapSource>();
         services.AddOptions<SupportOptions>().BindConfiguration(SupportOptions.Section)
             .Validate(o => !o.Itsm.Enabled || o.Itsm.IsConfigured, "Support:Itsm:Url must be an https URL when the ITSM connector is enabled.")
             .Validate(o => !o.Itsm.Enabled || o.Itsm.Provider != ItsmProvider.ServiceNow || !string.IsNullOrWhiteSpace(o.Itsm.Username),

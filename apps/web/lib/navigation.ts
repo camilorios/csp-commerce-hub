@@ -45,6 +45,7 @@ export function partnerNavigation(me: Me): NavItem[] {
     items.push(
       { href: "/portal/admin/approvals", label: "approvals", description: "approvalsDescription" },
       { href: "/portal/admin/support", label: "support", description: "supportDescription" },
+      { href: "/portal/admin/support/dashboard", label: "supportDashboard", description: "supportDashboardDescription" },
       { href: "/portal/admin/quotes", label: "quotes", description: "quotesDescription" },
       { href: "/portal/admin/organizations", label: "organizations", description: "organizationsDescription" },
       { href: "/portal/admin/catalog", label: "catalog", description: "catalogDescription" },

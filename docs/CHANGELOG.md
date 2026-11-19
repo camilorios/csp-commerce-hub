@@ -5,6 +5,13 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 ## Sin publicar
 
 ### Agregado
+- **ADMIN-SUP-01 — Tablero de seguimiento de soporte en la consola**: detalle en [`docs/integrations/SUPPORT.md`](integrations/SUPPORT.md#seguimiento-de-soporte-admin-sup-01).
+  - **Consola** «Seguimiento de soporte» (`/portal/admin/support/dashboard`): casos abiertos por urgencia y antigüedad, urgentes, cerrados, clientes con y sin plan de servicios administrados, conteos por cliente con filtro y búsqueda, y lista de casos abiertos con enlace al caso. Textos en español e inglés.
+  - **GDAP**: columna con el estado GDAP de cada cliente leído del espejo de GDAP-01 (`GdapDashboardSource`, registrada por `AddGdap`); oculta mientras `Gdap:Enabled` está apagado y «Sin verificar» si no hay una lectura reciente correcta.
+  - **Exportar CSV** de clientes o de casos abiertos (BOM, UTC, sin inyección de fórmulas).
+  - **Acceso** solo para el personal del partner; cada lectura queda en el log con el usuario y el `correlationId`.
+  - **API**: `GET /api/v1/support/dashboard` y `/export?view=customers|cases`; `ManagedServicePlans.ActiveByOrganizationAsync` (planes activos de todas las organizaciones en una consulta; `ActiveAsync` la usa). OpenAPI y tipos regenerados. Sin migración.
+  - Pruebas: .NET `SupportDashboardTests` (5) y `GdapSyncTests.SupportDashboard_ShowsGdapColumn_FromTheMirror`; Vitest `app/portal/admin/support/dashboard/page.test.tsx` (4) y navegación.
 - **GDAP-01 — Estado de la relación de administración delegada (GDAP) por cliente**: detalle en [`docs/integrations/GDAP.md`](integrations/GDAP.md).
   - **Lectura de Microsoft Graph** (`tenantRelationships/delegatedAdminRelationships`, solo lectura) con la credencial y el `GraphAuthHandler` de facturación, al terminar cada sincronización de Clientes (diaria o manual); un fallo de Graph no hace fallar la sincronización. Paginación solo en el host de Graph, control de coherencia (respuesta vacía = no confiable) y error saneado (código HTTP y de Graph, sin el mensaje).
   - **Tablas** `gdap_relationships` (RLS y filtro por organización; refrescar solo la última lectura no se audita) y `gdap_reads`; migración `Gdap01`.

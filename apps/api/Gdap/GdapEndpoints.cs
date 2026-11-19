@@ -2,6 +2,7 @@ using CspCommerce.Api.Billing;
 using CspCommerce.Api.Domain;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Security;
+using CspCommerce.Api.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -46,6 +47,8 @@ public static class GdapEndpoints
         services.AddSingleton<IGdapGraphClient, GdapGraphClient>();
         services.AddSingleton<GdapStatusReader>();
         services.AddSingleton<GdapSyncService>();
+        // ADMIN-SUP-01: the support dashboard's GDAP column reads this mirror (replaces the default NoGdapSource).
+        services.Replace(ServiceDescriptor.Singleton<ISupportDashboardGdapSource, GdapDashboardSource>());
         return services;
     }
 

@@ -3699,6 +3699,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tablero de seguimiento: casos abiertos por urgencia y antigüedad, conteos por cliente, plan administrado y GDAP. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SupportDashboardDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/dashboard/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta el tablero en CSV: view=customers (clientes) o view=cases (casos abiertos). */
+        get: {
+            parameters: {
+                query?: {
+                    view?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access-requests": {
         parameters: {
             query?: never;
@@ -3856,6 +3930,15 @@ export interface components {
             description: null | string;
             /** Format: double */
             amountUsd: number;
+        };
+        AgeBucketDto: {
+            label: string;
+            /** Format: int32 */
+            minDays: number;
+            /** Format: int32 */
+            maxDays: null | number;
+            /** Format: int32 */
+            count: number;
         };
         ApplyCostsResultDto: {
             /** Format: int32 */
@@ -4742,6 +4825,13 @@ export interface components {
             allowBelowCost: boolean;
             justification?: null | string;
         };
+        SeverityCountDto: {
+            severity: components["schemas"]["SupportSeverity"];
+            /** Format: int32 */
+            count: number;
+            /** Format: date-time */
+            oldestOpenedAt: null | string;
+        };
         StatementActionRequest: {
             /** Format: uuid */
             concurrencyStamp: string;
@@ -5021,6 +5111,61 @@ export interface components {
         };
         /** @enum {unknown} */
         SupportConversationStatus: "Open" | "Escalated" | "Closed" | null;
+        SupportDashboardCaseDto: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            subject: string;
+            /** Format: uuid */
+            organizationId: string;
+            organizationName: string;
+            hasManagedPlan: boolean;
+            severity: components["schemas"]["SupportSeverity"];
+            status: components["schemas"]["SupportCaseStatus"];
+            level: components["schemas"]["SupportLevel"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            ageDays: number;
+            assignedToName: null | string;
+        };
+        SupportDashboardCustomerDto: {
+            /** Format: uuid */
+            organizationId: string;
+            name: string;
+            /** Format: uuid */
+            tenantId: null | string;
+            hasManagedPlan: boolean;
+            managedPlans: string[];
+            /** Format: int32 */
+            openCases: number;
+            /** Format: int32 */
+            urgentOpenCases: number;
+            /** Format: int32 */
+            closedCases: number;
+            /** Format: date-time */
+            oldestOpenAt: null | string;
+            gdap: null | string;
+        };
+        SupportDashboardDto: {
+            /** Format: date-time */
+            generatedAt: string;
+            /** Format: int32 */
+            openCases: number;
+            /** Format: int32 */
+            urgentOpenCases: number;
+            /** Format: int32 */
+            closedCases: number;
+            /** Format: int32 */
+            customersWithPlan: number;
+            /** Format: int32 */
+            customersWithoutPlan: number;
+            gdapAvailable: boolean;
+            openBySeverity: components["schemas"]["SeverityCountDto"][];
+            openByAge: components["schemas"]["AgeBucketDto"][];
+            customers: components["schemas"]["SupportDashboardCustomerDto"][];
+            openCaseList: components["schemas"]["SupportDashboardCaseDto"][];
+        };
         /** @enum {unknown} */
         SupportLevel: "L1" | "L2" | "L3";
         SupportMessageDto: {

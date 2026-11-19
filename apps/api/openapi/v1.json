@@ -3707,6 +3707,55 @@
         }
       }
     },
+    "/api/v1/support/dashboard": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "summary": "Tablero de seguimiento: casos abiertos por urgencia y antigüedad, conteos por cliente, plan administrado y GDAP.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportDashboardDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/support/dashboard/export": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "summary": "Exporta el tablero en CSV: view=customers (clientes) o view=cases (casos abiertos).",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/access-requests": {
       "get": {
         "tags": [
@@ -3959,6 +4008,35 @@
           "amountUsd": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "AgeBucketDto": {
+        "required": [
+          "label",
+          "minDays",
+          "maxDays",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "minDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -7377,6 +7455,30 @@
           }
         }
       },
+      "SeverityCountDto": {
+        "required": [
+          "severity",
+          "count",
+          "oldestOpenedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "severity": {
+            "$ref": "#/components/schemas/SupportSeverity"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "oldestOpenedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "StatementActionRequest": {
         "required": [
           "concurrencyStamp"
@@ -8477,6 +8579,202 @@
           "Closed",
           null
         ]
+      },
+      "SupportDashboardCaseDto": {
+        "required": [
+          "id",
+          "number",
+          "subject",
+          "organizationId",
+          "organizationName",
+          "hasManagedPlan",
+          "severity",
+          "status",
+          "level",
+          "createdAt",
+          "ageDays",
+          "assignedToName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "hasManagedPlan": {
+            "type": "boolean"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/SupportSeverity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupportCaseStatus"
+          },
+          "level": {
+            "$ref": "#/components/schemas/SupportLevel"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ageDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assignedToName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SupportDashboardCustomerDto": {
+        "required": [
+          "organizationId",
+          "name",
+          "tenantId",
+          "hasManagedPlan",
+          "managedPlans",
+          "openCases",
+          "urgentOpenCases",
+          "closedCases",
+          "oldestOpenAt",
+          "gdap"
+        ],
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "hasManagedPlan": {
+            "type": "boolean"
+          },
+          "managedPlans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "openCases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "urgentOpenCases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closedCases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "oldestOpenAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "gdap": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SupportDashboardDto": {
+        "required": [
+          "generatedAt",
+          "openCases",
+          "urgentOpenCases",
+          "closedCases",
+          "customersWithPlan",
+          "customersWithoutPlan",
+          "gdapAvailable",
+          "openBySeverity",
+          "openByAge",
+          "customers",
+          "openCaseList"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openCases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "urgentOpenCases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closedCases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "customersWithPlan": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "customersWithoutPlan": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gdapAvailable": {
+            "type": "boolean"
+          },
+          "openBySeverity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeverityCountDto"
+            }
+          },
+          "openByAge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgeBucketDto"
+            }
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportDashboardCustomerDto"
+            }
+          },
+          "openCaseList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportDashboardCaseDto"
+            }
+          }
+        }
       },
       "SupportLevel": {
         "enum": [

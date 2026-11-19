@@ -157,6 +157,26 @@ public sealed class GdapSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task SupportDashboard_ShowsGdapColumn_FromTheMirror()
+    {
+        var operatorClient = _factory.CreateClientAs(TestUser.Operator());
+        var run = await SyncCustomersAsync();
+        Assert.Equal(SyncStatus.Succeeded, run.Status);
+
+        var board = (await operatorClient.GetFromJsonAsync<CspCommerce.Api.Support.SupportDashboardDto>("/api/v1/support/dashboard", Json))!;
+
+        Assert.True(board.GdapAvailable);
+        Assert.Equal(new Dictionary<string, string?>
+        {
+            ["Cliente Activo"] = "Active",
+            ["Cliente Pendiente"] = "Pending",
+            ["Cliente Vencido"] = "Expired",
+            ["Cliente Sin GDAP"] = "None",
+        }, board.Customers.ToDictionary(c => c.Name, c => c.Gdap));
+        Assert.Contains(",gdap", await operatorClient.GetStringAsync("/api/v1/support/dashboard/export"));
+    }
+
+    [Fact]
     public async Task Console_FiltersByGdapState_AndSummaryCountsCustomers()
     {
         await SyncCustomersAsync();

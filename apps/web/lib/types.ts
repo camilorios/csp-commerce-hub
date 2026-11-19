@@ -85,6 +85,10 @@ export type ChangeActorRole = S["ChangeActorRole"];
 
 export type OrganizationSummary = S["OrganizationDto"];
 
+/** LEARN-01: Microsoft Learn catalog cached by the API. */
+export type LearnCatalogPage = S["LearnCatalogPageDto"];
+export type LearnItem = S["LearnItemDto"];
+
 /** ADMIN-SUP-01: follow-up board of the support desk. */
 export type SupportDashboard = S["SupportDashboardDto"];
 export type SupportDashboardCustomer = S["SupportDashboardCustomerDto"];

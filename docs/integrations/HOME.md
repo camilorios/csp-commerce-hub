@@ -6,7 +6,7 @@ Portado de portal-soporte (inicio del cliente y `EstadoServicios.cs`) sobre el m
 | Tarjeta | Fuente |
 |---|---|
 | **Plan de servicios administrados** (Microsoft 365 y Azure, o «Sin plan» con enlace a los planes) | `ManagedServicePlans.ActiveAsync` (MANAGED-01). Al fusionar MANAGED-02/PLAN-TAGS-01 se toma de las inscripciones. |
-| **Licencias** (total de licencias en suscripciones activas, número de suscripciones activas, las 5 con más licencias, si tiene plan de Azure) | Suscripciones sincronizadas de Partner Center (`customer_subscriptions`). Las licencias **asignadas** requieren leer el directorio del cliente (Graph/GDAP) y quedan fuera de este PR. |
+| **Licencias** (total de licencias en suscripciones activas, número de suscripciones activas, las 5 con más licencias, si tiene plan de Azure) | Suscripciones sincronizadas de Partner Center (`customer_subscriptions`). Las licencias **asignadas** requieren leer el directorio del cliente (Graph/GDAP) y quedan fuera de este PR; decisión de Alber (18/11/2026): se agregan después de GDAP-01, cuando la lectura GDAP esté activa. |
 | **Casos de soporte activos** (nuevos, en curso o esperando al cliente; los 5 más recientes) | `support_cases` con los filtros vigentes: cada usuario ve sus casos (y, con SUPPORT-04, el admin los de su organización). |
 | **Estado de los servicios Microsoft** (Microsoft 365, Power Platform, Microsoft Azure + hasta 3 eventos activos) | Feeds públicos, ver abajo. |
 

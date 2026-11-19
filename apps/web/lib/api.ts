@@ -1,5 +1,5 @@
 import type {
-  AccessRequest, ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, GdapOverview, GdapState, GdapStatus, Member, OrganizationRole, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  AccessRequest, ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, OrganizationRole, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -307,6 +307,12 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
     syncSchedule: () => request<SyncSchedule[]>("GET", "/api/v1/partner-center/sync/schedule"),
+    /** LEARN-01: Microsoft Learn catalog (cached by the API); empty filters are left out. */
+    learningCatalog: (filters: LearnFilters = {}, page = 1) => {
+      const q = new URLSearchParams({ page: String(page) });
+      for (const [key, value] of Object.entries(filters)) if (value) q.set(key, value);
+      return request<LearnCatalogPage>("GET", `/api/v1/learning/catalog?${q}`);
+    },
     /** ADMIN-SUP-01: follow-up board of the support desk (partner staff). */
     supportDashboard: () => request<SupportDashboard>("GET", "/api/v1/support/dashboard"),
     /** ADMIN-SUP-01: the board as CSV: customers or open cases. */
@@ -322,6 +328,16 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** LEARN-01: filters of the Learn catalog. */
+export interface LearnFilters {
+  technology?: "" | "m365" | "azure";
+  type?: "" | "learningPath" | "module" | "certification" | "exam";
+  level?: "" | "beginner" | "intermediate" | "advanced";
+  role?: string;
+  q?: string;
+  sort?: "" | "popular" | "recent";
+}
 
 /** Filters of the change log; empty values are left out of the query. */
 export interface ChangeLogFilters {

@@ -492,6 +492,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catálogo de Microsoft Learn (Microsoft 365 y Azure) en caché, con filtros y recomendadas del partner. */
+        get: {
+            parameters: {
+                query?: {
+                    technology?: string;
+                    type?: string;
+                    level?: string;
+                    role?: string;
+                    q?: string;
+                    sort?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LearnCatalogPageDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{id}/gdap": {
         parameters: {
             query?: never;
@@ -4362,6 +4407,36 @@ export interface components {
          * @enum {unknown}
          */
         InvoiceSource: "Graph" | "Upload";
+        LearnCatalogPageDto: {
+            enabled: boolean;
+            ready: boolean;
+            /** Format: date-time */
+            updatedAt: null | string;
+            items: components["schemas"]["LearnItemDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            roles: string[];
+            recommended: components["schemas"]["LearnItemDto"][];
+        };
+        LearnItemDto: {
+            uid: string;
+            type: string;
+            title: string;
+            summary: string;
+            url: string;
+            /** Format: int32 */
+            durationMinutes: null | number;
+            levels: string[];
+            roles: string[];
+            microsoft365: boolean;
+            azure: boolean;
+            /** Format: date-time */
+            lastModified: null | string;
+        };
         /** @enum {unknown} */
         ManagedPlanTier: "Business" | "Enterprise" | "VIP";
         /** @enum {unknown} */

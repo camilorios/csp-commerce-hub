@@ -5,6 +5,12 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 ## Sin publicar
 
 ### Agregado
+- **LEARN-01 — Capacitación con Microsoft Learn para el cliente («{marca} Learning»)**: detalle en [`docs/integrations/LEARNING.md`](integrations/LEARNING.md).
+  - **Portal** `/portal/learning` («Capacitación»): rutas, módulos, certificaciones y exámenes de Microsoft 365 y Azure con filtros por tecnología, tipo, nivel y rol, búsqueda, orden, paginación y «Recomendadas por {marca}». Enlaces solo a learn.microsoft.com en pestaña nueva. Textos en español e inglés.
+  - **API**: catálogo público de Microsoft Learn (`learn.microsoft.com/api/catalog`, sin llave) leído por `LearnCatalogWorker` cada 24 h y en caché en memoria; conserva el último catálogo bueno si una lectura falla; solo enlaces https a learn.microsoft.com sin seguimiento; lectura acotada. `GET /api/v1/learning/catalog`. OpenAPI y tipos regenerados. Sin migración.
+  - **Recomendadas** como datos versionados: `apps/api/Learning/recomendadas.json` (de portal-soporte, recurso incrustado).
+  - **Salida HTTPS a `learn.microsoft.com`** documentada; configuración `Learning:*` (encendido por defecto, apagado en pruebas).
+  - Pruebas: .NET `LearningTests` (10, catálogo simulado sin red: fusión, enlaces seguros, filtros, recomendadas, conserva el último bueno, requiere sesión); Vitest `app/portal/learning/page.test.tsx` (3) y navegación.
 - **ADMIN-SUP-01 — Tablero de seguimiento de soporte en la consola**: detalle en [`docs/integrations/SUPPORT.md`](integrations/SUPPORT.md#seguimiento-de-soporte-admin-sup-01).
   - **Consola** «Seguimiento de soporte» (`/portal/admin/support/dashboard`): casos abiertos por urgencia y antigüedad, urgentes, cerrados, clientes con y sin plan de servicios administrados, conteos por cliente con filtro y búsqueda, y lista de casos abiertos con enlace al caso. Textos en español e inglés.
   - **GDAP**: columna con el estado GDAP de cada cliente leído del espejo de GDAP-01 (`GdapDashboardSource`, registrada por `AddGdap`); oculta mientras `Gdap:Enabled` está apagado y «Sin verificar» si no hay una lectura reciente correcta.

@@ -26,6 +26,7 @@ export function customerNavigation(me: Me): NavItem[] {
     { href: "/portal", label: "home" },
     { href: MARKETPLACE_PATH, label: "marketplace" },
     { href: "/portal/solutions", label: "solutions" },
+    { href: "/portal/learning", label: "learning" },
     { href: "/portal/subscriptions", label: "subscriptions" },
     { href: "/portal/orders", label: "orders" },
     // PLANS-CAT-01: what the customer's managed-services plan includes.

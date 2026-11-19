@@ -515,6 +515,88 @@
         }
       }
     },
+    "/api/v1/learning/catalog": {
+      "get": {
+        "tags": [
+          "Learning"
+        ],
+        "summary": "Catálogo de Microsoft Learn (Microsoft 365 y Azure) en caché, con filtros y recomendadas del partner.",
+        "parameters": [
+          {
+            "name": "technology",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 24
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnCatalogPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{id}/gdap": {
       "get": {
         "tags": [
@@ -5683,6 +5765,130 @@
         ],
         "default": "Graph"
       },
+      "LearnCatalogPageDto": {
+        "required": [
+          "enabled",
+          "ready",
+          "updatedAt",
+          "items",
+          "page",
+          "pageSize",
+          "totalCount",
+          "roles",
+          "recommended"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LearnItemDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recommended": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LearnItemDto"
+            }
+          }
+        }
+      },
+      "LearnItemDto": {
+        "required": [
+          "uid",
+          "type",
+          "title",
+          "summary",
+          "url",
+          "durationMinutes",
+          "levels",
+          "roles",
+          "microsoft365",
+          "azure",
+          "lastModified"
+        ],
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "microsoft365": {
+            "type": "boolean"
+          },
+          "azure": {
+            "type": "boolean"
+          },
+          "lastModified": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "ManagedPlanTier": {
         "enum": [
           "Business",
@@ -9751,6 +9957,9 @@
     },
     {
       "name": "Billing"
+    },
+    {
+      "name": "Learning"
     },
     {
       "name": "Gdap"

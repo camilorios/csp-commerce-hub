@@ -43,6 +43,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public FakePartnerCenter PartnerCenter { get; } = new();
 
+    /// <summary>LEARN-01: simulated public Microsoft Learn catalog API.</summary>
+    public FakeLearnCatalog LearnCatalog { get; } = new();
     /// <summary>GDAP-01: simulated Microsoft Graph delegatedAdminRelationships.</summary>
     public FakeGdapGraph GdapGraph { get; } = new();
 
@@ -93,6 +95,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Billing:Enabled", "true");
         builder.UseSetting("Billing:GraphBaseUrl", "https://graph.test/v1.0/");
         builder.UseSetting("Billing:PollInterval", "00:00:00");
+        // LEARN-01: no background read of Microsoft Learn; the tests that cover it refresh explicitly.
+        builder.UseSetting("Learning:Enabled", "false");
         builder.UseSetting("Gdap:GraphBaseUrl", "https://graph.test/v1.0/");
         // Tests drive the notification outbox explicitly (NotificationDispatcher.ProcessDueAsync).
         builder.UseSetting("Notifications:Worker:Enabled", "false");
@@ -133,6 +137,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<CspCommerce.Api.Billing.IGraphTokenProvider, FakeGraphTokenProvider>();
             services.AddHttpClient(CspCommerce.Api.Billing.GraphBillingClient.GraphClient).ConfigurePrimaryHttpMessageHandler(() => PartnerCenter);
             services.AddHttpClient(CspCommerce.Api.Billing.GraphBillingClient.BlobClient).ConfigurePrimaryHttpMessageHandler(() => PartnerCenter);
+            services.AddHttpClient(CspCommerce.Api.Learning.LearnCatalogReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => LearnCatalog);
             services.AddHttpClient(CspCommerce.Api.Gdap.GdapGraphClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => GdapGraph);
 
             foreach (var descriptor in services.Where(d =>

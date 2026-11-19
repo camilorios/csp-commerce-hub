@@ -1673,6 +1673,49 @@
     "howOnePerLine": "Puedes tener un solo plan de servicios administrados de {line}; el de la otra línea de servicio es independiente.",
     "calculated": "El monto se calcula en tu estado de cuenta mensual."
   },
+  "gdap": {
+    "title": "Soporte Gestionado {brand}",
+    "subtitle": "Relación de administración delegada (GDAP) con {brand}",
+    "state": {
+      "Active": "Activo",
+      "Expiring": "Por vencer",
+      "Pending": "Pendiente de aprobación",
+      "Expired": "No activo",
+      "None": "No activo",
+      "Unverified": "Sin verificar"
+    },
+    "text": {
+      "Active": "Relación de administración activa. {brand} puede atender tu entorno de Microsoft para resolver tus casos de soporte.",
+      "Expiring": "Relación de administración activa. Contacta a tu ejecutivo de {brand} para renovarla antes de que venza.",
+      "Pending": "Hay una solicitud de administración delegada pendiente. Un administrador global de tu organización debe aprobarla en el centro de administración de Microsoft 365.",
+      "Expired": "La relación de administración ya no está activa. Para activarla, contacta a tu ejecutivo de {brand}.",
+      "None": "Esta función no está activa en tu organización. Para activarla, contacta a tu ejecutivo de {brand}.",
+      "Unverified": "No se pudo verificar el estado en este momento."
+    },
+    "validUntil": "Vigente hasta el {date}.",
+    "endsOn": "Vence el {date}.",
+    "endedOn": "Venció el {date}.",
+    "autoExtends": "Se renueva automáticamente.",
+    "noAutoExtend": "No tiene renovación automática.",
+    "checkedAt": "Verificado el {date}.",
+    "consoleState": {
+      "Active": "Activo",
+      "Expiring": "Por vencer",
+      "Pending": "Pendiente",
+      "Expired": "Vencido",
+      "None": "Sin relación",
+      "Unverified": "Sin verificar"
+    },
+    "colGdap": "GDAP",
+    "filterLabel": "Estado GDAP",
+    "filterAll": "Todos",
+    "summaryTitle": "Relaciones GDAP",
+    "lastRead": "Última lectura de Microsoft Graph: {date}.",
+    "neverRead": "Aún no hay una lectura correcta de Microsoft Graph.",
+    "staleWarning": "No se pudo verificar GDAP con Microsoft Graph: los estados aparecen como «Sin verificar».",
+    "lastError": "Último intento fallido: {error}",
+    "readNote": "Se lee con la sincronización diaria de clientes (o la manual desde «Sincronización»)."
+  },
   "home": {
     "title": "Tu servicio con nosotros",
     "planTitle": "Plan de servicios administrados",

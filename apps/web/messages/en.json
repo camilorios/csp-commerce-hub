@@ -1673,6 +1673,49 @@
     "howOnePerLine": "You can have a single {line} managed-services plan; the plan of the other service line is independent.",
     "calculated": "The amount is calculated on your monthly statement of account."
   },
+  "gdap": {
+    "title": "{brand} Managed Support",
+    "subtitle": "Granular delegated admin relationship (GDAP) with {brand}",
+    "state": {
+      "Active": "Active",
+      "Expiring": "Expiring soon",
+      "Pending": "Pending approval",
+      "Expired": "Not active",
+      "None": "Not active",
+      "Unverified": "Not verified"
+    },
+    "text": {
+      "Active": "Admin relationship active. {brand} can work in your Microsoft environment to resolve your support cases.",
+      "Expiring": "Admin relationship active. Contact your {brand} account executive to renew it before it ends.",
+      "Pending": "A delegated admin request is pending. A global administrator of your organization must approve it in the Microsoft 365 admin center.",
+      "Expired": "The admin relationship is no longer active. To activate it, contact your {brand} account executive.",
+      "None": "This feature is not active in your organization. To activate it, contact your {brand} account executive.",
+      "Unverified": "The status could not be verified right now."
+    },
+    "validUntil": "Valid until {date}.",
+    "endsOn": "Ends on {date}.",
+    "endedOn": "Ended on {date}.",
+    "autoExtends": "Renews automatically.",
+    "noAutoExtend": "Does not renew automatically.",
+    "checkedAt": "Checked on {date}.",
+    "consoleState": {
+      "Active": "Active",
+      "Expiring": "Expiring",
+      "Pending": "Pending",
+      "Expired": "Expired",
+      "None": "No relationship",
+      "Unverified": "Not verified"
+    },
+    "colGdap": "GDAP",
+    "filterLabel": "GDAP status",
+    "filterAll": "All",
+    "summaryTitle": "GDAP relationships",
+    "lastRead": "Last Microsoft Graph read: {date}.",
+    "neverRead": "No successful Microsoft Graph read yet.",
+    "staleWarning": "GDAP could not be verified with Microsoft Graph: states show as “Not verified”.",
+    "lastError": "Last failed attempt: {error}",
+    "readNote": "Read with the daily customer sync (or the manual one from “Sync”)."
+  },
   "home": {
     "title": "Your service with us",
     "planTitle": "Managed-services plan",

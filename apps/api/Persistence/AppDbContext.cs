@@ -47,6 +47,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
     public DbSet<SupportCase> SupportCases => Set<SupportCase>();
     public DbSet<CspCommerce.Api.Notifications.OutboxMessage> OutboxMessages => Set<CspCommerce.Api.Notifications.OutboxMessage>();
+    public DbSet<GdapRelationship> GdapRelationships => Set<GdapRelationship>();
+    public DbSet<GdapRead> GdapReads => Set<GdapRead>();
 
     /// <summary>The caller this context acts for; also stamped on PostgreSQL connections for Row-Level Security.</summary>
     internal ICurrentUser Caller => currentUser;
@@ -642,6 +644,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasIndex(x => new { x.Status, x.NextAttemptAtMs });
         });
 
+        // GDAP-01: mirror of the partner's GDAP relationships (Microsoft Graph), refreshed by the daily customer sync.
+        modelBuilder.Entity<GdapRelationship>(b =>
+        {
+            b.ToTable("gdap_relationships");
+            b.Property(x => x.GraphId).HasMaxLength(GdapRelationship.GraphIdMaxLength);
+            b.Property(x => x.DisplayName).HasMaxLength(GdapRelationship.DisplayNameMaxLength);
+            b.Property(x => x.Status).HasMaxLength(GdapRelationship.StatusMaxLength);
+            b.Property(x => x.AutoExtendDuration).HasMaxLength(GdapRelationship.DurationMaxLength);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.GraphId).IsUnique();
+            b.HasIndex(x => new { x.LastReadId, x.CustomerTenantId });
+            b.HasIndex(x => x.OrganizationId);
+            // A customer only sees the relationships of their own organization (same rule as subscriptions; RLS too).
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<GdapRead>(b =>
+        {
+            b.ToTable("gdap_reads");
+            b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            // Times and counts only; customers need the last good read to know whether their state is current.
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
         modelBuilder.Entity<AuditEntry>(b =>
         {
             b.ToTable("audit_entries");
@@ -733,10 +763,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
         entry.Entity.ConcurrencyStamp = Guid.NewGuid();
     }
 
-    private static readonly string[] SyncBookkeeping = [nameof(CustomerSubscription.LastSyncedAt)];
+    private static readonly string[] SyncBookkeeping = [nameof(CustomerSubscription.LastSyncedAt), nameof(GdapRelationship.LastReadId)];
 
     private static bool OnlySyncBookkeeping(EntityEntry<Entity> entry) =>
-        entry.Entity is CustomerSubscription or PartnerCenterProduct &&
+        entry.Entity is CustomerSubscription or PartnerCenterProduct or GdapRelationship &&
         entry.Properties.Where(p => p.IsModified).All(p => SyncBookkeeping.Contains(p.Metadata.Name));
 
     private static string ChangedPropertyNames(EntityEntry<Entity> entry)

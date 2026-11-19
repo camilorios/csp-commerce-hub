@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customerAdmin, customerUser, order, USER } from "../../test/fixtures";
 import type { CatalogItem, Me, Subscription } from "../../lib/types";
 
-const api = { orders: vi.fn(), customerStatements: vi.fn(), customerHome: vi.fn() };
+const api = { orders: vi.fn(), customerStatements: vi.fn(), customerHome: vi.fn(), gdapStatus: vi.fn() };
 const session: { me: Me } = { me: customerAdmin };
 let subscriptions: Subscription[] | null = [];
 let catalog: CatalogItem[] | null = [];
 
 vi.mock("../../lib/session", () => ({ useSession: () => ({ api, me: session.me, organizationId: session.me.organizations[0]?.id ?? null }) }));
-vi.mock("../../components/Providers", () => ({ usePortalConfig: () => ({ brand: { supportEmail: null } }) }));
+vi.mock("../../components/Providers", () => ({ usePortalConfig: () => ({ brand: { supportEmail: null, name: "Tigo Business" } }) }));
 vi.mock("../../lib/queries", () => ({
   useSubscriptions: () => ({ data: subscriptions, error: null, loading: subscriptions === null, reload: () => {} }),
   useCatalog: () => ({ data: catalog, error: null, loading: catalog === null, reload: () => {} }),
@@ -47,6 +47,7 @@ describe("customer home (UX-10)", () => {
       cases: { open: 0, recent: [] },
       serviceStatus: { checkedAt: null, services: [], events: [] },
     });
+    api.gdapStatus.mockResolvedValue({ enabled: false, state: "Unverified", endsAt: null, autoExtends: false, checkedAt: null });
   });
 
   it("sends «¿Qué licencia necesito?» and «Comprar» to the Marketplace (SUPPORT-03)", async () => {
@@ -108,5 +109,23 @@ describe("customer home (UX-10)", () => {
     render(<CustomerHome />);
     expect(screen.getByRole("heading", { name: "Solicitar acceso" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar ID" })).toBeInTheDocument();
+  });
+
+  it("GDAP-01: shows the managed support card with its state when the partner turned the read on", async () => {
+    api.gdapStatus.mockResolvedValue({ enabled: true, state: "Pending", endsAt: null, autoExtends: false, checkedAt: "2026-11-18T12:00:00Z" });
+    render(<CustomerHome />);
+
+    const card = (await screen.findByRole("heading", { name: "Soporte Gestionado Tigo Business" })).closest("article")!;
+    // Integrated into «Tu servicio con nosotros» (HOME-01).
+    expect(within(screen.getByRole("region", { name: "Tu servicio con nosotros" })).getByRole("heading", { name: "Soporte Gestionado Tigo Business" })).toBe(within(card).getByRole("heading"));
+    expect(within(card).getByText("Pendiente de aprobación")).toBeInTheDocument();
+    expect(within(card).getByText(/administrador global/)).toBeInTheDocument();
+  });
+
+  it("GDAP-01: hides the card while the read is off", async () => {
+    render(<CustomerHome />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(api.gdapStatus).toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: /Soporte Gestionado/ })).not.toBeInTheDocument();
   });
 });

@@ -46,6 +46,7 @@ public sealed class SyncRunner(
     TimeProvider clock,
     Microsoft.Extensions.Options.IOptions<PartnerCenterOptions> options,
     Security.CustomerTenantDirectoryRefresher tenantDirectory,
+    Gdap.GdapSyncService gdap,
     ILogger<SyncRunner> logger)
 {
     /// <summary>New customer tenants can sign in as soon as their sync finishes.</summary>
@@ -53,7 +54,22 @@ public sealed class SyncRunner(
     {
         var counts = await sync.SyncCustomersAsync(db, correlationId, ct);
         tenantDirectory.RequestRefresh();
+        // GDAP-01: the customers' GDAP relationships (Gdap:Enabled; never fails the customer sync).
+        await RefreshGdapAsync(db, ct);
         return counts;
+    }
+
+    private async Task RefreshGdapAsync(AppDbContext db, CancellationToken ct)
+    {
+        try
+        {
+            await gdap.RefreshAsync(db, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            db.ChangeTracker.Clear();
+            logger.LogError(ex, "GDAP read crashed after the customer sync");
+        }
     }
 
     private SubscriptionSyncTarget TargetOf(SyncRun run) =>

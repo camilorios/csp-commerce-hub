@@ -492,6 +492,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{id}/gdap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado de la relación de administración delegada (GDAP) del cliente con el partner. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GdapStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gdap/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resumen GDAP para la consola: últimas lecturas de Microsoft Graph y clientes por estado. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GdapOverviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/home": {
         parameters: {
             query?: never;
@@ -754,6 +828,7 @@ export interface paths {
             parameters: {
                 query?: {
                     search?: string;
+                    gdap?: components["schemas"]["GdapState"];
                     page?: number;
                     pageSize?: number;
                 };
@@ -4119,6 +4194,33 @@ export interface components {
             effectiveDate: string;
             source: string;
         };
+        GdapOverviewDto: {
+            enabled: boolean;
+            verified: boolean;
+            /** Format: date-time */
+            lastReadAt: null | string;
+            /** Format: date-time */
+            lastAttemptAt: null | string;
+            lastAttemptSucceeded: null | boolean;
+            lastError: null | string;
+            customers: components["schemas"]["GdapStateCountDto"][];
+        };
+        /** @enum {unknown} */
+        GdapState: "Active" | "Expiring" | "Pending" | "Expired" | "None" | "Unverified";
+        GdapStateCountDto: {
+            state: components["schemas"]["GdapState"];
+            /** Format: int32 */
+            count: number;
+        };
+        GdapStatusDto: {
+            enabled: boolean;
+            state: components["schemas"]["GdapState"];
+            /** Format: date-time */
+            endsAt: null | string;
+            autoExtends: boolean;
+            /** Format: date-time */
+            checkedAt: null | string;
+        };
         HomeCaseDto: {
             /** Format: uuid */
             id: string;
@@ -4316,6 +4418,7 @@ export interface components {
             concurrencyStamp: string;
             /** Format: date-time */
             createdAt: string;
+            gdap?: null | components["schemas"]["GdapStatusDto"];
         };
         /** @enum {unknown} */
         OrganizationRole: "CustomerUser" | "CustomerAdmin";

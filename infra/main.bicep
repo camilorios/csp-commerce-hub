@@ -69,6 +69,9 @@ param partnerCenterSubscriptionSyncMinutes int = 15
 @description('Enable billing ingestion from Microsoft Graph (requires the PartnerBilling.Read.All application permission)')
 param billingEnabled bool = false
 
+@description('GDAP-01: read the customers\' GDAP relationships from Microsoft Graph with the daily customer sync (requires the DelegatedAdminRelationship.Read.All application permission with admin consent)')
+param gdapEnabled bool = false
+
 @description('Schedule the monthly import of the Microsoft invoice (needs billingEnabled; runs in the API, which needs apiMinReplicas >= 1)')
 param billingAutoImportEnabled bool = false
 
@@ -503,6 +506,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'PartnerCenter__Enabled', value: string(partnerCenterEnabled) }
             { name: 'Marketplace__LocalCurrency', value: localCurrency }
             { name: 'Billing__Enabled', value: string(billingEnabled) }
+            { name: 'Gdap__Enabled', value: string(gdapEnabled) }
             { name: 'Billing__AutoImport__Enabled', value: string(billingAutoImportEnabled) }
             { name: 'Billing__AutoImport__DayOfMonth', value: string(billingAutoImportDayOfMonth) }
             { name: 'Billing__AutoImport__PublishStatements', value: string(billingAutoImportPublishStatements) }

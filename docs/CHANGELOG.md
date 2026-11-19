@@ -5,6 +5,14 @@ Cambios aplicados a partir del [diagnóstico técnico y de experiencia](reviews/
 ## Sin publicar
 
 ### Agregado
+- **GDAP-01 — Estado de la relación de administración delegada (GDAP) por cliente**: detalle en [`docs/integrations/GDAP.md`](integrations/GDAP.md).
+  - **Lectura de Microsoft Graph** (`tenantRelationships/delegatedAdminRelationships`, solo lectura) con la credencial y el `GraphAuthHandler` de facturación, al terminar cada sincronización de Clientes (diaria o manual); un fallo de Graph no hace fallar la sincronización. Paginación solo en el host de Graph, control de coherencia (respuesta vacía = no confiable) y error saneado (código HTTP y de Graph, sin el mensaje).
+  - **Tablas** `gdap_relationships` (RLS y filtro por organización; refrescar solo la última lectura no se audita) y `gdap_reads`; migración `Gdap01`.
+  - **Cálculo** igual a «GdapCalculo» de portal-soporte: Activo, Por vencer (≤ 30 días sin renovación automática), Pendiente de aprobación, Vencido, Sin relación y Sin verificar (sin lectura buena en 72 h).
+  - **Portal**: tarjeta «Soporte Gestionado» en el inicio del cliente, dentro del bloque «Tu servicio con nosotros» de HOME-01; en la consola «Organizaciones», columna y filtro GDAP y resumen con la última lectura y conteos por estado. Textos en español e inglés con la marca configurada.
+  - **API**: `GET /api/v1/organizations/{id}/gdap`, `GET /api/v1/gdap/summary` y filtro `gdap` en `GET /api/v1/organizations`. OpenAPI y tipos regenerados.
+  - **Apagado por defecto** (`Gdap:Enabled=false`, parámetro Bicep `gdapEnabled`, variable `GDAP_ENABLED`) hasta el consentimiento de `DelegatedAdminRelationship.Read.All`.
+  - Pruebas: .NET `GdapCalculatorTests`, `GdapSyncTests` y `GdapDisabledTests` (Graph simulado: paginación, 403, respuesta vacía, enlace a otro host, lectura fallida posterior, aislamiento por cliente); Vitest `components/gdap/Gdap.test.tsx` y `app/portal/page.test.tsx`.
 - **HOME-01 — Inicio del cliente: plan, licencias, casos activos y estado de los servicios Microsoft**: detalle en [`docs/integrations/HOME.md`](integrations/HOME.md). Portado de portal-soporte.
   - **«Tu servicio con nosotros»** en `/portal`: plan de servicios administrados de Microsoft 365 y Azure («Sin plan» con enlace a los planes), licencias de las suscripciones activas (total, suscripciones, las 5 principales, plan de Azure), casos de soporte abiertos del usuario (el admin del cliente ve también los de su organización, como en «Mis casos» de SUPPORT-04) y estado de Microsoft 365, Power Platform y Azure con los eventos activos. Textos en español e inglés.
   - **Estado de servicios**: `ServiceStatusMonitor` lee cada 5 min los feeds públicos de status.cloud.microsoft y Azure Status (XML seguro, 1 MB, enlaces solo a páginas oficiales), caché en memoria, última lectura buena si un feed falla (marcada desactualizada a los 30 min). Sin datos personales. `ServiceStatus:*`.

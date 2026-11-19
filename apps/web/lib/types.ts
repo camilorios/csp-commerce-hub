@@ -85,6 +85,11 @@ export type ChangeActorRole = S["ChangeActorRole"];
 
 export type OrganizationSummary = S["OrganizationDto"];
 
+/** GDAP-01: the customer's delegated admin relationship with the partner. */
+export type GdapState = S["GdapState"];
+export type GdapStatus = S["GdapStatusDto"];
+export type GdapOverview = S["GdapOverviewDto"];
+
 export type Member = S["MemberDto"];
 
 export type CatalogItemAdmin = S["CatalogItemAdminDto"];

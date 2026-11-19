@@ -12,7 +12,9 @@ public sealed record OrganizationDto(
     Guid? PartnerCenterTenantId,
     OrganizationStatus Status,
     Guid ConcurrencyStamp,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    // GDAP-01: only for partner staff and while Gdap:Enabled is on; null otherwise.
+    CspCommerce.Api.Gdap.GdapStatusDto? Gdap = null);
 
 public sealed record CreateOrganizationRequest(string? Name, string? CountryCode, Guid? PartnerCenterTenantId);
 
@@ -46,7 +48,9 @@ public static class OrganizationEndpoints
     private static OrganizationDto ToDto(Organization o) =>
         new(o.Id, o.Name, o.CountryCode, o.PartnerCenterTenantId, o.Status, o.ConcurrencyStamp, o.CreatedAt);
 
-    private static async Task<IResult> ListAsync(AppDbContext db, string? search = null, int page = 1, int pageSize = 50, CancellationToken ct = default)
+    private static async Task<IResult> ListAsync(
+        AppDbContext db, ICurrentUser user, CspCommerce.Api.Gdap.GdapStatusReader gdapReader, string? search = null, GdapState? gdap = null,
+        int page = 1, int pageSize = 50, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
@@ -60,13 +64,22 @@ public static class OrganizationEndpoints
                 ? query.Where(o => o.PartnerCenterTenantId == tenantId || o.Id == tenantId)
                 : query.WhereAnyContains(db, search, o => o.Name);
         }
+        // GDAP-01: partner staff see each customer's GDAP state and can filter by it.
+        var snapshot = user.IsPartnerStaff && gdapReader.Enabled ? await gdapReader.LoadAsync(db, null, ct) : null;
+        if (snapshot is not null && gdap is { } state)
+        {
+            var candidates = await query.Select(o => new { o.Id, o.PartnerCenterTenantId }).ToListAsync(ct);
+            var ids = candidates.Where(o => snapshot.For(o.PartnerCenterTenantId).State == state).Select(o => o.Id).ToList();
+            query = query.Where(o => ids.Contains(o.Id));
+        }
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderBy(o => o.Name).ThenBy(o => o.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(ct);
 
-        return Results.Ok(new PagedResult<OrganizationDto>(items.Select(ToDto).ToList(), page, pageSize, total));
+        var dtos = items.Select(o => snapshot is null ? ToDto(o) : ToDto(o) with { Gdap = CspCommerce.Api.Gdap.GdapEndpoints.ToDto(snapshot, o.PartnerCenterTenantId) }).ToList();
+        return Results.Ok(new PagedResult<OrganizationDto>(dtos, page, pageSize, total));
     }
 
     private static async Task<IResult> GetAsync(Guid id, AppDbContext db, CancellationToken ct)

@@ -3,6 +3,7 @@
 import { Activity, KeyRound, LifeBuoy, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { createApi } from "../../lib/api";
 import { useFormat } from "../../lib/i18n";
 import { MARKETPLACE_PATH } from "../../lib/navigation";
@@ -15,9 +16,10 @@ const healthBadge: Record<ServiceHealth, string> = { Operational: "ok", Degraded
 
 /**
  * HOME-01: what the customer has with the partner (managed-services plan per technology, licenses, active support cases)
- * and how Microsoft's services are doing (public status feeds, cached by the API).
+ * and how Microsoft's services are doing (public status feeds, cached by the API). `children` are extra tiles of the
+ * same block, such as the GDAP card (GDAP-01); they show even when the home summary fails to load.
  */
-export function HomeServicePanel({ api, organizationId }: { api: Api; organizationId: string }) {
+export function HomeServicePanel({ api, organizationId, children }: { api: Api; organizationId: string; children?: ReactNode }) {
   const home = useLoader(() => api.customerHome(organizationId), [api, organizationId]);
   const t = useTranslations("home");
   const lines = useTranslations("managed.line");
@@ -29,6 +31,7 @@ export function HomeServicePanel({ api, organizationId }: { api: Api; organizati
       <h2 id="home-service" className="section-title">{t("title")}</h2>
       {home.error && <p className="alert" role="alert">{home.error}</p>}
       {!data && !home.error && <div className="skeleton skeleton-row" aria-hidden="true" />}
+      {!data && home.error && children && <div className="dash-recs">{children}</div>}
       {data && (
         <div className="dash-recs">
           <article className="card" aria-labelledby="home-plan">
@@ -99,6 +102,7 @@ export function HomeServicePanel({ api, organizationId }: { api: Api; organizati
               {data.serviceStatus.checkedAt ? t("checkedAt", { date: format.date(data.serviceStatus.checkedAt) }) : t("notChecked")}
             </p>
           </article>
+          {children}
         </div>
       )}
     </section>

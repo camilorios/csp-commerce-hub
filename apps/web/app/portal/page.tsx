@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { AccessRequestPanel } from "../../components/AccessRequestPanel";
+import { GdapCard } from "../../components/gdap/GdapCard";
 import { HomeServicePanel } from "../../components/home/HomeServicePanel";
 import { usePortalConfig } from "../../components/Providers";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -50,6 +51,9 @@ function Dashboard() {
   const format = useFormat();
   const orders = useLoader(organizationId ? () => api.orders(organizationId) : null, [api, organizationId]);
   const statements = useLoader(organizationId ? () => api.customerStatements(organizationId) : null, [api, organizationId]);
+  // GDAP-01: hidden while the partner keeps the read off; its failure never blocks the rest of the home.
+  const gdap = useLoader(organizationId ? () => api.gdapStatus(organizationId) : null, [api, organizationId]);
+  const config = usePortalConfig();
   const subs = useSubscriptions();
   const catalog = useCatalog();
   const current = me.organizations.find((o) => o.id === organizationId);
@@ -107,7 +111,12 @@ function Dashboard() {
         )}
       </section>
 
-      {organizationId && <HomeServicePanel api={api} organizationId={organizationId} />}
+      {organizationId && (
+        <HomeServicePanel api={api} organizationId={organizationId}>
+          {/* GDAP-01: the managed-support access lives with the rest of «Tu servicio con nosotros» (HOME-01). */}
+          <GdapCard status={gdap.data} brand={config.brand.name} variant="tile" />
+        </HomeServicePanel>
+      )}
 
       {isAdmin && (
         <section className="dash-section" aria-labelledby="dash-approvals">

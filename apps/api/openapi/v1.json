@@ -515,6 +515,57 @@
         }
       }
     },
+    "/api/v1/organizations/{id}/gdap": {
+      "get": {
+        "tags": [
+          "Gdap"
+        ],
+        "summary": "Estado de la relación de administración delegada (GDAP) del cliente con el partner.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GdapStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/gdap/summary": {
+      "get": {
+        "tags": [
+          "Gdap"
+        ],
+        "summary": "Resumen GDAP para la consola: últimas lecturas de Microsoft Graph y clientes por estado.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GdapOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organizationId}/home": {
       "get": {
         "tags": [
@@ -699,6 +750,13 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "gdap",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/GdapState"
             }
           },
           {
@@ -5231,6 +5289,119 @@
           }
         }
       },
+      "GdapOverviewDto": {
+        "required": [
+          "enabled",
+          "verified",
+          "lastReadAt",
+          "lastAttemptAt",
+          "lastAttemptSucceeded",
+          "lastError",
+          "customers"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "lastReadAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptSucceeded": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GdapStateCountDto"
+            }
+          }
+        }
+      },
+      "GdapState": {
+        "enum": [
+          "Active",
+          "Expiring",
+          "Pending",
+          "Expired",
+          "None",
+          "Unverified"
+        ]
+      },
+      "GdapStateCountDto": {
+        "required": [
+          "state",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/GdapState"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GdapStatusDto": {
+        "required": [
+          "enabled",
+          "state",
+          "endsAt",
+          "autoExtends",
+          "checkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/GdapState"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "autoExtends": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "HomeCaseDto": {
         "required": [
           "id",
@@ -5984,6 +6155,16 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "gdap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GdapStatusDto"
+              }
+            ]
           }
         }
       },
@@ -9272,6 +9453,9 @@
     },
     {
       "name": "Billing"
+    },
+    {
+      "name": "Gdap"
     },
     {
       "name": "Organizations"

@@ -96,6 +96,9 @@ param apiMinReplicas int = 1
 @description('Customer self-service: users of synced customer tenants can sign in (multi-tenant apps required)')
 param customerSelfService bool = false
 
+@description('ACCESS-AUTO-01: customer Global Administrators also need an active GDAP relationship to enter (only applies with gdapEnabled; ignored with a startup warning otherwise)')
+param customerAccessRequireActiveGdap bool = false
+
 @description('Brand name shown in the portal (white-label)')
 param portalBrandName string = 'CSP Commerce Hub'
 
@@ -507,6 +510,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Marketplace__LocalCurrency', value: localCurrency }
             { name: 'Billing__Enabled', value: string(billingEnabled) }
             { name: 'Gdap__Enabled', value: string(gdapEnabled) }
+            { name: 'CustomerAccess__RequireActiveGdap', value: string(customerAccessRequireActiveGdap) }
             { name: 'Billing__AutoImport__Enabled', value: string(billingAutoImportEnabled) }
             { name: 'Billing__AutoImport__DayOfMonth', value: string(billingAutoImportDayOfMonth) }
             { name: 'Billing__AutoImport__PublishStatements', value: string(billingAutoImportPublishStatements) }

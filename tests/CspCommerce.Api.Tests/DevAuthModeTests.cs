@@ -91,12 +91,21 @@ public sealed class DevAuthModeTests
         Assert.Equal([PartnerRoles.PlatformAdmin], admin.PartnerRoles);
 
         // Customers carry their own tenant, so partner-only endpoints stay closed exactly as with Entra tokens.
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "dev.customer-admin");
+        var carla = await client.GetFromJsonAsync<MeDto>("/api/v1/me", Json);
+        Assert.Equal(DevUsers.CustomerTenantId, carla!.TenantId);
+        Assert.False(carla.IsPartnerStaff);
+        Assert.Equal(OrganizationRole.CustomerAdmin, Assert.Single(carla.Organizations).Role);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/orders")).StatusCode);
+
+        // ACCESS-AUTO-01: the simulated wids claim drives the automatic rule like Entra does.
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "dev.customer-user");
         var buyer = await client.GetFromJsonAsync<MeDto>("/api/v1/me", Json);
-        Assert.Equal(DevUsers.CustomerTenantId, buyer!.TenantId);
-        Assert.False(buyer.IsPartnerStaff);
-        Assert.Equal(OrganizationRole.CustomerUser, Assert.Single(buyer.Organizations).Role);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/orders")).StatusCode);
+        Assert.Equal((false, CustomerAccessReason.NotGlobalAdmin), (buyer!.Access!.Granted, buyer.Access.Reason));
+        Assert.Empty(buyer.Organizations);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "dev.customer-new");
+        var nora = await client.GetFromJsonAsync<MeDto>("/api/v1/me", Json);
+        Assert.Equal([DevDataSeeder.DemoOrganizationId], nora!.Organizations.Select(o => o.Id));
     }
 
     [Theory]
@@ -135,7 +144,8 @@ public sealed class DevAuthModeTests
             await db.CustomerSubscriptions.Where(s => s.OrganizationId == DevDataSeeder.DemoOrganizationId).ToListAsync(),
             await db.CatalogItems.CountAsync(i => i.IsPublished)));
         Assert.Contains(members, m => m.UserObjectId == DevUsers.CustomerAdmin.ObjectId && m.Role == OrganizationRole.CustomerAdmin);
-        Assert.Contains(members, m => m.UserObjectId == DevUsers.CustomerUser.ObjectId && m.Role == OrganizationRole.CustomerUser);
+        // ACCESS-AUTO-01: nobody else is seeded; Nora enters automatically as Global Administrator, Bruno never does.
+        Assert.DoesNotContain(members, m => m.UserObjectId == DevUsers.CustomerUser.ObjectId);
         Assert.DoesNotContain(members, m => m.UserObjectId == DevUsers.NewCustomerUser.ObjectId);
         Assert.Contains(subs, s => s.CancellationAllowedUntilDate > now);
         Assert.Contains(subs, s => s.CancellationAllowedUntilDate < now);

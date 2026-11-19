@@ -49,13 +49,6 @@ public sealed record OrderProvisioningFinished(Guid OrganizationId, Guid OrderId
     Guid? INotificationEvent.OrganizationId => OrganizationId;
 }
 
-/// <summary>
-/// A user without membership asked for access: automatically for their own tenant's organization, or through the form,
-/// possibly with no organization yet (then only the partner can see it, ADR 0004 / RLS).
-/// </summary>
-public sealed record AccessRequested(Guid? OrganizationId, Guid AccessRequestId, string? DisplayName, string? UserPrincipalName,
-    string? RequestedCompanyName = null, string? Message = null) : INotificationEvent;
-
 /// <summary>A monthly statement was issued (certified) to the customer.</summary>
 public sealed record StatementIssued(Guid OrganizationId, Guid StatementId, string StatementNumber, decimal TotalUsd) : INotificationEvent
 {
@@ -144,14 +137,14 @@ public static class NotificationEventTypes
     private static readonly Dictionary<string, Type> Types = new[]
     {
         typeof(OrderNeedsCustomerApproval), typeof(OrderSubmitted), typeof(OrderApproved), typeof(OrderRejected),
-        typeof(OrderProvisioningFinished), typeof(AccessRequested), typeof(StatementIssued), typeof(SupportCaseOpened), typeof(SupportCaseUpdated),
+        typeof(OrderProvisioningFinished), typeof(StatementIssued), typeof(SupportCaseOpened), typeof(SupportCaseUpdated),
     }.ToDictionary(t => t.Name);
 
     public static INotificationEvent? Deserialize(OutboxMessage message) =>
         Types.TryGetValue(message.Type, out var type) ? JsonSerializer.Deserialize(message.Payload, type, Json) as INotificationEvent : null;
 
     /// <summary>
-    /// Domain events implied by the pending changes: order status transitions, new access requests and issued statements.
+    /// Domain events implied by the pending changes: order status transitions, issued statements and support cases.
     /// Deriving them from the change tracker means every path (endpoints, provisioning, recovery) raises them, in the
     /// same transaction as the change.
     /// </summary>
@@ -179,12 +172,6 @@ public static class NotificationEventTypes
             {
                 events.Add(evt);
             }
-        }
-        // New requests, and decided ones the user opens again from the form.
-        foreach (var entry in changes.Entries<AccessRequest>().Where(e => StatusChanged(e, r => r.Status) == AccessRequestStatus.Pending))
-        {
-            var r = entry.Entity;
-            events.Add(new AccessRequested(r.OrganizationId, r.Id, r.DisplayName, r.UserPrincipalName, r.RequestedCompanyName, r.Message));
         }
         foreach (var entry in changes.Entries<CustomerStatement>())
         {

@@ -9,7 +9,8 @@ const session: { me: Me } = { me: customerAdmin };
 let subscriptions: Subscription[] | null = [];
 let catalog: CatalogItem[] | null = [];
 
-vi.mock("../../lib/session", () => ({ useSession: () => ({ api, me: session.me, organizationId: session.me.organizations[0]?.id ?? null }) }));
+const signOut = vi.fn();
+vi.mock("../../lib/session", () => ({ useSession: () => ({ api, me: session.me, signOut, organizationId: session.me.organizations[0]?.id ?? null }) }));
 vi.mock("../../components/Providers", () => ({ usePortalConfig: () => ({ brand: { supportEmail: null, name: "Tigo Business" } }) }));
 vi.mock("../../lib/queries", () => ({
   useSubscriptions: () => ({ data: subscriptions, error: null, loading: subscriptions === null, reload: () => {} }),
@@ -104,11 +105,17 @@ describe("customer home (UX-10)", () => {
     expect(screen.queryByRole("region", { name: "Esperan tu aprobación" })).not.toBeInTheDocument();
   });
 
-  it("shows the access request form to a user without an organization", () => {
-    session.me = { ...customerUser, organizations: [] };
+  it("ACCESS-AUTO-01: explains the denial to a customer user who is not a Global Administrator (no request form)", () => {
+    session.me = {
+      ...customerUser, organizations: [], tenantId: "c0ffee00-0000-4000-8000-00000000c001",
+      access: { granted: false, reason: "NotGlobalAdmin", message: "x" },
+    };
     render(<CustomerHome />);
-    expect(screen.getByRole("heading", { name: "Solicitar acceso" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copiar ID" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No puedes entrar al portal" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Solo los Administradores globales de tu organización pueden entrar. Si usas PIM, activa el rol antes de iniciar sesión.");
+    expect(screen.queryByRole("heading", { name: "Solicitar acceso" })).not.toBeInTheDocument();
+    screen.getByRole("button", { name: "Cerrar sesión" }).click();
+    expect(signOut).toHaveBeenCalled();
   });
 
   it("GDAP-01: shows the managed support card with its state when the partner turned the read on", async () => {

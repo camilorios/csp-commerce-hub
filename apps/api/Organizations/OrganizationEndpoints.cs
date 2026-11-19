@@ -22,7 +22,14 @@ public sealed record UpdateOrganizationRequest(string? Name, string? CountryCode
 
 public sealed record AddMemberRequest(Guid UserObjectId, OrganizationRole Role);
 
-public sealed record MemberDto(Guid Id, Guid UserObjectId, OrganizationRole Role);
+/// <summary>
+/// A member as the partner's console shows it (read only since ACCESS-AUTO-01): how they got in, their last session, whether
+/// their last token still had Global Administrator, and, for members the rule removed, when and why.
+/// </summary>
+public sealed record MemberDto(
+    Guid Id, Guid UserObjectId, OrganizationRole Role, string? Email = null, MembershipOrigin Origin = MembershipOrigin.Manual,
+    DateTimeOffset? LastSignInAt = null, bool? IsGlobalAdmin = null, bool Active = true, string? RevokedReason = null,
+    DateTimeOffset? RevokedAt = null);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 
@@ -39,6 +46,9 @@ public static class OrganizationEndpoints
         group.MapPost("/", CreateAsync).Produces<OrganizationDto>().RequireAuthorization(Policies.ManageOrganizations);
         group.MapPut("/{id:guid}", UpdateAsync).Produces<OrganizationDto>().RequireAuthorization(Policies.ManageOrganizations);
         group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(Policies.PlatformAdmin);
+        // ACCESS-AUTO-01: the console no longer assigns members (customers get in automatically). The endpoint stays for
+        // the partner's own accounts (e.g. staff opening a customer's view); a manual membership of a customer-tenant user
+        // is re-evaluated by the automatic rule on their next request.
         group.MapPost("/{id:guid}/members", AddMemberAsync).Produces<MemberDto>().RequireAuthorization(Policies.ManageOrganizations);
         group.MapGet("/{id:guid}/members", ListMembersAsync).Produces<List<MemberDto>>().RequireAuthorization(Policies.ManageOrganizations);
 
@@ -175,13 +185,21 @@ public static class OrganizationEndpoints
         {
             return Results.NotFound();
         }
-        var members = await db.OrganizationMemberships.AsNoTracking()
+        // Partner staff only (ManageOrganizations): members the automatic rule removed are listed too, so the console
+        // shows who lost access and why. Explicit organization, and RLS still applies.
+        var rows = await db.OrganizationMemberships.IgnoreQueryFilters().AsNoTracking()
             .Where(m => m.OrganizationId == id)
-            .OrderBy(m => m.Role).ThenBy(m => m.UserObjectId)
-            .Select(m => new MemberDto(m.Id, m.UserObjectId, m.Role))
             .ToListAsync(ct);
+        var members = rows
+            .OrderBy(m => m.IsDeleted).ThenBy(m => m.Role).ThenBy(m => m.Email ?? "~").ThenBy(m => m.UserObjectId)
+            .Select(ToMemberDto)
+            .ToList();
         return Results.Ok(members);
     }
+
+    private static MemberDto ToMemberDto(OrganizationMembership m) =>
+        new(m.Id, m.UserObjectId, m.Role, m.Email, m.Origin, m.LastSignInAt, m.IsGlobalAdmin, !m.IsDeleted, m.RevokedReason,
+            m.IsDeleted ? m.DeletedAt : null);
 
     private static async Task<IResult> AddMemberAsync(Guid id, AddMemberRequest request, AppDbContext db, CancellationToken ct)
     {
@@ -207,7 +225,7 @@ public static class OrganizationEndpoints
         db.OrganizationMemberships.Add(member);
         await db.SaveChangesAsync(ct);
 
-        return Results.Created($"/api/v1/organizations/{id}/members/{member.Id}", new MemberDto(member.Id, member.UserObjectId, member.Role));
+        return Results.Created($"/api/v1/organizations/{id}/members/{member.Id}", ToMemberDto(member));
     }
 }
 

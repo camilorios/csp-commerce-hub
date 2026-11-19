@@ -5,8 +5,9 @@ import { expect, type Page } from "@playwright/test";
 export const users = {
   partnerAdmin: { key: "partner-admin", name: "Ana Admin (partner)" },
   customerAdmin: { key: "customer-admin", name: "Carla Cliente (admin)" },
+  /** ACCESS-AUTO-01: customer-tenant user without Global Administrator in wids: sees the access denied screen. */
   customerUser: { key: "customer-user", name: "Bruno Comprador" },
-  /** Customer-tenant user without a membership: sees the access request screen (UX-11). */
+  /** ACCESS-AUTO-01: Global Administrator of the demo customer without a seeded membership: enters automatically. */
   newCustomer: { key: "customer-new", name: "Nora Nueva" },
 } as const;
 

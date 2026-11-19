@@ -64,8 +64,11 @@ Tabla `managed_plan_enrollments` (`ManagedPlanEnrollment`): organización, líne
 ### Etiquetas del cliente en Partner Center (PLAN-TAGS-01)
 
 El plan también se lee y se refleja en las etiquetas `M365 = <Plan>` / `Azure = <Plan>` del cliente en Partner Center
-(origen `PartnerCenterTag`, pendiente de confirmación). Al borrar la etiqueta en Partner Center, **baja inmediata del
-plan** (decisión confirmada por Alber el 19/11/2026; el cobro sigue D1). La escritura es manual (no hay API documentada).
+(origen `PartnerCenterTag`, pendiente de confirmación). Al borrar la etiqueta en Partner Center, la sincronización da de
+**baja el plan con cobro hasta fin de mes (D1)**: el mes en curso se cobra completo y desde el siguiente no hay cargo
+(decisión de Alber del 19/11/2026; `ManagedServices:EndMode = EndOfCurrentMonth`, valor por defecto). La baja se registra
+al detectarla, pero el cargo no se corta ese día. Un plan sin confirmar termina sin cobro. La escritura es manual (no hay
+API documentada).
 Ver [PLAN-TAGS.md](PLAN-TAGS.md).
 
 ### Decisiones de negocio parametrizadas (`ManagedServices:*`)

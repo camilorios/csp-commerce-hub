@@ -58,7 +58,7 @@ Guía de prueba de punta a punta (también en la portada de la consola):
 
 1. **Partner Center**: sincroniza clientes, suscripciones y productos (solo lectura).
 2. **Catálogo y precios**: publica productos y define margen.
-3. **Clientes y accesos**: vincula usuarios del tenant del cliente como Administrador o Usuario, o aprueba solicitudes.
+3. **Clientes y accesos**: el acceso de los clientes es automático (entran los Administradores globales de su tenant; con PIM, con el rol activado al iniciar sesión). «Ver miembros» muestra, en solo lectura, quién entró, su última sesión y si sigue siendo Administrador global.
 4. **Portal cliente**: compra o cambia licencias y envía el pedido.
 5. **Aprobaciones**: revisa, simula (DryRun) y aprovisiona. Las escrituras reales (Live) solo se permiten para los tenants de la lista permitida.
 6. **Facturación**: importa la conciliación de Microsoft, genera y aprueba estados de cuenta.

@@ -4,12 +4,16 @@
 #  2. Creates the SPA app registration (PKCE, no secret) with redirect URIs for local dev and the dev portal.
 #  3. Grants the SPA the API scope with tenant-wide admin consent.
 #  4. Lists the SPA as a known client of the API (combined consent in customer tenants, AUTH-01).
-#  5. Stores the SPA client ID as the GitHub 'dev' environment variable ENTRA_PORTAL_CLIENT_ID.
-# Users still need an app role (PlatformAdmin/PartnerOperator/FinanceAnalyst) or an organization membership to see data.
+#  5. Makes the API's access tokens carry wids (groupMembershipClaims=DirectoryRole, ACCESS-AUTO-01).
+#  6. Stores the SPA client ID as the GitHub 'dev' environment variable ENTRA_PORTAL_CLIENT_ID.
+# Partner users still need an app role (PlatformAdmin/PartnerOperator/FinanceAnalyst); customer users get in automatically
+# as Global Administrators of their tenant (ACCESS-AUTO-01).
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 # shellcheck source-path=SCRIPTDIR source=lib/entra-known-clients.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/entra-known-clients.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/entra-wids.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/entra-wids.sh"
 
 API_APP_ID="${API_APP_ID:-260de6b2-077a-4abb-8605-e4c4fd0f8e98}"
 PORTAL_APP_NAME="${PORTAL_APP_NAME:-csp-commerce-hub-portal-dev}"
@@ -52,6 +56,7 @@ az rest --method PATCH --uri "https://graph.microsoft.com/v1.0/applications/$POR
 az ad sp show --id "$PORTAL_APP_ID" -o none 2>/dev/null || az ad sp create --id "$PORTAL_APP_ID" -o none
 az ad app permission admin-consent --id "$PORTAL_APP_ID"
 ensure_known_client_application "$API_APP_ID" "$PORTAL_APP_ID"
+ensure_wids_claim "$API_APP_ID"
 
 gh variable set ENTRA_PORTAL_CLIENT_ID -R "$REPO" -e dev -b "$PORTAL_APP_ID"
 echo "Portal client ID: $PORTAL_APP_ID"

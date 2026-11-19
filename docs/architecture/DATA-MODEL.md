@@ -19,6 +19,10 @@ erDiagram
     uuid OrganizationId FK
     uuid UserObjectId "Entra oid"
     varchar Role "CustomerAdmin|CustomerUser"
+    varchar Origin "Manual|AutoGlobalAdmin (ACCESS-AUTO-01)"
+    timestamptz LastSignInAt
+    bool IsGlobalAdmin
+    varchar RevokedReason
   }
   audit_entries {
     bigint Id PK
@@ -29,6 +33,8 @@ erDiagram
     uuid EntityId
     varchar ChangedProperties
     varchar CorrelationId
+    uuid TenantId "ACCESS-AUTO-01"
+    varchar Reason "ACCESS-AUTO-01"
   }
 ```
 
@@ -71,5 +77,5 @@ CI verifica que no haya cambios de modelo sin migración (`has-pending-model-cha
 
 ## Limitaciones conocidas
 
-- El índice único de membresías incluye filas eliminadas: volver a añadir a un usuario eliminado requiere reactivar la fila (pendiente).
+- El índice único de membresías incluye filas eliminadas: el acceso automático (ACCESS-AUTO-01) reactiva la misma fila cuando un Administrador global vuelve; la fila guarda `Origin` (`Manual`/`AutoGlobalAdmin`), `LastSignInAt`, `IsGlobalAdmin` y `RevokedReason`.
 - Cifrado de columnas sensibles y procedimiento de backup/restore: Sprint 6 / INF-01.

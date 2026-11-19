@@ -113,7 +113,8 @@ public static class RowLevelSecurity
         sql.Add($"CREATE POLICY {PolicyName} ON organization_memberships USING (cspch_rls_bypass() OR \"OrganizationId\" IN (SELECT cspch_current_org_ids()));");
         sql.Add("CREATE POLICY cspch_own_memberships_read ON organization_memberships FOR SELECT USING (\"UserObjectId\" = cspch_current_user_oid());");
 
-        // Access requests: a user only ever sees and creates their own.
+        // Access requests: a user only ever sees and creates their own. (ACCESS-AUTO-01 dropped the table; the statements
+        // stay because already-applied migrations replay them.)
         sql.Add("ALTER TABLE access_requests ENABLE ROW LEVEL SECURITY;");
         sql.Add($"CREATE POLICY {PolicyName} ON access_requests USING (cspch_rls_bypass() OR \"UserObjectId\" = cspch_current_user_oid());");
 

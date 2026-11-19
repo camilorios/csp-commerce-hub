@@ -21,7 +21,7 @@ flowchart LR
 
 | Módulo | Responsabilidad | Código |
 |--------|-----------------|--------|
-| Identidad y acceso | JWT de Entra, multi-tenant estricto, RBAC, solicitudes de acceso | `Security/` |
+| Identidad y acceso | JWT de Entra, multi-tenant estricto, RBAC, acceso automático de Administradores globales (ACCESS-AUTO-01) | `Security/` |
 | Organizaciones | Clientes (tenants), membresías | `Organizations/` |
 | Partner Center | Cliente REST, sync de lectura, guard de escritura, reglas NCE | `PartnerCenter/` |
 | Marketplace | Catálogo interno, precios, pedidos y aprobaciones | `Marketplace/` |

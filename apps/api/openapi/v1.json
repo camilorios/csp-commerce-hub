@@ -765,62 +765,6 @@
         }
       }
     },
-    "/api/v1/me/access-request": {
-      "post": {
-        "tags": [
-          "Identity"
-        ],
-        "summary": "Solicitar acceso a una empresa (idempotente por usuario y tenant).",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAccessRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MyAccessRequestDto"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MyAccessRequestDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          }
-        }
-      }
-    },
     "/api/v1/organizations": {
       "get": {
         "tags": [
@@ -4042,184 +3986,10 @@
           }
         }
       }
-    },
-    "/api/v1/access-requests": {
-      "get": {
-        "tags": [
-          "Identity"
-        ],
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "default": "Pending",
-              "$ref": "#/components/schemas/AccessRequestStatus"
-            }
-          },
-          {
-            "name": "unassigned",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AccessRequestDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/access-requests/{id}/approve": {
-      "post": {
-        "tags": [
-          "Identity"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DecideAccessRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/access-requests/{id}/reject": {
-      "post": {
-        "tags": [
-          "Identity"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
     }
   },
   "components": {
     "schemas": {
-      "AccessRequestDto": {
-        "required": [
-          "id",
-          "organizationId",
-          "organizationName",
-          "userObjectId",
-          "tenantId",
-          "displayName",
-          "userPrincipalName",
-          "status",
-          "createdAt"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "organizationId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "organizationName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "userObjectId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "tenantId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "displayName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "userPrincipalName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/AccessRequestStatus"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "requestedCompanyName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "message": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "AccessRequestStatus": {
-        "enum": [
-          "Pending",
-          "Approved",
-          "Rejected"
-        ]
-      },
       "AddMemberRequest": {
         "required": [
           "userObjectId",
@@ -5030,27 +4800,6 @@
           }
         }
       },
-      "CreateAccessRequest": {
-        "required": [
-          "companyName",
-          "message"
-        ],
-        "type": "object",
-        "properties": {
-          "companyName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "message": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "CreateCategoryRequest": {
         "required": [
           "name",
@@ -5175,6 +4924,35 @@
             ]
           }
         }
+      },
+      "CustomerAccessDto": {
+        "required": [
+          "granted",
+          "reason",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/CustomerAccessReason"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomerAccessReason": {
+        "enum": [
+          "Granted",
+          "NotGlobalAdmin",
+          "WidsMissing",
+          "TenantNotCustomer",
+          "OrganizationSuspended",
+          "GdapInactive"
+        ]
       },
       "CustomerChangeLogDto": {
         "required": [
@@ -5477,24 +5255,6 @@
           "totalUsd": {
             "type": "number",
             "format": "double"
-          }
-        }
-      },
-      "DecideAccessRequest": {
-        "required": [
-          "role"
-        ],
-        "type": "object",
-        "properties": {
-          "role": {
-            "$ref": "#/components/schemas/OrganizationRole"
-          },
-          "organizationId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
           }
         }
       },
@@ -5948,51 +5708,6 @@
           }
         }
       },
-      "HttpValidationProblemDetails": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "status": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "detail": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "instance": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "errors": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      },
       "IFormFile": {
         "type": "string",
         "format": "binary"
@@ -6364,7 +6079,7 @@
           "isPartnerStaff",
           "partnerRoles",
           "organizations",
-          "accessRequest"
+          "access"
         ],
         "type": "object",
         "properties": {
@@ -6406,13 +6121,13 @@
               "$ref": "#/components/schemas/MyOrganizationDto"
             }
           },
-          "accessRequest": {
+          "access": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/MyAccessRequestDto"
+                "$ref": "#/components/schemas/CustomerAccessDto"
               }
             ]
           }
@@ -6436,47 +6151,54 @@
           },
           "role": {
             "$ref": "#/components/schemas/OrganizationRole"
-          }
-        }
-      },
-      "MyAccessRequestDto": {
-        "required": [
-          "id",
-          "organizationName",
-          "status"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
           },
-          "organizationName": {
-            "type": "string"
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
-          "status": {
-            "$ref": "#/components/schemas/AccessRequestStatus"
+          "origin": {
+            "$ref": "#/components/schemas/MembershipOrigin"
           },
-          "organizationId": {
+          "lastSignInAt": {
             "type": [
               "null",
               "string"
             ],
-            "format": "uuid"
+            "format": "date-time"
           },
-          "requestedCompanyName": {
+          "isGlobalAdmin": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "revokedReason": {
             "type": [
               "null",
               "string"
             ]
           },
-          "message": {
+          "revokedAt": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "date-time"
           }
         }
+      },
+      "MembershipOrigin": {
+        "enum": [
+          "Manual",
+          "AutoGlobalAdmin"
+        ],
+        "default": "Manual"
       },
       "MyOrganizationDto": {
         "required": [

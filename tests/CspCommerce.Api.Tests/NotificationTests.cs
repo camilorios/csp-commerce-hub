@@ -179,7 +179,7 @@ public sealed class NotificationTests : IDisposable
         var clock = new ManualClock(DateTimeOffset.UtcNow);
         await _factory.WithDbAsync(db =>
         {
-            db.OutboxMessages.Add(OutboxMessage.For(new AccessRequested(org.Id, Guid.NewGuid(), "Ana López", "ana@contoso.test"), clock.Now, "corr-1"));
+            db.OutboxMessages.Add(OutboxMessage.For(new OrderSubmitted(org.Id, Guid.NewGuid(), "O-RETRY-1", 10m), clock.Now, "corr-1"));
             return db.SaveChangesAsync();
         });
         var log = new RecordingSender("log");
@@ -207,7 +207,7 @@ public sealed class NotificationTests : IDisposable
         Assert.Equal((OutboxStatus.Failed, 3), (message.Status, message.Attempts));
         // The log channel delivered once; only the failing channel was retried.
         Assert.Single(log.Deliveries);
-        Assert.Contains("Ana López", log.Deliveries[0].Content.Summary);
+        Assert.Contains("O-RETRY-1", log.Deliveries[0].Content.Summary);
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
-    public async Task AccessRequest_AndIssuedStatement_RaiseEvents()
+    public async Task IssuedStatement_RaisesEvent_AndAutomaticAccessRaisesNone()
     {
         var tenant = Guid.NewGuid();
         var org = await _factory.WithDbAsync(async db =>
@@ -252,8 +252,9 @@ public sealed class NotificationTests : IDisposable
         });
 
         var outbox = await OutboxAsync(org.Id);
-        Assert.Equal(["AccessRequested", "StatementIssued"], outbox.Select(m => m.Type));
-        var issued = Assert.IsType<StatementIssued>(NotificationEventTypes.Deserialize(outbox[1]));
+        // ACCESS-AUTO-01: a Global Administrator entering automatically notifies nobody (no access requests any more).
+        Assert.Equal(["StatementIssued"], outbox.Select(m => m.Type));
+        var issued = Assert.IsType<StatementIssued>(NotificationEventTypes.Deserialize(outbox[0]));
         Assert.Equal(1234.5m, issued.TotalUsd);
         var content = NotificationTemplates.Render(issued, org.Name, Options());
         Assert.Contains("US$ 1,234.50", content.Facts.Single(f => f.Label == "Total").Value);
@@ -367,7 +368,6 @@ public sealed class NotificationTests : IDisposable
             new OrderRejected(org, Guid.NewGuid(), "O-1", "Sin relación de revendedor", false, null),
             new OrderProvisioningFinished(org, Guid.NewGuid(), "O-1", true, null),
             new OrderProvisioningFinished(org, Guid.NewGuid(), "O-1", false, null),
-            new AccessRequested(org, Guid.NewGuid(), null, null),
             new StatementIssued(org, Guid.NewGuid(), "EC-1", 5m),
         ];
         foreach (var evt in events)

@@ -12,9 +12,10 @@ export type PartnerRole = "PlatformAdmin" | "PartnerOperator" | "FinanceAnalyst"
 
 export type MyOrganization = S["MyOrganizationDto"];
 
-export type AccessRequestStatus = S["AccessRequestStatus"];
-
-export type AccessRequest = S["AccessRequestDto"];
+/** ACCESS-AUTO-01: whether the automatic rule let a customer-tenant user in, and why not. */
+export type CustomerAccess = S["CustomerAccessDto"];
+export type CustomerAccessReason = S["CustomerAccessReason"];
+export type MembershipOrigin = S["MembershipOrigin"];
 
 export type Me = S["MeDto"];
 

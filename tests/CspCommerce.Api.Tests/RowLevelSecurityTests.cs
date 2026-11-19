@@ -97,55 +97,25 @@ public class RowLevelSecurityTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
-    public async Task AccessRequestsWithoutOrganization_AreOnlyVisibleToTheirAuthor_AndThePartner()
+    public async Task CustomerTenantUser_CannotGrantThemselvesAMembership_OnlyTheAccessRuleCan()
     {
         if (!ApiFactory.UsesPostgres)
         {
             return;
         }
-        var (userA, orgA, _) = await SeedTwoOrganizationsAsync();
-        var requester = Guid.NewGuid();
-        var tenant = Guid.NewGuid(); // not a customer yet
-        var request = new AccessRequest { UserObjectId = requester, TenantId = tenant, RequestedCompanyName = "Fabrikam" };
+        var (_, orgA, _) = await SeedTwoOrganizationsAsync();
+        var tenant = Guid.NewGuid();
+        await factory.WithDbAsync(async db =>
+        {
+            (await db.Organizations.SingleAsync(o => o.Id == orgA.Id)).PartnerCenterTenantId = tenant;
+            return await db.SaveChangesAsync();
+        });
 
-        // The author may create it (and its partner-only outbox event) without any organization.
-        await using (var db = AsApplication(new Caller(requester, tenant, IsHomeTenant: false)))
+        // ACCESS-AUTO-01: a user of the organization's own tenant reads it, but RLS still refuses a membership they write.
+        var user = Guid.NewGuid();
+        await using (var db = AsApplication(new Caller(user, tenant, IsHomeTenant: false)))
         {
-            db.AccessRequests.Add(request);
-            await db.SaveChangesAsync();
-            Assert.Equal([request.Id], await db.Database.SqlQueryRaw<Guid>("SELECT \"Id\" AS \"Value\" FROM access_requests").ToListAsync());
-            // Outbox rows, its own event included, are never readable by callers.
-            Assert.Empty(await db.Database.SqlQueryRaw<Guid>("SELECT \"Id\" AS \"Value\" FROM outbox_messages").ToListAsync());
-        }
-
-        // Another customer does not see it, even bypassing the EF filters.
-        await using (var other = AsApplication(new Caller(userA, HomeTenant, IsHomeTenant: true)))
-        {
-            Assert.Empty(await other.AccessRequests.IgnoreQueryFilters().Where(r => r.Id == request.Id).ToListAsync());
-        }
-
-        // Partner staff see it and its outbox event.
-        await using (var partner = AsApplication(new Caller(Guid.NewGuid(), HomeTenant, IsHomeTenant: true, IsPartnerStaff: true)))
-        {
-            Assert.Equal("Fabrikam", (await partner.AccessRequests.SingleAsync(r => r.Id == request.Id)).RequestedCompanyName);
-            Assert.True(await partner.OutboxMessages.AnyAsync(m => m.OrganizationId == null && m.Type == "AccessRequested" && m.Payload.Contains(request.Id.ToString())));
-        }
-
-        // Nobody can file a request for someone else, for another tenant, or into another tenant's organization.
-        foreach (var forged in new[]
-        {
-            new AccessRequest { UserObjectId = Guid.NewGuid(), TenantId = tenant },
-            new AccessRequest { UserObjectId = requester, TenantId = Guid.NewGuid() },
-        })
-        {
-            await using var db = AsApplication(new Caller(requester, tenant, IsHomeTenant: false));
-            db.AccessRequests.Add(forged);
-            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, Assert.IsType<PostgresException>(error.InnerException).SqlState);
-        }
-        await using (var db = AsApplication(new Caller(Guid.NewGuid(), tenant, IsHomeTenant: false)))
-        {
-            db.AccessRequests.Add(new AccessRequest { UserObjectId = db.Caller.ObjectId!.Value, TenantId = tenant, OrganizationId = orgA.Id });
+            db.OrganizationMemberships.Add(new OrganizationMembership { OrganizationId = orgA.Id, UserObjectId = user, Role = OrganizationRole.CustomerAdmin });
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, Assert.IsType<PostgresException>(error.InnerException).SqlState);
         }
@@ -217,10 +187,11 @@ public class IgnoreQueryFiltersArchitectureTests
         ["OrganizationEndpoints.CreateAsync"] = "unicidad global del tenant",
         // A new price list replaces every previous row of its markets, deleted or not (ManageCatalog only).
         ["PriceListEndpoints.UploadAsync"] = "reemplazo completo de la lista de precios",
-        // Self-service onboarding: a customer-tenant user without membership finds their own tenant's organization.
-        ["MeEndpoints.OwnTenantOrganizationAsync"] = "alta de solicitud de acceso",
-        // The requester's own request shows the name of their own tenant's organization before any membership exists.
-        ["MeEndpoints.ToMyDtoAsync"] = "nombre de la organización de la solicitud propia",
+        // ACCESS-AUTO-01: the automatic access rule (RLS-exempt actor) finds the caller's own membership, removed or not,
+        // so a Global Administrator who comes back reuses it instead of colliding with the unique index.
+        ["CustomerAccessService.SyncMembershipAsync"] = "membresía automática propia, incluida la retirada",
+        // ACCESS-AUTO-01: the partner's read-only member list also shows the members the rule removed (partner staff only).
+        ["OrganizationEndpoints.ListMembersAsync"] = "miembros retirados por la regla automática (consola del partner)",
         // Seeds the default use cases only into a table that never had any (deleted ones count): partner-wide content.
         ["UseCaseSeed.SeedIfEmptyAsync"] = "siembra inicial de casos de uso",
         // SUPPORT-02: the caller's own conversations in one organization (explicit OrganizationId and UserObjectId, RLS still

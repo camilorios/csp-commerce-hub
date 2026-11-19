@@ -228,6 +228,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, tenant.ToString());
         }
+        if (user.Wids is { } wids)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.WidsHeader, string.Join(',', wids));
+        }
         return client;
     }
 
@@ -292,7 +296,22 @@ public sealed record TestUser(Guid ObjectId, params string[] Roles)
 
     public const string HomeTenantId = "00000000-0000-0000-0000-000000000001";
 
-    public static TestUser FromCustomerTenant(Guid tenantId, params string[] roles) => new(Guid.NewGuid(), roles) { TenantId = tenantId };
+    /// <summary>
+    /// Entra directory roles (<c>wids</c> claim); null omits the claim. ACCESS-AUTO-01: customer-tenant users only get in
+    /// as Global Administrators.
+    /// </summary>
+    public string[]? Wids { get; init; }
+
+    public const string UserRoleTemplate = "b79fbf4d-3ef9-4689-8143-76b194e85509";
+    public static readonly string[] GlobalAdminWids = [UserRoleTemplate, CustomerAccessRule.GlobalAdministratorRoleTemplateId];
+    public static readonly string[] MemberWids = [UserRoleTemplate];
+
+    /// <summary>A Global Administrator of a customer tenant (the only kind of customer user the portal admits).</summary>
+    public static TestUser FromCustomerTenant(Guid tenantId, params string[] roles) =>
+        new(Guid.NewGuid(), roles) { TenantId = tenantId, Wids = GlobalAdminWids };
+
+    /// <summary>A customer-tenant user without the Global Administrator role (or with PIM not activated).</summary>
+    public static TestUser NonAdminFromCustomerTenant(Guid tenantId) => new(Guid.NewGuid()) { TenantId = tenantId, Wids = MemberWids };
 
     public static TestUser Customer() => new(Guid.NewGuid());
     public static TestUser Admin() => new(Guid.NewGuid(), PartnerRoles.PlatformAdmin);
@@ -309,6 +328,9 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
     public const string RolesHeader = "X-Test-Roles";
     public const string TenantHeader = "X-Test-Tenant";
 
+    /// <summary>Comma-separated <c>wids</c> values; absent means no wids claim.</summary>
+    public const string WidsHeader = "X-Test-Wids";
+
     /// <summary>Set to omit the tid claim, to test callers without a tenant.</summary>
     public const string NoTenantHeader = "X-Test-No-Tenant";
 
@@ -324,6 +346,10 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
         if (!Request.Headers.ContainsKey(NoTenantHeader))
         {
             claims.Add(new Claim("tid", Request.Headers.TryGetValue(TenantHeader, out var tid) ? tid.ToString() : TestUser.HomeTenantId));
+        }
+        if (Request.Headers.TryGetValue(WidsHeader, out var wids))
+        {
+            claims.AddRange(wids.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(w => new Claim("wids", w)));
         }
         var roles = Request.Headers[RolesHeader].ToString();
         claims.AddRange(roles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim("roles", r)));

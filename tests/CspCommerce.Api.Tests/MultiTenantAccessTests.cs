@@ -44,7 +44,7 @@ public class EntraIssuerTests
     }
 }
 
-/// <summary>Customer-tenant users: roles ignored, tenant-matched isolation and self-service access requests.</summary>
+/// <summary>Customer-tenant users: roles ignored and tenant-matched isolation (automatic access: CustomerAccessTests).</summary>
 public sealed class MultiTenantAccessTests : IDisposable
 {
     private static readonly System.Text.Json.JsonSerializerOptions Json = HttpClientJson.Options;
@@ -92,7 +92,8 @@ public sealed class MultiTenantAccessTests : IDisposable
         Assert.False(me.IsHomeTenant);
         Assert.Empty(me.PartnerRoles);
         Assert.Equal(HttpStatusCode.Forbidden, queue.StatusCode);
-        Assert.Empty(orgs!.Items);
+        // ACCESS-AUTO-01: as a Global Administrator the spoofer enters their own tenant's organization, and nothing else.
+        Assert.Equal(["Tenant A Org"], orgs!.Items.Select(o => o.Name));
         Assert.Equal(HttpStatusCode.OK, homeQueue.StatusCode);
     }
 
@@ -113,55 +114,5 @@ public sealed class MultiTenantAccessTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, ownOrg.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, otherOrg.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, otherOrders.StatusCode);
-    }
-
-    [Fact]
-    public async Task UnknownCustomerUser_GetsOnePendingRequest_ThatAnOperatorApproves()
-    {
-        var (a, _) = await SeedAsync();
-        var newcomer = TestUser.FromCustomerTenant(_tenantA);
-        var client = _factory.CreateClientAs(newcomer);
-        var op = _factory.CreateClientAs(TestUser.Operator());
-
-        var first = await client.GetFromJsonAsync<MeDto>("/api/v1/me", Json);
-        var second = await client.GetFromJsonAsync<MeDto>("/api/v1/me", Json);
-        var pending = await op.GetFromJsonAsync<List<AccessRequestDto>>("/api/v1/access-requests", Json);
-        var byCustomer = await client.GetAsync("/api/v1/access-requests");
-
-        Assert.Equal(AccessRequestStatus.Pending, first!.AccessRequest!.Status);
-        Assert.Equal("Tenant A Org", first.AccessRequest.OrganizationName);
-        Assert.Equal(first.AccessRequest.Id, second!.AccessRequest!.Id);
-        var request = Assert.Single(pending!);
-        Assert.Equal((newcomer.ObjectId, _tenantA, "test.user@example.test"), (request.UserObjectId, request.TenantId, request.UserPrincipalName));
-        Assert.Equal(HttpStatusCode.Forbidden, byCustomer.StatusCode);
-
-        var approve = await op.PostAsJsonAsync($"/api/v1/access-requests/{request.Id}/approve", new DecideAccessRequest(OrganizationRole.CustomerAdmin), Json);
-        var after = await client.GetFromJsonAsync<MeDto>("/api/v1/me", Json);
-        var again = await op.PostAsJsonAsync($"/api/v1/access-requests/{request.Id}/approve", new DecideAccessRequest(OrganizationRole.CustomerAdmin), Json);
-
-        Assert.Equal(HttpStatusCode.NoContent, approve.StatusCode);
-        Assert.Equal([(a.Id, OrganizationRole.CustomerAdmin)], after!.Organizations.Select(o => (o.Id, o.Role)));
-        Assert.Null(after.AccessRequest);
-        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
-    }
-
-    [Fact]
-    public async Task Users_FromUnsyncedTenants_GetNoRequest_AndRejectionIsFinal()
-    {
-        await SeedAsync();
-        var stranger = TestUser.FromCustomerTenant(Guid.NewGuid());
-        var applicant = TestUser.FromCustomerTenant(_tenantB);
-        var op = _factory.CreateClientAs(TestUser.Operator());
-
-        var strangerMe = await _factory.CreateClientAs(stranger).GetFromJsonAsync<MeDto>("/api/v1/me", Json);
-        var applicantMe = await _factory.CreateClientAs(applicant).GetFromJsonAsync<MeDto>("/api/v1/me", Json);
-        var reject = await op.PostAsync($"/api/v1/access-requests/{applicantMe!.AccessRequest!.Id}/reject", null);
-        var afterReject = await _factory.CreateClientAs(applicant).GetFromJsonAsync<MeDto>("/api/v1/me", Json);
-
-        Assert.Null(strangerMe!.AccessRequest);
-        Assert.Equal(HttpStatusCode.NoContent, reject.StatusCode);
-        Assert.Equal(AccessRequestStatus.Rejected, afterReject!.AccessRequest!.Status);
-        Assert.Empty(afterReject.Organizations);
-        Assert.Equal(1, await _factory.WithDbAsync(db => db.AccessRequests.CountAsync()));
     }
 }

@@ -66,7 +66,10 @@ flowchart LR
 
 1. Pone `signInAudience = AzureADMultipleOrgs` en las apps del API y del portal.
 2. Añade el portal (`ed6c0188-0a1a-4053-b307-788e5452229c`) a `api.knownClientApplications` de la app del API (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`), conservando los clientes que ya estén listados (`PATCH` de Graph `applications(appId='…')` con `az rest`), y lo verifica. Es el **consentimiento combinado**: al consentir el portal, Entra crea también el *service principal* del API en el tenant del cliente. Sin este paso, los usuarios de los clientes reciben **AADSTS650052**.
-3. Activa `CUSTOMER_SELF_SERVICE=true` en el environment `dev`; después hay que volver a desplegar.
+3. Pone `groupMembershipClaims = DirectoryRole` en la app del API para que sus tokens traigan `wids` (ACCESS-AUTO-01; si ya tiene otro valor que no incluye `DirectoryRole`, falla sin cambiarlo y hay que ajustarlo a mano).
+4. Activa `CUSTOMER_SELF_SERVICE=true` en el environment `dev`; después hay que volver a desplegar.
+
+Opcional: `CUSTOMER_ACCESS_REQUIRE_ACTIVE_GDAP=true` exige además GDAP activo (solo con `GDAP_ENABLED=true`; si no, se ignora con una advertencia al arrancar). Ver [CUSTOMER-ACCESS.md](../integrations/CUSTOMER-ACCESS.md).
 
 Comprobación (solo lectura):
 
@@ -81,7 +84,7 @@ az rest --method GET --uri "https://graph.microsoft.com/v1.0/applications(appId=
 https://login.microsoftonline.com/{tenant-del-cliente}/adminconsent?client_id=ed6c0188-0a1a-4053-b307-788e5452229c
 ```
 
-`{tenant-del-cliente}` es el ID del tenant o su dominio (`contoso.onmicrosoft.com`); con `organizations`, el tenant es el de la cuenta con la que entra el administrador. Si un usuario del cliente intenta entrar antes, el portal le muestra este mismo enlace, construido con el tenant del error. Tras el consentimiento, el usuario entra y crea su solicitud de acceso, que aprueba el partner desde *Organizaciones*.
+`{tenant-del-cliente}` es el ID del tenant o su dominio (`contoso.onmicrosoft.com`); con `organizations`, el tenant es el de la cuenta con la que entra el administrador. Si un usuario del cliente intenta entrar antes, el portal le muestra este mismo enlace, construido con el tenant del error. Tras el consentimiento, los Administradores globales del cliente entran automáticamente (con PIM, con el rol activado antes de iniciar sesión); el resto ve el motivo del rechazo.
 
 ## Desplegar
 

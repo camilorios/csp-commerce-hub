@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { customerUser, finance, operator } from "../test/fixtures";
-import { isAuthConfigured, readAuthMode, readConfigFromEnv, readLogoPath } from "./config";
+import { DEFAULT_BRAND_COLOR, DEFAULT_BRAND_LOGO_PATH, isAuthConfigured, readAuthMode, readBrandLogo, readConfigFromEnv, readLogoPath } from "./config";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { formatter } from "../test/intl";
 import { customerNavigation, isConsolePath, partnerNavigation } from "./navigation";
 
@@ -10,7 +12,7 @@ describe("runtime config", () => {
     expect(config.brand.name).toBe("CSP Commerce Hub");
     expect(config.brand.primaryColor).toBe("#00377B");
     expect(config.brand.onPrimaryColor).toBe("#ffffff");
-    expect(config.brand.logoPath).toBeNull();
+    expect(config.brand.logoPath).toBe(DEFAULT_BRAND_LOGO_PATH);
     expect(isAuthConfigured(config)).toBe(false);
   });
 
@@ -36,6 +38,33 @@ describe("brand logo (PORTAL_BRAND_LOGO_PATH)", () => {
     for (const bad of ["https://cdn.example.com/logo.svg", "//cdn.example.com/logo.svg", "javascript:alert(1)", "/brand/../secret.svg", "/logo.svg?x=1", "/logo.gif", "logo.svg", ""]) {
       expect(readLogoPath(bad), bad).toBeNull();
     }
+  });
+});
+
+describe("Tigo Business brand (BRAND-02)", () => {
+  it("shows the Tigo Business logo by default and the wordmark only with PORTAL_BRAND_LOGO_PATH=none", () => {
+    expect(readConfigFromEnv({}).brand.logoPath).toBe(DEFAULT_BRAND_LOGO_PATH);
+    expect(readBrandLogo("   ")).toBe(DEFAULT_BRAND_LOGO_PATH);
+    expect(readBrandLogo("none")).toBeNull();
+    expect(readBrandLogo("NONE")).toBeNull();
+    expect(readBrandLogo("https://cdn.example.com/logo.svg")).toBeNull();
+    expect(readBrandLogo("/brand/otro.svg")).toBe("/brand/otro.svg");
+  });
+
+  it("ships the logo files the portal points at", () => {
+    for (const file of ["logo-tigo-business.png", "logo-m365.png", "logo-azure.png"]) {
+      expect(readFileSync(join(__dirname, "..", "public", "brand", file)).length, file).toBeGreaterThan(1000);
+    }
+  });
+
+  it("uses one Tigo blue (#00377B) in the tokens, the runtime default and the PDF statement", () => {
+    const tokens = readFileSync(join(__dirname, "..", "app", "styles", "tokens.css"), "utf8");
+    const pdf = readFileSync(join(__dirname, "..", "..", "api", "Billing", "StatementPdf.cs"), "utf8");
+    expect(DEFAULT_BRAND_COLOR).toBe("#00377B");
+    expect(tokens).toMatch(/--tigo-blue-700:\s*#00377b;/i);
+    expect(pdf).toContain(`DefaultPrimaryColor = "${DEFAULT_BRAND_COLOR}"`);
+    // portal-soporte used #00377D: it must not come back.
+    expect(tokens.toLowerCase()).not.toContain("#00377d");
   });
 });
 

@@ -21,7 +21,7 @@ export interface PortalConfig {
     onPrimaryColor: string;
     /**
      * Same-origin path of the partner's logo (PORTAL_BRAND_LOGO_PATH, e.g. "/brand/logo.svg" served from `public/`).
-     * Null shows the text wordmark. Only local paths are accepted so the CSP (img-src 'self') keeps holding.
+     * Without the variable the Tigo Business logo shipped in `public/brand/` (BRAND-02); "none" or null shows the text wordmark. Only local paths are accepted so the CSP (img-src 'self') keeps holding.
      */
     logoPath: string | null;
     supportEmail: string | null;
@@ -72,6 +72,23 @@ export const DEFAULT_BRAND_COLOR = "#00377B";
 /** A local image path ("/brand/logo.svg"): no scheme, no protocol-relative "//", no query, only image extensions. */
 const LOGO_PATH = /^\/(?!\/)[A-Za-z0-9_\-./]+\.(svg|png|jpe?g|webp)$/i;
 
+/** Tigo Business logo shipped with the portal (BRAND-02, use authorized by the brand on 2026-11-18). */
+export const DEFAULT_BRAND_LOGO_PATH = "/brand/logo-tigo-business.png";
+
+/** Logos of the service lines, shown on the Microsoft 365 and Azure cards (BRAND-02). */
+export const SERVICE_LINE_LOGOS = { Microsoft365: "/brand/logo-m365.png", Azure: "/brand/logo-azure.png" } as const;
+
+/**
+ * PORTAL_BRAND_LOGO_PATH: unset or blank uses the Tigo Business logo, "none" shows the text wordmark, any other value
+ * must be a local image path (an invalid one also shows the wordmark, never a remote image).
+ */
+export function readBrandLogo(value: string | undefined): string | null {
+  const raw = (value ?? "").trim();
+  if (raw === "") return DEFAULT_BRAND_LOGO_PATH;
+  if (raw.toLowerCase() === "none") return null;
+  return readLogoPath(raw);
+}
+
 export function readLogoPath(value: string | undefined): string | null {
   const path = (value ?? "").trim();
   return LOGO_PATH.test(path) && !path.includes("..") ? path : null;
@@ -107,7 +124,7 @@ export function readConfigFromEnv(env: Record<string, string | undefined>): Port
       // Only accept a plain hex color; the value ends up in a CSS custom property.
       primaryColor: HEX_COLOR.test(color) ? color : DEFAULT_BRAND_COLOR,
       onPrimaryColor: readableTextOn(HEX_COLOR.test(color) ? color : DEFAULT_BRAND_COLOR),
-      logoPath: readLogoPath(env.PORTAL_BRAND_LOGO_PATH),
+      logoPath: readBrandLogo(env.PORTAL_BRAND_LOGO_PATH),
       supportEmail: env.PORTAL_SUPPORT_EMAIL || null,
     },
     locale: /^[a-z]{2}(-[A-Z]{2})?$/.test(env.PORTAL_LOCALE ?? "") ? env.PORTAL_LOCALE! : "es-GT",

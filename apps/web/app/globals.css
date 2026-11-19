@@ -123,8 +123,11 @@ tr:last-child td { border-bottom: none; }
 .wordmark-mark { width: 4px; height: 1.25rem; border-radius: 2px; background: var(--accent); flex: none; }
 .wordmark.lg { font-size: var(--fs-lg); }
 .wordmark.lg .wordmark-mark { width: 5px; height: 1.5rem; }
-.brand-logo { display: block; height: 28px; width: auto; }
-.brand-logo.lg { height: 36px; }
+.brand-logo-plate { display: inline-flex; align-items: center; background: #ffffff; border-radius: var(--r-md); padding: 0.3rem 0.6rem; }
+.brand-logo { display: block; height: 24px; width: auto; }
+.brand-logo.lg { height: 34px; }
+.service-line-logo { display: inline-block; height: 1.5rem; width: auto; vertical-align: middle; margin-right: 0.5rem; }
+.service-line-title { display: flex; align-items: center; gap: 0.25rem; }
 .area-tag { font-size: 0.72rem; font-weight: var(--fw-semibold); padding: 0.1rem 0.55rem; border-radius: var(--r-pill); border: 1px solid var(--header-line); color: var(--header-muted); white-space: nowrap; }
 .topbar-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
 .area-switch { display: inline-flex; border: 1px solid var(--header-line); border-radius: var(--r-md); overflow: hidden; }

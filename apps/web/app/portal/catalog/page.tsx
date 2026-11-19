@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { ProductCard } from "../../../components/marketplace/ProductCard";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { groupByServiceLine, isPercentPlan } from "../../../lib/managedServices";
+import { SERVICE_LINE_LOGOS } from "../../../lib/config";
 import { categoriesWithItems, emptyFilters, filterCatalog, type SortKey } from "../../../lib/marketplace";
 import { useCatalog, useCategories } from "../../../lib/queries";
 import { useSession } from "../../../lib/session";
@@ -104,7 +105,12 @@ function Marketplace() {
           <p className="muted small">{t("managedLead")}</p>
           {managed.map(({ line, plans: linePlans }) => (
             <div key={line} className="service-line" role="group" aria-labelledby={`line-${line}`}>
-              <h3 id={`line-${line}`}>{lines(line)}</h3>
+              <h3 id={`line-${line}`} className="service-line-title">
+                {/* Decorative: the heading already names the service line. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="service-line-logo" src={SERVICE_LINE_LOGOS[line]} alt="" aria-hidden="true" />
+                {lines(line)}
+              </h3>
               <p className="muted small">{t(`managedLine.${line}`)}</p>
               <div className="plan-grid">
                 {linePlans.map((item) => <ProductCard key={item.id} group={{ key: item.productKey, primary: item, variants: [item] }} cats={cats} variant="plan" />)}

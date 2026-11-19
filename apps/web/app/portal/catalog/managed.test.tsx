@@ -52,6 +52,9 @@ describe("managed services in the marketplace (MANAGED-01)", () => {
     expect(within(m365).getAllByRole("heading", { level: 3 }).slice(1).map((h) => h.textContent)).toEqual(["Business", "Enterprise", "VIP"]);
     expect(within(azure).getAllByRole("heading", { level: 3 }).slice(1).map((h) => h.textContent)).toEqual(["Business", "Enterprise", "VIP"]);
     expect(within(m365).getByText("10% de tu estado de cuenta mensual de Microsoft 365")).toBeInTheDocument();
+    // BRAND-02: the service-line logo is decorative, so the group keeps its accessible name.
+    expect(m365.querySelector("img.service-line-logo")).toHaveAttribute("src", "/brand/logo-m365.png");
+    expect(m365.querySelector("img.service-line-logo")).toHaveAttribute("alt", "");
     expect(within(azure).getByText("25% de tu estado de cuenta mensual de Microsoft Azure")).toBeInTheDocument();
     expect(within(section).getAllByText(/Frecuencia de cobro: mensual/)).toHaveLength(6);
     // No fixed price, no quantity and no "Gratis" for a percentage plan; licenses keep their own section.

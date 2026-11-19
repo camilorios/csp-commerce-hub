@@ -40,6 +40,8 @@ describe("AppShell brand", () => {
     state.logoPath = "/brand/logo.svg";
     render(<AppShell><p>contenido</p></AppShell>);
     expect(screen.getByRole("img", { name: "CSP Commerce Hub" })).toHaveAttribute("src", "/brand/logo.svg");
+    // BRAND-02: the logo sits on a white plate so it keeps its contrast on the blue header.
+    expect(screen.getByRole("img", { name: "CSP Commerce Hub" }).parentElement).toHaveClass("brand-logo-plate");
   });
 
   it("keeps the user's name in the menu button's accessible name", () => {

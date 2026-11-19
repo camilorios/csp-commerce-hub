@@ -8,6 +8,7 @@ import { useErrorMessage } from "../../lib/i18n";
 import { MY_CASES_PATH } from "../../lib/navigation";
 import { OPEN_SUPPORT_CHAT_EVENT } from "../../lib/support";
 import { useSession } from "../../lib/session";
+import { serviceLines, type ServiceLine } from "../../lib/managedServices";
 import type { SupportChat as Chat, SupportMessage } from "../../lib/types";
 import { MessageBody } from "./MessageBody";
 import { URL_PATTERN } from "./messageFormat";
@@ -16,7 +17,11 @@ export const MESSAGE_MAX_LENGTH = 4000;
 /** How often the chat looks for an agent's answer while a case is open. */
 export const AGENT_POLL_MS = 20_000;
 
-const suggestions = ["licensing", "mailbox", "mfa", "azure"] as const;
+/** Suggested questions by technology (SUPPORT-05; keys in `supportChat.suggestions`). */
+export const suggestionsByTechnology = {
+  Microsoft365: ["licensing", "mailbox", "mfa", "resetPassword"],
+  Azure: ["azure", "costs", "vmCreate", "backup"],
+} as const satisfies Record<ServiceLine, readonly string[]>;
 
 /** Message text as written, with https links made clickable (the assistant cites Microsoft Learn pages). */
 export function linkify(text: string): ReactNode[] {
@@ -46,11 +51,16 @@ function ChatWidget({ organizationId }: { organizationId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seen, setSeen] = useState(0);
+  // SUPPORT-05: the technology picked at the start; the conversation keeps it on the server.
+  const [picked, setPicked] = useState<ServiceLine | null>(null);
   const panelId = useId();
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
   const escalated = chat?.status === "Escalated";
+  const technology: ServiceLine | null = picked ?? chat?.technology ?? null;
+  const usage = chat?.usage ?? null;
+  const limitReached = !escalated && Boolean(usage?.limitReached);
   const messageCount = chat?.messages.length ?? 0;
   const unread = !open && messageCount > seen && chat?.messages[messageCount - 1]?.role === "Agent";
 
@@ -114,7 +124,7 @@ function ChatWidget({ organizationId }: { organizationId: string }) {
     }
     setPending(message);
     setDraft("");
-    if (!(await run(() => api.sendSupportMessage(organizationId, message)))) setDraft(message);
+    if (!(await run(() => api.sendSupportMessage(organizationId, message, technology)))) setDraft(message);
   }
 
   function onSubmit(e: FormEvent) {
@@ -163,27 +173,51 @@ function ChatWidget({ organizationId }: { organizationId: string }) {
 
           <div className="support-log" ref={log} role="log" aria-live="polite" aria-label={t("messages")}>
             <p className="support-bubble from-assistant">{t(assistantOn ? "welcome" : "welcomeNoAssistant", { name })}</p>
-            {messageCount === 0 && !pending && assistantOn && (
-              <ul className="support-suggestions" aria-label={t("suggestionsLabel")}>
-                {suggestions.map((key) => (
-                  <li key={key}><button type="button" disabled={busy} onClick={() => void send(t(`suggestions.${key}`))}>{t(`suggestions.${key}`)}</button></li>
-                ))}
-              </ul>
+            {messageCount === 0 && !pending && assistantOn && !technology && (
+              <div className="support-technology">
+                <p className="support-bubble from-assistant">{t("pickTechnology")}</p>
+                <div className="support-technology-options" role="group" aria-label={t("technologyLabel")}>
+                  {serviceLines.map((line) => (
+                    <button key={line} type="button" onClick={() => setPicked(line)}>{t(`technology.${line}`)}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {messageCount === 0 && !pending && assistantOn && technology && (
+              <>
+                <p className="support-technology-chosen">
+                  {t("technologyChosen", { technology: t(`technology.${technology}`) })}{" "}
+                  <button type="button" className="link" onClick={() => setPicked(null)}>{t("changeTechnology")}</button>
+                </p>
+                <ul className="support-suggestions" aria-label={t("suggestionsLabel")}>
+                  {suggestionsByTechnology[technology].map((key) => (
+                    <li key={key}><button type="button" disabled={busy} onClick={() => void send(t(`suggestions.${key}`))}>{t(`suggestions.${key}`)}</button></li>
+                  ))}
+                </ul>
+              </>
             )}
             {chat?.messages.map((m) => <Bubble key={m.id} message={m} author={t(`author.${m.role}`)} />)}
             {pending && <p className="support-bubble from-customer pending">{pending}</p>}
             {pending && <p className="support-typing" role="status">{escalated || !assistantOn ? t("sending") : t("thinking")}</p>}
+            {limitReached && usage?.limitReached && (
+              <div className="support-limit" role="status">
+                <p className="mt-0">{t(`limit.${usage.limitReached}`)}</p>
+                <button type="button" className="primary" disabled={busy} onClick={() => void run(() => api.escalateSupportChat(organizationId, null))}>
+                  <Headset size={16} aria-hidden="true" /> {t("talkToAgent")}
+                </button>
+              </div>
+            )}
           </div>
 
           {error && <p className="alert small support-error" role="alert">{error}</p>}
           <form className="support-form" onSubmit={onSubmit}>
             <label className="sr-only" htmlFor={`${panelId}-input`}>{t("inputLabel")}</label>
             <textarea
-              id={`${panelId}-input`} ref={input} rows={2} value={draft} maxLength={MESSAGE_MAX_LENGTH} disabled={busy}
-              placeholder={escalated ? t("placeholderAgent") : t("placeholder")}
+              id={`${panelId}-input`} ref={input} rows={2} value={draft} maxLength={MESSAGE_MAX_LENGTH} disabled={busy || limitReached}
+              placeholder={escalated ? t("placeholderAgent") : limitReached ? t("placeholderLimit") : t("placeholder")}
               onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown}
             />
-            <button type="submit" className="primary icon-button" disabled={busy || !draft.trim()} aria-label={t("send")} title={t("send")}>
+            <button type="submit" className="primary icon-button" disabled={busy || limitReached || !draft.trim()} aria-label={t("send")} title={t("send")}>
               <Send size={18} aria-hidden="true" />
             </button>
           </form>
@@ -201,6 +235,9 @@ function ChatWidget({ organizationId }: { organizationId: string }) {
                     onClick={() => void run(() => api.escalateSupportChat(organizationId, null))}>
                     <Headset size={14} aria-hidden="true" /> {t("talkToAgent")}
                   </button>
+                )}
+                {assistantOn && usage?.remaining != null && !limitReached && (
+                  <span className="support-remaining">{t("remaining", { count: usage.remaining })}</span>
                 )}
                 {assistantOn && <span>{t("disclaimer")}</span>}
               </>

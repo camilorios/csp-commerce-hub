@@ -574,6 +574,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.UserName).HasMaxLength(200);
             b.Property(x => x.UserEmail).HasMaxLength(256);
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Technology).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => new { x.OrganizationId, x.UserObjectId, x.Status });
             b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);

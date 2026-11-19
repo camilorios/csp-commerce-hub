@@ -1,6 +1,7 @@
 import type {
   AccessRequest, ApplyCostsResult, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, Member, OrganizationRole, OrganizationSummary, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
+import type { ServiceLine } from "./managedServices";
 
 export class ApiError extends Error {
   constructor(
@@ -230,7 +231,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     planActivities: () => request<PlanActivities>("GET", "/api/v1/plan-activities"),
     customerPlan: (organizationId: string) => request<CustomerPlan>("GET", `${org(organizationId)}/plan`),
     supportChat: (organizationId: string) => request<SupportChat>("GET", `${org(organizationId)}/support/conversation`),
-    sendSupportMessage: (organizationId: string, text: string) => request<SupportChat>("POST", `${org(organizationId)}/support/messages`, { text }),
+    sendSupportMessage: (organizationId: string, text: string, technology: ServiceLine | null = null) =>
+      request<SupportChat>("POST", `${org(organizationId)}/support/messages`, technology ? { text, technology } : { text }),
     escalateSupportChat: (organizationId: string, reason: string | null) => request<SupportChat>("POST", `${org(organizationId)}/support/escalate`, { reason }),
     customerSupportCases: (organizationId: string, open = false) =>
       request<CustomerSupportCase[]>("GET", `${org(organizationId)}/support/cases${open ? "?open=true" : ""}`),

@@ -3882,6 +3882,14 @@
           }
         }
       },
+      "AssistantLimit": {
+        "enum": [
+          "Session",
+          "Daily",
+          "Monthly",
+          null
+        ]
+      },
       "AudienceMemberDto": {
         "required": [
           "organizationId",
@@ -6826,6 +6834,16 @@
               "null",
               "string"
             ]
+          },
+          "technology": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
           }
         }
       },
@@ -7635,6 +7653,67 @@
           }
         }
       },
+      "SupportAssistantUsageDto": {
+        "required": [
+          "technology",
+          "plan",
+          "sessionLimit",
+          "sessionUsed",
+          "remaining",
+          "limitReached"
+        ],
+        "type": "object",
+        "properties": {
+          "technology": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedPlanTier"
+              }
+            ]
+          },
+          "sessionLimit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sessionUsed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remaining": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "limitReached": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AssistantLimit"
+              }
+            ]
+          }
+        }
+      },
       "SupportCaseDetailDto": {
         "required": [
           "case",
@@ -7871,6 +7950,26 @@
             "items": {
               "$ref": "#/components/schemas/SupportMessageDto"
             }
+          },
+          "technology": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedServiceLine"
+              }
+            ]
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SupportAssistantUsageDto"
+              }
+            ]
           }
         }
       },

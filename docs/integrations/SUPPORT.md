@@ -38,6 +38,24 @@ El chat no interpreta HTML ni Markdown del modelo: un analizador propio (`apps/w
 - **Inactividad**: una conversación con el asistente sin mensajes durante `Assistant:IdleTimeout` (30 minutos) se cierra sola; el siguiente mensaje empieza una nueva y el chat lo avisa. Las conversaciones que ya atiende un agente no se cierran por tiempo: las termina su caso.
 - **Cuota**: cada usuario recibe como máximo `Assistant:DailyAnswersPerUser` (30) respuestas del asistente en 24 horas y `Assistant:MonthlyAnswersPerUser` (300) en 30 días. Al llegar al límite no se llama al modelo: el chat lo indica y ofrece «Hablar con un agente». `0` quita el límite.
 
+### Tecnología, sugerencias, plan y tope por sesión (SUPPORT-05)
+
+Decisión S3 de Alber (18/11/2026). El proveedor, la conexión (Foundry con identidad administrada) y el modelo no cambian.
+
+- **Selector al inicio**: el chat vacío pregunta «¿Sobre qué tecnología es tu consulta?» (Microsoft 365 / Microsoft Azure) y muestra preguntas sugeridas de esa tecnología; «Cambiar» vuelve al selector. La tecnología viaja con el mensaje (`technology` en `POST …/support/messages`) y queda en la conversación (`support_conversations.Technology`, migración `SupportAssistantPlans01`). Si el cliente escribe sin elegir, se acepta igual.
+- **Tope por sesión según el plan** (una sesión = una conversación): `Support:Assistant:SessionAnswers` por plan de servicios administrados del cliente **en la tecnología de la conversación** (MANAGED-01; antes de elegir, el mayor de sus dos planes):
+
+  | Plan | `SessionAnswers:…` | Por defecto |
+  |------|--------------------|-------------|
+  | Sin plan | `NoPlan` | 5 |
+  | Business | `Business` | 5 |
+  | Enterprise | `Enterprise` | 15 |
+  | VIP | `VIP` | 0 (sin tope de sesión) |
+
+  `DailyAnswersPerUser` (30) y `MonthlyAnswersPerUser` (300) se mantienen y aplican a todos. Al llegar a cualquiera de los topes no se llama al modelo: el chat lo explica, desactiva la caja de texto y ofrece **«Hablar con un agente»**, que abre el caso L1 con la conversación (lo mismo que `escalate_to_support`). Una conversación nueva vuelve a contar desde cero. Dos envíos exactamente simultáneos pueden pasar el tope por uno (la cuenta se hace antes de llamar al modelo).
+- **Contador**: el chat muestra «Te quedan N respuestas del asistente», el menor entre el tope de sesión, el diario y el mensual. La API lo devuelve en `usage` de la conversación (`plan`, `sessionLimit`, `sessionUsed`, `remaining`, `limitReached` = `Session`/`Daily`/`Monthly`).
+- **Plan y matriz en las instrucciones del sistema**: después de las instrucciones fijas (que quedan en caché), el modelo recibe un bloque con el plan del cliente en Microsoft 365 y en Azure, la tecnología elegida y, si tiene plan en esa tecnología, cada actividad de la matriz ([PLANS.md](PLANS.md)) con «incluida, L1/L2/L3» o «no incluida». Las instrucciones le piden: si la tarea está incluida, decir el nivel y ofrecer abrir el caso; si no está incluida o no hay plan, decirlo y **redirigir al equipo comercial** («Servicios administrados» en el Marketplace); las explicaciones de cómo hacerlo uno mismo no dependen del plan; nunca inventar actividades; si la matriz de esa tecnología no está publicada (Azure hoy), decirlo y ofrecer un agente. No se envía ningún dato de personas ni de la organización, solo el nivel del plan.
+
 ## Dónde corre el modelo: Microsoft Foundry
 
 El asistente usa Claude desplegado en un recurso de **Microsoft Foundry** de la suscripción de Azure del partner (`Support:Assistant:Provider=Foundry`, el valor por defecto). El consumo se factura en Azure y la API llama al recurso con el SDK oficial (`Anthropic.Foundry`).
@@ -175,6 +193,7 @@ Todo lo externo está apagado hasta configurarlo. Los valores marcados como secr
 | `Assistant:IdleTimeout` | — | `00:30:00` | Inactividad tras la cual se cierra una conversación con el asistente |
 | `Assistant:DailyAnswersPerUser` | — | `30` | Respuestas del asistente por usuario en 24 horas (`0` = sin límite) |
 | `Assistant:MonthlyAnswersPerUser` | — | `300` | Respuestas del asistente por usuario en 30 días (`0` = sin límite) |
+| `Assistant:SessionAnswers:NoPlan`, `:Business`, `:Enterprise`, `:VIP` | — | `5`, `5`, `15`, `0` | Respuestas del asistente por conversación según el plan del cliente en la tecnología elegida (`0` = sin tope de sesión; SUPPORT-05) |
 | `RateLimiting:SupportChatPerHour` | — | `60` | Mensajes por usuario y hora |
 | `CustomerNotices:Enabled` | — | `true` | Avisa al solicitante cuando un agente responde o el caso se resuelve o escala |
 | `CustomerNotices:MinInterval` | — | `00:15:00` | Como máximo un aviso por caso en este intervalo |
@@ -183,7 +202,7 @@ La consola muestra si el asistente y el ITSM están activos (`GET /api/v1/suppor
 
 ## Datos y privacidad
 
-- **Qué recibe el modelo (Claude, a través de Microsoft Foundry)**: las instrucciones del sistema y el texto de la conversación. No se envían el nombre del usuario, su correo, el nombre de la organización ni el identificador del tenant. Las suscripciones del cliente solo se envían con `IncludeSubscriptions=true`.
+- **Qué recibe el modelo (Claude, a través de Microsoft Foundry)**: las instrucciones del sistema, el nivel del plan de servicios administrados del cliente con la matriz de actividades de esa tecnología (SUPPORT-05) y el texto de la conversación. No se envían el nombre del usuario, su correo, el nombre de la organización ni el identificador del tenant. Las suscripciones del cliente solo se envían con `IncludeSubscriptions=true`.
 - **Aviso al cliente**: el pie del chat pide verificar los pasos antes de aplicar cambios y no compartir contraseñas (desde SUPPORT-03 ya no dice que las respuestas las genera una IA; el asistente se presenta como tal en la cabecera).
 - **Aislamiento**: una conversación es de quien la abrió. Otro usuario de la misma organización no la ve; desde SUPPORT-04 los administradores de la organización (`CustomerAdmin`) leen los casos de su organización y la conversación detrás de cada caso, sin notas internas (conversaciones que no llegaron a caso siguen siendo privadas). Tres barreras: filtros globales de EF, políticas RLS de PostgreSQL (`support_conversations`, `support_cases`, `support_messages`, con la función `cspch_current_admin_org_ids()` de la migración `SupportCases01`; las notas internas quedan excluidas para todo el que no sea del partner) y autorización por rol en `/api/v1/support/*`.
 - **Costo**: cada mensaje del cliente con asistente activo es una llamada al modelo; el tope de salida (`MaxTokens`, 2048), la cuota diaria y mensual por usuario, el límite por hora y el tope de búsquedas por respuesta (`WebSearchMaxUses`, 2) acotan el gasto.

@@ -6,6 +6,7 @@ using CspCommerce.Api.Domain;
 using CspCommerce.Api.Notifications;
 using CspCommerce.Api.Support;
 using CspCommerce.Api.Tests.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -25,8 +26,9 @@ public sealed class SupportConcurrencyTests : IDisposable
 
     public void Dispose() => _factory.Dispose();
 
+    // The plan's session limit (SUPPORT-05) is not what these tests are about: six tabs write in one conversation.
     private WebApplicationFactory<Program> Host(ISupportAssistant assistant, TimeProvider? clock = null) => _factory.WithWebHostBuilder(b =>
-        b.ConfigureTestServices(services =>
+        b.UseSetting("Support:Assistant:SessionAnswers:NoPlan", "0").ConfigureTestServices(services =>
         {
             services.AddSingleton(assistant);
             if (clock is not null)

@@ -9,7 +9,8 @@ using Microsoft.Extensions.Options;
 
 namespace CspCommerce.Api.Support;
 
-public sealed record SendSupportMessageRequest(string? Text);
+/// <summary>A chat message. <c>Technology</c> is what the customer chose at the start (SUPPORT-05); it is kept on the conversation.</summary>
+public sealed record SendSupportMessageRequest(string? Text, ManagedServiceLine? Technology = null);
 public sealed record EscalateChatRequest(string? Reason);
 public sealed record ReplyToCaseRequest(string? Text, bool Internal = false);
 public sealed record UpdateCaseStatusRequest(SupportCaseStatus Status);
@@ -20,9 +21,25 @@ public sealed record SupportMessageDto(Guid Id, SupportMessageRole Role, string 
 /// <summary>What the customer sees of their case in the chat.</summary>
 public sealed record SupportCaseSummaryDto(Guid Id, string Number, string Subject, SupportCaseStatus Status, SupportLevel Level);
 
+/// <summary>Which limit stopped the assistant (SUPPORT-05).</summary>
+public enum AssistantLimit
+{
+    Session,
+    Daily,
+    Monthly,
+}
+
+/// <summary>
+/// How many answers of the assistant the customer has left (SUPPORT-05): the session limit of their plan on the
+/// conversation's technology, and the daily and monthly quotas. <c>Remaining</c> is the smallest of them; null = no limit.
+/// </summary>
+public sealed record SupportAssistantUsageDto(
+    ManagedServiceLine? Technology, ManagedPlanTier? Plan, int? SessionLimit, int SessionUsed, int? Remaining, AssistantLimit? LimitReached);
+
 /// <summary>The customer's current chat. <c>ConversationId</c> is null until the first message.</summary>
 public sealed record SupportChatDto(
-    Guid? ConversationId, SupportConversationStatus? Status, bool AssistantAvailable, SupportCaseSummaryDto? Case, List<SupportMessageDto> Messages);
+    Guid? ConversationId, SupportConversationStatus? Status, bool AssistantAvailable, SupportCaseSummaryDto? Case, List<SupportMessageDto> Messages,
+    ManagedServiceLine? Technology = null, SupportAssistantUsageDto? Usage = null);
 
 public sealed record SupportCaseDto(
     Guid Id, string Number, Guid OrganizationId, string OrganizationName, Guid ConversationId, string Subject, string? Summary, string? Product,
@@ -67,6 +84,11 @@ public static class SupportEndpoints
     public const string DailyQuotaNotice =
         "Alcanzaste el límite diario de consultas al asistente. Puedes volver a consultarlo mañana o usar «Hablar con un agente» para que nuestro equipo de soporte te atienda.";
 
+    /// <summary>Notice when the session limit of the customer's plan is reached (SUPPORT-05).</summary>
+    public static string SessionQuotaNotice(int limit, ManagedPlanTier? plan) =>
+        $"Llegaste al límite de {limit} respuestas del asistente en esta conversación {(plan is { } p ? $"con tu plan {p}" : "sin plan de servicios administrados")}. " +
+        "Pulsa «Hablar con un agente» y nuestro equipo de soporte de primera línea (L1) te atiende en este mismo chat.";
+
     public const string MonthlyQuotaNotice =
         "Alcanzaste el límite mensual de consultas al asistente. Usa «Hablar con un agente» para que nuestro equipo de soporte te atienda.";
 
@@ -79,6 +101,7 @@ public static class SupportEndpoints
             .Validate(o => o.Assistant.MaxTokens >= 1024 && o.Assistant.HistoryLimit >= 2, "Support:Assistant needs MaxTokens of at least 1024 and HistoryLimit of at least 2.")
             .Validate(o => o.Assistant.IdleTimeout >= TimeSpan.FromMinutes(1) && o.Assistant.DailyAnswersPerUser >= 0 && o.Assistant.MonthlyAnswersPerUser >= 0,
                 "Support:Assistant needs an IdleTimeout of at least one minute and quotas of 0 (no limit) or more.")
+            .Validate(o => o.Assistant.SessionAnswers.IsValid, "Support:Assistant:SessionAnswers needs limits of 0 (no limit) or more.")
             .Validate(o => o.CustomerNotices.MinInterval >= TimeSpan.Zero, "Support:CustomerNotices:MinInterval cannot be negative.")
             .ValidateOnStart();
         services.AddSingleton<ISupportAssistant, ClaudeSupportAssistant>();
@@ -130,7 +153,7 @@ public static class SupportEndpoints
             }
             return current;
         }, ct);
-        return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
+        return Results.Ok(await ChatAsync(db, organizationId, conversation, assistant, options.Value.Assistant, user, clock, ct));
     }
 
     private static async Task<IResult> SendMessageAsync(
@@ -148,6 +171,12 @@ public static class SupportEndpoints
         }
         var userName = Clip(http.User.Identity?.Name ?? http.User.FindFirst("name")?.Value, 200);
         var userEmail = Clip(http.User.FindFirst("email")?.Value ?? http.User.FindFirst(MeEndpoints.UserPrincipalNameClaim)?.Value, 256);
+        if (request.Technology is { } chosen && !Enum.IsDefined(chosen))
+        {
+            return Invalid("technology", "Choose Microsoft365 or Azure.");
+        }
+        // SUPPORT-05: the plan sets the session limit and what the model is told the plan includes.
+        var plan = assistant.IsAvailable ? await PlanActivities.CustomerPlanAsync(db, organizationId, clock.GetUtcNow(), ct) : null;
 
         // The question is saved before calling the model, so it is kept even if the answer fails.
         var (conversation, askModel) = await WriteAsync(db, async () =>
@@ -163,6 +192,7 @@ public static class SupportEndpoints
                     UserObjectId = userId,
                     UserName = userName,
                     UserEmail = userEmail,
+                    Technology = request.Technology,
                 };
                 db.SupportConversations.Add(current);
                 if (expired)
@@ -170,6 +200,11 @@ public static class SupportEndpoints
                     // The customer wrote in a chat that had gone quiet: they see why the earlier messages are gone.
                     Append(db, current, SupportMessageRole.System, IdleNotice, null, clock);
                 }
+            }
+            if (request.Technology is { } technology && current.Technology != technology)
+            {
+                // The customer switched technology in the chat: the plan of that line applies from now on.
+                current.Technology = technology;
             }
             Append(db, current, SupportMessageRole.Customer, text, current.UserName, clock);
 
@@ -199,19 +234,28 @@ public static class SupportEndpoints
                 await db.SaveChangesAsync(ct);
                 return (current, false);
             }
+            var tier = TierFor(plan, current.Technology);
+            if (options.Value.Assistant.SessionAnswers.For(tier) is { } sessionLimit &&
+                await SessionAnswersAsync(db, current.Id, ct) >= sessionLimit)
+            {
+                // SUPPORT-05: the plan's answers for this conversation are used up; L1 takes it from here if the customer asks.
+                Append(db, current, SupportMessageRole.System, SessionQuotaNotice(sessionLimit, tier), null, clock);
+                await db.SaveChangesAsync(ct);
+                return (current, false);
+            }
             await db.SaveChangesAsync(ct);
             return (current, true);
         }, ct);
         if (!askModel)
         {
-            return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
+            return Results.Ok(await ChatAsync(db, organizationId, conversation, assistant, options.Value.Assistant, user, clock, ct));
         }
 
         var conversationId = conversation.Id;
         var history = await db.SupportMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && !m.IsInternal)
             .OrderBy(m => m.Sequence).Select(m => new AssistantTurn(m.Role, m.Body)).ToListAsync(ct);
         var subscriptions = options.Value.Assistant.IncludeSubscriptions ? await SubscriptionsAsync(db, organizationId, ct) : [];
-        var reply = await assistant.ReplyAsync(new AssistantContext(subscriptions), history, ct);
+        var reply = await assistant.ReplyAsync(new AssistantContext(subscriptions, PlanContext(plan, conversation.Technology)), history, ct);
 
         // The answer is already paid for: it is saved on the conversation as it is now, whatever happened to it while the
         // model was working (another tab, the customer asking for an agent, an agent answering from the console).
@@ -230,11 +274,12 @@ public static class SupportEndpoints
             await db.SaveChangesAsync(ct);
             return current;
         }, ct);
-        return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
+        return Results.Ok(await ChatAsync(db, organizationId, conversation, assistant, options.Value.Assistant, user, clock, ct));
     }
 
     private static async Task<IResult> EscalateChatAsync(
-        Guid organizationId, EscalateChatRequest request, AppDbContext db, ICurrentUser user, ISupportAssistant assistant, TimeProvider clock, CancellationToken ct)
+        Guid organizationId, EscalateChatRequest request, AppDbContext db, ICurrentUser user, ISupportAssistant assistant, IOptions<SupportOptions> options,
+        TimeProvider clock, CancellationToken ct)
     {
         if (!await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
         {
@@ -262,10 +307,11 @@ public static class SupportEndpoints
         {
             return Invalid("conversation", "Describe what you need before asking for an agent.");
         }
-        return Results.Ok(await ChatAsync(db, conversation, assistant, ct));
+        return Results.Ok(await ChatAsync(db, organizationId, conversation, assistant, options.Value.Assistant, user, clock, ct));
     }
 
-    private static async Task<IResult> CloseChatAsync(Guid organizationId, AppDbContext db, ICurrentUser user, ISupportAssistant assistant, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> CloseChatAsync(
+        Guid organizationId, AppDbContext db, ICurrentUser user, ISupportAssistant assistant, IOptions<SupportOptions> options, TimeProvider clock, CancellationToken ct)
     {
         if (!await db.Organizations.AnyAsync(o => o.Id == organizationId, ct))
         {
@@ -290,7 +336,7 @@ public static class SupportEndpoints
             await db.SaveChangesAsync(ct);
             return true;
         }, ct);
-        return Results.Ok(await ChatAsync(db, null, assistant, ct));
+        return Results.Ok(await ChatAsync(db, organizationId, null, assistant, options.Value.Assistant, user, clock, ct));
     }
 
     /// <summary>The caller's own conversation that is still going on. Partner staff see every row, hence the explicit user.</summary>
@@ -380,6 +426,17 @@ public static class SupportEndpoints
         {
             return null;
         }
+        var (daily, monthly) = await AnswerCountsAsync(db, userId, clock, ct);
+        if (options.MonthlyAnswersPerUser > 0 && monthly >= options.MonthlyAnswersPerUser)
+        {
+            return MonthlyQuotaNotice;
+        }
+        return options.DailyAnswersPerUser > 0 && daily >= options.DailyAnswersPerUser ? DailyQuotaNotice : null;
+    }
+
+    /// <summary>Answers the user got from the assistant in the last 24 hours and in the last 30 days.</summary>
+    private static async Task<(int Daily, int Monthly)> AnswerCountsAsync(AppDbContext db, Guid userId, TimeProvider clock, CancellationToken ct)
+    {
         var now = clock.GetUtcNow();
         var monthAgo = now.AddDays(-30);
         var dayAgo = now.AddDays(-1);
@@ -403,23 +460,96 @@ public static class SupportEndpoints
             monthly = dates.Count(at => at > monthAgo);
             daily = dates.Count(at => at > dayAgo);
         }
-        if (options.MonthlyAnswersPerUser > 0 && monthly >= options.MonthlyAnswersPerUser)
-        {
-            return MonthlyQuotaNotice;
-        }
-        return options.DailyAnswersPerUser > 0 && daily >= options.DailyAnswersPerUser ? DailyQuotaNotice : null;
+        return (daily, monthly);
     }
 
-    private static async Task<SupportChatDto> ChatAsync(AppDbContext db, SupportConversation? conversation, ISupportAssistant assistant, CancellationToken ct)
+    /// <summary>Answers of the assistant in one conversation: the session the plan's limit counts (SUPPORT-05).</summary>
+    private static Task<int> SessionAnswersAsync(AppDbContext db, Guid conversationId, CancellationToken ct) =>
+        db.SupportMessages.AsNoTracking().CountAsync(m => m.ConversationId == conversationId && m.Role == SupportMessageRole.Assistant, ct);
+
+    /// <summary>
+    /// The plan that applies to a conversation: the customer's plan on its technology or, before they choose one, the
+    /// higher of their two plans (the customer is not limited below what they pay for).
+    /// </summary>
+    internal static ManagedPlanTier? TierFor(CustomerPlanDto? plan, ManagedServiceLine? technology)
     {
+        if (plan is null)
+        {
+            return null;
+        }
+        return technology is { } line
+            ? plan.Lines.FirstOrDefault(l => l.ServiceLine == line)?.Tier
+            : plan.Lines.Select(l => l.Tier).Max();
+    }
+
+    /// <summary>What the model is told about the plan: the matrix of the conversation's technology (Microsoft 365 by default).</summary>
+    internal static AssistantPlanContext? PlanContext(CustomerPlanDto? plan, ManagedServiceLine? technology)
+    {
+        if (plan is null)
+        {
+            return null;
+        }
+        var line = technology ?? ManagedServiceLine.Microsoft365;
+        var tierOf = (ManagedServiceLine l) => plan.Lines.FirstOrDefault(x => x.ServiceLine == l)?.Tier;
+        var tier = tierOf(line);
+        var activities = PlanActivities.For(line);
+        var listed = tier is { } t
+            ? activities.Select(a =>
+            {
+                var level = a.Levels.GetValueOrDefault(t);
+                var kind = a.Type == PlanActivityType.Incident ? "incidente" : "requerimiento";
+                return $"{a.Area} · {a.Name} ({kind}): {(level == 0 ? "no incluida" : $"incluida, L{level}")}";
+            }).ToList()
+            : [];
+        return new(technology, line, tier, tierOf(ManagedServiceLine.Microsoft365), tierOf(ManagedServiceLine.Azure),
+            PlanActivities.Current.Version, activities.Count > 0, listed);
+    }
+
+    private static async Task<SupportChatDto> ChatAsync(
+        AppDbContext db, Guid organizationId, SupportConversation? conversation, ISupportAssistant assistant, AssistantOptions options, ICurrentUser user, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var usage = await UsageAsync(db, organizationId, conversation, assistant, options, user, clock, ct);
         if (conversation is null)
         {
-            return new(null, null, assistant.IsAvailable, null, []);
+            return new(null, null, assistant.IsAvailable, null, [], null, usage);
         }
         var messages = await MessagesAsync(db, conversation.Id, includeInternal: false, ct);
         var supportCase = await db.SupportCases.AsNoTracking().Where(c => c.ConversationId == conversation.Id)
             .Select(c => new SupportCaseSummaryDto(c.Id, c.Number, c.Subject, c.Status, c.Level)).FirstOrDefaultAsync(ct);
-        return new(conversation.Id, conversation.Status, assistant.IsAvailable, supportCase, messages);
+        return new(conversation.Id, conversation.Status, assistant.IsAvailable, supportCase, messages, conversation.Technology, usage);
+    }
+
+    /// <summary>The answers left for the chat's counter (SUPPORT-05); null without a model or a signed-in user.</summary>
+    private static async Task<SupportAssistantUsageDto?> UsageAsync(
+        AppDbContext db, Guid organizationId, SupportConversation? conversation, ISupportAssistant assistant, AssistantOptions options, ICurrentUser user,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (!assistant.IsAvailable || user.ObjectId is not { } userId)
+        {
+            return null;
+        }
+        var plan = await PlanActivities.CustomerPlanAsync(db, organizationId, clock.GetUtcNow(), ct);
+        var tier = TierFor(plan, conversation?.Technology);
+        var sessionLimit = options.SessionAnswers.For(tier);
+        var sessionUsed = conversation is null ? 0 : await SessionAnswersAsync(db, conversation.Id, ct);
+        var (daily, monthly) = options.DailyAnswersPerUser > 0 || options.MonthlyAnswersPerUser > 0 ? await AnswerCountsAsync(db, userId, clock, ct) : (0, 0);
+        var left = new List<(AssistantLimit Limit, int Left)>();
+        if (options.MonthlyAnswersPerUser > 0)
+        {
+            left.Add((AssistantLimit.Monthly, options.MonthlyAnswersPerUser - monthly));
+        }
+        if (options.DailyAnswersPerUser > 0)
+        {
+            left.Add((AssistantLimit.Daily, options.DailyAnswersPerUser - daily));
+        }
+        if (sessionLimit is { } limit)
+        {
+            left.Add((AssistantLimit.Session, limit - sessionUsed));
+        }
+        int? remaining = left.Count == 0 ? null : Math.Max(0, left.Min(l => l.Left));
+        var reached = left.Where(l => l.Left <= 0).Select(l => (AssistantLimit?)l.Limit).FirstOrDefault();
+        return new(conversation?.Technology, tier, sessionLimit, sessionUsed, remaining, reached);
     }
 
     private static async Task<List<string>> SubscriptionsAsync(AppDbContext db, Guid organizationId, CancellationToken ct)

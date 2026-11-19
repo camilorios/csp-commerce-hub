@@ -94,6 +94,38 @@ public sealed class AssistantOptions
 
     /// <summary>Answers of the assistant one user may get in 30 days. 0 = no limit.</summary>
     public int MonthlyAnswersPerUser { get; set; } = 300;
+
+    /// <summary>
+    /// Answers of the assistant per conversation (session), by the customer's managed-services plan on the technology of
+    /// the conversation (SUPPORT-05). 0 = no session limit. The daily and monthly quotas above still apply.
+    /// </summary>
+    public SessionAnswerLimits SessionAnswers { get; set; } = new();
+}
+
+/// <summary>Answers per conversation by plan (SUPPORT-05, decision S3): no plan 5, Business 5, Enterprise 15, VIP no limit.</summary>
+public sealed class SessionAnswerLimits
+{
+    public int NoPlan { get; set; } = 5;
+    public int Business { get; set; } = 5;
+    public int Enterprise { get; set; } = 15;
+
+    /// <summary>0 = no session limit.</summary>
+    public int VIP { get; set; }
+
+    public bool IsValid => NoPlan >= 0 && Business >= 0 && Enterprise >= 0 && VIP >= 0;
+
+    /// <summary>The limit for a plan; null when there is none (0 in the configuration).</summary>
+    public int? For(ManagedPlanTier? tier)
+    {
+        var limit = tier switch
+        {
+            ManagedPlanTier.Business => Business,
+            ManagedPlanTier.Enterprise => Enterprise,
+            ManagedPlanTier.VIP => VIP,
+            _ => NoPlan,
+        };
+        return limit > 0 ? limit : null;
+    }
 }
 
 public enum ItsmProvider

@@ -1531,7 +1531,11 @@
       "licensing": "What is the difference between Business Standard and Business Premium?",
       "mailbox": "How do I convert a user mailbox into a shared mailbox?",
       "mfa": "How do I require MFA for every user with Conditional Access?",
-      "azure": "How do I lower the cost of my Azure virtual machines?"
+      "azure": "How do I lower the cost of my Azure virtual machines?",
+      "resetPassword": "How do I reset a user's password?",
+      "costs": "How do I review the costs of my Azure subscription?",
+      "vmCreate": "How do I create a virtual machine in Azure?",
+      "backup": "How do I set up a backup in Azure?"
     },
     "messages": "Conversation",
     "author": {
@@ -1562,7 +1566,22 @@
     "copied": "Copied",
     "tooLong": "Messages can be up to {max} characters.",
     "subtitleAgentLevel": "Case {number} · {status} · {level}",
-    "seeCase": "See the case in «My cases»"
+    "seeCase": "See the case in «My cases»",
+    "pickTechnology": "Which technology is your question about?",
+    "technologyLabel": "Technology of the question",
+    "technology": {
+      "Microsoft365": "Microsoft 365",
+      "Azure": "Microsoft Azure"
+    },
+    "technologyChosen": "Question about {technology}.",
+    "changeTechnology": "Change",
+    "remaining": "{count, plural, =0 {No assistant answers left} one {# assistant answer left} other {# assistant answers left}}",
+    "placeholderLimit": "Assistant answer limit reached",
+    "limit": {
+      "Session": "You used the assistant answers your plan includes for this conversation. Ask to talk to an agent and our support team (L1) helps you right here with what we already discussed.",
+      "Daily": "You reached the daily limit of assistant answers. Ask to talk to an agent and our support team (L1) helps you right here.",
+      "Monthly": "You reached the monthly limit of assistant answers. Ask to talk to an agent and our support team (L1) helps you right here."
+    }
   },
   "supportDesk": {
     "title": "Support",

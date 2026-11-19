@@ -3723,6 +3723,8 @@ export interface components {
              */
             belowCost: number;
         };
+        /** @enum {unknown} */
+        AssistantLimit: "Session" | "Daily" | "Monthly" | null;
         AudienceMemberDto: {
             /** Format: uuid */
             organizationId: string;
@@ -4485,6 +4487,7 @@ export interface components {
         };
         SendSupportMessageRequest: {
             text: null | string;
+            technology?: null | components["schemas"]["ManagedServiceLine"];
         };
         SetCustomerPriceRequest: {
             /** Format: double */
@@ -4705,6 +4708,17 @@ export interface components {
             pollMaxMinutes: number;
             selfServiceDirect: boolean;
         };
+        SupportAssistantUsageDto: {
+            technology: null | components["schemas"]["ManagedServiceLine"];
+            plan: null | components["schemas"]["ManagedPlanTier"];
+            /** Format: int32 */
+            sessionLimit: null | number;
+            /** Format: int32 */
+            sessionUsed: number;
+            /** Format: int32 */
+            remaining: null | number;
+            limitReached: null | components["schemas"]["AssistantLimit"];
+        };
         SupportCaseDetailDto: {
             case: components["schemas"]["SupportCaseDto"];
             messages: components["schemas"]["SupportMessageDto"][];
@@ -4758,6 +4772,8 @@ export interface components {
             assistantAvailable: boolean;
             case: null | components["schemas"]["SupportCaseSummaryDto"];
             messages: components["schemas"]["SupportMessageDto"][];
+            technology?: null | components["schemas"]["ManagedServiceLine"];
+            usage?: null | components["schemas"]["SupportAssistantUsageDto"];
         };
         /** @enum {unknown} */
         SupportConversationStatus: "Open" | "Escalated" | "Closed" | null;

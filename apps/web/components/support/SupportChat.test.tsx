@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customerUser } from "../../test/fixtures";
@@ -39,7 +39,8 @@ describe("support chat (SUPPORT-01)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Soporte" }));
     await userEvent.type(screen.getByLabelText("Mensaje"), "¿Qué incluye Business Premium?{Enter}");
 
-    expect(api.sendSupportMessage).toHaveBeenCalledWith(ORG, "¿Qué incluye Business Premium?");
+    // Typing without picking a technology is allowed: the server applies the customer's higher plan.
+    expect(api.sendSupportMessage).toHaveBeenCalledWith(ORG, "¿Qué incluye Business Premium?", null);
     expect(await screen.findByText(/Incluye Intune/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "https://learn.microsoft.com/microsoft-365/business" })).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByLabelText("Mensaje")).toHaveValue("");
@@ -53,14 +54,39 @@ describe("support chat (SUPPORT-01)", () => {
     expect(screen.queryByText(/genera una IA/)).not.toBeInTheDocument();
   });
 
-  it("offers frequent questions on an empty chat and sends the chosen one", async () => {
+  it("asks for the technology first, then offers its suggested questions and sends the chosen one with it (SUPPORT-05)", async () => {
     api.sendSupportMessage.mockResolvedValue(answered);
     render(<SupportChat />);
     await userEvent.click(screen.getByRole("button", { name: "Soporte" }));
 
+    expect(await screen.findByText("¿Sobre qué tecnología es tu consulta?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /buzón compartido/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Microsoft Azure" }));
+    expect(screen.getByRole("button", { name: /máquina virtual/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cambiar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Microsoft 365" }));
     await userEvent.click(screen.getByRole("button", { name: /buzón compartido/ }));
 
-    expect(api.sendSupportMessage).toHaveBeenCalledWith(ORG, "¿Cómo convierto un buzón de usuario en buzón compartido?");
+    expect(api.sendSupportMessage).toHaveBeenCalledWith(ORG, "¿Cómo convierto un buzón de usuario en buzón compartido?", "Microsoft365");
+  });
+
+  it("counts the assistant's answers left, and at the plan's limit offers an agent instead of the input (SUPPORT-05)", async () => {
+    const usage = { technology: "Microsoft365", plan: "Business", sessionLimit: 5, sessionUsed: 4, remaining: 1, limitReached: null } as const;
+    api.supportChat.mockResolvedValue({ ...answered, technology: "Microsoft365", usage });
+    const { unmount } = render(<SupportChat />);
+    await userEvent.click(screen.getByRole("button", { name: "Soporte" }));
+    expect(await screen.findByText("Te queda 1 respuesta del asistente")).toBeInTheDocument();
+    unmount();
+
+    api.supportChat.mockResolvedValue({ ...answered, technology: "Microsoft365", usage: { ...usage, sessionUsed: 5, remaining: 0, limitReached: "Session" } });
+    api.escalateSupportChat.mockResolvedValue(escalated);
+    render(<SupportChat />);
+    await userEvent.click(screen.getByRole("button", { name: "Soporte" }));
+    expect(await screen.findByText(/Usaste las respuestas del asistente que incluye tu plan/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Mensaje")).toBeDisabled();
+    const limit = screen.getByText(/Usaste las respuestas/).closest(".support-limit") as HTMLElement;
+    await userEvent.click(within(limit).getByRole("button", { name: "Hablar con un agente" }));
+    expect(api.escalateSupportChat).toHaveBeenCalledWith(ORG, null);
   });
 
   it("hands the conversation to an agent and shows the case", async () => {

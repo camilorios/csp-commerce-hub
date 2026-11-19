@@ -57,6 +57,12 @@ public class SupportConversation : Entity
     public SupportConversationStatus Status { get; set; } = SupportConversationStatus.Open;
     public DateTimeOffset LastMessageAt { get; set; }
 
+    /// <summary>
+    /// Technology the customer chose at the start of the chat (SUPPORT-05): Microsoft 365 or Azure. It picks the plan
+    /// whose session limit and activity matrix apply; null in conversations started before the selector.
+    /// </summary>
+    public ManagedServiceLine? Technology { get; set; }
+
     /// <summary>Messages written so far; the next message takes the following <see cref="SupportMessage.Sequence"/>.</summary>
     public int MessageCount { get; set; }
 }

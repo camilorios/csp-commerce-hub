@@ -1531,7 +1531,11 @@
       "licensing": "¿Qué diferencia hay entre Business Standard y Business Premium?",
       "mailbox": "¿Cómo convierto un buzón de usuario en buzón compartido?",
       "mfa": "¿Cómo exijo MFA a todos los usuarios con acceso condicional?",
-      "azure": "¿Cómo reduzco el costo de mis máquinas virtuales en Azure?"
+      "azure": "¿Cómo reduzco el costo de mis máquinas virtuales en Azure?",
+      "resetPassword": "¿Cómo restablezco la contraseña de un usuario?",
+      "costs": "¿Cómo reviso los costos de mi suscripción de Azure?",
+      "vmCreate": "¿Cómo creo una máquina virtual en Azure?",
+      "backup": "¿Cómo configuro una copia de seguridad en Azure?"
     },
     "messages": "Conversación",
     "author": {
@@ -1562,7 +1566,22 @@
     "copied": "Copiado",
     "tooLong": "El mensaje admite hasta {max} caracteres.",
     "subtitleAgentLevel": "Caso {number} · {status} · {level}",
-    "seeCase": "Ver el caso en «Mis casos»"
+    "seeCase": "Ver el caso en «Mis casos»",
+    "pickTechnology": "¿Sobre qué tecnología es tu consulta?",
+    "technologyLabel": "Tecnología de la consulta",
+    "technology": {
+      "Microsoft365": "Microsoft 365",
+      "Azure": "Microsoft Azure"
+    },
+    "technologyChosen": "Consulta sobre {technology}.",
+    "changeTechnology": "Cambiar",
+    "remaining": "{count, plural, =0 {Sin respuestas del asistente disponibles} one {Te queda # respuesta del asistente} other {Te quedan # respuestas del asistente}}",
+    "placeholderLimit": "Límite de respuestas del asistente alcanzado",
+    "limit": {
+      "Session": "Usaste las respuestas del asistente que incluye tu plan para esta conversación. Pide hablar con un agente y nuestro equipo de soporte (L1) te atiende aquí mismo con lo que ya conversamos.",
+      "Daily": "Alcanzaste el límite diario de respuestas del asistente. Pide hablar con un agente y nuestro equipo de soporte (L1) te atiende aquí mismo.",
+      "Monthly": "Alcanzaste el límite mensual de respuestas del asistente. Pide hablar con un agente y nuestro equipo de soporte (L1) te atiende aquí mismo."
+    }
   },
   "supportDesk": {
     "title": "Soporte",

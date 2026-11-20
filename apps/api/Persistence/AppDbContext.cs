@@ -401,6 +401,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.PartnerCenterSubscriptionId).HasMaxLength(64);
             b.Property(x => x.RequestPayload).HasMaxLength(20000);
             b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.FailureCode).HasMaxLength(ProvisioningOperation.FailureCodeMaxLength);
+            b.Property(x => x.PartnerCenterError).HasMaxLength(ProvisioningOperation.PartnerCenterErrorMaxLength);
             b.Property(x => x.Trigger).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.OrderId);

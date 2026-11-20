@@ -169,7 +169,7 @@ public class PartnerCenterClientTests
         Assert.Single(_fake.Writes);
 
         _fake.ScriptedResponses.Enqueue(() => FakePartnerCenter.Error(HttpStatusCode.TooManyRequests, 429, "slow down"));
-        var cartId = await client.CreateCartAsync(tenant, line, true, "req-2", "corr-12345678", CancellationToken.None);
+        var cartId = (await client.CreateCartAsync(tenant, line, true, "req-2", "corr-12345678", CancellationToken.None)).Id;
 
         Assert.False(string.IsNullOrEmpty(cartId));
         var attempts = _fake.Writes.Skip(1).ToList();

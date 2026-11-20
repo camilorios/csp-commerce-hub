@@ -538,6 +538,23 @@ public class ProvisioningOperation : Entity
 
     public int Attempts { get; set; }
     public string? Error { get; set; }
+
+    public const int FailureCodeMaxLength = 64;
+    public const int PartnerCenterErrorMaxLength = 4000;
+
+    /// <summary>
+    /// PROV-AVAIL-01: stable reason of a failure (a <see cref="Provisioning.ProvisioningFailureCodes"/> value) so the portal
+    /// can explain it in the user's language; null when the operation did not fail or the reason has no code.
+    /// </summary>
+    public string? FailureCode { get; set; }
+
+    /// <summary>
+    /// PROV-AVAIL-01: what Partner Center answered the last time it rejected this operation, as JSON
+    /// (<see cref="Provisioning.PartnerCenterErrorDetail"/>): HTTP status, code, description, request ID and the cart's line
+    /// errors (<c>lineItems[].error</c>). Never holds tokens or secrets.
+    /// </summary>
+    public string? PartnerCenterError { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 

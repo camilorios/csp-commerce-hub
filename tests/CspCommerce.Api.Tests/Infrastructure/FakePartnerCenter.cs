@@ -63,6 +63,32 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     public ConcurrentDictionary<string, List<PcSku>> Skus { get; } = new();
     public ConcurrentDictionary<string, List<PcAvailability>> Availabilities { get; } = new();
 
+    /// <summary>
+    /// PROV-AVAIL-01: what <c>GET …/availabilities</c> answers for a product and SKU with no entry in <see cref="Availabilities"/>.
+    /// The test host answers the catalog's own mapping (the stored availability is current), minus <see cref="RetiredAvailabilities"/>.
+    /// </summary>
+    public Func<string, string, List<PcAvailability>>? AvailabilityFallback { get; set; }
+
+    /// <summary>PROV-AVAIL-01: availabilities Partner Center retired: a cart line that references one carries error 400019.</summary>
+    public ConcurrentDictionary<string, bool> RetiredAvailabilities { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>PROV-AVAIL-01: the code of the 400 a checkout of a cart with a retired availability answers (0 = no code, only the line error says why).</summary>
+    public int RetiredCheckoutErrorCode { get; set; } = 400019;
+
+    /// <summary>
+    /// PROV-AVAIL-01: when false, the cart creation answers 201 without the line error (as seen in dev: the checkout is what
+    /// fails with 400, and only a GET of the cart shows <c>lineItems[0].error</c>).
+    /// </summary>
+    public bool RetiredLineErrorShownOnCreate { get; set; } = true;
+
+    /// <summary>PROV-AVAIL-01: when set, <c>GET …/availabilities</c> fails with this status.</summary>
+    public HttpStatusCode? AvailabilitiesFailure { get; set; }
+
+    /// <summary>Carts created (POST …/carts that made a new cart).</summary>
+    public int CartsCreated => _cartsCreated;
+
+    private int _cartsCreated;
+
     /// <summary>Customers whose subscription calls fail with this status (simulates removed reseller relationship).</summary>
     public ConcurrentDictionary<Guid, HttpStatusCode> FailingCustomers { get; } = new();
 
@@ -307,23 +333,51 @@ public sealed class FakePartnerCenter : HttpMessageHandler
             var id = requestId is not null && CartsByRequestId.TryGetValue(requestId, out var known) ? known : Guid.NewGuid().ToString();
             var line = JsonNode.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body)?["lineItems"]?[0];
             var now = DateTimeOffset.UtcNow;
-            var cart = Carts.GetOrAdd(id, _ => new JsonObject
+            var cart = Carts.GetOrAdd(id, _ =>
             {
-                ["id"] = id,
-                ["status"] = "Active",
-                ["creationTimestamp"] = now.ToString("O"),
-                ["expirationTimestamp"] = now.AddDays(7).ToString("O"),
-                ["lineItems"] = line is null ? new JsonArray() : new JsonArray(new JsonObject { ["catalogItemId"] = line["catalogItemId"]?.GetValue<string>(), ["quantity"] = line["quantity"]?.GetValue<int>() ?? 0 }),
+                Interlocked.Increment(ref _cartsCreated);
+                var catalogItemId = line?["catalogItemId"]?.GetValue<string>();
+                var lineItem = new JsonObject { ["id"] = 0, ["catalogItemId"] = catalogItemId, ["quantity"] = line?["quantity"]?.GetValue<int>() ?? 0 };
+                var availability = catalogItemId?.Split(':') is { Length: 3 } parts ? parts[2] : null;
+                if (availability is not null && RetiredAvailabilities.ContainsKey(availability))
+                {
+                    lineItem["error"] = new JsonObject
+                    {
+                        ["errorCode"] = 400019,
+                        ["errorDescription"] = $"Availability {availability} referenced by line item 0 was not found.",
+                    };
+                }
+                return new JsonObject
+                {
+                    ["id"] = id,
+                    ["status"] = "Active",
+                    ["creationTimestamp"] = now.ToString("O"),
+                    ["expirationTimestamp"] = now.AddDays(7).ToString("O"),
+                    ["lineItems"] = line is null ? new JsonArray() : new JsonArray(lineItem),
+                };
             });
             if (requestId is not null)
             {
                 CartsByRequestId.TryAdd(requestId, id);
             }
-            return JsonResponse(HttpStatusCode.Created, cart.DeepClone());
+            var created = cart.DeepClone().AsObject();
+            if (!RetiredLineErrorShownOnCreate && created["lineItems"]?[0] is JsonObject createdLine)
+            {
+                createdLine.Remove("error");
+            }
+            return JsonResponse(HttpStatusCode.Created, created);
         }
         if (method == HttpMethod.Post && seg is ["v1", "customers", var customer, "carts", var cartId, "checkout"])
         {
             CheckoutCounts.AddOrUpdate(cartId, 1, (_, n) => n + 1);
+            if (Carts.TryGetValue(cartId, out var withLines) && withLines["status"]!.GetValue<string>() != "Ordered" &&
+                withLines["lineItems"]?[0]?["error"] is JsonObject lineError)
+            {
+                // Like Partner Center: the checkout is refused and the cart keeps the line's error.
+                return Error(HttpStatusCode.BadRequest, RetiredCheckoutErrorCode, RetiredCheckoutErrorCode == 0
+                    ? "The cart has errors."
+                    : lineError["errorDescription"]!.GetValue<string>());
+            }
             if (Carts.TryGetValue(cartId, out var checkedOut) && CheckoutOrderError is null)
             {
                 lock (Orders)
@@ -420,7 +474,12 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         }
         if (productSegments is ["v1", "products", var pid, "skus", var skuId, "availabilities"])
         {
-            return Page(Availabilities.TryGetValue($"{pid}/{skuId}", out var list) ? list : [], 0, int.MaxValue, null);
+            if (AvailabilitiesFailure is { } availabilitiesFailure)
+            {
+                return Error(availabilitiesFailure, 0, "Catalog unavailable");
+            }
+            var served = Availabilities.TryGetValue($"{pid}/{skuId}", out var list) ? list : AvailabilityFallback?.Invoke(pid, skuId) ?? [];
+            return Page(served, 0, int.MaxValue, null);
         }
 
         if (path.EndsWith("/v1/invoices", StringComparison.Ordinal))

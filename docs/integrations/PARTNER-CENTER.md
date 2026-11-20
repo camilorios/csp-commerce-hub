@@ -31,6 +31,7 @@ sequenceDiagram
 | Listar clientes | `GET /v1/customers?size={n}`; siguiente página por `links.next` con cabecera `MS-ContinuationToken` | App o App+User |
 | Suscripciones de un cliente | `GET /v1/customers/{customer-tenant-id}/subscriptions` | App o App+User |
 | Productos por país | `GET /v1/products?country={cc}&targetView={view}` (`OnlineServices` incluye NCE; `MicrosoftAzure`) | App o App+User |
+| Disponibilidades de un SKU (PROV-AVAIL-01) | `GET /v1/products/{productId}/skus/{skuId}/availabilities?country={cc}`: antes de cada compra y en la sync de productos | App o App+User |
 
 No se usa el SDK .NET de Partner Center (ver ADR 0002).
 
@@ -43,7 +44,7 @@ No se usa el SDK .NET de Partner Center (ver ADR 0002).
 - **Autenticación**: token solo de aplicación (scope `https://api.partnercenter.microsoft.com/.default`) vía Azure.Identity. Usa `DefaultAzureCredential` (identidad gestionada o federación) y, en desarrollo local, `ClientSecret` desde user secrets o Key Vault. Los tokens nunca se registran en logs.
 - **Trazabilidad**: `MS-RequestId` nuevo en cada intento; `MS-CorrelationId` = id de la ejecución de sync.
 - **Paginación**: sigue `links.next` con sus cabeceras y detecta enlaces repetidos para evitar bucles infinitos.
-- **Errores**: `PartnerCenterException` con estado HTTP, código de error de Partner Center y request ID. No incluye cuerpos de respuesta.
+- **Errores**: `PartnerCenterException` con estado HTTP, código de error de Partner Center, su descripción (PROV-AVAIL-01) y request ID. No incluye el resto del cuerpo de la respuesta.
 
 ## Sincronización
 
@@ -51,7 +52,7 @@ No se usa el SDK .NET de Partner Center (ver ADR 0002).
 |------|------------------------|----------------|
 | `customers` | `Organization.PartnerCenterTenantId` = customer id | Crea o renombra; el país se toma de `DefaultCountryCode` porque la lista no lo incluye |
 | `subscriptions` | `PartnerCenterSubscriptionId` | Crea o actualiza; marca `MissingFromSourceSince` si desaparece. Un fallo por cliente (p. ej. 403) no detiene el resto → `CompletedWithErrors` |
-| `products` | `(ProductId, Country, TargetView)` | Espejo del catálogo, separado del catálogo interno del marketplace |
+| `products` | `(ProductId, Country, TargetView)` | Espejo del catálogo, separado del catálogo interno del marketplace. PROV-AVAIL-01: también renueva la disponibilidad vigente de los ítems del catálogo (solo ese campo) |
 
 - Solo una ejecución activa por tipo (409 si ya hay otra en curso).
 - Repetir una sync sin cambios no produce escrituras ni entradas de auditoría (verificado por prueba).

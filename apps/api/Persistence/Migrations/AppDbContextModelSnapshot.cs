@@ -1797,6 +1797,10 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid?>("IdempotencyKey")
                         .HasColumnType("uuid");
 
@@ -1824,6 +1828,10 @@ namespace CspCommerce.Api.Persistence.Migrations
 
                     b.Property<Guid?>("OwnerInstanceId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PartnerCenterError")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<string>("PartnerCenterOrderId")
                         .HasMaxLength(64)

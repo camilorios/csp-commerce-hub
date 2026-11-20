@@ -120,6 +120,21 @@ Solo dos caminos encolan una compra: la **aprobación del partner** (con `AutoPr
 
 Decisión: la ventana y el corte solo afectan al **automático**; el manual del `PlatformAdmin` es explícito (número de pedido escrito) y no se limita por antigüedad.
 
+### Disponibilidad vigente y error 400019 (PROV-AVAIL-01)
+
+El `catalogItemId` de una compra NCE es `producto:SKU:disponibilidad`. Microsoft retira disponibilidades y publica otras para el mismo producto, SKU, término y ciclo; un carrito que referencia una retirada falla con **400019** («Availability … referenced by line item 0 was not found.», en `lineItems[].error`), y el checkout responde 400.
+
+| Paso | Comportamiento |
+|------|----------------|
+| Antes del carrito (*Live*) | `GET /v1/products/{p}/skus/{s}/availabilities?country={país del cliente}` (solo lectura). Se elige la disponibilidad comprable con `terms[].duration` = término del ítem y `terms[].billingCycle` = ciclo del ítem: la guardada si sigue; si no, la comercial (o sin segmento) de menor ID. Si cambió, se actualiza el ítem (auditado). |
+| Ninguna coincide | `Failed`, `failureCode = availability-not-found`, sin carrito. Hay que revisar el mapeo del ítem. |
+| La consulta falla | `Failed`, `failureCode = availability-lookup-failed`, sin enviar nada. Reintentable. |
+| 400019 al crear o al pagar el carrito | Se lee el carrito (sus errores de línea), se vuelve a consultar la disponibilidad descartando la rechazada y se reintenta **una vez** con un carrito nuevo. Un segundo 400019 → `Failed`, `availability-retired`, sin tercer intento. Solo se reemplaza un carrito no enviado (`Active`). |
+| Reintento de un pedido fallido | El carrito heredado se lee: si su línea tiene error o referencia otra disponibilidad, se reemplaza; si está `Ordered`, el checkout idempotente devuelve la orden original. |
+| Detalle | `failureCode` y `partnerCenterError` (estado, código, descripción, request ID, `lineItems[].error`) en `GET …/provisioning`; el portal muestra el motivo en español o inglés y el detalle técnico. |
+
+La sincronización de productos (`POST /api/v1/partner-center/sync/products` y la programada) también renueva la disponibilidad de los ítems existentes (solo ese campo). El país de la consulta es el de la organización (`CountryCode`), o el primero de `PartnerCenter:CatalogCountries` si no es un código ISO válido; la sync usa el del catálogo. No se envía `targetSegment`: el catálogo no guarda segmento, así que se prefiere la disponibilidad comercial o sin segmento.
+
 ### Variables para los tenants de prueba (environment `dev` de GitHub)
 
 | Variable | Valor |

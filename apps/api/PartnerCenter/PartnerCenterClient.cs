@@ -33,7 +33,8 @@ public interface IPartnerCenterClient
     /// <summary>The full subscription resource, as required by PATCH (Partner Center replaces the whole resource).</summary>
     Task<JsonObject> GetSubscriptionResourceAsync(Guid customerTenantId, string subscriptionId, string correlationId, CancellationToken ct);
 
-    Task<string> CreateCartAsync(Guid customerTenantId, CartLine line, bool partnerOnRecordAttestationAccepted, string requestId, string correlationId, CancellationToken ct);
+    /// <summary>Creates the cart and returns it as Partner Center answered, line errors included (PROV-AVAIL-01).</summary>
+    Task<PcCart> CreateCartAsync(Guid customerTenantId, CartLine line, bool partnerOnRecordAttestationAccepted, string requestId, string correlationId, CancellationToken ct);
 
     /// <summary>Checkout is idempotent per cart: repeating it returns the original result.</summary>
     Task<CheckoutResult> CheckoutCartAsync(Guid customerTenantId, string cartId, string requestId, string correlationId, CancellationToken ct);
@@ -49,7 +50,9 @@ public interface IPartnerCenterClient
 
 public sealed record CartLine(string CatalogItemId, int Quantity, string TermDuration, string BillingCycle);
 
-public sealed record CheckoutResult(string? OrderId, string? SubscriptionId, string? Error);
+/// <param name="ErrorCode">PROV-AVAIL-01: <c>orderErrors[0].code</c>, kept apart from the message so callers can tell errors apart.</param>
+/// <param name="ErrorDescription">PROV-AVAIL-01: <c>orderErrors[0].description</c>.</param>
+public sealed record CheckoutResult(string? OrderId, string? SubscriptionId, string? Error, string? ErrorCode = null, string? ErrorDescription = null);
 
 /// <summary>202 means Partner Center accepted the change and completes it asynchronously.</summary>
 public sealed record PatchResult(bool Accepted202, JsonObject? Resource);
@@ -93,7 +96,7 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
         return (await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct))!;
     }
 
-    public async Task<string> CreateCartAsync(Guid customerTenantId, CartLine line, bool partnerOnRecordAttestationAccepted, string requestId, string correlationId, CancellationToken ct)
+    public async Task<PcCart> CreateCartAsync(Guid customerTenantId, CartLine line, bool partnerOnRecordAttestationAccepted, string requestId, string correlationId, CancellationToken ct)
     {
         var body = new JsonObject
         {
@@ -109,8 +112,8 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
         };
         using var request = Build(HttpMethod.Post, $"customers/{customerTenantId}/carts", correlationId, requestId, body);
         using var response = await SendOrThrowAsync(request, ct);
-        var cart = (await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct))!;
-        return cart["id"]!.GetValue<string>();
+        return PcCart.Parse(await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct))
+            ?? throw new InvalidOperationException("Partner Center created a cart without an ID.");
     }
 
     public async Task<CheckoutResult> CheckoutCartAsync(Guid customerTenantId, string cartId, string requestId, string correlationId, CancellationToken ct)
@@ -124,7 +127,9 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
             order?["id"]?.GetValue<string>(),
             // Subscription IDs may be missing while provisioning is asynchronous.
             order?["lineItems"]?.AsArray().FirstOrDefault()?["subscriptionId"]?.GetValue<string>(),
-            error is null ? null : $"{error["code"]}: {error["description"]}");
+            error is null ? null : $"{error["code"]}: {error["description"]}",
+            error?["code"] is JsonValue code ? (code.TryGetValue<string>(out var text) ? text : code.ToJsonString()) : null,
+            error?["description"] is JsonValue description && description.TryGetValue<string>(out var descriptionText) ? descriptionText : null);
     }
 
     public async Task<PcCart?> GetCartAsync(Guid customerTenantId, string cartId, string correlationId, CancellationToken ct)
@@ -133,7 +138,7 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
         try
         {
             using var response = await SendOrThrowAsync(request, ct);
-            return await response.Content.ReadFromJsonAsync<PcCart>(Json, ct);
+            return PcCart.Parse(await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct));
         }
         catch (PartnerCenterException ex) when (ex.StatusCode == 404)
         {
@@ -243,6 +248,6 @@ public sealed class PartnerCenterClient(HttpClient http, Microsoft.Extensions.Op
             ? ids.FirstOrDefault() ?? "" : "";
         return new PartnerCenterException(
             $"Partner Center request failed with {(int)response.StatusCode}{(error?.Code is { } c ? $" (code {c})" : "")}.",
-            (int)response.StatusCode, error?.Code, requestId);
+            (int)response.StatusCode, error?.Code, requestId, error?.Description);
     }
 }

@@ -110,8 +110,15 @@ public sealed class GdapGraphClient(IHttpClientFactory factory, IOptions<GdapOpt
     private static string? Text(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
+    /// <summary>
+    /// A Graph date in UTC, at the precision the database keeps. Graph writes up to 7 fractional digits (100 ns) and PostgreSQL
+    /// timestamptz keeps 6 (1 µs): without truncating, every re-read differed from the stored value in the last digit, so an
+    /// unchanged relationship was rewritten and audited again on every sync (API-PG-01).
+    /// </summary>
     private static DateTimeOffset? Date(JsonElement e, string name) =>
-        DateTimeOffset.TryParse(Text(e, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d.ToUniversalTime() : null;
+        DateTimeOffset.TryParse(Text(e, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? ToStoredPrecision(d.ToUniversalTime()) : null;
+
+    internal static DateTimeOffset ToStoredPrecision(DateTimeOffset d) => d.AddTicks(-(d.Ticks % TimeSpan.TicksPerMicrosecond));
 
     private static string? Truncate(string? s, int max) => s is null ? null : s.Length > max ? s[..max] : s;
 

@@ -521,7 +521,79 @@ public sealed class PartnerCenterSyncService(
             }
         }
 
-        return new SyncCounts(read, created, updated, 0);
+        // PROV-AVAIL-01: the catalog's availabilities are renewed with the products, so purchases never start from a retired ID.
+        var availabilities = await RefreshCatalogAvailabilitiesAsync(db, correlationId, ct);
+        return new SyncCounts(read + availabilities.Read, created, updated + availabilities.Updated, availabilities.Failed, availabilities.Error);
+    }
+
+    /// <summary>
+    /// PROV-AVAIL-01: for every Microsoft catalog item mapped to a product and SKU, reads its availabilities (read-only, once per
+    /// product and SKU, in the catalog's market) and replaces a stored availability that is no longer the current one for the
+    /// item's term and billing cycle. Only <see cref="CatalogItem.PartnerCenterAvailabilityId"/> changes (audited); prices,
+    /// margins and publication are untouched. An item without a current availability, or whose read fails, is counted as
+    /// failed and named in the run's error; the rest of the catalog is still renewed.
+    /// </summary>
+    public async Task<SyncCounts> RefreshCatalogAvailabilitiesAsync(AppDbContext db, string correlationId, CancellationToken ct)
+    {
+        var country = CatalogAvailability.CatalogCountry(options.Value);
+        var items = (await db.CatalogItems
+                .Where(i => i.Kind != CatalogItemKind.ManagedService && i.PartnerCenterProductId != null && i.PartnerCenterSkuId != null)
+                .ToListAsync(ct))
+            .Where(CatalogAvailability.CanResolve)
+            .ToList();
+        int read = 0, updated = 0;
+        var problems = new List<string>();
+        foreach (var group in items.GroupBy(i => (i.PartnerCenterProductId!.ToUpperInvariant(), i.PartnerCenterSkuId!.ToUpperInvariant())))
+        {
+            var first = group.First();
+            List<PcAvailability> list = [];
+            try
+            {
+                await foreach (var availability in client.GetAvailabilitiesAsync(first.PartnerCenterProductId!, first.PartnerCenterSkuId!, country, correlationId, ct))
+                {
+                    list.Add(availability);
+                }
+            }
+            catch (Exception ex) when (ex is PartnerCenterException or HttpRequestException or System.Text.Json.JsonException)
+            {
+                var reason = ex is PartnerCenterException pce ? $"HTTP {pce.StatusCode}{(pce.ErrorCode is { } c ? $" code {c}" : "")}" : ex.GetType().Name;
+                logger.LogWarning("Availabilities of {ProductId}:{SkuId} ({Country}) could not be read: {Error}", first.PartnerCenterProductId, first.PartnerCenterSkuId, country, reason);
+                problems.AddRange(group.Select(i => $"{i.Sku}: {reason}"));
+                continue;
+            }
+            foreach (var item in group)
+            {
+                read++;
+                var picked = CatalogAvailability.Pick(list, item);
+                if (picked is null)
+                {
+                    logger.LogWarning("Catalog item {ItemId} ({Sku}) has no purchasable availability for {Term}/{Cycle} in {Country}",
+                        item.Id, item.Sku, item.TermDuration, item.BillingCycle, country);
+                    problems.Add($"{item.Sku}: no availability for {item.TermDuration}/{item.BillingCycle}");
+                    continue;
+                }
+                if (!string.Equals(picked.Id, item.PartnerCenterAvailabilityId, StringComparison.OrdinalIgnoreCase))
+                {
+                    logger.LogInformation("Catalog item {ItemId} ({Sku}): availability {Old} replaced by the current {New}", item.Id, item.Sku, item.PartnerCenterAvailabilityId, picked.Id);
+                    item.PartnerCenterAvailabilityId = picked.Id;
+                    updated++;
+                }
+            }
+        }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A partner edited an item meanwhile: theirs stands; the next sync (or the purchase itself) renews it.
+            logger.LogInformation("A catalog item changed while its availability was renewed; the next sync retries");
+            db.ChangeTracker.Clear();
+            return new SyncCounts(read, 0, 0, Math.Max(problems.Count, 1), Truncate("Catalog changed during the availability refresh; retry."));
+        }
+        db.ChangeTracker.Clear();
+        return new SyncCounts(read, 0, updated, problems.Count,
+            problems.Count == 0 ? null : Truncate($"Availabilities not renewed ({problems.Count}): {string.Join("; ", problems.Take(20))}"));
     }
 
     /// <summary>Copies source fields; returns true when any business field changed.</summary>

@@ -13,7 +13,10 @@ public sealed record ProvisionRequest(string? ConfirmOrderNumber, bool DryRun = 
 public sealed record ProvisioningOperationDto(
     Guid Id, Guid OrderLineId, OrderLineKind Kind, ProvisioningMode Mode, ProvisioningStatus Status, int Attempts,
     string? PartnerCenterOrderId, string? PartnerCenterSubscriptionId, string? RequestPayload, string? Error,
-    DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt,
+    // PROV-AVAIL-01: the stable reason of a failure (the portal explains it in Spanish or English) and what Partner Center
+    // answered (code, description, request ID and the cart's line errors).
+    string? FailureCode = null, PartnerCenterErrorDetail? PartnerCenterError = null);
 
 /// <summary>Answer of a provisioning request that was accepted and queued.</summary>
 public sealed record ProvisioningStartedDto(Guid OrderId, ProvisioningMode Mode, OrderStatus OrderStatus, int Added, int Resumed);
@@ -94,7 +97,7 @@ public static class ProvisioningEndpoints
 
     private static ProvisioningOperationDto ToDto(ProvisioningOperation p) =>
         new(p.Id, p.OrderLineId, p.Kind, p.Mode, p.Status, p.Attempts, p.PartnerCenterOrderId, p.PartnerCenterSubscriptionId,
-            p.RequestPayload, p.Error, p.CreatedAt, p.CompletedAt);
+            p.RequestPayload, p.Error, p.CreatedAt, p.CompletedAt, p.FailureCode, PartnerCenterErrorDetail.Parse(p.PartnerCenterError));
 
     private static IResult Conflict(string title, string? code = null) =>
         Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title,

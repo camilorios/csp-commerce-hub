@@ -4344,6 +4344,42 @@
           "Manual"
         ]
       },
+      "CartLineErrorDto": {
+        "required": [
+          "lineItemId",
+          "catalogItemId",
+          "errorCode",
+          "errorDescription"
+        ],
+        "type": "object",
+        "properties": {
+          "lineItemId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "catalogItemId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CatalogItemAdminDto": {
         "required": [
           "id",
@@ -6783,6 +6819,49 @@
           }
         }
       },
+      "PartnerCenterErrorDetail": {
+        "required": [
+          "httpStatus",
+          "code",
+          "description",
+          "requestId",
+          "lineErrors"
+        ],
+        "type": "object",
+        "properties": {
+          "httpStatus": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineErrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartLineErrorDto"
+            }
+          }
+        }
+      },
       "PartnerCenterWriteMode": {
         "enum": [
           "Disabled",
@@ -7509,6 +7588,22 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partnerCenterError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerCenterErrorDetail"
+              }
+            ]
           }
         }
       },

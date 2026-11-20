@@ -593,7 +593,17 @@
       "NeedsReconciliation": "Needs reconciliation"
     },
     "retry": "Retry provisioning",
-    "autoNotice": "This customer has automatic provisioning: approving the order sends it to Partner Center on its own."
+    "autoNotice": "This customer has automatic provisioning: approving the order sends it to Partner Center on its own.",
+    "failure": {
+      "availabilityNotFound": "Microsoft no longer offers this product with the order's term and billing in the customer's country. No cart was created and nothing was charged. Review the item's mapping in the catalog.",
+      "availabilityLookupFailed": "The product's current availability could not be read from Partner Center. Nothing was sent to Microsoft; you can retry in a few minutes.",
+      "availabilityRetired": "Partner Center rejected the product's availability even after refreshing it once. Nothing was bought; review the catalog item before retrying.",
+      "partnerCenterRejected": "Partner Center rejected the purchase. The technical detail shows the code and reason Microsoft returned."
+    },
+    "technicalDetail": "Technical detail",
+    "pcCode": "Partner Center code",
+    "pcRequest": "Request",
+    "lineErrors": "Cart line errors"
   },
   "cartSummary": {
     "noCharges": "No charges yet.",

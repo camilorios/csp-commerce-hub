@@ -139,7 +139,10 @@ public sealed class ProvisioningService(
         }
         catch (PartnerCenterException ex)
         {
-            Finish(op, ProvisioningStatus.Failed, $"Partner Center HTTP {ex.StatusCode}{(ex.ErrorCode is { } c ? $" code {c}" : "")} (request {ex.RequestId})");
+            // PROV-AVAIL-01: the code and Partner Center's description are kept (and logged), not only the status.
+            var detail = PartnerCenterErrorDetail.From(ex, null);
+            RecordPartnerCenterError(op, detail);
+            Finish(op, ProvisioningStatus.Failed, detail.Summary(), ex.StatusCode is >= 400 and < 500 ? ProvisioningFailureCodes.PartnerCenterRejected : null);
         }
         catch (PartnerCenterWriteBlockedException ex)
         {
@@ -292,7 +295,13 @@ public sealed class ProvisioningService(
             return;
         }
 
+        // PROV-AVAIL-01: the market the customer's availabilities are read in.
+        var customerCountry = await db.Organizations.Where(o => o.Id == op.OrganizationId).Select(o => o.CountryCode).FirstOrDefaultAsync(ct);
+        var country = CatalogAvailability.CountryFor(customerCountry, options.Value);
+        var availabilityChecked = false;
+
         // PROV-AUTO-02: never buy again what Partner Center may already hold.
+        var submitted = false;
         if (op.CartId is { } knownCart)
         {
             var cart = await client.GetCartAsync(tenantId, knownCart, correlationId, ct);
@@ -302,12 +311,35 @@ public sealed class ProvisioningService(
                     $"Cart {knownCart} no longer exists in Partner Center; check the customer's orders and reconcile before buying again.");
                 return;
             }
-            if (!string.Equals(cart.Status, "Ordered", StringComparison.OrdinalIgnoreCase) && cart.ExpirationTimestamp is { } expires && expires <= clock.GetUtcNow())
+            submitted = string.Equals(cart.Status, "Ordered", StringComparison.OrdinalIgnoreCase);
+            if (!submitted && cart.ExpirationTimestamp is { } expires && expires <= clock.GetUtcNow())
             {
                 // Never submitted and expired (carts last seven days): a new cart, with a new key, is the only way to buy.
                 logger.LogInformation("Cart {CartId} of line {LineId} expired unsubmitted; creating a new one", knownCart, op.OrderLineId);
                 op.CartId = null;
                 op.IdempotencyKey = Guid.Parse(DeriveRequestId(op.RequestId, "cart"));
+            }
+            else if (!submitted)
+            {
+                // PROV-AVAIL-01: an active (never submitted) cart is not a purchase. When it references an availability that is
+                // no longer the current one, or Partner Center marked its line with an error, a new cart replaces it.
+                if (!await EnsureCurrentAvailabilityAsync(db, op, item, line, country, null, correlationId, ct))
+                {
+                    return;
+                }
+                availabilityChecked = true;
+                cartLine = CartLineFor(item, line);
+                op.RequestPayload = JsonSerializer.Serialize(cartLine, Json);
+                var stale = cart.LineItems?.Any(l =>
+                    l.Error is not null ||
+                    (l.CatalogItemId is not null && !string.Equals(l.CatalogItemId, cartLine.CatalogItemId, StringComparison.OrdinalIgnoreCase))) == true;
+                if (stale)
+                {
+                    RecordPartnerCenterError(op, new PartnerCenterErrorDetail(null, null, "The cart references an availability that is not current.", null,
+                        PartnerCenterErrorDetail.Lines(cart)));
+                    logger.LogInformation("Cart {CartId} of line {LineId} references a stale availability; creating a new one", knownCart, op.OrderLineId);
+                    ReplaceCart(op, item);
+                }
             }
             // An "Ordered" cart was already checked out: checkout is idempotent and answers the original order again.
         }
@@ -334,22 +366,123 @@ public sealed class ProvisioningService(
             }
         }
 
-        if (op.CartId is null)
+        // PROV-AVAIL-01: before a cart is created, the availability is the one Partner Center offers now.
+        if (op.CartId is null && !availabilityChecked)
         {
-            // The line's idempotency key (stable across attempts) lets Partner Center recognise a repeated cart creation.
-            var cartRequestId = (op.IdempotencyKey ?? op.RequestId).ToString();
-            op.CartId = await client.CreateCartAsync(tenantId, cartLine, writes.PartnerOnRecordAttestationAccepted, cartRequestId, correlationId, ct);
-            // Persist immediately: a retry must check out this cart instead of creating another purchase.
+            if (!await EnsureCurrentAvailabilityAsync(db, op, item, line, country, null, correlationId, ct))
+            {
+                return;
+            }
+            cartLine = CartLineFor(item, line);
+            op.RequestPayload = JsonSerializer.Serialize(cartLine, Json);
+        }
+
+        // PROV-AVAIL-01: a 400019 (the availability was retired) refreshes it and retries once, with a new cart.
+        var refreshedAfterRejection = false;
+        CheckoutResult result;
+        while (true)
+        {
+            PcCart? cartState = null;
+            PartnerCenterErrorDetail? rejection = null;
+            var retired = false;
+            if (op.CartId is null)
+            {
+                // The line's idempotency key (stable across attempts) lets Partner Center recognise a repeated cart creation.
+                var cartRequestId = (op.IdempotencyKey ?? op.RequestId).ToString();
+                try
+                {
+                    cartState = await client.CreateCartAsync(tenantId, cartLine, writes.PartnerOnRecordAttestationAccepted, cartRequestId, correlationId, ct);
+                    op.CartId = cartState.Id;
+                    // Persist immediately: a retry must check out this cart instead of creating another purchase.
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (PartnerCenterException ex) when (ex.StatusCode is >= 400 and < 500)
+                {
+                    rejection = PartnerCenterErrorDetail.From(ex, null);
+                    retired = CatalogAvailability.IsRetired(ex.ErrorCode, null);
+                    if (!retired)
+                    {
+                        Fail(op, rejection, ProvisioningFailureCodes.PartnerCenterRejected);
+                        return;
+                    }
+                }
+                if (rejection is null && CatalogAvailability.IsRetired(null, cartState?.LineItems))
+                {
+                    // Created, but Partner Center marked the line: checking it out can only fail.
+                    rejection = new PartnerCenterErrorDetail(null, null, null, null, PartnerCenterErrorDetail.Lines(cartState));
+                    retired = true;
+                }
+            }
+
+            if (!retired)
+            {
+                // Checkout is idempotent per cart, so resuming after a failure cannot buy twice.
+                try
+                {
+                    result = await client.CheckoutCartAsync(tenantId, op.CartId!, DeriveRequestId(op.RequestId, "checkout"), correlationId, ct);
+                }
+                catch (PartnerCenterException ex) when (ex.StatusCode is >= 400 and < 500 && ex.StatusCode != 408 && ex.StatusCode != 429)
+                {
+                    // Rejected: the cart's own line errors say why (e.g. lineItems[0].error 400019). Reading it is read-only.
+                    cartState = await TryGetCartAsync(tenantId, op.CartId!, correlationId, ct);
+                    rejection = PartnerCenterErrorDetail.From(ex, cartState);
+                    retired = CatalogAvailability.IsRetired(ex.ErrorCode, cartState?.LineItems);
+                    if (!retired)
+                    {
+                        Fail(op, rejection, ProvisioningFailureCodes.PartnerCenterRejected);
+                        return;
+                    }
+                    result = new CheckoutResult(null, null, null);
+                }
+                if (!retired && result.Error is not null)
+                {
+                    cartState = await TryGetCartAsync(tenantId, op.CartId!, correlationId, ct);
+                    rejection = PartnerCenterErrorDetail.From(result, cartState);
+                    retired = CatalogAvailability.IsRetired(null, cartState?.LineItems, result.ErrorCode);
+                    if (!retired)
+                    {
+                        Fail(op, rejection, ProvisioningFailureCodes.PartnerCenterRejected);
+                        return;
+                    }
+                }
+                if (!retired)
+                {
+                    break;
+                }
+            }
+
+            RecordPartnerCenterError(op, rejection!);
+            if (refreshedAfterRejection)
+            {
+                // The refreshed availability was rejected too: no third attempt.
+                Fail(op, rejection!, ProvisioningFailureCodes.AvailabilityRetired,
+                    "Partner Center rejected the availability again after refreshing it once; the item's mapping must be reviewed.");
+                return;
+            }
+            // PROV-AUTO-02: a cart that was submitted is a purchase; only an unsubmitted cart may be replaced.
+            if (op.CartId is { } rejectedCart)
+            {
+                var current = cartState ?? await client.GetCartAsync(tenantId, rejectedCart, correlationId, ct);
+                if (current is null || string.Equals(current.Status, "Ordered", StringComparison.OrdinalIgnoreCase))
+                {
+                    Finish(op, ProvisioningStatus.NeedsReconciliation,
+                        $"Partner Center rejected cart {rejectedCart} for its availability, but the cart is {(current is null ? "gone" : "submitted")}; check the customer's orders and reconcile before buying again.");
+                    return;
+                }
+            }
+            refreshedAfterRejection = true;
+            var rejectedAvailability = item.PartnerCenterAvailabilityId;
+            if (!await EnsureCurrentAvailabilityAsync(db, op, item, line, country, rejectedAvailability, correlationId, ct))
+            {
+                return;
+            }
+            logger.LogInformation("Line {LineId}: availability {Old} was rejected (400019); retrying once with {New}", op.OrderLineId, rejectedAvailability, item.PartnerCenterAvailabilityId);
+            cartLine = CartLineFor(item, line);
+            op.RequestPayload = JsonSerializer.Serialize(cartLine, Json);
+            ReplaceCart(op, item);
             await db.SaveChangesAsync(ct);
         }
 
-        // Checkout is idempotent per cart, so resuming after a failure cannot buy twice.
-        var result = await client.CheckoutCartAsync(tenantId, op.CartId, DeriveRequestId(op.RequestId, "checkout"), correlationId, ct);
-        if (result.Error is not null)
-        {
-            Finish(op, ProvisioningStatus.Failed, Truncate(result.Error));
-            return;
-        }
         op.PartnerCenterOrderId = result.OrderId;
         op.PartnerCenterSubscriptionId = result.SubscriptionId;
         Finish(op, ProvisioningStatus.Succeeded, null);
@@ -539,6 +672,96 @@ public sealed class ProvisioningService(
         }
     }
 
+    /// <summary>
+    /// PROV-AVAIL-01: makes <paramref name="item"/> carry the availability Partner Center offers now for its term and billing
+    /// cycle (read-only lookup), updating the catalog (audited) when it changed. Returns false after finishing the operation
+    /// as Failed when there is none or the lookup failed: nothing was created.
+    /// </summary>
+    private async Task<bool> EnsureCurrentAvailabilityAsync(
+        AppDbContext db, ProvisioningOperation op, CatalogItem item, OrderLine line, string country, string? rejected, string correlationId, CancellationToken ct)
+    {
+        var lookup = await CatalogAvailability.LookupAsync(client, item, country, correlationId, ct, rejected);
+        switch (lookup.Outcome)
+        {
+            case AvailabilityLookupOutcome.LookupFailed:
+                logger.LogWarning("Availability lookup for item {ItemId} (line {LineId}, country {Country}) failed: {Detail}", item.Id, line.Id, country, lookup.Detail);
+                Finish(op, ProvisioningStatus.Failed,
+                    $"Could not read the current availability of {item.PartnerCenterProductId}:{item.PartnerCenterSkuId} in {country} ({lookup.Detail}); nothing was sent. Retry later.",
+                    ProvisioningFailureCodes.AvailabilityLookupFailed);
+                return false;
+            case AvailabilityLookupOutcome.NoMatch:
+                logger.LogWarning("No purchasable availability of {ProductId}:{SkuId} in {Country} matches {Term}/{Cycle} (line {LineId})",
+                    item.PartnerCenterProductId, item.PartnerCenterSkuId, country, item.TermDuration, item.BillingCycle, line.Id);
+                Finish(op, ProvisioningStatus.Failed,
+                    $"Partner Center offers no purchasable availability of {item.PartnerCenterProductId}:{item.PartnerCenterSkuId} in {country} for term {item.TermDuration} and billing {item.BillingCycle}" +
+                    $"{(rejected is null ? "" : $" other than {rejected}, which it rejected")}; no cart was created.",
+                    rejected is null ? ProvisioningFailureCodes.AvailabilityNotFound : ProvisioningFailureCodes.AvailabilityRetired);
+                return false;
+            case AvailabilityLookupOutcome.Changed:
+                var previous = item.PartnerCenterAvailabilityId;
+                item.PartnerCenterAvailabilityId = lookup.Availability!.Id;
+                await SaveCatalogItemAsync(db, item, ct);
+                logger.LogInformation("Catalog item {ItemId}: availability {Old} replaced by the current {New} ({Country}, {Term}/{Cycle})",
+                    item.Id, previous, item.PartnerCenterAvailabilityId, country, item.TermDuration, item.BillingCycle);
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>Saves the catalog item's new availability (audited by the context). A concurrent edit of the item is reloaded and the availability applied on top.</summary>
+    private async Task SaveCatalogItemAsync(AppDbContext db, CatalogItem item, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.All(e => e.Entity is CatalogItem))
+        {
+            var availability = item.PartnerCenterAvailabilityId;
+            foreach (var entry in ex.Entries)
+            {
+                await entry.ReloadAsync(ct);
+            }
+            item.PartnerCenterAvailabilityId = availability;
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>A new cart for the line, with a key of its own (the old key would answer the old cart again).</summary>
+    private static void ReplaceCart(ProvisioningOperation op, CatalogItem item)
+    {
+        op.CartId = null;
+        op.IdempotencyKey = Guid.Parse(DeriveRequestId(op.RequestId, $"cart:{item.PartnerCenterAvailabilityId}"));
+    }
+
+    /// <summary>Reads a cart to learn its line errors; null when it cannot be read (never fails the caller).</summary>
+    private async Task<PcCart?> TryGetCartAsync(Guid tenantId, string cartId, string correlationId, CancellationToken ct)
+    {
+        try
+        {
+            return await client.GetCartAsync(tenantId, cartId, correlationId, ct);
+        }
+        catch (Exception ex) when (ex is PartnerCenterException or HttpRequestException or JsonException)
+        {
+            logger.LogInformation("Could not read cart {CartId} for its line errors ({Error})", cartId, ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>PROV-AVAIL-01: keeps what Partner Center answered on the operation and logs it (codes and descriptions only).</summary>
+    private void RecordPartnerCenterError(ProvisioningOperation op, PartnerCenterErrorDetail detail)
+    {
+        op.PartnerCenterError = detail.ToJson();
+        logger.LogWarning("Partner Center rejected provisioning operation {OperationId} (line {LineId}): {Detail}", op.Id, op.OrderLineId, detail.Summary());
+    }
+
+    private void Fail(ProvisioningOperation op, PartnerCenterErrorDetail detail, string failureCode, string? lead = null)
+    {
+        RecordPartnerCenterError(op, detail);
+        Finish(op, ProvisioningStatus.Failed, lead is null ? detail.Summary() : $"{lead} {detail.Summary()}", failureCode);
+    }
+
     private static CartLine CartLineFor(CatalogItem item, OrderLine line) =>
         new($"{item.PartnerCenterProductId}:{item.PartnerCenterSkuId}:{item.PartnerCenterAvailabilityId}",
             line.Quantity, item.TermDuration!, item.BillingCycle!);
@@ -561,12 +784,22 @@ public sealed class ProvisioningService(
             }
             if (match is null && order.CreationDate is { } created && created >= since - OrderListingLag &&
                 !string.Equals(order.Status, "cancelled", StringComparison.OrdinalIgnoreCase) &&
-                order.LineItems?.Any(l => string.Equals(l.OfferId, cartLine.CatalogItemId, StringComparison.OrdinalIgnoreCase) && l.Quantity == cartLine.Quantity) == true)
+                order.LineItems?.Any(l => SameProductAndSku(l.OfferId, cartLine.CatalogItemId) && l.Quantity == cartLine.Quantity) == true)
             {
                 match = order;
             }
         }
         return match;
+    }
+
+    /// <summary>
+    /// PROV-AVAIL-01: an order line is this purchase when it has the same product and SKU, whatever its availability: an
+    /// earlier attempt may have bought it with the availability the catalog held then.
+    /// </summary>
+    internal static bool SameProductAndSku(string? offerId, string catalogItemId)
+    {
+        static string Prefix(string id) => id.Split(':') is { Length: >= 2 } parts ? $"{parts[0]}:{parts[1]}" : id;
+        return offerId is not null && string.Equals(Prefix(offerId), Prefix(catalogItemId), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Server errors and gateway timeouts leave a write's outcome unknown; 4xx means it was rejected.</summary>
@@ -666,10 +899,11 @@ public sealed class ProvisioningService(
         }
     }
 
-    private void Finish(ProvisioningOperation op, ProvisioningStatus status, string? error)
+    private void Finish(ProvisioningOperation op, ProvisioningStatus status, string? error, string? failureCode = null)
     {
         op.Status = status;
         op.Error = error is null ? null : Truncate(error);
+        op.FailureCode = status == ProvisioningStatus.Failed ? failureCode : null;
         op.CompletedAt = status is ProvisioningStatus.Pending or ProvisioningStatus.InProgress ? null : clock.GetUtcNow();
     }
 

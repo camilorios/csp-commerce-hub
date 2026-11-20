@@ -5,8 +5,22 @@ import { useEffect, useState } from "react";
 import type { Api } from "../lib/api";
 import { useErrorMessage, useFormat, useLabels } from "../lib/i18n";
 import { canProvision } from "../lib/permissions";
-import type { Me, Order, ProvisioningStatus } from "../lib/types";
+import type { Me, Order, ProvisioningOperation, ProvisioningStatus } from "../lib/types";
 import { useLoader } from "../lib/useLoader";
+
+/** PROV-AVAIL-01: the API's `failureCode` and its message key in `provisioning.failure`. */
+export const provisioningFailureKeys = {
+  "availability-not-found": "availabilityNotFound",
+  "availability-lookup-failed": "availabilityLookupFailed",
+  "availability-retired": "availabilityRetired",
+  "partner-center-rejected": "partnerCenterRejected",
+} as const;
+
+type FailureKey = (typeof provisioningFailureKeys)[keyof typeof provisioningFailureKeys];
+
+function failureKey(code: string | null | undefined): FailureKey | null {
+  return code && Object.hasOwn(provisioningFailureKeys, code) ? provisioningFailureKeys[code as keyof typeof provisioningFailureKeys] : null;
+}
 
 const tone: Record<ProvisioningStatus, string> = {
   Pending: "warn", InProgress: "warn", Succeeded: "ok", Accepted: "ok", DryRunCompleted: "", Failed: "bad", NeedsReconciliation: "bad",
@@ -23,6 +37,46 @@ interface Props {
 
 /** While Microsoft is being provisioned, the order and its operations refresh on their own. */
 export const PROVISIONING_POLL_MS = 5000;
+
+/**
+ * PROV-AVAIL-01: a failure with a known reason is explained in the user's language; Partner Center's own code, description
+ * and the cart's line errors stay one click away. Other operations keep their error text or their payload.
+ */
+function OperationDetail({ op }: { op: ProvisioningOperation }) {
+  const t = useTranslations("provisioning");
+  const key = op.status === "Failed" ? failureKey(op.failureCode) : null;
+  const pc = op.partnerCenterError;
+  if (!key) {
+    return <>{op.error ?? (op.requestPayload && (
+      <details><summary>{t("payload")}</summary><pre className="pre-wrap">{op.requestPayload}</pre></details>
+    )) ?? "—"}</>;
+  }
+  return (
+    <>
+      <p className="mt-0">{t(`failure.${key}`)}</p>
+      <details>
+        <summary>{t("technicalDetail")}</summary>
+        {pc && (pc.code || pc.httpStatus) && (
+          <p className="small">
+            {t("pcCode")}: {[pc.httpStatus ? `HTTP ${pc.httpStatus}` : null, pc.code].filter(Boolean).join(" · ")}
+            {pc.requestId && <> · {t("pcRequest")}: <code>{pc.requestId}</code></>}
+          </p>
+        )}
+        {pc && pc.lineErrors.length > 0 && (
+          <>
+            <p className="small">{t("lineErrors")}:</p>
+            <ul className="small">
+              {pc.lineErrors.map((l, i) => (
+                <li key={i}><code>{l.errorCode ?? "—"}</code> {l.errorDescription}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {op.error && <pre className="pre-wrap small">{op.error}</pre>}
+      </details>
+    </>
+  );
+}
 
 /** Dry-run and live provisioning for platform admins, plus the operation log for everyone who can see the order. */
 export function ProvisioningPanel({ api, me, order, automatic = false, onOrderChange }: Props) {
@@ -133,9 +187,7 @@ export function ProvisioningPanel({ api, me, order, automatic = false, onOrderCh
                   <td className="num">{op.attempts}</td>
                   <td>{op.partnerCenterOrderId ?? op.partnerCenterSubscriptionId ?? "—"}</td>
                   <td>
-                    {op.error ?? (op.requestPayload && (
-                      <details><summary>{t("payload")}</summary><pre className="pre-wrap">{op.requestPayload}</pre></details>
-                    )) ?? "—"}
+                    <OperationDetail op={op} />
                   </td>
                   <td>{format.date(op.completedAt ?? op.createdAt)}</td>
                 </tr>

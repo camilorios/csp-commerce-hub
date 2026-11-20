@@ -4057,6 +4057,13 @@ export interface components {
         BillingImportStatus: "Running" | "Succeeded" | "NoNewInvoices" | "CompletedWithErrors" | "Failed";
         /** @enum {unknown} */
         BillingImportTrigger: "Scheduled" | "Manual";
+        CartLineErrorDto: {
+            /** Format: int32 */
+            lineItemId: null | number;
+            catalogItemId: null | string;
+            errorCode: null | string;
+            errorDescription: null | string;
+        };
         CatalogItemAdminDto: {
             /** Format: uuid */
             id: string;
@@ -4685,6 +4692,14 @@ export interface components {
             /** Format: int32 */
             totalCount: number;
         };
+        PartnerCenterErrorDetail: {
+            /** Format: int32 */
+            httpStatus: null | number;
+            code: null | string;
+            description: null | string;
+            requestId: null | string;
+            lineErrors: components["schemas"]["CartLineErrorDto"][];
+        };
         /** @enum {unknown} */
         PartnerCenterWriteMode: "Disabled" | "DryRun" | "Live";
         PartnerInvoiceDto: {
@@ -4873,6 +4888,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             completedAt: null | string;
+            failureCode?: null | string;
+            partnerCenterError?: null | components["schemas"]["PartnerCenterErrorDetail"];
         };
         ProvisioningReadinessDto: {
             writeMode: components["schemas"]["PartnerCenterWriteMode"];

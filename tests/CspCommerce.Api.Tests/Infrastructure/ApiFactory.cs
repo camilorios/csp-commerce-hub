@@ -174,6 +174,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override IHost CreateHost(IHostBuilder builder)
     {
         var host = base.CreateHost(builder);
+        // PROV-AVAIL-01: by default Partner Center offers exactly what the catalog maps (its availabilities are current).
+        PartnerCenter.AvailabilityFallback ??= (productId, skuId) =>
+        {
+            using var lookupScope = host.Services.CreateScope();
+            var lookupDb = lookupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            return lookupDb.CatalogItems.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.PartnerCenterProductId == productId && i.PartnerCenterSkuId == skuId && i.PartnerCenterAvailabilityId != null)
+                .ToList()
+                .Where(i => !PartnerCenter.RetiredAvailabilities.ContainsKey(i.PartnerCenterAvailabilityId!))
+                .GroupBy(i => i.PartnerCenterAvailabilityId!)
+                .Select(g => new PcAvailability(g.Key, $"{productId}:{skuId}:{g.Key}", true,
+                    g.Select(i => new PcTerm(i.TermDuration, i.BillingCycle, null)).ToList()))
+                .ToList();
+        };
         if (_sqliteConnectionString is not null)
         {
             using var scope = host.Services.CreateScope();
@@ -242,6 +256,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
         await using var db = new AppDbContext(options, new SystemActor(), TimeProvider.System);
         return await action(db);
+    }
+
+    /// <summary>Runs an app service against the database as a system actor (e.g. one sync step without the worker).</summary>
+    public async Task<T> WithServicesAsync<T>(Func<IServiceProvider, AppDbContext, Task<T>> action)
+    {
+        using var scope = Services.CreateScope();
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
+        await using var db = new AppDbContext(options, new SystemActor(), TimeProvider.System);
+        return await action(scope.ServiceProvider, db);
     }
 
     public async Task<Organization> SeedOrganizationAsync(string name, params (Guid user, OrganizationRole role)[] members)

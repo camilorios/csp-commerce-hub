@@ -593,7 +593,17 @@
       "NeedsReconciliation": "Requiere conciliación"
     },
     "retry": "Reintentar aprovisionamiento",
-    "autoNotice": "Este cliente tiene aprovisionamiento automático: al aprobar el pedido se envía solo a Partner Center."
+    "autoNotice": "Este cliente tiene aprovisionamiento automático: al aprobar el pedido se envía solo a Partner Center.",
+    "failure": {
+      "availabilityNotFound": "Microsoft ya no ofrece este producto con el término y la facturación del pedido en el país del cliente. No se creó ningún carrito ni se cobró nada. Revisa el mapeo del ítem en el catálogo.",
+      "availabilityLookupFailed": "No se pudo consultar en Partner Center la disponibilidad vigente del producto. No se envió nada a Microsoft; puedes reintentar en unos minutos.",
+      "availabilityRetired": "Partner Center rechazó la disponibilidad del producto incluso después de actualizarla una vez. No se compró nada; revisa el ítem en el catálogo antes de reintentar.",
+      "partnerCenterRejected": "Partner Center rechazó la compra. El detalle técnico muestra el código y el motivo que devolvió Microsoft."
+    },
+    "technicalDetail": "Detalle técnico",
+    "pcCode": "Código de Partner Center",
+    "pcRequest": "Solicitud",
+    "lineErrors": "Errores de línea del carrito"
   },
   "cartSummary": {
     "noCharges": "Sin cargos todavía.",

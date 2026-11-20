@@ -22,6 +22,13 @@ public enum CustomerTenantLookupResult
 
     /// <summary>Partner Center failed or did not answer in time: fail closed, never cached.</summary>
     Unavailable,
+
+    /// <summary>
+    /// Unknown tenant and the user is not a Global Administrator (no Global Administrator in <c>wids</c>): Partner Center is
+    /// not asked and no organization is created; rejected with the access rule's reason (<c>NotGlobalAdmin</c> or
+    /// <c>WidsMissing</c>). Never cached: a Global Administrator of the same tenant is still looked up.
+    /// </summary>
+    GlobalAdminRequired,
 }
 
 /// <summary>
@@ -30,7 +37,9 @@ public enum CustomerTenantLookupResult
 /// Center knows it, its organization is created on the fly (idempotent across requests and replicas, audited) and a sync of
 /// its subscriptions is queued; a 404 rejects it (<c>TenantNotCustomer</c>) and a failure rejects it too
 /// (<c>PartnerCenterUnavailable</c>, fail closed). Answers are cached for <see cref="CustomerAccessOptions.LiveTenantLookupCacheSeconds"/>
-/// (positive and negative, never failures) and concurrent sign-ins of the same tenant share one lookup. With
+/// (positive and negative, never failures) and concurrent sign-ins of the same tenant share one lookup. Only a Global
+/// Administrator of the customer (Global Administrator in <c>wids</c>) triggers the lookup and the creation: anyone else
+/// of an unknown tenant is rejected before asking Partner Center (<see cref="CustomerTenantLookupResult.GlobalAdminRequired"/>). With
 /// <c>PartnerCenter:Enabled=false</c> (or <see cref="CustomerAccessOptions.LiveTenantLookup"/> off) nothing is looked up:
 /// only synced organizations are accepted, as before.
 /// </summary>
@@ -56,8 +65,11 @@ public sealed class CustomerTenantOnboarding(
 
     public static string CacheKey(Guid tenantId) => $"cspch.tenant-lookup:{tenantId:N}";
 
-    /// <summary>Decides whether <paramref name="tenantId"/> is a customer, creating its organization when Partner Center knows it.</summary>
-    public async Task<CustomerTenantLookupResult> ResolveAsync(Guid tenantId, Guid? userObjectId, string? correlationId, CancellationToken ct)
+    /// <summary>
+    /// Decides whether <paramref name="tenantId"/> is a customer, creating its organization when Partner Center knows it.
+    /// Partner Center is only asked (and the organization only created) when <paramref name="isGlobalAdmin"/>.
+    /// </summary>
+    public async Task<CustomerTenantLookupResult> ResolveAsync(Guid tenantId, bool isGlobalAdmin, Guid? userObjectId, string? correlationId, CancellationToken ct)
     {
         if (directory.IsCustomerTenant(tenantId))
         {
@@ -70,6 +82,12 @@ public sealed class CustomerTenantOnboarding(
         if (cache.TryGetValue(CacheKey(tenantId), out CustomerTenantLookupResult cached))
         {
             return cached;
+        }
+        if (!isGlobalAdmin)
+        {
+            // Only a Global Administrator of the customer brings its organization in: no Partner Center call, nothing created.
+            logger.LogInformation("Live customer lookup of tenant {TenantId} skipped: the user is not a Global Administrator", tenantId);
+            return CustomerTenantLookupResult.GlobalAdminRequired;
         }
 
         // One lookup per tenant at a time in this process: the second sign-in waits for the first one's answer. The shared

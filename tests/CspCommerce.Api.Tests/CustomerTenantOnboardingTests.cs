@@ -115,7 +115,8 @@ public class EntraIssuerStrictTests
 
 /// <summary>
 /// ACCESS-AUTO-03: a customer tenant that is not an organization yet signs in through the real Entra JWT pipeline and is
-/// looked up live in Partner Center (simulated): 200 creates its organization (once, audited, first sync queued), 404
+/// looked up live in Partner Center (simulated), only when the user is a Global Administrator (a non-administrator is
+/// rejected with NotGlobalAdmin/WidsMissing without asking Partner Center): 200 creates its organization (once, audited, first sync queued), 404
 /// rejects it with TenantNotCustomer, a failure with PartnerCenterUnavailable (fail closed, not cached); answers are cached.
 /// Also: one app (the portal's own audience) with the old API audience accepted while migrating, and ID tokens rejected.
 /// </summary>
@@ -241,16 +242,53 @@ public sealed class CustomerTenantOnboardingTests : IDisposable
     }
 
     [Fact]
-    public async Task KnownToPartnerCenter_NonAdmin_GetsTheRuleReason_NotARejection()
+    public async Task UnknownTenant_NonAdmin_IsRejected_NotGlobalAdmin_WithoutAskingPartnerCenter_NorCreatingTheOrganization()
+    {
+        var host = Host();
+        Register(Customer());
+
+        var response = await MeAsync(host, Token(_tenant, wids: TestUser.MemberWids));
+
+        Assert.Equal((HttpStatusCode.Unauthorized, "NotGlobalAdmin"), (response.StatusCode, await CodeAsync(response)));
+        Assert.Equal(0, CustomerLookups(_tenant));
+        Assert.Equal(0, await DbAsync(host, db => db.Organizations.IgnoreQueryFilters().CountAsync(o => o.PartnerCenterTenantId == _tenant)));
+        Assert.Equal(0, await DbAsync(host, db => db.AuditEntries.CountAsync(a => a.Action == CustomerTenantOnboarding.AuditOnboarded && a.TenantId == _tenant)));
+        Assert.False(host.Services.GetRequiredService<CustomerTenantDirectory>().IsCustomerTenant(_tenant));
+    }
+
+    [Fact]
+    public async Task UnknownTenant_WithoutWids_IsRejected_WidsMissing_WithoutAskingPartnerCenter()
+    {
+        var host = Host();
+        Register(Customer());
+
+        var response = await MeAsync(host, Token(_tenant, wids: []));
+
+        Assert.Equal((HttpStatusCode.Unauthorized, "WidsMissing"), (response.StatusCode, await CodeAsync(response)));
+        Assert.Equal(0, CustomerLookups(_tenant));
+        Assert.Equal(0, await DbAsync(host, db => db.Organizations.IgnoreQueryFilters().CountAsync(o => o.PartnerCenterTenantId == _tenant)));
+    }
+
+    [Fact]
+    public async Task UnknownTenant_NonAdminFirst_ThenGlobalAdmin_TheAdminIsLookedUp_AndCreatesIt_ThenTheNonAdminGetsTheRuleReason()
     {
         var host = Host();
         Register(Customer(name: null));
 
-        var me = await (await MeAsync(host, Token(_tenant, wids: TestUser.MemberWids))).Content.ReadFromJsonAsync<MeDto>(Json);
+        var nonAdmin = await MeAsync(host, Token(_tenant, wids: TestUser.MemberWids));
+        Assert.Equal("NotGlobalAdmin", await CodeAsync(nonAdmin));
 
-        Assert.Equal((false, CustomerAccessReason.NotGlobalAdmin), (me!.Access!.Granted, me.Access.Reason));
+        // The non-administrator's rejection is not cached: the Global Administrator is looked up and brings it in.
+        var admin = await MeAsync(host, Token(_tenant));
+        Assert.Equal(HttpStatusCode.OK, admin.StatusCode);
+        Assert.Equal(1, CustomerLookups(_tenant));
         // Without a company name the domain names it.
         Assert.Equal("contoso.onmicrosoft.com", await DbAsync(host, db => db.Organizations.Where(o => o.PartnerCenterTenantId == _tenant).Select(o => o.Name).SingleAsync()));
+
+        // Known now: a non-administrator gets the rule's reason from /me, as before ACCESS-AUTO-03.
+        var me = await (await MeAsync(host, Token(_tenant, wids: TestUser.MemberWids))).Content.ReadFromJsonAsync<MeDto>(Json);
+        Assert.Equal((false, CustomerAccessReason.NotGlobalAdmin), (me!.Access!.Granted, me.Access.Reason));
+        Assert.Equal(1, CustomerLookups(_tenant));
     }
 
     [Fact]

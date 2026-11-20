@@ -63,6 +63,10 @@ const UNAUTHORIZED: Record<string, AccessReason> = {
   TokenAudienceInvalid: "PortalMisconfigured",
   TokenScopeMissing: "PortalMisconfigured",
   PartnerCenterUnavailable: "PartnerCenterUnavailable",
+  // ACCESS-AUTO-03: unknown customer tenant and the user is not a Global Administrator (only one brings the
+  // organization in): the same screen /me gives a non-administrator of a known customer.
+  NotGlobalAdmin: "NotGlobalAdmin",
+  WidsMissing: "WidsMissing",
 };
 
 /** Why `/me` (or the token for it) failed. */

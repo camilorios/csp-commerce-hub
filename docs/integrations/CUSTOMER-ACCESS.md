@@ -45,8 +45,9 @@ Entra no acepta tokens de tenants clientes.
   vacío, sin log (la categoría `Microsoft.AspNetCore` registra desde Warning), y el portal mostraba el texto genérico «No
   se pudo cargar tu perfil».
   Desde ACCESS-AUTO-03, con Partner Center activo, un tenant no sincronizado ya no se rechaza aquí: se consulta en vivo
-  (ver [Una sola app y alta en vivo](#una-sola-app-y-alta-en-vivo-access-auto-03)); códigos nuevos `PartnerCenterUnavailable`
-  y `TokenScopeMissing`.
+  (ver [Una sola app y alta en vivo](#una-sola-app-y-alta-en-vivo-access-auto-03)), solo si quien entra es Administrador
+  global; códigos nuevos `PartnerCenterUnavailable` y `TokenScopeMissing`, y `NotGlobalAdmin`/`WidsMissing` también como
+  `401` para un no administrador de un tenant aún desconocido.
 - **Auditoría**: cada alta o baja automática deja en `audit_entries` una fila `AccessGranted`/`AccessRevoked`
   (`EntityType = OrganizationMembership`) con el `oid` del usuario (`ActorObjectId`), su `tid` (`TenantId`) y el motivo
   (`Reason`), además del registro normal del cambio de la membresía. Las denegaciones sin membresía solo se registran en
@@ -141,7 +142,15 @@ Crearlo a mano en cada cliente quedó descartado (decisión de Alber). Se copia 
 Antes, el validador de *issuer* solo aceptaba tenants ya sincronizados (`CustomerTenantDirectory`). Ahora, con
 `PartnerCenter:Enabled = true` y `CustomerAccess:LiveTenantLookup = true` (por defecto), un `tid` que aún no es
 organización pasa el *issuer* y se decide justo después de validar la firma (`OnTokenValidated`,
-`CustomerTenantOnboarding`), como portal-soporte:
+`CustomerTenantOnboarding`), como portal-soporte.
+
+**Solo un Administrador global da de alta al cliente.** La consulta a Partner Center y la creación de la organización solo
+ocurren cuando el token trae en `wids` la plantilla de Administrador global (`62e90394-69f5-4237-9190-012177145e10`). Si el
+tenant es desconocido y el usuario **no** es Administrador global, no se consulta Partner Center, no se crea nada y la API
+responde `401 NotGlobalAdmin` (o `401 WidsMissing` si el token no trae `wids`): el portal muestra la misma pantalla que hoy
+ve un no administrador de un cliente ya conocido. Ese rechazo no se guarda en caché: cuando entra un Administrador global
+del mismo tenant, se consulta y se crea la organización; desde entonces el resto de usuarios recibe el motivo de la regla
+por `/me` como siempre. Para un Administrador global:
 
 | Partner Center (`GET /v1/customers/{tid}`, solo lectura) | Resultado |
 |---|---|
@@ -169,6 +178,7 @@ organización pasa el *issuer* y se decide justo después de validar la firma (`
 | Motivo | Cuándo | Qué ve el usuario |
 |---|---|---|
 | `AppNotFullyAuthorized` | MSAL o Entra devuelven **AADSTS650052** | «Tu organización autorizó el portal, pero Microsoft dice que falta registrar en ella otra aplicación del proveedor… Volver a autorizar no lo resuelve: avisa a tu proveedor». Sin botón «Autorizar como administrador» ni pasos de Administrador global. Con una sola app solo puede pasar si el portal aún pide el scope del API viejo. |
+| `NotGlobalAdmin` / `WidsMissing` | `401 NotGlobalAdmin` / `401 WidsMissing`: tenant aún desconocido y el usuario no es Administrador global (no se consulta Partner Center ni se crea la organización) | El mismo texto de la regla que ya ve un no administrador de un cliente conocido. |
 | `PartnerCenterUnavailable` | `401 PartnerCenterUnavailable` | «No pudimos confirmar con Microsoft Partner Center que tu organización es cliente… vuelve a intentarlo en unos minutos». Transitorio: «Volver a intentar» primero. |
 
 `401 TokenScopeMissing` se muestra como `PortalMisconfigured`.
@@ -209,7 +219,7 @@ que ayude a habilitar el acceso; cerrar sesión y volver a entrar tras cualquier
 |-----------|---------------------|
 | `200` con `access.reason` | El de la regla (`NotGlobalAdmin`, `WidsMissing`, `TenantNotCustomer`, `OrganizationSuspended`, `GdapInactive`) |
 | `200` sin organizaciones, cuenta del tenant del partner sin rol | `PartnerRoleMissing` |
-| `401 TenantNotCustomer` / `CustomerTenantsDisabled` / `TokenExpired` | El mismo nombre |
+| `401 TenantNotCustomer` / `CustomerTenantsDisabled` / `TokenExpired` / `PartnerCenterUnavailable` / `NotGlobalAdmin` / `WidsMissing` | El mismo nombre |
 | `401 TokenVersionUnsupported` / `TokenAudienceInvalid` | `PortalMisconfigured` |
 | Otro `401` | `SessionInvalid` (cerrar sesión y volver a entrar) |
 | `403` con código de la regla / sin él | Ese motivo / `Forbidden` |

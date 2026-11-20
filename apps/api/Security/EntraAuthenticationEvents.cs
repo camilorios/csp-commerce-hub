@@ -35,6 +35,15 @@ public static class EntraTokenRejection
     public static readonly string TenantNotCustomer = nameof(CustomerAccessReason.TenantNotCustomer);
 
     /// <summary>
+    /// ACCESS-AUTO-03: unknown customer tenant and the user is not a Global Administrator (only one brings the organization
+    /// in): same reason as <see cref="CustomerAccessReason.NotGlobalAdmin"/>, so the portal shows the same screen.
+    /// </summary>
+    public static readonly string NotGlobalAdmin = nameof(CustomerAccessReason.NotGlobalAdmin);
+
+    /// <summary>ACCESS-AUTO-03: as <see cref="NotGlobalAdmin"/> for a token without <c>wids</c> (<see cref="CustomerAccessReason.WidsMissing"/>).</summary>
+    public static readonly string WidsMissing = nameof(CustomerAccessReason.WidsMissing);
+
+    /// <summary>
     /// ACCESS-AUTO-03: the tenant is not an organization yet and Partner Center could not be asked whether it is a customer
     /// (error, throttling, timeout). Fail closed; the portal offers to retry.
     /// </summary>
@@ -119,6 +128,8 @@ public static class EntraTokenRejection
             "No pudimos confirmar con Microsoft Partner Center que tu organización es cliente. Vuelve a intentarlo en unos minutos.",
         TokenScopeMissing => "La sesión no es válida para este portal. Cierra sesión y vuelve a entrar.",
         _ when code == TenantNotCustomer => CustomerAccessRule.Message(CustomerAccessReason.TenantNotCustomer),
+        _ when code == NotGlobalAdmin => CustomerAccessRule.Message(CustomerAccessReason.NotGlobalAdmin),
+        _ when code == WidsMissing => CustomerAccessRule.Message(CustomerAccessReason.WidsMissing),
         _ => "No pudimos validar tu sesión. Cierra sesión y vuelve a entrar.",
     };
 
@@ -168,7 +179,8 @@ public static class EntraTokenRejection
             var onboarding = context.HttpContext.RequestServices.GetRequiredService<CustomerTenantOnboarding>();
             var oid = Guid.TryParse(principal.FindFirst(HttpCurrentUser.ObjectIdClaim)?.Value, out var o) ? o : (Guid?)null;
             var correlationId = context.HttpContext.Items[CorrelationIdMiddleware.ItemKey] as string;
-            var result = await onboarding.ResolveAsync(customer, oid, correlationId, context.HttpContext.RequestAborted);
+            var result = await onboarding.ResolveAsync(customer, CustomerAccessRule.IsGlobalAdmin(principal), oid, correlationId,
+                context.HttpContext.RequestAborted);
             switch (result)
             {
                 case CustomerTenantLookupResult.NotCustomer:
@@ -176,6 +188,10 @@ public static class EntraTokenRejection
                     break;
                 case CustomerTenantLookupResult.Unavailable:
                     Reject(context, PartnerCenterUnavailable, tenant);
+                    break;
+                case CustomerTenantLookupResult.GlobalAdminRequired:
+                    // Same reason /me gives a non-administrator of a known customer, so the portal shows the same screen.
+                    Reject(context, CustomerAccessRule.HasWids(principal) ? NotGlobalAdmin : WidsMissing, tenant);
                     break;
             }
         },

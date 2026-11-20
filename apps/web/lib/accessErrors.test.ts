@@ -18,6 +18,8 @@ describe("accessViewFromError (ACCESS-AUTO-02): every failure of /me maps to a r
     [401, "TokenAudienceInvalid", "PortalMisconfigured"],
     [401, "TokenScopeMissing", "PortalMisconfigured"],
     [401, "PartnerCenterUnavailable", "PartnerCenterUnavailable"],
+    [401, "NotGlobalAdmin", "NotGlobalAdmin"],
+    [401, "WidsMissing", "WidsMissing"],
     [401, "TokenInvalid", "SessionInvalid"],
     [401, undefined, "SessionInvalid"],
     [403, "NotGlobalAdmin", "NotGlobalAdmin"],

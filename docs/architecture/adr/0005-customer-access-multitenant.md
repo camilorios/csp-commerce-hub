@@ -14,7 +14,9 @@ Opciones:
 
 Usar una **app multi-tenant** con validación estricta en el API:
 
-1. **Emisores permitidos**: solo el tenant del partner o un tenant de un cliente **sincronizado desde Partner Center** (`Organization.PartnerCenterTenantId`, en caché 5 minutos). Se rechaza cualquier otro tenant y cualquier emisor mal formado o v1. *Enmienda ACCESS-AUTO-03*: el emisor debe ser exactamente `https://login.microsoftonline.com/{guid}/v2.0` con el `guid` igual al `tid` del token, y un tenant aún no sincronizado se consulta **en vivo** en Partner Center (`GET /v1/customers/{tid}`, solo lectura, caché 5 min): si es cliente se crea su organización; si responde 404 se rechaza (`TenantNotCustomer`); si falla, se rechaza (`PartnerCenterUnavailable`, falla cerrado).
+1. **Emisores permitidos**: solo el tenant del partner o un tenant de un cliente **sincronizado desde Partner Center** (`Organization.PartnerCenterTenantId`, en caché 5 minutos). Se rechaza cualquier otro tenant y cualquier emisor mal formado o v1. *Enmienda ACCESS-AUTO-03*: el emisor debe ser exactamente `https://login.microsoftonline.com/{guid}/v2.0` con el `guid` igual al `tid` del token, y un tenant aún no sincronizado se consulta **en vivo** en Partner Center (`GET /v1/customers/{tid}`, solo lectura, caché 5 min) **solo si el token trae el rol de Administrador global en `wids`**
+(un no administrador de un tenant desconocido se rechaza con `NotGlobalAdmin`/`WidsMissing` sin consultar ni crear nada):
+si es cliente se crea su organización; si responde 404 se rechaza (`TenantNotCustomer`); si falla, se rechaza (`PartnerCenterUnavailable`, falla cerrado).
 2. **Roles del partner** (`PlatformAdmin`, `PartnerOperator` y `FinanceAnalyst`): **solo se aceptan desde el tenant del partner** (`PartnerRoleClaimsTransformation`, más `IsPartnerStaff` exige el tenant propio). Sin esto, el administrador de un cliente podría asignarse `PlatformAdmin` en la app empresarial de su propio tenant.
 3. **Aislamiento**: un usuario de un tenant cliente solo ve la organización **cuyo tenant coincide con el suyo**, aunque tenga por error una membresía en otra. Esta regla está en todos los filtros globales de EF.
 4. **Onboarding** (sustituido el 19/11/2026 por ACCESS-AUTO-01): ~~un usuario sin membresía genera una solicitud de acceso
@@ -59,6 +61,8 @@ no valga como token de acceso. Activación por despliegue (`singleAppAuth`, `fal
   `knownClientApplications` deja de ser necesario.
 - Los roles del partner se asignan en la app empresarial del **portal** (el script copia definiciones y asignaciones).
 - El acceso de un cliente ya no depende de que la sincronización de clientes haya corrido: se consulta en vivo y se crea su
-  organización (auditada). Si Partner Center no responde, un cliente **nuevo** no puede entrar hasta que responda (falla
+  organización (auditada), siempre a partir del primer inicio de sesión de un **Administrador global** del cliente: un
+  usuario cualquiera de un tenant ajeno no puede provocar consultas a Partner Center ni crear organizaciones. Hasta que
+  entre un Administrador global, los demás usuarios de ese cliente ven `NotGlobalAdmin`, igual que después. Si Partner Center no responde, un cliente **nuevo** no puede entrar hasta que responda (falla
   cerrado); los ya conocidos no dependen de Partner Center para entrar.
 - Pasos de migración: [AZURE-DEPLOYMENT.md](../../deployment/AZURE-DEPLOYMENT.md#una-sola-app-access-auto-03-migración).

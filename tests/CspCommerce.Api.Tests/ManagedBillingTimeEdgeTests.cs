@@ -36,6 +36,12 @@ public sealed class ManagedBillingTimeEdgeTests : IDisposable
 
     private static DateTimeOffset Day(int year, int month, int day) => Utc(year, month, day);
 
+    /// <summary>
+    /// A Guatemala wall-clock instant as the clock gives it: <see cref="TimeProvider.GetUtcNow"/> is always UTC (offset 0), and
+    /// <see cref="FakeTimeProvider"/> keeps whatever offset it is set with, which Npgsql refuses for timestamptz (API-PG-01).
+    /// </summary>
+    private static DateTimeOffset InGuatemala(DateTimeOffset local) => local.ToUniversalTime();
+
     private sealed record MsCharge(bool Azure, decimal Amount, DateTimeOffset Start, DateTimeOffset End);
 
     private async Task<(Guid Org, Guid Business, Guid Vip)> SeedAsync()
@@ -176,7 +182,7 @@ public sealed class ManagedBillingTimeEdgeTests : IDisposable
     {
         var (org, business, _) = await SeedAsync();
         var plan = await EnrollAsync(org, business, 10m, Utc(2026, 9, 1));
-        _clock.SetUtcNow(new DateTimeOffset(2026, 10, 31, 19, 0, 0, Guatemala));
+        _clock.SetUtcNow(InGuatemala(new DateTimeOffset(2026, 10, 31, 19, 0, 0, Guatemala)));
 
         var ended = await PostAsync(org, plan.Id, "end", new EndManagedPlanRequest(await StampAsync(plan.Id)));
 
@@ -191,7 +197,7 @@ public sealed class ManagedBillingTimeEdgeTests : IDisposable
         var (org, business, _) = await SeedAsync();
         var plan = await EnrollAsync(org, business, 10m, Utc(2025, 3, 1), status: ManagedPlanEnrollmentStatus.PendingConfirmation);
         Assert.Empty(await FeesAsync(org, new MsCharge(false, 100m, Day(2026, 10, 1), Day(2026, 10, 31))));
-        _clock.SetUtcNow(new DateTimeOffset(2026, 10, 31, 20, 0, 0, Guatemala));
+        _clock.SetUtcNow(InGuatemala(new DateTimeOffset(2026, 10, 31, 20, 0, 0, Guatemala)));
 
         var confirmed = await PostAsync(org, plan.Id, "confirm", new ConfirmManagedPlanRequest(await StampAsync(plan.Id)));
 

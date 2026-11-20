@@ -251,6 +251,38 @@ public sealed class GdapSyncTests : IDisposable
         Assert.Equal(3, await _factory.WithDbAsync(db => db.GdapReads.CountAsync()));
     }
 
+    /// <summary>
+    /// API-PG-01: Graph dates carry 100 ns (7 digits) and PostgreSQL keeps 1 µs. A re-read of the same relationship must not
+    /// look like a change (no rewrite, no new audit entry) whatever the last digit is; on SQLite it never did.
+    /// </summary>
+    [Fact]
+    public async Task RereadOfADateWithSubMicrosecondDigits_IsNotAChange()
+    {
+        var end = new DateTimeOffset(2027, 3, 4, 5, 6, 7, TimeSpan.Zero).AddTicks(1234567);
+        Assert.NotEqual(0, end.Ticks % TimeSpan.TicksPerMicrosecond);
+        _factory.GdapGraph.Add(_none, "active", end, "P180D");
+        await SyncCustomersAsync();
+        var audits = await _factory.WithDbAsync(db => db.AuditEntries.CountAsync(a => a.EntityType == nameof(GdapRelationship)));
+
+        await SyncCustomersAsync();
+
+        Assert.Equal(audits, await _factory.WithDbAsync(db => db.AuditEntries.CountAsync(a => a.EntityType == nameof(GdapRelationship))));
+        var stored = await _factory.WithDbAsync(db => db.GdapRelationships.Where(r => r.CustomerTenantId == _none).Select(r => r.EndsAt).SingleAsync());
+        Assert.Equal(end.AddTicks(-7), stored);
+    }
+
+    [Theory]
+    [InlineData("2027-03-04T05:06:07.1234567Z", "2027-03-04T05:06:07.1234560Z")]
+    [InlineData("2027-03-04T05:06:07.123456Z", "2027-03-04T05:06:07.1234560Z")]
+    [InlineData("2027-03-04T00:00:00-06:00", "2027-03-04T06:00:00.0000000Z")]
+    public void GraphDates_AreReadInUtc_AtTheDatabasePrecision(string graph, string expected)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse($$"""{"id":"r1","status":"active","endDateTime":"{{graph}}"}""");
+        var parsed = GdapGraphClient.Parse(doc.RootElement)!;
+        Assert.Equal(expected, parsed.EndsAt!.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(TimeSpan.Zero, parsed.EndsAt.Value.Offset);
+    }
+
     [Fact]
     public async Task EmptyAnswer_IsNotTrusted()
     {

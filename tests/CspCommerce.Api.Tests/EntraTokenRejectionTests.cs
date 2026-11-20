@@ -95,8 +95,11 @@ public sealed class EntraTokenRejectionTests : IDisposable
 
     private static async Task<Organization> SeedCustomerAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> host, Guid tenant)
     {
+        // Seeded like ApiFactory.WithDbAsync: as the system actor, outside any request. The request-scoped context has no
+        // caller here (anonymous), so on PostgreSQL Row-Level Security rightly refuses its INSERT (42501) (API-PG-01).
         using var scope = host.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<CspCommerce.Api.Persistence.AppDbContext>();
+        var options = scope.ServiceProvider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<CspCommerce.Api.Persistence.AppDbContext>>();
+        await using var db = new CspCommerce.Api.Persistence.AppDbContext(options, new SystemActor(), TimeProvider.System);
         var org = new Organization { Name = "Contoso", CountryCode = "GT", PartnerCenterTenantId = tenant, Status = OrganizationStatus.Active };
         db.Organizations.Add(org);
         await db.SaveChangesAsync();

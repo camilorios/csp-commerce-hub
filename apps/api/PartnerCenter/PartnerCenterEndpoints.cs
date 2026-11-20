@@ -11,7 +11,9 @@ public sealed record SyncRunDto(
     Guid Id, SyncKind Kind, SyncStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt,
     int ItemsRead, int ItemsCreated, int ItemsUpdated, int ItemsFailed, string? Error,
     // SYNC-ONLINE-01: manual (console), scheduled (automatic) or a customer's "Actualizar" (with its organization).
-    SyncTrigger Trigger = SyncTrigger.Manual, Guid? OrganizationId = null);
+    SyncTrigger Trigger = SyncTrigger.Manual, Guid? OrganizationId = null,
+    // CATALOG-SYNC-01: catalog items marked as no longer offered by Partner Center.
+    int ItemsRetired = 0);
 
 public sealed record SubscriptionDto(
     Guid Id, string PartnerCenterSubscriptionId, string? OfferId, string? OfferName, string? FriendlyName, string? ProductType,
@@ -51,7 +53,7 @@ public static class PartnerCenterEndpoints
             .Validate(o => o.SubscriptionSyncTenantIds is null || o.SubscriptionSyncTenantIds.All(id => Guid.TryParse(id, out _)),
                 "PartnerCenter:SubscriptionSyncTenantIds must contain tenant GUIDs.")
             .Validate(o => o.OnlineSync.SubscriptionIntervalMinutes is >= 0 and <= 1440 && o.OnlineSync.CustomersIntervalHours is >= 0 and <= 720 &&
-                           o.OnlineSync.ProductsIntervalHours is >= 0 and <= 720 && o.OnlineSync.ExpectedPropagationMinutes is >= 1 and <= 240 &&
+                           o.OnlineSync.ProductsIntervalHours is >= 0 and <= 720 && o.OnlineSync.CatalogIntervalHours is >= 0 and <= 720 && o.OnlineSync.ExpectedPropagationMinutes is >= 1 and <= 240 &&
                            o.OnlineSync.PortalPollSeconds is >= 2 and <= 300 && o.OnlineSync.PortalPollMaxMinutes is >= 1 and <= 120,
                 "PartnerCenter:OnlineSync values are out of range (intervals ≥ 0, ExpectedPropagationMinutes 1-240, PortalPollSeconds 2-300, PortalPollMaxMinutes 1-120).")
             .Validate(o => o.Writes.AutoProvisionMaxOrderAgeHours is >= 1 and <= 720,
@@ -76,6 +78,7 @@ public static class PartnerCenterEndpoints
             .AddHttpMessageHandler<PartnerCenterAuthHandler>();
 
         services.AddScoped<PartnerCenterSyncService>();
+        services.AddScoped<CatalogSyncService>();
         services.AddSingleton<SyncQueue>();
         services.AddSingleton<SyncRunner>();
         services.AddHostedService<SyncWorker>();
@@ -104,7 +107,7 @@ public static class PartnerCenterEndpoints
 
     internal static SyncRunDto ToDto(SyncRun r) =>
         new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error,
-            r.Trigger, r.OrganizationId);
+            r.Trigger, r.OrganizationId, r.ItemsRetired);
 
     private static async Task<IResult> StartSyncAsync(
         string kind, AppDbContext db, SyncQueue queue, ICurrentUser user, IOptions<PartnerCenterOptions> options, Operations.AppInstance instance, CancellationToken ct)
@@ -115,7 +118,7 @@ public static class PartnerCenterEndpoints
         }
         if (!Enum.TryParse<SyncKind>(kind, ignoreCase: true, out var syncKind) || !Enum.IsDefined(syncKind))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use customers, subscriptions or products."] });
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use customers, subscriptions, products or catalog."] });
         }
 
         // One active run per kind keeps syncs from racing each other on the same rows (scheduled runs included).

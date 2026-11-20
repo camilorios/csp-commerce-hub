@@ -112,6 +112,7 @@ public sealed class SyncRunner(
                         sync, scope.ServiceProvider.GetRequiredService<Marketplace.PlanTagService>(), db, correlationId, ct),
                     SyncKind.Subscriptions => await sync.SyncSubscriptionsAsync(db, correlationId, TargetOf(run), ct),
                     SyncKind.Products => await sync.SyncProductsAsync(db, correlationId, ct),
+                    SyncKind.Catalog => await scope.ServiceProvider.GetRequiredService<CatalogSyncService>().SyncCatalogAsync(db, correlationId, ct),
                     _ => throw new InvalidOperationException($"Unknown sync kind {run.Kind}"),
                 };
             }
@@ -135,6 +136,7 @@ public sealed class SyncRunner(
                 run.ItemsCreated = counts.Created;
                 run.ItemsUpdated = counts.Updated;
                 run.ItemsFailed = counts.Failed;
+                run.ItemsRetired = counts.Retired;
                 run.Error = counts.Error;
                 run.Status = counts.Failed > 0 ? SyncStatus.CompletedWithErrors : SyncStatus.Succeeded;
             }

@@ -96,6 +96,10 @@ public static class PriceListEndpoints
         return app;
     }
 
+    /// <summary>CATALOG-SYNC-01: the starting-catalog category and add-on flag of a recommended license title, if it is one.</summary>
+    public static (string Category, bool AddOn)? RecommendedFor(string? title) =>
+        title is not null && RecommendedByTitle.TryGetValue(Normalize(title), out var r) ? r : null;
+
     public static string Normalize(string title) =>
         new string(title.ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || c == ' ').ToArray()).Replace("  ", " ").Trim();
 

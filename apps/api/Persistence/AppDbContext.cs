@@ -206,6 +206,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.PartnerCenterProductId).HasMaxLength(64);
             b.Property(x => x.PartnerCenterSkuId).HasMaxLength(64);
             b.Property(x => x.PartnerCenterAvailabilityId).HasMaxLength(64);
+            b.Property(x => x.MicrosoftName).HasMaxLength(CatalogItem.MicrosoftNameMaxLength);
+            b.Property(x => x.UnavailableReason).HasMaxLength(CatalogItem.UnavailableReasonMaxLength);
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.Sku).IsUnique();
             b.HasIndex(x => new { x.PartnerCenterProductId, x.PartnerCenterSkuId });

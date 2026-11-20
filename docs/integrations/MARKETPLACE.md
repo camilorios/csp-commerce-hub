@@ -8,6 +8,19 @@ Estado: Sprint 3 (backend). Las aprobaciones **solo registran la intención de c
 - La relación con Partner Center (`PartnerCenterProductId`, `SkuId`, `AvailabilityId`) es un mapeo interno que **nunca se expone a clientes**.
 - Solo se puede publicar un ítem mapeado a un producto existente en el catálogo sincronizado de Partner Center.
 
+### Catálogo sincronizado desde Partner Center (CATALOG-SYNC-01)
+
+Tipo de sincronización `Catalog` (`POST /api/v1/partner-center/sync/catalog`, «Sincronizar ahora» en la consola de Partner Center y «Sincronizar catálogo ahora» en *Catálogo y precios*; automática cada `PartnerCenter:OnlineSync:CatalogIntervalHours`, 24 h por defecto, con el mismo programador e historial que clientes y suscripciones). Solo lectura: `GET /v1/products/{p}/skus?country=` y `GET …/skus/{s}/availabilities?country=` en el país del catálogo (`CatalogCountries[0]`).
+
+| Caso | Qué hace | Qué nunca toca |
+|------|----------|----------------|
+| Ítem existente (licencia o software con producto, SKU, término y ciclo) | Disponibilidad vigente para su término y ciclo (PROV-AVAIL-01), `MicrosoftName` (nombre del SKU en Partner Center; `Name` lo sigue solo si el partner no lo renombró) y costo de Microsoft desde la lista de precios importada (comercial, la fila vigente más reciente) | Margen, precio fijo, publicación, audiencia, destacados |
+| Ya no se ofrece (producto 404, SKU ausente o sin disponibilidad comprable para su término y ciclo) | `UnavailableSince` + motivo: el cliente no lo ve ni puede comprarlo (`VisibleItems`, `NceRules.ValidatePurchase`); el admin lo ve con «No disponible en Microsoft». Se limpia solo si la oferta vuelve | No se borra |
+| Oferta nueva (otro SKU, término o ciclo de un producto que ya está en el catálogo, o de un producto recomendado del espejo de productos) | Borrador sin publicar, margen 0, sin precio fijo, costo de la lista de precios si existe, categoría recomendada / la del mismo producto / «Por clasificar». No se crean pruebas (*trial*) ni términos que el portal no vende; un borrador borrado no se vuelve a crear | — |
+| Falla la lectura de un producto o SKU | Sus ítems quedan como estaban, cuentan como fallidos y se nombran en el error (`CompletedWithErrors`); el resto sigue | — |
+
+Una ejecución repetida sin cambios en Partner Center no escribe nada (sin auditoría). Los cambios quedan en `audit_entries` (propiedades cambiadas). La importación manual de la lista de precios y «Aplicar costos» siguen como respaldo; la API de *price sheet* no se usa porque exige App+User. Con precio por margen (sin precio fijo), el precio de venta sigue al costo de Microsoft, como con «Aplicar costos».
+
 ## Precios
 
 > **Guatemala (configuración actual):** precios **solo en USD**. `Marketplace:LocalCurrency` vacío: no hay conversión ni se pueden registrar tipos de cambio (409). Para mostrar una moneda local (p. ej. COP o GTQ), basta con definir el código ISO 4217. Los montos se redondean a unidades enteras en COP/CLP/PYG/JPY y a 2 decimales en el resto.

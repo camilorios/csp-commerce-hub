@@ -104,6 +104,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("PartnerCenter:OnlineSync:SubscriptionIntervalMinutes", "0");
         builder.UseSetting("PartnerCenter:OnlineSync:CustomersIntervalHours", "0");
         builder.UseSetting("PartnerCenter:OnlineSync:ProductsIntervalHours", "0");
+        builder.UseSetting("PartnerCenter:OnlineSync:CatalogIntervalHours", "0");
         builder.UseSetting("PartnerCenter:OnlineSync:PendingReconcilerEnabled", "false");
         // PLAN-TAGS-01: no per-customer tag reads unless a test turns them on (they would add GETs other tests count).
         builder.UseSetting("PartnerCenter:CustomerTagsReadParallelism", "0");

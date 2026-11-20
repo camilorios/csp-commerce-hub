@@ -943,8 +943,12 @@
         "help": "Lee las suscripciones de cada cliente (o solo de la lista de prueba configurada)."
       },
       "Products": {
-        "label": "Catálogo de productos",
-        "help": "Lee el catálogo de Partner Center para los países y vistas configurados."
+        "label": "Productos de Partner Center",
+        "help": "Lee la lista de productos de Partner Center (referencia) para los países y vistas configurados."
+      },
+      "Catalog": {
+        "label": "Catálogo del marketplace",
+        "help": "Actualiza los ítems del catálogo desde Partner Center (IDs, disponibilidad vigente, nombre y costo de Microsoft), marca los que Microsoft ya no ofrece y agrega las ofertas nuevas como borradores. Nunca cambia margen, precio ni publicación."
       }
     },
     "sync": "Sincronizar",
@@ -972,7 +976,8 @@
     "scheduleNext": "Próxima: {time}",
     "scheduleLast": "Última automática: {time} ({status})",
     "lastRunIs": "La última ejecución fue {trigger, select, Scheduled {automática} Customer {pedida por un cliente} FirstSignIn {del primer inicio de sesión de un cliente} other {manual}}.",
-    "changesLink": "Ver el registro de cambios de suscripciones"
+    "changesLink": "Ver el registro de cambios de suscripciones",
+    "retired": "Retirados"
   },
   "console": {
     "partnerOnly": "Esta consola es solo para el equipo del partner.",
@@ -1025,7 +1030,8 @@
     "filter": {
       "all": "Todos ({count})",
       "published": "Publicados ({count})",
-      "draft": "Borradores ({count})"
+      "draft": "Borradores ({count})",
+      "unavailable": "No disponibles ({count})"
     },
     "loading": "Cargando catálogo…",
     "empty": "El catálogo está vacío. Importa productos desde Partner Center abajo.",
@@ -1055,7 +1061,35 @@
     "saved": "\"{name}\" guardado.",
     "serviceLine": "Línea de servicio",
     "percentOfStatement": "del estado de cuenta mensual de {line}",
-    "percentValue": "{percent}%"
+    "percentValue": "{percent}%",
+    "sync": {
+      "title": "Sincronización con Partner Center",
+      "lead": "El catálogo se actualiza solo desde Partner Center (solo lectura): IDs, disponibilidad vigente, nombre y costo de Microsoft. Tu margen, tu precio y la publicación no cambian; las ofertas nuevas entran como borradores. La lista de precios manual sigue disponible como respaldo.",
+      "never": "Aún no se ha sincronizado el catálogo.",
+      "last": "Última sincronización: {time}",
+      "status": "Estado",
+      "statusValue": {
+        "Pending": "Pendiente",
+        "Running": "En curso",
+        "Succeeded": "Completada",
+        "CompletedWithErrors": "Completada con errores",
+        "Failed": "Fallida"
+      },
+      "updated": "Actualizados",
+      "created": "Nuevos (borradores)",
+      "retired": "Retirados",
+      "failed": "Con errores",
+      "errors": "Errores",
+      "unavailable": "{count, plural, one {# ítem ya no está disponible en Microsoft} other {# ítems ya no están disponibles en Microsoft}}",
+      "scheduleEvery": "Automática cada {hours, plural, one {# hora} other {# horas}}",
+      "scheduleOff": "Sincronización automática desactivada",
+      "next": "Próxima: {time}",
+      "syncNow": "Sincronizar catálogo ahora",
+      "started": "Sincronización del catálogo iniciada. Los resultados aparecen aquí al terminar.",
+      "refresh": "Actualizar"
+    },
+    "unavailableBadge": "No disponible en Microsoft",
+    "unavailableHelp": "Partner Center ya no ofrece este producto con este término y facturación. Los clientes no lo ven ni pueden comprarlo; no se borró."
   },
   "belowCost": {
     "panelTitle": "Precios en pérdida ({count})",

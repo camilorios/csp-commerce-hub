@@ -169,7 +169,7 @@ public static class OnlineSyncEndpoints
         var o = options.Value;
         var now = clock.GetUtcNow();
         var result = new List<SyncScheduleDto>();
-        foreach (var kind in new[] { SyncKind.Customers, SyncKind.Subscriptions, SyncKind.Products })
+        foreach (var kind in new[] { SyncKind.Customers, SyncKind.Subscriptions, SyncKind.Products, SyncKind.Catalog })
         {
             var interval = SyncSchedule.Interval(o.OnlineSync, kind);
             var enabled = o.Enabled && interval > TimeSpan.Zero;

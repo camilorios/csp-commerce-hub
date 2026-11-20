@@ -81,7 +81,7 @@ public sealed class PricingService(AppDbContext db, TimeProvider clock, IOptions
 
     /// <summary>Published items this organization may see: everything published to all, plus its own audience.</summary>
     public IQueryable<CatalogItem> VisibleItems(Guid organizationId) =>
-        db.CatalogItems.Where(i => i.IsPublished &&
+        db.CatalogItems.Where(i => i.IsPublished && i.UnavailableSince == null &&
             (i.PublishToAllCustomers || db.CatalogItemAudiences.Any(a => a.CatalogItemId == i.Id && a.OrganizationId == organizationId)));
 
     public async Task<Dictionary<Guid, CustomerPrice>> CustomerPricesAsync(Guid organizationId, CancellationToken ct) =>

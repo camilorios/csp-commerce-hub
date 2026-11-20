@@ -133,7 +133,7 @@ El `catalogItemId` de una compra NCE es `producto:SKU:disponibilidad`. Microsoft
 | Reintento de un pedido fallido | El carrito heredado se lee: si su línea tiene error o referencia otra disponibilidad, se reemplaza; si está `Ordered`, el checkout idempotente devuelve la orden original. |
 | Detalle | `failureCode` y `partnerCenterError` (estado, código, descripción, request ID, `lineItems[].error`) en `GET …/provisioning`; el portal muestra el motivo en español o inglés y el detalle técnico. |
 
-La sincronización de productos (`POST /api/v1/partner-center/sync/products` y la programada) también renueva la disponibilidad de los ítems existentes (solo ese campo). El país de la consulta es el de la organización (`CountryCode`), o el primero de `PartnerCenter:CatalogCountries` si no es un código ISO válido; la sync usa el del catálogo. No se envía `targetSegment`: el catálogo no guarda segmento, así que se prefiere la disponibilidad comercial o sin segmento.
+La sincronización del catálogo (`POST /api/v1/partner-center/sync/catalog` y la programada, CATALOG-SYNC-01) también renueva la disponibilidad de los ítems existentes. El país de la consulta es el de la organización (`CountryCode`), o el primero de `PartnerCenter:CatalogCountries` si no es un código ISO válido; la sync usa el del catálogo. No se envía `targetSegment`: el catálogo no guarda segmento, así que se prefiere la disponibilidad comercial o sin segmento.
 
 ### Variables para los tenants de prueba (environment `dev` de GitHub)
 

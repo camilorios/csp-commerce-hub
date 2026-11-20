@@ -21,6 +21,7 @@ public static class SyncSchedule
         SyncKind.Subscriptions => TimeSpan.FromMinutes(o.SubscriptionIntervalMinutes),
         SyncKind.Customers => TimeSpan.FromHours(o.CustomersIntervalHours),
         SyncKind.Products => TimeSpan.FromHours(o.ProductsIntervalHours),
+        SyncKind.Catalog => TimeSpan.FromHours(o.CatalogIntervalHours),
         _ => TimeSpan.Zero,
     };
 
@@ -59,7 +60,8 @@ public sealed class OnlineSyncScheduler(
     TimeProvider clock,
     ILogger<OnlineSyncScheduler> logger) : BackgroundService
 {
-    private static readonly SyncKind[] Kinds = [SyncKind.Subscriptions, SyncKind.Customers, SyncKind.Products];
+    // CATALOG-SYNC-01: the catalog runs after the products mirror in the same tick.
+    private static readonly SyncKind[] Kinds = [SyncKind.Subscriptions, SyncKind.Customers, SyncKind.Products, SyncKind.Catalog];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

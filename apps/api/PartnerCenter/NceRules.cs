@@ -93,6 +93,11 @@ public static class NceRules
     /// <summary>Status of a change: the partner rejected the request.</summary>
     public const string QuantityRejectedCode = "subscription-quantity-rejected";
 
+    /// <summary>CATALOG-SYNC-01: whether the portal can sell this NCE term and billing cycle.</summary>
+    public static bool IsSupportedTerm(string? term, string? billingCycle) =>
+        term is not null && billingCycle is not null && AllowedBillingByTerm.TryGetValue(term, out var cycles) &&
+        cycles.Contains(billingCycle, StringComparer.OrdinalIgnoreCase);
+
     private static readonly Dictionary<string, string[]> AllowedBillingByTerm = new(StringComparer.OrdinalIgnoreCase)
     {
         ["P1M"] = ["monthly"],
@@ -102,6 +107,11 @@ public static class NceRules
 
     public static NceDecision ValidatePurchase(CatalogItem item, int quantity)
     {
+        if (item.UnavailableSince is not null)
+        {
+            // CATALOG-SYNC-01: the catalog sync found that Partner Center no longer offers it.
+            return NceDecision.Deny("Partner Center no longer offers this product, SKU, term and billing cycle (marked unavailable by the catalog sync).");
+        }
         if (string.IsNullOrWhiteSpace(item.PartnerCenterProductId) || string.IsNullOrWhiteSpace(item.PartnerCenterSkuId) ||
             string.IsNullOrWhiteSpace(item.PartnerCenterAvailabilityId))
         {

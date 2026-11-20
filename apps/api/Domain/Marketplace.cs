@@ -135,6 +135,24 @@ public class CatalogItem : Entity
     public string? PartnerCenterProductId { get; set; }
     public string? PartnerCenterSkuId { get; set; }
     public string? PartnerCenterAvailabilityId { get; set; }
+
+    public const int MicrosoftNameMaxLength = 200;
+    public const int UnavailableReasonMaxLength = 300;
+
+    /// <summary>
+    /// CATALOG-SYNC-01: the SKU's name in Partner Center, as the catalog sync last read it. <see cref="Name"/> follows it
+    /// only while the partner has not renamed the item (Name equal to the previous Microsoft name).
+    /// </summary>
+    public string? MicrosoftName { get; set; }
+
+    /// <summary>
+    /// CATALOG-SYNC-01: since when Partner Center no longer offers this product, SKU, term and billing cycle (the catalog
+    /// sync marks it, never deletes it). While set, customers cannot see or buy it; null when it is available.
+    /// </summary>
+    public DateTimeOffset? UnavailableSince { get; set; }
+
+    /// <summary>CATALOG-SYNC-01: why the sync marked it unavailable (technical, for the partner).</summary>
+    public string? UnavailableReason { get; set; }
 }
 
 /// <summary>

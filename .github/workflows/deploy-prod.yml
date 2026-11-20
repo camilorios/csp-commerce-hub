@@ -18,7 +18,7 @@ env:
   TAG: ${{ inputs.tag }}
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     steps:
       - name: Tag format
         # The input is passed through the environment, never interpolated into the script (no shell injection).
@@ -40,7 +40,7 @@ jobs:
 
   deploy:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     # Protected environment: required reviewers approve before this job starts.
     environment: prod
     steps:

@@ -18,7 +18,7 @@ env:
   RESOURCE_GROUP: rg-csp-commerce-hub-dev
 jobs:
   recreate:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     environment: dev
     steps:
       - name: Confirmation

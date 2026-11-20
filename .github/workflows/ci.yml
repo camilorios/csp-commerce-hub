@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   api:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -32,7 +32,7 @@ jobs:
           path: TestResults
   api-postgres:
     # Runs the API suite against PostgreSQL, applying the committed EF Core migrations.
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     services:
       postgres:
         image: postgres:17
@@ -58,7 +58,7 @@ jobs:
   semgrep:
     # Static analysis with Semgrep OSS (alternative to CodeQL without GitHub Advanced Security).
     # Every finding goes to the SARIF artifact; the job fails only on ERROR severity.
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     container:
       image: semgrep/semgrep:1.184.0
     steps:
@@ -77,7 +77,7 @@ jobs:
           path: semgrep.sarif
           if-no-files-found: warn
   web:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     defaults:
       run:
         working-directory: apps/web
@@ -102,7 +102,7 @@ jobs:
   e2e:
     # Diagnóstico 4.6: Playwright + axe against the real API and PostgreSQL with the simulated sign-in
     # (API Auth:Mode=Dev with the demo seed, portal `next dev` with PORTAL_AUTH_MODE=test).
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, azure]
     timeout-minutes: 30
     services:
       postgres:

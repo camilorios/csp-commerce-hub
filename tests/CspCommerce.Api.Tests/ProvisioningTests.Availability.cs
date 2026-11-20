@@ -211,21 +211,22 @@ public sealed partial class ProvisioningTests
     }
 
     [Fact]
-    public async Task ProductSync_RenewsRetiredAvailabilities_OfExistingCatalogItems()
+    public async Task CatalogSync_RenewsRetiredAvailabilities_OfExistingCatalogItems()
     {
         Create("Live");
         var seed = await SeedAsync();
         Offer(Monthly("CFQ7TTC0P3GQ"));
+        _factory.PartnerCenter.Skus[Product] = [new PcSku("0001", "Business Basic", 1, 300, false, ["monthly"])];
         var price = await _factory.WithDbAsync(db => db.CatalogItems.Where(i => i.Id == seed.ItemId)
             .Select(i => new { i.CostUsd, i.DefaultMarginPercent, i.IsPublished }).SingleAsync());
 
         var run = await _factory.WithServicesAsync(async (sp, db) =>
-            await sp.GetRequiredService<PartnerCenterSyncService>().RefreshCatalogAvailabilitiesAsync(db, "test", CancellationToken.None));
+            await sp.GetRequiredService<CatalogSyncService>().SyncCatalogAsync(db, "test", CancellationToken.None));
         var again = await _factory.WithServicesAsync(async (sp, db) =>
-            await sp.GetRequiredService<PartnerCenterSyncService>().RefreshCatalogAvailabilitiesAsync(db, "test", CancellationToken.None));
+            await sp.GetRequiredService<CatalogSyncService>().SyncCatalogAsync(db, "test", CancellationToken.None));
 
-        Assert.Equal((1, 0), (run.Updated, run.Failed));
-        Assert.Equal((0, 0), (again.Updated, again.Failed));
+        Assert.Equal((1, 0, 0), (run.Updated, run.Failed, run.Retired));
+        Assert.Equal((0, 0, 0), (again.Updated, again.Failed, again.Created));
         Assert.Equal("CFQ7TTC0P3GQ", await StoredAvailabilityAsync(seed.ItemId));
         var after = await _factory.WithDbAsync(db => db.CatalogItems.Where(i => i.Id == seed.ItemId)
             .Select(i => new { i.CostUsd, i.DefaultMarginPercent, i.IsPublished }).SingleAsync());

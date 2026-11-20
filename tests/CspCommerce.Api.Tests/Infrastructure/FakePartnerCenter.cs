@@ -81,6 +81,9 @@ public sealed class FakePartnerCenter : HttpMessageHandler
     /// </summary>
     public bool RetiredLineErrorShownOnCreate { get; set; } = true;
 
+    /// <summary>CATALOG-SYNC-01: products whose <c>GET …/skus</c> fails with 500 (a partial failure of the catalog sync).</summary>
+    public ConcurrentDictionary<string, bool> FailingSkuProducts { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>PROV-AVAIL-01: when set, <c>GET …/availabilities</c> fails with this status.</summary>
     public HttpStatusCode? AvailabilitiesFailure { get; set; }
 
@@ -470,6 +473,10 @@ public sealed class FakePartnerCenter : HttpMessageHandler
         var productSegments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (productSegments is ["v1", "products", var productId, "skus"])
         {
+            if (FailingSkuProducts.ContainsKey(productId))
+            {
+                return Error(HttpStatusCode.InternalServerError, 0, "Upstream error");
+            }
             return Skus.TryGetValue(productId, out var skus) ? Page(skus, 0, int.MaxValue, null) : Error(HttpStatusCode.NotFound, 400013, "Product not found");
         }
         if (productSegments is ["v1", "products", var pid, "skus", var skuId, "availabilities"])

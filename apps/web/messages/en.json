@@ -943,8 +943,12 @@
         "help": "Reads each customer's subscriptions (or only those of the configured test list)."
       },
       "Products": {
-        "label": "Product catalog",
-        "help": "Reads the Partner Center catalog for the configured countries and views."
+        "label": "Partner Center products",
+        "help": "Reads Partner Center's product list (reference) for the configured countries and views."
+      },
+      "Catalog": {
+        "label": "Marketplace catalog",
+        "help": "Updates the catalog items from Partner Center (IDs, current availability, Microsoft name and cost), marks the ones Microsoft no longer offers and adds new offers as drafts. Never changes margin, price or publication."
       }
     },
     "sync": "Sync",
@@ -972,7 +976,8 @@
     "scheduleNext": "Next: {time}",
     "scheduleLast": "Last automatic: {time} ({status})",
     "lastRunIs": "The latest run was {trigger, select, Scheduled {automatic} Customer {requested by a customer} FirstSignIn {from a customer's first sign-in} other {manual}}.",
-    "changesLink": "See the subscription change log"
+    "changesLink": "See the subscription change log",
+    "retired": "Retired"
   },
   "console": {
     "partnerOnly": "This console is only for the partner's team.",
@@ -1025,7 +1030,8 @@
     "filter": {
       "all": "All ({count})",
       "published": "Published ({count})",
-      "draft": "Drafts ({count})"
+      "draft": "Drafts ({count})",
+      "unavailable": "Unavailable ({count})"
     },
     "loading": "Loading catalog…",
     "empty": "The catalog is empty. Import products from Partner Center below.",
@@ -1055,7 +1061,35 @@
     "saved": "\"{name}\" saved.",
     "serviceLine": "Service line",
     "percentOfStatement": "of the monthly {line} statement of account",
-    "percentValue": "{percent}%"
+    "percentValue": "{percent}%",
+    "sync": {
+      "title": "Partner Center sync",
+      "lead": "The catalog updates itself from Partner Center (read-only): IDs, current availability, Microsoft name and cost. Your margin, price and publication do not change; new offers come in as drafts. The manual price list stays available as a backup.",
+      "never": "The catalog has not been synced yet.",
+      "last": "Last sync: {time}",
+      "status": "Status",
+      "statusValue": {
+        "Pending": "Pending",
+        "Running": "Running",
+        "Succeeded": "Completed",
+        "CompletedWithErrors": "Completed with errors",
+        "Failed": "Failed"
+      },
+      "updated": "Updated",
+      "created": "New (drafts)",
+      "retired": "Retired",
+      "failed": "With errors",
+      "errors": "Errors",
+      "unavailable": "{count, plural, one {# item is no longer available from Microsoft} other {# items are no longer available from Microsoft}}",
+      "scheduleEvery": "Automatic every {hours, plural, one {# hour} other {# hours}}",
+      "scheduleOff": "Automatic sync turned off",
+      "next": "Next: {time}",
+      "syncNow": "Sync catalog now",
+      "started": "Catalog sync started. The results show here when it finishes.",
+      "refresh": "Refresh"
+    },
+    "unavailableBadge": "Not available from Microsoft",
+    "unavailableHelp": "Partner Center no longer offers this product with this term and billing. Customers cannot see or buy it; it was not deleted."
   },
   "belowCost": {
     "panelTitle": "Prices at a loss ({count})",

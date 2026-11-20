@@ -131,6 +131,9 @@ public enum SyncKind
     Customers,
     Subscriptions,
     Products,
+
+    /// <summary>CATALOG-SYNC-01: the marketplace catalog items from Partner Center's products, SKUs and availabilities.</summary>
+    Catalog,
 }
 
 public enum SyncStatus
@@ -190,6 +193,9 @@ public class SyncRun : Entity
     public int ItemsCreated { get; set; }
     public int ItemsUpdated { get; set; }
     public int ItemsFailed { get; set; }
+
+    /// <summary>CATALOG-SYNC-01: catalog items this run marked as no longer offered by Partner Center.</summary>
+    public int ItemsRetired { get; set; }
 
     /// <summary>API instance whose in-process queue holds this work; recovery only touches it once that instance is gone.</summary>
     public Guid? OwnerInstanceId { get; set; }

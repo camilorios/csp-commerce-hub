@@ -117,6 +117,7 @@ Las filas anteriores a este cambio que dicen `PartnerCenterSync` + `Cancellation
 |---|---|---|
 | `SubscriptionIntervalMinutes` | `15` | 0 = apagado. Bicep `partnerCenterSubscriptionSyncMinutes`, variable `PARTNER_CENTER_SUBSCRIPTION_SYNC_MINUTES`. |
 | `CustomersIntervalHours` / `ProductsIntervalHours` | `24` | 0 = apagado. |
+| `CatalogIntervalHours` | `24` | CATALOG-SYNC-01: ítems del catálogo del marketplace desde Partner Center. 0 = apagado. |
 | `ActiveTenantsOnly` | `true` | La periódica solo lee clientes con miembros. |
 | `SchedulerTick` | `00:01:00` | Cada cuánto comprueba si toca una ejecución. |
 | `PendingReconcilerEnabled` | `true` | |

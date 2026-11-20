@@ -10,7 +10,7 @@ import type { SyncKind, SyncStatus } from "../../../../lib/types";
 import { useLoader } from "../../../../lib/useLoader";
 
 // Label and help of each kind are messages `sync.kind.<kind>`.
-const kinds: SyncKind[] = ["Customers", "Subscriptions", "Products"];
+const kinds: SyncKind[] = ["Customers", "Subscriptions", "Products", "Catalog"];
 
 const statusTone: Record<SyncStatus, string> = {
   Pending: "warn", Running: "warn", Succeeded: "ok", CompletedWithErrors: "warn", Failed: "bad",
@@ -87,6 +87,7 @@ export default function SyncAdminPage() {
                 <th scope="col" className="num">{t("read")}</th>
                 <th scope="col" className="num">{t("created")}</th>
                 <th scope="col" className="num">{t("updated")}</th>
+                <th scope="col" className="num">{t("retired")}</th>
                 <th scope="col" className="num">{t("failed")}</th>
                 <th scope="col">{t("error")}</th>
               </tr>
@@ -94,13 +95,14 @@ export default function SyncAdminPage() {
             <tbody>
               {runs.data.map((r) => (
                 <tr key={r.id}>
-                  <td>{r.kind}</td>
+                  <td>{t(`kind.${r.kind}.label`)}</td>
                   <td>{t(`triggerValue.${r.trigger ?? "Manual"}`)}</td>
                   <td><span className={`badge ${statusTone[r.status]}`}>{r.status}</span></td>
                   <td>{format.date(r.startedAt ?? r.createdAt)}</td>
                   <td className="num">{r.itemsRead}</td>
                   <td className="num">{r.itemsCreated}</td>
                   <td className="num">{r.itemsUpdated}</td>
+                  <td className="num">{r.itemsRetired}</td>
                   <td className="num">{r.itemsFailed}</td>
                   <td>{r.error ?? "—"}</td>
                 </tr>

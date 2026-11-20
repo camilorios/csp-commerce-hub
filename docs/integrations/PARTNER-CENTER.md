@@ -52,7 +52,8 @@ No se usa el SDK .NET de Partner Center (ver ADR 0002).
 |------|------------------------|----------------|
 | `customers` | `Organization.PartnerCenterTenantId` = customer id | Crea o renombra; el país se toma de `DefaultCountryCode` porque la lista no lo incluye |
 | `subscriptions` | `PartnerCenterSubscriptionId` | Crea o actualiza; marca `MissingFromSourceSince` si desaparece. Un fallo por cliente (p. ej. 403) no detiene el resto → `CompletedWithErrors` |
-| `products` | `(ProductId, Country, TargetView)` | Espejo del catálogo, separado del catálogo interno del marketplace. PROV-AVAIL-01: también renueva la disponibilidad vigente de los ítems del catálogo (solo ese campo) |
+| `products` | `(ProductId, Country, TargetView)` | Espejo del catálogo, separado del catálogo interno del marketplace |
+| `catalog` (CATALOG-SYNC-01) | `(ProductId, SkuId, TermDuration, BillingCycle)` del ítem | Ítems del marketplace: disponibilidad vigente, nombre y costo de Microsoft; marca los que ya no se ofrecen y agrega ofertas nuevas como borradores. Ver [`MARKETPLACE.md`](MARKETPLACE.md#catálogo-sincronizado-desde-partner-center-catalog-sync-01) |
 
 - Solo una ejecución activa por tipo (409 si ya hay otra en curso).
 - Repetir una sync sin cambios no produce escrituras ni entradas de auditoría (verificado por prueba).

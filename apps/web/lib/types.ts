@@ -55,6 +55,8 @@ export type Refundable = S["RefundableDto"];
 export type ProvisioningStatus = S["ProvisioningStatus"];
 
 export type ProvisioningOperation = S["ProvisioningOperationDto"];
+/** CATALOG-SYNC-01: the catalog sync as the catalog screen shows it. */
+export type CatalogSyncStatus = S["CatalogSyncStatusDto"];
 export type ProvisioningReadiness = S["ProvisioningReadinessDto"];
 export type ProvisioningStarted = S["ProvisioningStartedDto"];
 

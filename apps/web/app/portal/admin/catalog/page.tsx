@@ -16,9 +16,10 @@ import { CategoryChips, CategorySetup, ManagedServicesSetup, CategoryForm } from
 import { ItemEditor } from "../../../../components/catalog-admin/ItemEditor";
 import { NewItemWizard } from "../../../../components/catalog-admin/NewItemWizard";
 import { BelowCostPanel } from "../../../../components/catalog-admin/BelowCostPanel";
+import { CatalogSyncPanel } from "../../../../components/catalog-admin/CatalogSyncPanel";
 
 type Message = { ok: boolean; text: string } | null;
-type StatusFilter = "all" | "published" | "draft";
+type StatusFilter = "all" | "published" | "draft" | "unavailable";
 
 export default function CatalogAdminPage() {
   const { api, me } = useSession();
@@ -47,7 +48,7 @@ export default function CatalogAdminPage() {
   const term = search.trim().toLowerCase();
   const visible = all.filter((i) =>
     (!categoryId || i.categoryId === categoryId) &&
-    (status === "all" || (status === "published") === i.isPublished) &&
+    (status === "all" || (status === "unavailable" ? i.unavailableSince != null : (status === "published") === i.isPublished)) &&
     (!term || i.name.toLowerCase().includes(term) || i.sku.toLowerCase().includes(term)));
   const count = (pred: (i: CatalogItemAdmin) => boolean) => all.filter(pred).length;
 
@@ -83,6 +84,7 @@ export default function CatalogAdminPage() {
 
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
 
+      <CatalogSyncPanel api={api} onSynced={items.reload} />
       <BelowCostPanel version={all.length} />
       {categories.data && cats.length === 0 && <CategorySetup onDone={categories.reload} />}
       {categories.data && !cats.some((c) => c.slug === managedServicesTemplate.category.slug) && (
@@ -91,7 +93,8 @@ export default function CatalogAdminPage() {
 
       <CategoryChips categories={cats} items={all} selected={categoryId} onSelect={setCategoryId} />
       <div className="segmented" role="group" aria-label={t("status")}>
-        {([["all", all.length], ["published", count((i) => i.isPublished)], ["draft", count((i) => !i.isPublished)]] as const).map(([k, n]) => (
+        {([["all", all.length], ["published", count((i) => i.isPublished)], ["draft", count((i) => !i.isPublished)],
+          ["unavailable", count((i) => i.unavailableSince != null)]] as const).map(([k, n]) => (
           <button key={k} aria-pressed={status === k} onClick={() => setStatus(k)}>{t(`filter.${k}`, { count: n })}</button>
         ))}
       </div>
@@ -132,6 +135,12 @@ export default function CatalogAdminPage() {
               </dl>
               {margin !== null && margin < 0 && <p className="alert small">{t("belowCost", { margin })}</p>}
               </>
+              )}
+              {i.unavailableSince && (
+                // CATALOG-SYNC-01: Partner Center no longer offers it; kept (not deleted) and hidden from customers.
+                <p className="alert small" title={i.unavailableReason ?? undefined}>
+                  <strong>{t("unavailableBadge")}</strong> · {format.date(i.unavailableSince)}<br />{t("unavailableHelp")}
+                </p>
               )}
               <p className="small">
                 <span className={`badge ${i.isPublished ? "ok" : ""}`}>{i.isPublished ? t("published") : t("draft")}</span>{" "}

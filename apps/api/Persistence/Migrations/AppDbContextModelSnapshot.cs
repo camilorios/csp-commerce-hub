@@ -253,6 +253,10 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<int>("MaxQuantity")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MicrosoftName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("MinQuantity")
                         .HasColumnType("integer");
 
@@ -301,6 +305,13 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<string>("TermDuration")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("UnavailableReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("UnavailableSince")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -2578,6 +2589,9 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int>("ItemsRead")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ItemsRetired")
                         .HasColumnType("integer");
 
                     b.Property<int>("ItemsUpdated")

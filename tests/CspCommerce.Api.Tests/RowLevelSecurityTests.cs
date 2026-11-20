@@ -200,6 +200,9 @@ public class IgnoreQueryFiltersArchitectureTests
         // ACCESS-AUTO-03: the live tenant lookup (RLS-exempt actor) checks whether the signing-in tenant already has an
         // organization, deleted or not (unique PartnerCenterTenantId): a deleted one is not recreated, a concurrent one is reused.
         ["CustomerTenantOnboarding.FindAsync"] = "organización del tenant que inicia sesión, incluida la borrada",
+        // CATALOG-SYNC-01: the catalog sync (SystemActor, partner-wide catalog) sees deleted items so a draft the partner
+        // deleted is not created again and a new draft never reuses a deleted item's SKU code (unique index).
+        ["CatalogSyncService.SyncCatalogAsync"] = "borradores borrados por el partner y códigos SKU únicos",
         // Development-only demo seed (SystemActor): idempotency check that also sees a soft-deleted demo organization.
         ["DevDataSeeder.SeedAsync"] = "semilla de desarrollo idempotente",
     };

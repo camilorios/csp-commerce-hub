@@ -103,6 +103,12 @@ public sealed class OnlineSyncOptions
     public int ProductsIntervalHours { get; set; } = 24;
 
     /// <summary>
+    /// CATALOG-SYNC-01: hours between automatic catalog syncs (IDs, names, Microsoft cost and availability of the catalog
+    /// items, and new offers as drafts); 0 turns it off. Read-only towards Partner Center.
+    /// </summary>
+    public int CatalogIntervalHours { get; set; } = 24;
+
+    /// <summary>
     /// When true (default) the scheduled subscription sync only reads customers with portal activity (at least one member);
     /// <see cref="PartnerCenterOptions.SubscriptionSyncTenantIds"/>, when set, always limits it further.
     /// </summary>

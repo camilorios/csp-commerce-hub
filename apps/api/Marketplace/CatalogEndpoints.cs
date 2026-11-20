@@ -25,7 +25,13 @@ public sealed record CatalogItemAdminDto(
     PriceQuote ListPrice, decimal? FixedListPriceUsd, bool PublishToAllCustomers, IReadOnlyList<AudienceMemberDto> Audience,
     string? Badge, string? BestFor, IReadOnlyList<string> Highlights, bool IsFeatured, bool IsQuoteOnly,
     CatalogPricingModel PricingModel = CatalogPricingModel.PerUnit, ManagedServiceLine? ServiceLine = null, decimal? PercentOfStatement = null,
-    ManagedServiceLine? PercentBase = null);
+    ManagedServiceLine? PercentBase = null,
+    // CATALOG-SYNC-01: the SKU's name in Partner Center and, when Partner Center no longer offers it, since when and why.
+    string? MicrosoftName = null, DateTimeOffset? UnavailableSince = null, string? UnavailableReason = null);
+
+/// <summary>CATALOG-SYNC-01: the catalog sync as the catalog screen shows it: schedule, latest run and items no longer offered.</summary>
+public sealed record CatalogSyncStatusDto(
+    bool Enabled, int IntervalMinutes, DateTimeOffset? NextRunAt, PartnerCenter.SyncRunDto? LastRun, int UnavailableItems, int DraftItems);
 
 public sealed record UpsertCatalogItemRequest(
     string? Sku, string? Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration, string? BillingCycle,
@@ -88,6 +94,7 @@ public static class CatalogEndpoints
         mkt.MapPost("/admin/items", CreateItemAsync).Produces<CatalogItemAdminDto>().RequireAuthorization(Policies.ManageCatalog);
         mkt.MapPut("/admin/items/{id:guid}", UpdateItemAsync).Produces<CatalogItemAdminDto>().RequireAuthorization(Policies.ManageCatalog);
         mkt.MapGet("/admin/items/{id:guid}/prices", ListCustomerPricesAsync).Produces<List<CustomerPriceDto>>().RequireAuthorization(Policies.PartnerStaff);
+        mkt.MapGet("/admin/catalog-sync", CatalogSyncStatusAsync).Produces<CatalogSyncStatusDto>().RequireAuthorization(Policies.PartnerStaff);
         mkt.MapGet("/admin/below-cost", ListBelowCostAsync).Produces<List<BelowCostPriceDto>>().RequireAuthorization(Policies.PartnerStaff);
 
         app.MapPut("/api/v1/organizations/{organizationId:guid}/prices/{itemId:guid}", SetCustomerPriceAsync).Produces<PriceQuote>()
@@ -180,7 +187,24 @@ public static class CatalogEndpoints
             i.CostUsd, i.DefaultMarginPercent, i.IsPublished, i.PartnerCenterProductId, i.PartnerCenterSkuId,
             i.PartnerCenterAvailabilityId, i.ConcurrencyStamp, Pricing.Quote(i, null, rate), i.FixedListPriceUsd,
             i.PublishToAllCustomers, audience, i.Badge, i.BestFor, i.Highlights, i.IsFeatured, i.IsQuoteOnly, i.PricingModel, i.ServiceLine,
-            i.PercentOfStatement, i.PercentBase);
+            i.PercentOfStatement, i.PercentBase, i.MicrosoftName, i.UnavailableSince, i.UnavailableReason);
+
+    /// <summary>CATALOG-SYNC-01: when the catalog was last synced from Partner Center, with what result, and what it left to review.</summary>
+    private static async Task<IResult> CatalogSyncStatusAsync(
+        AppDbContext db, Microsoft.Extensions.Options.IOptions<PartnerCenter.PartnerCenterOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        var o = options.Value;
+        var interval = PartnerCenter.SyncSchedule.Interval(o.OnlineSync, SyncKind.Catalog);
+        var enabled = o.Enabled && interval > TimeSpan.Zero;
+        // Few catalog runs exist (one a day by default): sorted in memory, portable to SQLite.
+        var runs = await db.SyncRuns.AsNoTracking().Where(r => r.Kind == SyncKind.Catalog).ToListAsync(ct);
+        var last = runs.OrderByDescending(r => r.CreatedAt).FirstOrDefault();
+        var unavailable = await db.CatalogItems.CountAsync(i => i.UnavailableSince != null, ct);
+        var drafts = await db.CatalogItems.CountAsync(i => !i.IsPublished && i.MicrosoftName != null, ct);
+        return Results.Ok(new CatalogSyncStatusDto(enabled, (int)interval.TotalMinutes,
+            enabled ? await PartnerCenter.SyncSchedule.NextRunAsync(db, o.OnlineSync, SyncKind.Catalog, clock.GetUtcNow(), ct) : null,
+            last is null ? null : PartnerCenter.PartnerCenterEndpoints.ToDto(last), unavailable, drafts));
+    }
 
     private static async Task<List<AudienceMemberDto>> AudienceAsync(AppDbContext db, Guid itemId, CancellationToken ct) =>
         (await db.CatalogItemAudiences.AsNoTracking().Where(a => a.CatalogItemId == itemId)

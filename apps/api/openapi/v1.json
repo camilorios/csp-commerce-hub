@@ -1622,6 +1622,25 @@
         }
       }
     },
+    "/api/v1/marketplace/admin/catalog-sync": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSyncStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplace/admin/below-cost": {
       "get": {
         "tags": [
@@ -4559,6 +4578,25 @@
                 "$ref": "#/components/schemas/ManagedServiceLine"
               }
             ]
+          },
+          "microsoftName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unavailableSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "unavailableReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4711,6 +4749,51 @@
           "PercentOfStatement"
         ],
         "default": "PerUnit"
+      },
+      "CatalogSyncStatusDto": {
+        "required": [
+          "enabled",
+          "intervalMinutes",
+          "nextRunAt",
+          "lastRun",
+          "unavailableItems",
+          "draftItems"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncRunDto"
+              }
+            ]
+          },
+          "unavailableItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "draftItems": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "CategoryDto": {
         "required": [
@@ -9472,7 +9555,8 @@
         "enum": [
           "Customers",
           "Subscriptions",
-          "Products"
+          "Products",
+          "Catalog"
         ]
       },
       "SyncRunDto": {
@@ -9550,6 +9634,11 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "itemsRetired": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

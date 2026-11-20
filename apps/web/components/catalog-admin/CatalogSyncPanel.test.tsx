@@ -8,9 +8,10 @@ import { CatalogSyncPanel } from "./CatalogSyncPanel";
 
 const status: CatalogSyncStatus = {
   enabled: true, intervalMinutes: 1440, nextRunAt: "2026-11-21T06:00:00Z", unavailableItems: 2, draftItems: 3,
+  allowedDraftTermCycles: ["P1Y/monthly", "P1M/monthly"],
   lastRun: {
     id: "run-1", kind: "Catalog", status: "CompletedWithErrors", createdAt: "2026-11-20T06:00:00Z", startedAt: "2026-11-20T06:00:01Z",
-    completedAt: "2026-11-20T06:01:00Z", itemsRead: 40, itemsCreated: 3, itemsUpdated: 5, itemsFailed: 1, itemsRetired: 2,
+    completedAt: "2026-11-20T06:01:00Z", itemsRead: 40, itemsCreated: 3, itemsUpdated: 5, itemsFailed: 1, itemsRetired: 2, itemsSkipped: 7, itemsCleaned: 4,
     error: "Not read (1): CFQ7TTC0LFLZ: HTTP 500", trigger: "Scheduled", organizationId: null,
   },
 };
@@ -29,6 +30,20 @@ describe("CatalogSyncPanel (CATALOG-SYNC-01)", () => {
     expect(screen.getByText(/CFQ7TTC0LFLZ: HTTP 500/)).toBeInTheDocument();
     expect(screen.getByText("2 ítems ya no están disponibles en Microsoft")).toBeInTheDocument();
     expect(screen.getByText(/Automática cada 24 horas/)).toBeInTheDocument();
+  });
+
+  it("shows the allowed term and billing combinations and what was skipped or cleaned (CATALOG-SYNC-02)", async () => {
+    const { unmount } = render(<CatalogSyncPanel api={api()} />);
+
+    expect(await screen.findByText(/Borradores nuevos solo para: Contrato anual con facturación mensual y Contrato mensual con facturación mensual/)).toBeInTheDocument();
+    expect(screen.getByText("Omitidos (término no permitido)").nextSibling).toHaveTextContent("7");
+    expect(screen.getByText("Borradores limpiados").nextSibling).toHaveTextContent("4");
+    unmount();
+
+    render(<CatalogSyncPanel api={api()} />, { language: "en" });
+    expect(await screen.findByText(/New drafts only for: Annual term with monthly billing and Monthly term with monthly billing/)).toBeInTheDocument();
+    expect(screen.getByText("Skipped (term not allowed)").nextSibling).toHaveTextContent("7");
+    expect(screen.getByText("Drafts cleaned up").nextSibling).toHaveTextContent("4");
   });
 
   it("shows it in English and starts a catalog sync", async () => {

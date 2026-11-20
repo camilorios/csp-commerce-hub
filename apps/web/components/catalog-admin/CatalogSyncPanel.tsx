@@ -12,6 +12,8 @@ const tone: Record<SyncStatus, string> = { Pending: "warn", Running: "warn", Suc
 /**
  * CATALOG-SYNC-01: when the catalog was last synced from Partner Center, with what result (updated, new drafts, retired,
  * errors), what it left to review and a button to sync it now. The sync is the same one the Partner Center console runs.
+ * CATALOG-SYNC-02: also the term/billing-cycle combinations new drafts are limited to, and how many offers the last run
+ * skipped and how many of its own drafts it cleaned up for not being allowed.
  */
 export function CatalogSyncPanel({ api, onSynced }: { api: Api; onSynced?: () => void }) {
   const status = useLoader(() => api.catalogSyncStatus(), [api]);
@@ -22,6 +24,10 @@ export function CatalogSyncPanel({ api, onSynced }: { api: Api; onSynced?: () =>
   const errorMessage = useErrorMessage();
   const s = status.data;
   const last = s?.lastRun ?? null;
+  const allowed = (s?.allowedDraftTermCycles ?? []).map((combination) => {
+    const [term = "", cycle = ""] = combination.split("/");
+    return t("termCycle", { term, cycle });
+  });
 
   async function syncNow() {
     setBusy(true);
@@ -55,6 +61,8 @@ export function CatalogSyncPanel({ api, onSynced }: { api: Api; onSynced?: () =>
                 <div><dt>{t("updated")}</dt><dd>{last.itemsUpdated}</dd></div>
                 <div><dt>{t("created")}</dt><dd>{last.itemsCreated}</dd></div>
                 <div><dt>{t("retired")}</dt><dd>{last.itemsRetired}</dd></div>
+                <div><dt>{t("skipped")}</dt><dd>{last.itemsSkipped ?? 0}</dd></div>
+                <div><dt>{t("cleaned")}</dt><dd>{last.itemsCleaned ?? 0}</dd></div>
                 <div><dt>{t("failed")}</dt><dd>{last.itemsFailed}</dd></div>
               </dl>
               {last.error && <p className="alert small"><strong>{t("errors")}:</strong> {last.error}</p>}
@@ -63,6 +71,13 @@ export function CatalogSyncPanel({ api, onSynced }: { api: Api; onSynced?: () =>
             <p className="muted small">{t("never")}</p>
           )}
           {s.unavailableItems > 0 && <p className="notice small">{t("unavailable", { count: s.unavailableItems })}</p>}
+          {allowed.length > 0 && (
+            <p className="small">
+              {t("allowedTerms", { terms: format.list(allowed) })}
+              <br />
+              <span className="muted">{t("allowedTermsHint")}</span>
+            </p>
+          )}
           <p className="muted small">
             {s.enabled ? t("scheduleEvery", { hours: Math.round(s.intervalMinutes / 60) }) : t("scheduleOff")}
             {s.enabled && s.nextRunAt && <> · {t("next", { time: format.dateTime(s.nextRunAt) })}</>}

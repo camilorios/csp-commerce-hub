@@ -13,7 +13,9 @@ public sealed record SyncRunDto(
     // SYNC-ONLINE-01: manual (console), scheduled (automatic) or a customer's "Actualizar" (with its organization).
     SyncTrigger Trigger = SyncTrigger.Manual, Guid? OrganizationId = null,
     // CATALOG-SYNC-01: catalog items marked as no longer offered by Partner Center.
-    int ItemsRetired = 0);
+    int ItemsRetired = 0,
+    // CATALOG-SYNC-02: new offers not created as drafts (term and cycle not allowed) and sync drafts removed for that reason.
+    int ItemsSkipped = 0, int ItemsCleaned = 0);
 
 public sealed record SubscriptionDto(
     Guid Id, string PartnerCenterSubscriptionId, string? OfferId, string? OfferName, string? FriendlyName, string? ProductType,
@@ -58,7 +60,11 @@ public static class PartnerCenterEndpoints
                 "PartnerCenter:OnlineSync values are out of range (intervals ≥ 0, ExpectedPropagationMinutes 1-240, PortalPollSeconds 2-300, PortalPollMaxMinutes 1-120).")
             .Validate(o => o.Writes.AutoProvisionMaxOrderAgeHours is >= 1 and <= 720,
                 "PartnerCenter:Writes:AutoProvisionMaxOrderAgeHours must be between 1 and 720.")
+            .Validate(o => CatalogDraftTerms.Parse(o.CatalogDraftTermCycles) is not null,
+                "PartnerCenter:CatalogDraftTermCycles must list TERM/cycle combinations the portal sells (P1M/monthly, P1Y/monthly, P1Y/annual, P3Y/monthly, P3Y/annual, P3Y/triennial), e.g. \"P1Y/monthly,P1M/monthly\".")
             .ValidateOnStart();
+        // CATALOG-SYNC-02: also as one comma-separated value.
+        services.AddSingleton<IPostConfigureOptions<PartnerCenterOptions>, CatalogDraftTerms.CommaSeparatedValue>();
 
         services.AddSingleton<IPartnerCenterTokenProvider, AzureIdentityTokenProvider>();
         services.AddSingleton<IRetryDelay, TaskRetryDelay>();
@@ -107,7 +113,7 @@ public static class PartnerCenterEndpoints
 
     internal static SyncRunDto ToDto(SyncRun r) =>
         new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error,
-            r.Trigger, r.OrganizationId, r.ItemsRetired);
+            r.Trigger, r.OrganizationId, r.ItemsRetired, r.ItemsSkipped, r.ItemsCleaned);
 
     private static async Task<IResult> StartSyncAsync(
         string kind, AppDbContext db, SyncQueue queue, ICurrentUser user, IOptions<PartnerCenterOptions> options, Operations.AppInstance instance, CancellationToken ct)

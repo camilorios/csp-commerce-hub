@@ -68,6 +68,15 @@ public sealed class PartnerCenterOptions
 
     public string[] CatalogCountries { get; set; } = ["GT"];
 
+    /// <summary>
+    /// CATALOG-SYNC-02: the term/billing-cycle combinations the catalog sync may create drafts for, as <c>TERM/cycle</c>
+    /// (e.g. <c>P1Y/monthly</c>). Accepts an array (<c>PartnerCenter__CatalogDraftTermCycles__0</c>, <c>__1</c>…) or one
+    /// comma-separated value (<c>PartnerCenter__CatalogDraftTermCycles=P1Y/monthly,P1M/monthly</c>). Null or empty means
+    /// <see cref="CatalogDraftTerms.Default"/>. Only new drafts are limited: existing items keep syncing whatever their term.
+    /// No default on the array itself, so configuration replaces the list instead of appending to it.
+    /// </summary>
+    public string[]? CatalogDraftTermCycles { get; set; }
+
     public PartnerCenterWriteOptions Writes { get; set; } = new();
 
     /// <summary>

@@ -117,7 +117,7 @@ Las filas anteriores a este cambio que dicen `PartnerCenterSync` + `Cancellation
 |---|---|---|
 | `SubscriptionIntervalMinutes` | `15` | 0 = apagado. Bicep `partnerCenterSubscriptionSyncMinutes`, variable `PARTNER_CENTER_SUBSCRIPTION_SYNC_MINUTES`. |
 | `CustomersIntervalHours` / `ProductsIntervalHours` | `24` | 0 = apagado. |
-| `CatalogIntervalHours` | `24` | CATALOG-SYNC-01: ítems del catálogo del marketplace desde Partner Center. 0 = apagado. |
+| `CatalogIntervalHours` | `24` | CATALOG-SYNC-01: ítems del catálogo del marketplace desde Partner Center. 0 = apagado. Los borradores nuevos se limitan a `PartnerCenter:CatalogDraftTermCycles` (CATALOG-SYNC-02, por defecto `P1Y/monthly,P1M/monthly`; ver [`MARKETPLACE.md`](MARKETPLACE.md#términos-y-ciclos-de-los-borradores-catalog-sync-02)). |
 | `ActiveTenantsOnly` | `true` | La periódica solo lee clientes con miembros. |
 | `SchedulerTick` | `00:01:00` | Cada cuánto comprueba si toca una ejecución. |
 | `PendingReconcilerEnabled` | `true` | |

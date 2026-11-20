@@ -4792,6 +4792,15 @@
           "draftItems": {
             "type": "integer",
             "format": "int32"
+          },
+          "allowedDraftTermCycles": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -9663,6 +9672,16 @@
             "format": "uuid"
           },
           "itemsRetired": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "itemsSkipped": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "itemsCleaned": {
             "type": "integer",
             "format": "int32",
             "default": 0

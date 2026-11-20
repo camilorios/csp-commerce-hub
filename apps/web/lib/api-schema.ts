@@ -4190,6 +4190,7 @@ export interface components {
             unavailableItems: number;
             /** Format: int32 */
             draftItems: number;
+            allowedDraftTermCycles?: null | string[];
         };
         CategoryDto: {
             /** Format: uuid */
@@ -5459,6 +5460,16 @@ export interface components {
              * @default 0
              */
             itemsRetired: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            itemsSkipped: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            itemsCleaned: number;
         };
         SyncScheduleDto: {
             kind: components["schemas"]["SyncKind"];

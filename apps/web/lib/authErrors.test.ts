@@ -10,11 +10,11 @@ const tail = "Trace ID: 1c9b2f4e-0d3a-4b5c-8e7f-a1b2c3d4e500 Correlation ID: 0f1
 const entraError = (error: string, description: string) => new ServerError(error, "msal-correlation", description);
 
 describe("parseAuthError (AUTH-01)", () => {
-  it("AADSTS650052: consent required, with the customer tenant and the support details", () => {
+  it("AADSTS650052: its own kind (ACCESS-AUTO-03), with the customer tenant and the support details", () => {
     const info = parseAuthError(entraError("invalid_client",
       `AADSTS650052: The app is trying to access a service '260de6b2-077a-4abb-8605-e4c4fd0f8e98'(csp-commerce-hub-api-dev) that your organization '${CUSTOMER_TENANT}' lacks a service principal for. Contact your IT Admin to review the configuration of your service subscriptions or consent to the application in order to create the required service principal.\r\n${tail}`));
     expect(info).toEqual({
-      kind: "consentRequired",
+      kind: "appNotFullyAuthorized",
       errorCode: "invalid_client",
       aadsts: "650052",
       tenantId: CUSTOMER_TENANT,
@@ -26,6 +26,8 @@ describe("parseAuthError (AUTH-01)", () => {
 
   it.each<[string, string, AuthErrorKind]>([
     ["65001", "invalid_grant", "consentRequired"],
+    ["650052", "invalid_client", "appNotFullyAuthorized"],
+    ["90094", "access_denied", "consentRequired"],
     ["65004", "access_denied", "consentCancelled"],
     ["50020", "invalid_request", "accountNotAllowed"],
     ["700016", "unauthorized_client", "accountNotAllowed"],
@@ -47,7 +49,7 @@ describe("parseAuthError (AUTH-01)", () => {
 
   it("uses the AADSTS number of the error URI when the description has none", () => {
     const info = parseAuthError(new ServerError("invalid_client", "c", "Consent needed.", "", "650052"));
-    expect(info).toMatchObject({ kind: "consentRequired", aadsts: "650052", correlationId: "c", tenantId: undefined });
+    expect(info).toMatchObject({ kind: "appNotFullyAuthorized", aadsts: "650052", correlationId: "c", tenantId: undefined });
   });
 
   it("reads the tenant from 'tenant' or 'directory' when it is a GUID or a domain, never a display name", () => {

@@ -13,6 +13,10 @@ const brand = { name: "CSP Commerce Hub", primaryColor: "#00377B", onPrimaryColo
 const consentError = new ServerError("invalid_client", "msal",
   `AADSTS650052: The app is trying to access a service '260de6b2-077a-4abb-8605-e4c4fd0f8e98'(csp-commerce-hub-api-dev) that your organization '${TENANT}' lacks a service principal for.\r\nTrace ID: trace-1234 Correlation ID: corr-5678 Timestamp: 2026-11-08 20:01:02Z`);
 
+// 65001: the organization has not consented yet (the message names no tenant: the link uses "organizations").
+const notConsented = new ServerError("invalid_grant", "msal",
+  `AADSTS65001: The user or administrator has not consented to use the application with ID '${PORTAL}' named 'csp-commerce-hub-portal-dev'.\r\nTrace ID: trace-1234 Correlation ID: corr-5678 Timestamp: 2026-11-08 20:01:02Z`);
+
 function show(props: Partial<SignInErrorProps> = {}, language: "es" | "en" = "es") {
   const onRetry = vi.fn();
   render(
@@ -23,13 +27,14 @@ function show(props: Partial<SignInErrorProps> = {}, language: "es" | "en" = "es
 }
 
 describe("SignInError (AUTH-01)", () => {
-  it("AADSTS650052: explains the missing authorization and links the customer's admin consent", () => {
-    show();
+  it("AADSTS65001: explains the missing authorization and links the customer's admin consent", () => {
+    show({ detail: notConsented });
     expect(screen.getByRole("heading", { level: 1, name: "Tu organización aún no ha autorizado CSP Commerce Hub" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("Pide a tu administrador de Microsoft 365 (Administrador global) que autorice CSP Commerce Hub");
     // ACCESS-AUTO-02: Entra sends the administrator back to this portal, not to the app's first reply URL (localhost).
+    // ACCESS-AUTO-03: one app, so the link consents to the portal itself (its single service principal).
     expect(screen.getByRole("link", { name: "Autorizar como administrador" })).toHaveAttribute("href",
-      `https://login.microsoftonline.com/${TENANT}/adminconsent?client_id=${PORTAL}&redirect_uri=${encodeURIComponent(`${window.location.origin}/`)}`);
+      `https://login.microsoftonline.com/organizations/adminconsent?client_id=${PORTAL}&redirect_uri=${encodeURIComponent(`${window.location.origin}/`)}`);
     expect(screen.getByText(/puede tardar unos minutos en aplicarlo.*cierra sesión, espera unos minutos y vuelve a entrar/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Copiar enlace" })).toBeVisible();
     // Entra's raw English text is never shown.
@@ -57,8 +62,23 @@ describe("SignInError (AUTH-01)", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it("speaks English too", () => {
+  it("ACCESS-AUTO-03: AADSTS650052 has its own message and no consent link (consenting again does not fix it)", () => {
+    show();
+    expect(screen.getByRole("heading", { level: 1, name: "Falta autorizar una aplicación del proveedor" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Volver a autorizar no lo resuelve");
+    expect(screen.queryByRole("link", { name: "Autorizar como administrador" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Volver a intentar" })).toHaveClass("primary");
+    expect(screen.queryByText(/lacks a service principal/)).not.toBeInTheDocument();
+  });
+
+  it("ACCESS-AUTO-03: AADSTS650052 in English", () => {
     show({}, "en");
+    expect(screen.getByRole("heading", { level: 1, name: "An app of the provider isn't authorized" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Authorizing again doesn't fix it");
+  });
+
+  it("speaks English too", () => {
+    show({ detail: notConsented }, "en");
     expect(screen.getByRole("heading", { level: 1, name: "Your organization hasn't authorized CSP Commerce Hub yet" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Authorize as administrator" })).toBeVisible();
   });
@@ -78,7 +98,7 @@ describe("SignInError (AUTH-01)", () => {
   });
 
   it("ACCESS-AUTO-02: tells that the consent can take a few minutes, in English too", () => {
-    show({}, "en");
+    show({ detail: notConsented }, "en");
     expect(screen.getByText(/can take a few minutes to apply it.*sign out, wait a few minutes and sign in again/)).toBeVisible();
   });
 

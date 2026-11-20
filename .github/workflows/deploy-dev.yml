@@ -114,6 +114,9 @@ jobs:
                billingAutoImportPublishStatements="${{ vars.BILLING_AUTO_IMPORT_PUBLISH || 'false' }}" \
                billingStatementTenantIds="${{ vars.BILLING_STATEMENT_TENANT_IDS }}" \
                customerSelfService="${{ vars.CUSTOMER_SELF_SERVICE || 'false' }}" \
+               singleAppAuth="${{ vars.ENTRA_SINGLE_APP || 'false' }}" \
+               acceptLegacyApiAudience="${{ vars.ENTRA_ACCEPT_LEGACY_AUDIENCE || 'true' }}" \
+               customerLiveTenantLookup="${{ vars.CUSTOMER_LIVE_TENANT_LOOKUP || 'true' }}" \
                customerAccessRequireActiveGdap="${{ vars.CUSTOMER_ACCESS_REQUIRE_ACTIVE_GDAP || 'false' }}" \
                supportAssistantProvider="${{ vars.SUPPORT_ASSISTANT_PROVIDER || 'Foundry' }}" \
                supportAssistantFoundryResource="${{ vars.SUPPORT_ASSISTANT_FOUNDRY_RESOURCE }}" \

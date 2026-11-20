@@ -16,9 +16,32 @@ public sealed class EntraIdOptions
     [Required]
     public string TenantId { get; set; } = "";
 
-    /// <summary>Application ID URI of the API registration, e.g. <c>api://csp-commerce-hub-dev</c>.</summary>
+    /// <summary>
+    /// Audience of the access tokens the API accepts: the client ID (v2 tokens) of the app registration the portal asks the
+    /// token for. ACCESS-AUTO-03 (single app): the portal's own client ID, since the portal asks for a token for itself
+    /// (<c>api://{portal-client-id}/access_as_user</c>); before it, the separate API app (<c>260de6b2-…</c> in dev).
+    /// </summary>
     [Required]
     public string Audience { get; set; } = "";
+
+    /// <summary>
+    /// ACCESS-AUTO-03: other audiences accepted for a while, e.g. the old API app (<c>260de6b2-…</c>) so partner staff with a
+    /// session from before the move keep working. Empty by default; remove it once nobody uses the old app (Bicep
+    /// <c>acceptLegacyApiAudience=false</c>).
+    /// </summary>
+    public string[] AdditionalAudiences { get; set; } = [];
+
+    /// <summary>
+    /// ACCESS-AUTO-03: delegated scope every access token must carry in <c>scp</c> (default <c>access_as_user</c>). With one
+    /// app the portal's ID tokens have the same audience as its access tokens; an ID token has no <c>scp</c>, so it is
+    /// rejected (<c>TokenScopeMissing</c>). Empty turns the check off.
+    /// </summary>
+    public string RequiredScope { get; set; } = "access_as_user";
+
+    /// <summary>Every accepted audience: <see cref="Audience"/> plus <see cref="AdditionalAudiences"/>, without blanks or repeats.</summary>
+    public IReadOnlyList<string> ValidAudiences() =>
+        new[] { Audience }.Concat(AdditionalAudiences ?? []).Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
     /// Multi-tenant sign-in for customers' own Entra users. Tokens are still accepted only from the partner tenant or a
@@ -53,21 +76,27 @@ public static class SecurityServiceCollectionExtensions
         services.AddSingleton<ICustomerTenantDirectory>(sp => sp.GetRequiredService<CustomerTenantDirectory>());
         services.AddSingleton<CustomerTenantDirectoryRefresher>();
         services.AddHostedService(sp => sp.GetRequiredService<CustomerTenantDirectoryRefresher>());
+        // ACCESS-AUTO-03: unknown customer tenants are looked up live in Partner Center while they sign in.
+        services.AddSingleton<CustomerTenantOnboarding>();
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, PartnerRoleClaimsTransformation>();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<Microsoft.Extensions.Options.IOptions<EntraIdOptions>, ICustomerTenantDirectory>((jwt, entra, customers) =>
+            .Configure<Microsoft.Extensions.Options.IOptions<EntraIdOptions>, ICustomerTenantDirectory, CustomerTenantOnboarding>((jwt, entra, customers, onboarding) =>
             {
                 var o = entra.Value;
                 // Multi-tenant: signing keys and metadata from the "organizations" endpoint; issuer checked explicitly below.
                 jwt.Authority = $"{o.Instance.TrimEnd('/')}/{(o.AllowCustomerTenants ? "organizations" : o.TenantId)}/v2.0";
                 jwt.Audience = o.Audience;
+                // ACCESS-AUTO-03: the portal's own app and, while migrating, the old API app.
+                jwt.TokenValidationParameters.ValidAudiences = o.ValidAudiences();
                 // Keep Entra claim names (oid, tid, roles) instead of legacy SOAP claim URIs.
                 jwt.MapInboundClaims = false;
                 jwt.TokenValidationParameters.RoleClaimType = "roles";
                 jwt.TokenValidationParameters.NameClaimType = "name";
                 jwt.TokenValidationParameters.ValidateIssuer = true;
-                jwt.TokenValidationParameters.IssuerValidator = (issuer, _, _) =>
-                    EntraIssuer.IsAllowed(issuer, o, customers)
+                // ACCESS-AUTO-03: exact v2 issuer whose tenant is the token's tid; an unknown customer tenant passes only
+                // when it can be looked up in Partner Center (decided in OnTokenValidated).
+                jwt.TokenValidationParameters.IssuerValidator = (issuer, token, _) =>
+                    EntraIssuer.IsAllowed(issuer, EntraIssuer.TenantOf(token), o, customers, onboarding.LiveLookupEnabled)
                         ? issuer
                         : throw new Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException($"Issuer is not an allowed tenant.");
                 // ACCESS-AUTO-02: a rejected token is logged (code + tenant) and answered with ProblemDetails { code, tenantId }.

@@ -34,6 +34,24 @@ public static class EntraTokenRejection
     /// </summary>
     public static readonly string TenantNotCustomer = nameof(CustomerAccessReason.TenantNotCustomer);
 
+    /// <summary>
+    /// ACCESS-AUTO-03: unknown customer tenant and the user is not a Global Administrator (only one brings the organization
+    /// in): same reason as <see cref="CustomerAccessReason.NotGlobalAdmin"/>, so the portal shows the same screen.
+    /// </summary>
+    public static readonly string NotGlobalAdmin = nameof(CustomerAccessReason.NotGlobalAdmin);
+
+    /// <summary>ACCESS-AUTO-03: as <see cref="NotGlobalAdmin"/> for a token without <c>wids</c> (<see cref="CustomerAccessReason.WidsMissing"/>).</summary>
+    public static readonly string WidsMissing = nameof(CustomerAccessReason.WidsMissing);
+
+    /// <summary>
+    /// ACCESS-AUTO-03: the tenant is not an organization yet and Partner Center could not be asked whether it is a customer
+    /// (error, throttling, timeout). Fail closed; the portal offers to retry.
+    /// </summary>
+    public const string PartnerCenterUnavailable = "PartnerCenterUnavailable";
+
+    /// <summary>ACCESS-AUTO-03: no <c>scp</c> with the required scope (e.g. an ID token, which has the portal's audience too).</summary>
+    public const string TokenScopeMissing = "TokenScopeMissing";
+
     /// <summary>Anything else (signature, malformed token, not yet valid…).</summary>
     public const string TokenInvalid = "TokenInvalid";
 
@@ -54,6 +72,7 @@ public static class EntraTokenRejection
         }
         var code = Unwrap(failure) switch
         {
+            EntraTokenRejectedException rejected => rejected.Code,
             SecurityTokenExpiredException => TokenExpired,
             SecurityTokenInvalidAudienceException => TokenAudienceInvalid,
             SecurityTokenInvalidIssuerException => IssuerCode(issuer, tenantId, options),
@@ -68,8 +87,8 @@ public static class EntraTokenRejection
         {
             return TokenVersionUnsupported;
         }
-        var v2 = tenantId is { } tid
-            && string.Equals(issuer, $"{options.Instance.TrimEnd('/')}/{tid}/v2.0", StringComparison.OrdinalIgnoreCase);
+        // ACCESS-AUTO-03: same exact form as the validator (host, /{guid}/v2.0, the guid is the token's tid).
+        var v2 = tenantId is { } tid && EntraIssuer.TryParseTenant(issuer, options.Instance, out var issuerTenant) && issuerTenant == tid;
         if (!v2)
         {
             return TokenInvalid;
@@ -105,9 +124,28 @@ public static class EntraTokenRejection
         TokenExpired => "Tu sesión expiró. Cierra sesión y vuelve a entrar.",
         TokenVersionUnsupported or TokenAudienceInvalid => "La sesión no es válida para este portal. Avisa a tu proveedor.",
         CustomerTenantsDisabled => "El portal de autoservicio no está habilitado para organizaciones cliente.",
+        PartnerCenterUnavailable =>
+            "No pudimos confirmar con Microsoft Partner Center que tu organización es cliente. Vuelve a intentarlo en unos minutos.",
+        TokenScopeMissing => "La sesión no es válida para este portal. Cierra sesión y vuelve a entrar.",
         _ when code == TenantNotCustomer => CustomerAccessRule.Message(CustomerAccessReason.TenantNotCustomer),
+        _ when code == NotGlobalAdmin => CustomerAccessRule.Message(CustomerAccessReason.NotGlobalAdmin),
+        _ when code == WidsMissing => CustomerAccessRule.Message(CustomerAccessReason.WidsMissing),
         _ => "No pudimos validar tu sesión. Cierra sesión y vuelve a entrar.",
     };
+
+    /// <summary>Whether a <c>scp</c> claim (space-separated) lists <paramref name="scope"/>; always true when no scope is required.</summary>
+    public static bool HasScope(System.Security.Claims.ClaimsPrincipal principal, string? scope) =>
+        string.IsNullOrWhiteSpace(scope)
+        || principal.FindAll("scp").Any(c => c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(scope.Trim(), StringComparer.Ordinal));
+
+    private static void Reject(TokenValidatedContext context, string code, Guid? tenant)
+    {
+        // OnAuthenticationFailed does not run for a failure raised here: log it the same way.
+        context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LoggerCategory).LogWarning(
+            "Entra token rejected on {Path}: {Code} (tenant {TenantId}, issuer {Issuer}, {Failure})",
+            context.Request.Path.Value, code, tenant, (context.SecurityToken as JsonWebToken)?.Issuer, nameof(EntraTokenRejectedException));
+        context.Fail(new EntraTokenRejectedException(code));
+    }
 
     internal static string? BearerToken(HttpRequest request)
     {
@@ -121,6 +159,42 @@ public static class EntraTokenRejection
     /// </summary>
     public static JwtBearerEvents Events(EntraIdOptions options) => new()
     {
+        // ACCESS-AUTO-03: after the signature, audience and issuer: the delegated scope, then whether an unknown customer
+        // tenant is a customer (live Partner Center lookup, as portal-soporte's OnTokenValidated).
+        OnTokenValidated = async context =>
+        {
+            var principal = context.Principal;
+            var tid = principal?.FindFirst(HttpCurrentUser.TenantIdClaim)?.Value;
+            Guid? tenant = Guid.TryParse(tid, out var parsed) ? parsed : null;
+            if (principal is null || !HasScope(principal, options.RequiredScope))
+            {
+                Reject(context, TokenScopeMissing, tenant);
+                return;
+            }
+            if (tenant is not { } customer || string.Equals(customer.ToString(), options.TenantId, StringComparison.OrdinalIgnoreCase))
+            {
+                // The partner's own tenant is never looked up; a missing tid already failed the issuer check.
+                return;
+            }
+            var onboarding = context.HttpContext.RequestServices.GetRequiredService<CustomerTenantOnboarding>();
+            var oid = Guid.TryParse(principal.FindFirst(HttpCurrentUser.ObjectIdClaim)?.Value, out var o) ? o : (Guid?)null;
+            var correlationId = context.HttpContext.Items[CorrelationIdMiddleware.ItemKey] as string;
+            var result = await onboarding.ResolveAsync(customer, CustomerAccessRule.IsGlobalAdmin(principal), oid, correlationId,
+                context.HttpContext.RequestAborted);
+            switch (result)
+            {
+                case CustomerTenantLookupResult.NotCustomer:
+                    Reject(context, TenantNotCustomer, tenant);
+                    break;
+                case CustomerTenantLookupResult.Unavailable:
+                    Reject(context, PartnerCenterUnavailable, tenant);
+                    break;
+                case CustomerTenantLookupResult.GlobalAdminRequired:
+                    // Same reason /me gives a non-administrator of a known customer, so the portal shows the same screen.
+                    Reject(context, CustomerAccessRule.HasWids(principal) ? NotGlobalAdmin : WidsMissing, tenant);
+                    break;
+            }
+        },
         OnAuthenticationFailed = context =>
         {
             var (code, tid, issuer) = Classify(context.Exception, BearerToken(context.Request), options);
@@ -144,4 +218,10 @@ public static class EntraTokenRejection
                 .ExecuteAsync(context.HttpContext);
         },
     };
+}
+
+/// <summary>ACCESS-AUTO-03: a valid token rejected after validation (scope, tenant not a customer, Partner Center down), with its code.</summary>
+public sealed class EntraTokenRejectedException(string code) : SecurityTokenValidationException($"Token rejected: {code}")
+{
+    public string Code { get; } = code;
 }

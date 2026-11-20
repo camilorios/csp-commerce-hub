@@ -25,6 +25,19 @@ public sealed class CustomerAccessOptions
 
     /// <summary>The member's "last session" is refreshed at most this often.</summary>
     public int LastSignInRefreshMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// ACCESS-AUTO-03: a customer tenant that is not an organization yet is looked up live in Partner Center
+    /// (<c>GET /v1/customers/{tid}</c>) while it signs in, and its organization is created when Partner Center knows it.
+    /// On by default; only applies while <c>PartnerCenter:Enabled</c> is on (otherwise only synced customers get in).
+    /// </summary>
+    public bool LiveTenantLookup { get; set; } = true;
+
+    /// <summary>ACCESS-AUTO-03: how long a lookup's answer (customer or not) is reused. Failures are never cached.</summary>
+    public int LiveTenantLookupCacheSeconds { get; set; } = 300;
+
+    /// <summary>ACCESS-AUTO-03: how long a sign-in waits for Partner Center before rejecting it (<c>PartnerCenterUnavailable</c>).</summary>
+    public int LiveTenantLookupTimeoutSeconds { get; set; } = 10;
 }
 
 /// <summary>Outcome of the access rule for a user of a customer tenant.</summary>

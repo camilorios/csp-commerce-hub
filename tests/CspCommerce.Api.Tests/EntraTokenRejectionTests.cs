@@ -59,7 +59,8 @@ public sealed class EntraTokenRejectionTests : IDisposable
 
     private static string Token(Guid tenant, string? issuer = null, DateTime? expires = null, string[]? roles = null, string[]? wids = null)
     {
-        var claims = new List<Claim> { new("oid", Guid.NewGuid().ToString()), new("tid", tenant.ToString()), new("name", "Ada"), new("preferred_username", "ada@contoso.test") };
+        // ACCESS-AUTO-03: every access token carries the delegated scope (an ID token would not).
+        var claims = new List<Claim> { new("oid", Guid.NewGuid().ToString()), new("tid", tenant.ToString()), new("name", "Ada"), new("preferred_username", "ada@contoso.test"), new("scp", "access_as_user") };
         claims.AddRange((roles ?? []).Select(r => new Claim("roles", r)));
         claims.AddRange((wids ?? []).Select(w => new Claim("wids", w)));
         var now = DateTime.UtcNow;

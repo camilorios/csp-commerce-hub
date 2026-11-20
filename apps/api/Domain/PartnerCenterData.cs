@@ -153,6 +153,12 @@ public enum SyncTrigger
 
     /// <summary>A customer pressed "Actualizar" in "Mis suscripciones" (only their organization).</summary>
     Customer,
+
+    /// <summary>
+    /// ACCESS-AUTO-03: the first sign-in of a customer tenant that Partner Center knew but the portal did not yet created
+    /// its organization; this first sync reads only that organization's subscriptions.
+    /// </summary>
+    FirstSignIn,
 }
 
 public class SyncRun : Entity

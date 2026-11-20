@@ -24,6 +24,8 @@ export function AccessDeniedPanel({ view, brand, supportEmail, onSignOut, onRetr
   const { reason } = view;
   const showPim = reason === "NotGlobalAdmin";
   const transient = isTransient(reason);
+  // ACCESS-AUTO-03: AADSTS650052 is a setting of the provider: becoming Global Administrator or authorizing again does not help.
+  const showHow = !transient && reason !== "AppNotFullyAuthorized";
   const details: [label: string, value: string | null | undefined][] = [
     [t("code"), view.code],
     [t("tenantId"), view.tenantId],
@@ -42,7 +44,7 @@ export function AccessDeniedPanel({ view, brand, supportEmail, onSignOut, onRetr
             <p className="muted">{t("pimSteps")}</p>
           </>
         )}
-        {!transient && (
+        {showHow && (
           <>
             <h3>{t("howTitle")}</h3>
             <ul className="muted">

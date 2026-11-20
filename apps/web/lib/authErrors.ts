@@ -6,8 +6,14 @@
 
 /** What went wrong, from the person's point of view; each kind has its own message in `auth.error.<kind>`. */
 export type AuthErrorKind =
-  /** The customer's organization has not consented to the portal (or the API has no service principal there). */
+  /** The customer's organization has not consented to the portal yet. */
   | "consentRequired"
+  /**
+   * ACCESS-AUTO-03: AADSTS650052. The organization consented to the portal, but the portal asked for a token for another
+   * app of the provider (the old separate API) that has no service principal there. Consenting again does not fix it:
+   * the provider must move the portal to the single-app model (the portal asks a token for itself).
+   */
+  | "appNotFullyAuthorized"
   /** The account or its tenant cannot use this app (other tenant, guest not invited, personal account). */
   | "accountNotAllowed"
   /** The organization requires users to be assigned to the app and this one is not. */
@@ -32,8 +38,10 @@ export interface AuthErrorInfo {
 }
 
 const KIND_BY_CODE: Record<string, AuthErrorKind> = {
-  // AADSTS650052: the API has no service principal in the tenant (missing combined consent); 65001: no consent yet.
-  "650052": "consentRequired",
+  // AADSTS650052: another app of the provider (the old separate API) has no service principal in the tenant. Since
+  // ACCESS-AUTO-03 the portal asks a token for itself, so this means the provider's configuration, not a missing consent.
+  "650052": "appNotFullyAuthorized",
+  // 65001: no consent yet.
   "65001": "consentRequired",
   // 90094/90095: the organization requires an administrator to grant the permissions (admin consent workflow).
   "90094": "consentRequired",
@@ -99,6 +107,10 @@ export function parseAuthError(e: unknown): AuthErrorInfo {
 /**
  * Admin consent link for the customer's Microsoft 365 administrator: one consent for the whole organization. Without a
  * known tenant, `organizations` uses the tenant of the account the administrator signs in with.
+ *
+ * ACCESS-AUTO-03 (single app): `clientId` is the portal's own app, which also exposes the API scope
+ * (`api://{clientId}/access_as_user`) and lists it in its required permissions; the consent creates its one service
+ * principal in the customer's tenant and nothing else is needed. The link is the same as before.
  *
  * ACCESS-AUTO-02: with `redirectUri` (the portal's own sign-in redirect, already registered on the app) Entra sends the
  * administrator back to the portal (`?admin_consent=True&tenant=…` or `?error=…`) instead of the app's default reply

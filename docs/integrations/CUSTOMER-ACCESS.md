@@ -10,7 +10,7 @@ Un usuario de un tenant cliente entra al portal de su organización solo si se c
 
 | # | Condición | Si no se cumple (`CustomerAccessReason`) | Mensaje (es) |
 |---|-----------|-------------------------------------------|--------------|
-| 1 | Su tenant (`tid`) es una `Organization` sincronizada desde Partner Center (`PartnerCenterTenantId`) | `TenantNotCustomer` | «Tu organización de Microsoft no es cliente de este portal.» |
+| 1 | Su tenant (`tid`) es una `Organization` sincronizada desde Partner Center (`PartnerCenterTenantId`) o, desde ACCESS-AUTO-03, Partner Center lo reconoce como cliente al iniciar sesión (y se crea su organización) | `TenantNotCustomer` (o `PartnerCenterUnavailable` si Partner Center no responde) | «Tu organización de Microsoft no es cliente de este portal.» |
 | 2 | La organización está `Active` | `OrganizationSuspended` | «El acceso de tu organización a este portal está suspendido…» |
 | 3 | El token trae el claim `wids` | `WidsMissing` (falla cerrado) | «No pudimos comprobar tus roles de Microsoft Entra…» |
 | 4 | `wids` contiene la plantilla de **Administrador global** `62e90394-69f5-4237-9190-012177145e10` | `NotGlobalAdmin` | «Solo los Administradores globales de tu organización pueden entrar. Si usas PIM, activa el rol antes de iniciar sesión.» |
@@ -44,6 +44,10 @@ Entra no acepta tokens de tenants clientes.
   advertencia `Entra token rejected on /api/v1/me: <code> (tenant <tid>, issuer <iss>, <excepción>)`. Antes era un `401`
   vacío, sin log (la categoría `Microsoft.AspNetCore` registra desde Warning), y el portal mostraba el texto genérico «No
   se pudo cargar tu perfil».
+  Desde ACCESS-AUTO-03, con Partner Center activo, un tenant no sincronizado ya no se rechaza aquí: se consulta en vivo
+  (ver [Una sola app y alta en vivo](#una-sola-app-y-alta-en-vivo-access-auto-03)), solo si quien entra es Administrador
+  global; códigos nuevos `PartnerCenterUnavailable` y `TokenScopeMissing`, y `NotGlobalAdmin`/`WidsMissing` también como
+  `401` para un no administrador de un tenant aún desconocido.
 - **Auditoría**: cada alta o baja automática deja en `audit_entries` una fila `AccessGranted`/`AccessRevoked`
   (`EntityType = OrganizationMembership`) con el `oid` del usuario (`ActorObjectId`), su `tid` (`TenantId`) y el motivo
   (`Reason`), además del registro normal del cambio de la membresía. Las denegaciones sin membresía solo se registran en
@@ -106,6 +110,79 @@ decide el acceso: solo se muestra su estado.
   vista de un cliente, usado por las E2E); la consola ya no lo ofrece y, para un usuario de un tenant cliente, la regla
   automática vuelve a decidir en su siguiente solicitud.
 
+## Una sola app y alta en vivo (ACCESS-AUTO-03)
+
+Caso del 19/11/2026: el Administrador global del tenant cliente CCoE (`cdffd03c-b908-4c9a-adeb-d236db4e6614`) no podía
+entrar: **AADSTS650052**. El portal (app `ed6c0188-0a1a-4053-b307-788e5452229c`) pedía el token de acceso para **otra**
+app, la del API (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`), que no tenía *service principal* en el tenant del cliente.
+Crearlo a mano en cada cliente quedó descartado (decisión de Alber). Se copia el modelo de camilorios/portal-soporte.
+
+### Una sola app de Entra
+
+| | Antes (dos apps) | ACCESS-AUTO-03 (`singleAppAuth=true`) |
+|---|---|---|
+| Token que pide el portal | `api://260de6b2-…/access_as_user` | `api://ed6c0188-…/access_as_user` (el portal pide el token **para sí mismo**) |
+| Audiencia que acepta la API | `260de6b2-…` | `ed6c0188-…` y, mientras dure la migración, también `260de6b2-…` (`acceptLegacyApiAudience`) |
+| *Service principals* en el tenant del cliente | dos (portal y API); el del API dependía de `knownClientApplications` | **uno**, creado por el primer consentimiento del Administrador global |
+| `wids` (`groupMembershipClaims = DirectoryRole`), `requestedAccessTokenVersion = 2` | en la app del API | en la app del portal |
+| Roles del partner (`PlatformAdmin`, `PartnerOperator`, `FinanceAnalyst`) | en la app empresarial del API | en la app empresarial del **portal** (el script los copia con sus asignaciones) |
+
+- Configuración: `Authentication:EntraId:Audience` (audiencia principal), `Authentication:EntraId:AdditionalAudiences`
+  (transitorias, vacía por defecto) y `Authentication:EntraId:RequiredScope` (`access_as_user`). Con una sola app el ID
+  token del portal tiene la misma audiencia que el token de acceso; como no trae `scp`, la API lo rechaza
+  (`401 TokenScopeMissing`). En Bicep: `singleAppAuth` (`false` por defecto: todo igual que antes),
+  `acceptLegacyApiAudience` (`true`) y `portalClientId`.
+- Los scripts `scripts/enable-customer-self-service.sh` y `scripts/register-portal-app.sh` (con
+  `scripts/lib/entra-single-app.sh`) dejan la app del portal así; los corre Alber. Pasos: [AZURE-DEPLOYMENT.md](../deployment/AZURE-DEPLOYMENT.md#una-sola-app-access-auto-03-migración).
+- El enlace `adminconsent?client_id=<portal>` no cambia: consiente los permisos requeridos del portal, que ahora son su
+  propio `access_as_user`, y crea su único *service principal*.
+
+### Tenant de cliente en vivo desde Partner Center
+
+Antes, el validador de *issuer* solo aceptaba tenants ya sincronizados (`CustomerTenantDirectory`). Ahora, con
+`PartnerCenter:Enabled = true` y `CustomerAccess:LiveTenantLookup = true` (por defecto), un `tid` que aún no es
+organización pasa el *issuer* y se decide justo después de validar la firma (`OnTokenValidated`,
+`CustomerTenantOnboarding`), como portal-soporte.
+
+**Solo un Administrador global da de alta al cliente.** La consulta a Partner Center y la creación de la organización solo
+ocurren cuando el token trae en `wids` la plantilla de Administrador global (`62e90394-69f5-4237-9190-012177145e10`). Si el
+tenant es desconocido y el usuario **no** es Administrador global, no se consulta Partner Center, no se crea nada y la API
+responde `401 NotGlobalAdmin` (o `401 WidsMissing` si el token no trae `wids`): el portal muestra la misma pantalla que hoy
+ve un no administrador de un cliente ya conocido. Ese rechazo no se guarda en caché: cuando entra un Administrador global
+del mismo tenant, se consulta y se crea la organización; desde entonces el resto de usuarios recibe el motivo de la regla
+por `/me` como siempre. Para un Administrador global:
+
+| Partner Center (`GET /v1/customers/{tid}`, solo lectura) | Resultado |
+|---|---|
+| `200` con ese cliente | Se crea la `Organization` (nombre de `companyProfile.companyName` o el dominio, país `PartnerCenter:DefaultCountryCode`, etiquetas de plan) con auditoría `OrganizationOnboarded` (`oid` del usuario, `tid`, motivo `PartnerCenterLiveLookup`) y se encola la sincronización de sus suscripciones (`SyncTrigger.FirstSignIn`; respeta `PartnerCenter:SubscriptionSyncTenantIds`). Luego se aplica la regla de Administrador global de siempre. |
+| `404` | `401 TenantNotCustomer` |
+| Error (`4xx`/`5xx`, `429`), red, respuesta de otro cliente o sin respuesta en `CustomerAccess:LiveTenantLookupTimeoutSeconds` (10 s) | `401 PartnerCenterUnavailable` (**falla cerrado**) |
+
+- **Caché** de `CustomerAccess:LiveTenantLookupCacheSeconds` (300 s) para las respuestas `200` y `404`; los fallos no se
+  guardan, así que el siguiente intento vuelve a consultar. Varios inicios de sesión simultáneos del mismo tenant comparten
+  una sola consulta en cada réplica.
+- **Idempotente y a prueba de carreras**: antes de consultar se busca la organización en la base (otra réplica o una
+  sincronización pudo crearla); si dos réplicas la crean a la vez, el índice único de `PartnerCenterTenantId` deja una y la
+  otra usa esa.
+- Una organización **borrada** por el partner con ese tenant no se recrea (`TenantNotCustomer`).
+- Con `PARTNER_CENTER_ENABLED=false` (o `CustomerAccess:LiveTenantLookup=false`, `CUSTOMER_LIVE_TENANT_LOOKUP`) no se
+  consulta nada: solo entran los clientes ya sincronizados, como antes.
+- **Emisor estricto** (`EntraIssuer`, como `ValidadorEmisor`): exactamente `https://login.microsoftonline.com/{guid}/v2.0`
+  (https, host exacto, puerto por defecto, sin usuario, query, fragmento, barra final ni otros segmentos, GUID 8-4-4-4-12)
+  y el GUID debe ser el `tid` del token.
+- Log: `Customer tenant <tid> onboarded from Partner Center as organization <id>`, `Live customer lookup of tenant <tid>
+  failed: …` y, en cada rechazo, `Entra token rejected on /api/v1/me: PartnerCenterUnavailable (tenant …)`.
+
+### Motivos nuevos en el portal
+
+| Motivo | Cuándo | Qué ve el usuario |
+|---|---|---|
+| `AppNotFullyAuthorized` | MSAL o Entra devuelven **AADSTS650052** | «Tu organización autorizó el portal, pero Microsoft dice que falta registrar en ella otra aplicación del proveedor… Volver a autorizar no lo resuelve: avisa a tu proveedor». Sin botón «Autorizar como administrador» ni pasos de Administrador global. Con una sola app solo puede pasar si el portal aún pide el scope del API viejo. |
+| `NotGlobalAdmin` / `WidsMissing` | `401 NotGlobalAdmin` / `401 WidsMissing`: tenant aún desconocido y el usuario no es Administrador global (no se consulta Partner Center ni se crea la organización) | El mismo texto de la regla que ya ve un no administrador de un cliente conocido. |
+| `PartnerCenterUnavailable` | `401 PartnerCenterUnavailable` | «No pudimos confirmar con Microsoft Partner Center que tu organización es cliente… vuelve a intentarlo en unos minutos». Transitorio: «Volver a intentar» primero. |
+
+`401 TokenScopeMissing` se muestra como `PortalMisconfigured`.
+
 ## Cómo entra cada tipo de usuario (ACCESS-AUTO-02)
 
 Una sola aplicación web (`https://ca-cspch-dev-web.yellowtree-df56856d.eastus2.azurecontainerapps.io` en dev) con dos
@@ -142,20 +219,22 @@ que ayude a habilitar el acceso; cerrar sesión y volver a entrar tras cualquier
 |-----------|---------------------|
 | `200` con `access.reason` | El de la regla (`NotGlobalAdmin`, `WidsMissing`, `TenantNotCustomer`, `OrganizationSuspended`, `GdapInactive`) |
 | `200` sin organizaciones, cuenta del tenant del partner sin rol | `PartnerRoleMissing` |
-| `401 TenantNotCustomer` / `CustomerTenantsDisabled` / `TokenExpired` | El mismo nombre |
+| `401 TenantNotCustomer` / `CustomerTenantsDisabled` / `TokenExpired` / `PartnerCenterUnavailable` / `NotGlobalAdmin` / `WidsMissing` | El mismo nombre |
 | `401 TokenVersionUnsupported` / `TokenAudienceInvalid` | `PortalMisconfigured` |
 | Otro `401` | `SessionInvalid` (cerrar sesión y volver a entrar) |
 | `403` con código de la regla / sin él | Ese motivo / `Forbidden` |
 | `404`, `5xx` | `ServerError` (sin pasos de acceso; «Volver a intentar» primero) |
 | Red, DNS, CORS (`TypeError` de `fetch`) | `Network` |
-| MSAL no obtiene el token: `consent_required`, AADSTS65001/650052/90094 | `ConsentPending` (puede tardar unos minutos: cerrar sesión, esperar y volver a entrar) |
+| MSAL no obtiene el token: `consent_required`, AADSTS65001/90094 | `ConsentPending` (puede tardar unos minutos: cerrar sesión, esperar y volver a entrar) |
+| AADSTS650052 (ACCESS-AUTO-03) | `AppNotFullyAuthorized` (ajuste del proveedor; reautorizar no lo arregla) |
+| `401 PartnerCenterUnavailable` (ACCESS-AUTO-03) | `PartnerCenterUnavailable` (transitorio) |
 | Otro error de MSAL | `SignInIncomplete` |
 
 El mapeo está en `apps/web/lib/accessErrors.ts` (pruebas `lib/accessErrors.test.ts`, `lib/session.test.tsx`,
 `components/AccessDeniedPanel.test.tsx`).
 
-**Consentimiento del administrador.** La pantalla «Tu organización aún no ha autorizado…» (AADSTS650052, 65001, 90094,
-90095) avisa que, tras autorizar, Microsoft puede tardar unos minutos y que hay que cerrar sesión y volver a entrar. El
+**Consentimiento del administrador.** La pantalla «Tu organización aún no ha autorizado…» (AADSTS65001, 90094, 90095;
+desde ACCESS-AUTO-03, AADSTS650052 tiene su propia pantalla sin enlace) avisa que, tras autorizar, Microsoft puede tardar unos minutos y que hay que cerrar sesión y volver a entrar. El
 enlace `adminconsent` lleva ahora `redirect_uri` = la raíz del portal (ya registrada como URI de redirección SPA); sin él,
 Entra devuelve al administrador a la **primera** URI registrada de la app, que en dev es `http://localhost:3000/`. Al volver
 con `?admin_consent=True&tenant=…` el portal muestra «Autorización registrada» y un botón que borra la caché de MSAL e

@@ -16,6 +16,10 @@ describe("accessViewFromError (ACCESS-AUTO-02): every failure of /me maps to a r
     [401, "CustomerTenantsDisabled", "CustomerTenantsDisabled"],
     [401, "TokenVersionUnsupported", "PortalMisconfigured"],
     [401, "TokenAudienceInvalid", "PortalMisconfigured"],
+    [401, "TokenScopeMissing", "PortalMisconfigured"],
+    [401, "PartnerCenterUnavailable", "PartnerCenterUnavailable"],
+    [401, "NotGlobalAdmin", "NotGlobalAdmin"],
+    [401, "WidsMissing", "WidsMissing"],
     [401, "TokenInvalid", "SessionInvalid"],
     [401, undefined, "SessionInvalid"],
     [403, "NotGlobalAdmin", "NotGlobalAdmin"],
@@ -48,8 +52,13 @@ describe("accessViewFromError (ACCESS-AUTO-02): every failure of /me maps to a r
     const e = new InteractionRequiredAuthError("consent_required", "", "", "2026-11-19 16:00:00Z", "t", "c-9", "", "65001");
     expect(accessViewFromError(e, identity)).toMatchObject({ reason: "ConsentPending", code: "AADSTS65001" });
     expect(accessViewFromError(new InteractionRequiredAuthError("consent_required", ""), identity)).toMatchObject({ reason: "ConsentPending", code: "consent_required" });
+  });
+
+  it("ACCESS-AUTO-03: AADSTS650052 (another app of the provider missing in the tenant) → AppNotFullyAuthorized, not ConsentPending", () => {
     expect(accessViewFromError(new ServerError("invalid_client", "msal", "AADSTS650052: no service principal"), null))
-      .toMatchObject({ reason: "ConsentPending", code: "AADSTS650052", objectId: null, tenantId: null });
+      .toMatchObject({ reason: "AppNotFullyAuthorized", code: "AADSTS650052", objectId: null, tenantId: null });
+    const e = new InteractionRequiredAuthError("invalid_client", "", "", "2026-11-19 16:00:00Z", "t", "c-9", "", "650052");
+    expect(accessViewFromError(e, identity)).toMatchObject({ reason: "AppNotFullyAuthorized", code: "AADSTS650052", tenantId: TENANT });
   });
 
   it("any other token failure → SignInIncomplete", () => {
@@ -70,5 +79,7 @@ describe("accessViewFromMe (ACCESS-AUTO-02)", () => {
 
   it("only network and server errors are transient", () => {
     expect([isTransient("Network"), isTransient("ServerError"), isTransient("TenantNotCustomer")]).toEqual([true, true, false]);
+    // ACCESS-AUTO-03: Partner Center down is temporary too: retry first.
+    expect([isTransient("PartnerCenterUnavailable"), isTransient("AppNotFullyAuthorized")]).toEqual([true, false]);
   });
 });

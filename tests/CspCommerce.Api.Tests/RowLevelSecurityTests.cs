@@ -203,6 +203,11 @@ public class IgnoreQueryFiltersArchitectureTests
         // CATALOG-SYNC-01: the catalog sync (SystemActor, partner-wide catalog) sees deleted items so a draft the partner
         // deleted is not created again and a new draft never reuses a deleted item's SKU code (unique index).
         ["CatalogSyncService.SyncCatalogAsync"] = "borradores borrados por el partner y códigos SKU únicos",
+        // CATALOG-SYNC-02: before removing one of its own drafts, the catalog sync (SystemActor) checks every reference to it,
+        // soft-deleted ones included (order lines, customer prices, audiences, plans, use cases, quotes); and it restores a
+        // draft it removed itself (soft-deleted) when its term and billing cycle are allowed again.
+        ["CatalogSyncService.RemoveDisallowedDraftsAsync"] = "referencias a un borrador de la sync, incluidas las borradas",
+        ["CatalogSyncService.RestoreAsync"] = "restaurar un borrador que la propia sync eliminó",
         // Development-only demo seed (SystemActor): idempotency check that also sees a soft-deleted demo organization.
         ["DevDataSeeder.SeedAsync"] = "semilla de desarrollo idempotente",
     };

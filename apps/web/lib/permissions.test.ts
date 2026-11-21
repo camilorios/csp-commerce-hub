@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN, OTHER_ORG, USER, customerAdmin, customerUser, finance, operator, order } from "../test/fixtures";
-import { availableActions, canProvision } from "./permissions";
+import { availableActions, canProvision, canRetryProvisioning } from "./permissions";
 
 describe("availableActions mirrors the API workflow", () => {
   it("lets members edit and submit drafts; only creator or admin may cancel", () => {
@@ -34,6 +34,20 @@ describe("availableActions mirrors the API workflow", () => {
     expect(canProvision(order({ status: "Provisioned" }), admin)).toBe(false);
     expect(canProvision(order({ status: "Approved" }), operator)).toBe(false);
     expect(canProvision(order({ status: "Approved" }), customerAdmin)).toBe(false);
+  });
+
+  it("lets the order's customer admin retry only a failed provisioning (PROV-RETRY-01)", () => {
+    const admin = { ...operator, partnerRoles: ["PlatformAdmin" as const] };
+    expect(canRetryProvisioning(order({ status: "ProvisioningFailed" }), customerAdmin)).toBe(true);
+    expect(canRetryProvisioning(order({ status: "ProvisioningFailed" }), admin)).toBe(true);
+    expect(canRetryProvisioning(order({ status: "ProvisioningFailed", organizationId: OTHER_ORG }), customerAdmin)).toBe(false);
+    expect(canRetryProvisioning(order({ status: "ProvisioningFailed" }), customerUser)).toBe(false);
+    expect(canRetryProvisioning(order({ status: "ProvisioningFailed" }), operator)).toBe(false);
+    for (const status of ["Approved", "Provisioning", "Provisioned"] as const) {
+      expect(canRetryProvisioning(order({ status }), customerAdmin)).toBe(false);
+    }
+    // Dry runs and the first provisioning stay with platform admins.
+    expect(canProvision(order({ status: "ProvisioningFailed" }), customerAdmin)).toBe(false);
   });
 
   it("offers nothing on closed orders or to non-members", () => {

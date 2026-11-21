@@ -9,7 +9,7 @@ import { OrderActions } from "../../../../components/OrderActions";
 import { ProvisioningPanel } from "../../../../components/ProvisioningPanel";
 import { StatusBadge } from "../../../../components/StatusBadge";
 import { useErrorMessage, useFormat, useLabels } from "../../../../lib/i18n";
-import { availableActions } from "../../../../lib/permissions";
+import { availableActions, canRetryProvisioning } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import { isPercentLine, percentText } from "../../../../lib/managedServices";
 import type { Order } from "../../../../lib/types";
@@ -53,7 +53,7 @@ export default function OrderDetailPage() {
     <>
       <p><Link href="/portal/orders">{t("back")}</Link></p>
       <h1>{t("orderNumber", { number: order.number })} <StatusBadge status={order.status} /></h1>
-      <OrderTimeline order={order} readiness={readiness.data} partner={partner} />
+      <OrderTimeline order={order} readiness={readiness.data} partner={partner} canRetry={canRetryProvisioning(order, me)} />
       <dl className="grid">
         <div className="card"><dt className="muted">{t("created")}</dt><dd>{format.date(order.createdAt)}</dd></div>
         <div className="card"><dt className="muted">{t("submitted")}</dt><dd>{format.date(order.submittedAt)}</dd></div>

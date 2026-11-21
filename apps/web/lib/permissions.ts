@@ -22,6 +22,14 @@ export function canProvision(order: Order, me: Me): boolean {
   return isPlatformAdmin(me) && (order.status === "Approved" || order.status === "ProvisioningFailed");
 }
 
+/**
+ * PROV-RETRY-01: retrying a failed provisioning is also open to the customer admin of the order's own organization (the
+ * API re-checks the membership). Dry runs, the first provisioning and reconciliation stay with platform admins.
+ */
+export function canRetryProvisioning(order: Order, me: Me): boolean {
+  return order.status === "ProvisioningFailed" && (isPlatformAdmin(me) || roleIn(me, order.organizationId) === "CustomerAdmin");
+}
+
 export function roleIn(me: Me, organizationId: string): OrganizationRole | null {
   return me.organizations.find((o) => o.id === organizationId)?.role ?? null;
 }

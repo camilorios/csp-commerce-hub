@@ -1,8 +1,9 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../lib/api";
 import type { ProvisioningOperation } from "../lib/types";
-import { operator, order } from "../test/fixtures";
+import { customerAdmin, customerUser, operator, order } from "../test/fixtures";
 import { render } from "../test/intl";
 import { ProvisioningPanel } from "./ProvisioningPanel";
 
@@ -48,5 +49,43 @@ describe("ProvisioningPanel failure detail (PROV-AVAIL-01)", () => {
 
     expect(await screen.findByText("Network error")).toBeInTheDocument();
     expect(screen.queryByText("Detalle técnico")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProvisioningPanel retry for the customer admin (PROV-RETRY-01)", () => {
+  const failed = order({ status: "ProvisioningFailed" });
+  const platformAdmin = { ...operator, partnerRoles: ["PlatformAdmin" as const] };
+
+  it("offers the customer admin the retry with the typed order number, but no dry run", async () => {
+    const provision = vi.fn().mockResolvedValue({});
+    const fake = { provisioning: vi.fn().mockResolvedValue([retired]), provision, order: vi.fn().mockResolvedValue(failed) } as unknown as Api;
+    render(<ProvisioningPanel api={fake} me={customerAdmin} order={failed} onOrderChange={() => {}} />);
+
+    const retry = await screen.findByRole("button", { name: "Reintentar aprovisionamiento" });
+    expect(screen.queryByRole("button", { name: "Simular (sin cambios)" })).not.toBeInTheDocument();
+    expect(screen.getByText(/reutiliza el mismo carrito y no compra dos veces/)).toBeInTheDocument();
+    expect(retry).toBeDisabled();
+
+    await userEvent.type(screen.getByLabelText(`Escribe ${failed.number} para confirmar`), failed.number);
+    await userEvent.click(retry);
+    expect(provision).toHaveBeenCalledWith(failed, false, failed.number);
+  });
+
+  it("shows a customer user the operation log only", async () => {
+    render(<ProvisioningPanel api={api([retired])} me={customerUser} order={failed} onOrderChange={() => {}} />);
+    expect(await screen.findByText(/Partner Center rechazó la disponibilidad/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reintentar aprovisionamiento" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer the customer admin the first provisioning of an approved order", async () => {
+    const view = render(<ProvisioningPanel api={api([])} me={customerAdmin} order={order({ status: "Approved" })} onOrderChange={() => {}} />);
+    await Promise.resolve();
+    expect(view.container).toBeEmptyDOMElement();
+  });
+
+  it("keeps the dry run for the platform admin", async () => {
+    render(<ProvisioningPanel api={api([])} me={platformAdmin} order={order({ status: "Approved" })} onOrderChange={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Simular (sin cambios)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aprovisionar en Microsoft" })).toBeInTheDocument();
   });
 });

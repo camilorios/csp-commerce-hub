@@ -76,6 +76,11 @@ jobs:
           name: semgrep-sarif
           path: semgrep.sarif
           if-no-files-found: warn
+      - name: Return workspace ownership to the runner user
+        # The job runs as root inside the container, so checkout leaves root-owned files in the
+        # shared _work dir and later jobs (e2e: next-env.d.ts) fail with EACCES.
+        if: always()
+        run: chown -R "$(stat -c '%u:%g' "$GITHUB_WORKSPACE/..")" "$GITHUB_WORKSPACE"
   web:
     runs-on: [self-hosted, linux, azure]
     defaults:

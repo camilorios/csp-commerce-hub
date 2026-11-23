@@ -4802,9 +4802,14 @@ export interface components {
         PlanActivityLineDto: {
             serviceLine: components["schemas"]["ManagedServiceLine"];
             activities: components["schemas"]["PlanActivityDto"][];
+            areas?: null | components["schemas"]["PlanAreaDto"][];
         };
         /** @enum {unknown} */
         PlanActivityType: "Request" | "Incident";
+        PlanAreaDto: {
+            name: string;
+            adminCenter: null | string;
+        };
         PlanTagTaskDto: {
             /** Format: uuid */
             id: string;

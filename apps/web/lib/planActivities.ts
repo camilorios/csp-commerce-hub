@@ -1,4 +1,4 @@
-import type { CustomerPlan, PlanActivity, PlanTier } from "./types";
+import type { CustomerPlan, PlanActivities, PlanActivity, PlanTier } from "./types";
 import type { ServiceLine } from "./managedServices";
 
 /**
@@ -39,5 +39,31 @@ export function tierOf(plan: CustomerPlan | null | undefined, line: ServiceLine)
 
 /** How many activities a plan includes. */
 export const includedCount = (activities: PlanActivity[], tier: PlanTier): number => activities.filter((a) => levelOf(a, tier) > 0).length;
+
+export interface LevelBreakdown {
+  /** Activities the plan includes (any level). */
+  total: number;
+  L1: number;
+  L2: number;
+  L3: number;
+}
+
+/** PLANS-M365-02: how many activities a plan includes and how many each line (L1, L2, L3) attends, from the data. */
+export function levelBreakdown(activities: PlanActivity[], tier: PlanTier): LevelBreakdown {
+  const out: LevelBreakdown = { total: 0, L1: 0, L2: 0, L3: 0 };
+  for (const a of activities) {
+    const key = levelKey(levelOf(a, tier));
+    if (key === "none") continue;
+    out[key] += 1;
+    out.total += 1;
+  }
+  return out;
+}
+
+/** PLANS-M365-02: the admin center of each area of a line, when the matrix declares it (empty map otherwise). */
+export function adminCenters(matrix: PlanActivities | null | undefined, line: ServiceLine): Map<string, string> {
+  const areas = matrix?.serviceLines.find((l) => l.serviceLine === line)?.areas ?? [];
+  return new Map(areas.flatMap((a) => (a.adminCenter ? [[a.name, a.adminCenter] as const] : [])));
+}
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

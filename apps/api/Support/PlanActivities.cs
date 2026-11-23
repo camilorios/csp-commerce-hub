@@ -27,7 +27,14 @@ public enum PlanActivityType
 /// </summary>
 public sealed record PlanActivityDto(string Id, string Area, PlanActivityType Type, string Name, Dictionary<ManagedPlanTier, int> Levels);
 
-public sealed record PlanActivityLineDto(ManagedServiceLine ServiceLine, List<PlanActivityDto> Activities);
+/// <summary>An area of a service line (PLANS-M365-02) and the admin center where its activities are done, when known.</summary>
+public sealed record PlanAreaDto(string Name, string? AdminCenter);
+
+/// <summary>
+/// The activities of one service line. <c>Areas</c> is optional (PLANS-M365-02): the areas in display order with their
+/// admin center; a line without it groups its activities by <c>Area</c> as before.
+/// </summary>
+public sealed record PlanActivityLineDto(ManagedServiceLine ServiceLine, List<PlanActivityDto> Activities, List<PlanAreaDto>? Areas = null);
 
 /// <summary>The versioned matrix of what each managed-services plan includes, per service line.</summary>
 public sealed record PlanActivitiesDto(string Version, string Source, List<ManagedPlanTier> Plans, List<PlanActivityLineDto> ServiceLines);
@@ -65,9 +72,27 @@ public static class PlanActivities
         return matrix;
     }
 
-    /// <summary>Fails at startup (and in tests) on a malformed matrix: unknown level, a plan missing, duplicated IDs.</summary>
+    /// <summary>
+    /// Fails at startup (and in tests) on a malformed matrix: unknown level, a plan missing, duplicated IDs, or (when a line
+    /// declares its areas) a duplicated area or an activity in an undeclared one.
+    /// </summary>
     internal static void Validate(PlanActivitiesDto matrix)
     {
+        foreach (var line in matrix.ServiceLines.Where(l => l.Areas is not null))
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var area in line.Areas!)
+            {
+                if (string.IsNullOrWhiteSpace(area.Name) || !names.Add(area.Name))
+                {
+                    throw new InvalidOperationException($"{line.ServiceLine} has an empty or duplicated area '{area.Name}'.");
+                }
+            }
+            if (line.Activities.FirstOrDefault(a => !names.Contains(a.Area)) is { } orphan)
+            {
+                throw new InvalidOperationException($"Plan activity {orphan.Id} is in area '{orphan.Area}', which {line.ServiceLine} does not declare.");
+            }
+        }
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var activity in matrix.ServiceLines.SelectMany(l => l.Activities))
         {

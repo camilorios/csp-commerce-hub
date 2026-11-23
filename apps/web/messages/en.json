@@ -2058,7 +2058,6 @@
     "emptyTitle": "The {line} matrix is not published yet",
     "emptyText": "Meanwhile, ask your account executive what your plan includes or write to us in the support chat.",
     "search": "Search activity",
-    "onlyMine": "Only what {plan} includes",
     "includedCount": "{plan}: {count} of {total}",
     "legend": "L1: partner's first line · L2 and L3: specialists · Not included: referred to the sales team.",
     "noMatches": "No activity matches the search.",
@@ -2075,6 +2074,35 @@
       "L2": "L2",
       "L3": "L3"
     },
-    "version": "Matrix version: {version}"
+    "version": "Matrix version: {version}",
+    "tiers": {
+      "title": "Managed services plans",
+      "lead": "Choose the level of support that best fits your Microsoft 365 operation. Each plan extends the previous one.",
+      "listLabel": "Business, Enterprise and VIP plans",
+      "description": {
+        "Business": "First-level support for the day-to-day operation of your Microsoft 365.",
+        "Enterprise": "First and second level: administration and configuration of your services.",
+        "VIP": "Full coverage up to third level, with advanced security and escalation to Microsoft."
+      },
+      "recommended": "Recommended",
+      "current": "Your current plan",
+      "included": "support activities included",
+      "levelsLabel": "{plan} activities by level",
+      "levelName": {
+        "L1": "First level",
+        "L2": "Second level",
+        "L3": "Third level"
+      },
+      "levelNone": "Not included",
+      "levelCount": "{count, plural, one {# activity} other {# activities}}",
+      "seeIncluded": "See what's included",
+      "seeIncludedLabel": "See what the {plan} plan includes"
+    },
+    "matrixTitle": "Activities by area",
+    "filterPlan": "Plan",
+    "allPlans": "All plans",
+    "filterOption": "What {plan} includes",
+    "filtered": "Showing {count, plural, one {# activity included} other {# activities included}} in {plan}.",
+    "adminCenter": "Admin center: {center}"
   }
 }

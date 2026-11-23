@@ -813,6 +813,47 @@ tr.group-row th { text-align: left; border-top: 2px solid var(--border-strong); 
 .plan-level { text-align: center; white-space: nowrap; font-weight: var(--fw-semibold); }
 .plan-level.none { color: var(--muted); font-weight: var(--fw-regular, 400); }
 
+/* PLANS-M365-02: Business / Enterprise / VIP cards of the managed-services plans (Microsoft 365). */
+.tier-plans { margin: var(--sp-6) 0 var(--sp-8); }
+.tier-plans-head { text-align: center; max-width: 44rem; margin: 0 auto var(--sp-6); }
+.tier-plans-head h2 { font-size: var(--fs-2xl); font-weight: var(--fw-bold); color: var(--heading); letter-spacing: var(--tracking-tight); margin: 0 0 var(--sp-2); }
+.tier-plans-head p { margin: 0; }
+.tier-cards { list-style: none; margin: 0; padding: var(--sp-3) 0 0; display: grid; gap: var(--sp-5); grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+.tier-card { display: flex; }
+.tier-card > article { position: relative; flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-6) var(--sp-5) var(--sp-5); box-shadow: var(--shadow-1); }
+.tier-card.recommended > article { border: 2px solid var(--primary); box-shadow: var(--shadow-3); }
+.tier-card.current > article { border: 2px solid var(--success); }
+.tier-card h3 { font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--heading); margin: 0; }
+.tier-description { margin: 0; color: var(--muted); min-height: 3em; }
+.tier-ribbon { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; background: var(--primary); color: var(--on-primary); font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: var(--tracking-caps); padding: 0.3rem 0.9rem; border-radius: var(--r-pill); }
+.tier-current { align-self: stretch; color: var(--success); background: var(--success-bg); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 0.2rem 0.6rem; border-radius: var(--r-pill); }
+.tier-total { margin: 0; display: flex; flex-direction: column; line-height: 1.1; }
+.tier-total strong { font-size: var(--fs-4xl); font-weight: 800; color: var(--heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tier-total span { font-size: var(--fs-sm); color: var(--muted); margin-top: var(--sp-1); }
+.tier-levels { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.tier-levels li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+.tier-levels li:last-child { border-bottom: 0; }
+.tier-level-name { flex: 1; }
+.tier-level-count { font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.tier-levels li.off { color: var(--muted); }
+.tier-levels li.off .tier-level-count { font-weight: var(--fw-regular); }
+.tier-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 2.1rem; padding: 0.1rem 0.4rem; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: var(--fw-bold); background: var(--brand-100); color: var(--primary-text); }
+.tier-chip.L3 { background: var(--primary); color: var(--on-primary); }
+.tier-levels li.off .tier-chip { background: var(--surface-sunken); color: var(--muted); }
+.tier-cta { margin-top: auto; width: 100%; text-align: center; padding: 0.7rem 1rem; }
+.tier-cta[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
+.tier-cta.primary[aria-pressed="true"] { box-shadow: var(--focus); }
+.plan-matrix-section { scroll-margin-top: calc(var(--header-h, 4rem) + var(--sp-4)); }
+.plan-matrix-title { scroll-margin-top: calc(var(--header-h, 4rem) + var(--sp-4)); }
+.plan-matrix-title:focus { outline: none; }
+.plan-matrix-title:focus-visible { box-shadow: var(--focus); border-radius: var(--r-sm); }
+.plan-area-center { margin: 0 0 var(--sp-2); }
+.plan-matrix th.focus { box-shadow: inset 0 -3px 0 var(--primary); }
+@media (max-width: 900px) {
+  .tier-cards { grid-template-columns: 1fr; gap: var(--sp-6); max-width: 32rem; margin: 0 auto; }
+  .tier-description { min-height: 0; }
+}
+
 /* SUPPORT-05: technology selector, answers left and the plan's limit in the chat. */
 .support-technology-options { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2); }
 .support-technology-options button { border: 1.5px solid var(--primary); color: var(--primary-text); background: var(--surface); font-weight: var(--fw-semibold); }

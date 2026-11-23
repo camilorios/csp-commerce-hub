@@ -155,9 +155,9 @@ public sealed class SupportAssistantPlanTests : IDisposable
 
         var m365 = _assistant.Calls[0].Context.Plan!;
         Assert.Equal((ManagedServiceLine.Microsoft365, ManagedPlanTier.Business, ManagedPlanTier.Business, (ManagedPlanTier?)null), (m365.Line, m365.Tier, m365.Microsoft365, m365.Azure));
-        Assert.Equal(105, m365.Activities.Count);
-        Assert.Contains("Exchange Online · Crear y revisar buzones compartidos. (requerimiento): no incluida", m365.Activities);
-        Assert.Contains("Tareas Generales · Crear cuentas de usuario (requerimiento): incluida, L1", m365.Activities);
+        Assert.Equal(103, m365.Activities.Count);
+        Assert.Contains("Exchange Online · Crear y revisar buzones compartidos (requerimiento): no incluida", m365.Activities);
+        Assert.Contains("Tareas generales · Crear cuentas de usuario (requerimiento): incluida, L1", m365.Activities);
         var prompt = m365.ToPrompt();
         Assert.Contains("- Microsoft 365: Business", prompt, StringComparison.Ordinal);
         Assert.Contains("- Microsoft Azure: sin plan", prompt, StringComparison.Ordinal);

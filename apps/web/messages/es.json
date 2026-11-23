@@ -2058,7 +2058,6 @@
     "emptyTitle": "Aún no publicamos la matriz de {line}",
     "emptyText": "Mientras tanto, consulta con tu ejecutivo de cuenta qué incluye tu plan o escríbenos en el chat de soporte.",
     "search": "Buscar actividad",
-    "onlyMine": "Solo lo que incluye {plan}",
     "includedCount": "{plan}: {count} de {total}",
     "legend": "L1: primera línea del partner · L2 y L3: especialistas · No incluida: se redirige al equipo comercial.",
     "noMatches": "Ninguna actividad coincide con la búsqueda.",
@@ -2075,6 +2074,35 @@
       "L2": "L2",
       "L3": "L3"
     },
-    "version": "Versión de la matriz: {version}"
+    "version": "Versión de la matriz: {version}",
+    "tiers": {
+      "title": "Planes de servicios administrados",
+      "lead": "Elige el nivel de acompañamiento que mejor se ajusta a tu operación de Microsoft 365. Cada plan amplía al anterior.",
+      "listLabel": "Planes Business, Enterprise y VIP",
+      "description": {
+        "Business": "Atención de primer nivel para la operación diaria de tu Microsoft 365.",
+        "Enterprise": "Primer y segundo nivel: administración y configuración de tus servicios.",
+        "VIP": "Cobertura completa hasta tercer nivel, con seguridad avanzada y escalamiento a Microsoft."
+      },
+      "recommended": "Recomendado",
+      "current": "Tu plan actual",
+      "included": "actividades de soporte incluidas",
+      "levelsLabel": "Actividades de {plan} por nivel",
+      "levelName": {
+        "L1": "Primer nivel",
+        "L2": "Segundo nivel",
+        "L3": "Tercer nivel"
+      },
+      "levelNone": "No incluye",
+      "levelCount": "{count, plural, one {# actividad} other {# actividades}}",
+      "seeIncluded": "Ver qué incluye",
+      "seeIncludedLabel": "Ver qué incluye el plan {plan}"
+    },
+    "matrixTitle": "Actividades por área",
+    "filterPlan": "Plan",
+    "allPlans": "Todos los planes",
+    "filterOption": "Lo que incluye {plan}",
+    "filtered": "Mostrando {count, plural, one {# actividad incluida} other {# actividades incluidas}} en {plan}.",
+    "adminCenter": "Centro de administración: {center}"
   }
 }

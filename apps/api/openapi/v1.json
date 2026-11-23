@@ -7135,6 +7135,15 @@
             "items": {
               "$ref": "#/components/schemas/PlanActivityDto"
             }
+          },
+          "areas": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlanAreaDto"
+            }
           }
         }
       },
@@ -7143,6 +7152,24 @@
           "Request",
           "Incident"
         ]
+      },
+      "PlanAreaDto": {
+        "required": [
+          "name",
+          "adminCenter"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "adminCenter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "PlanTagTaskDto": {
         "required": [

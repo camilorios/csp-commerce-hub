@@ -68,7 +68,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="topbar-actions">
             {hasBoth && (
               <div className="area-switch" role="group" aria-label={t("switchArea")}>
-                <Link href="/portal" aria-current={!inConsole ? "page" : undefined}>{t("customerPortal")}</Link>
+                {/* PROV-RETRY-01: partner roles only apply in the console, so its header no longer offers the customer portal. */}
+                {!inConsole && <Link href="/portal" aria-current="page">{t("customerPortal")}</Link>}
                 <Link href="/portal/admin" aria-current={inConsole ? "page" : undefined}>{t("partnerConsoleShort")}</Link>
               </div>
             )}

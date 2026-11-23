@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { Api } from "../lib/api";
 import { useErrorMessage, useFormat, useLabels } from "../lib/i18n";
-import { canProvision } from "../lib/permissions";
+import { canProvision, canRetryProvisioning, isPlatformAdmin } from "../lib/permissions";
 import type { Me, Order, ProvisioningOperation, ProvisioningStatus } from "../lib/types";
 import { useLoader } from "../lib/useLoader";
 
@@ -78,14 +78,19 @@ function OperationDetail({ op }: { op: ProvisioningOperation }) {
   );
 }
 
-/** Dry-run and live provisioning for platform admins, plus the operation log for everyone who can see the order. */
+/**
+ * Dry-run and live provisioning for platform admins, the retry of a failed provisioning for the order's customer admin too
+ * (PROV-RETRY-01), plus the operation log for everyone who can see the order.
+ */
 export function ProvisioningPanel({ api, me, order, automatic = false, onOrderChange }: Props) {
   const ops = useLoader(() => api.provisioning(order), [api, order.id, order.status]);
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const allowed = canProvision(order, me);
-  const canReconcile = me.partnerRoles.includes("PlatformAdmin");
+  const admin = canProvision(order, me);
+  // PROV-RETRY-01: a customer admin only gets the retry (typed confirmation, same cart); never the dry run.
+  const allowed = admin || canRetryProvisioning(order, me);
+  const canReconcile = isPlatformAdmin(me);
   const t = useTranslations("provisioning");
   const format = useFormat();
   const labels = useLabels();
@@ -142,11 +147,11 @@ export function ProvisioningPanel({ api, me, order, automatic = false, onOrderCh
       {allowed && (
         <div className="card mb-4">
           <p className="muted">
-            {t("explanation")}
+            {admin ? t("explanation") : t("customerRetryExplanation")}
           </p>
-          {automatic && <p className="notice">{t("autoNotice")}</p>}
+          {admin && automatic && <p className="notice">{t("autoNotice")}</p>}
           <div className="actions">
-            <button disabled={busy || order.status !== "Approved"} onClick={() => run(true)}>{t("dryRun")}</button>
+            {admin && <button disabled={busy || order.status !== "Approved"} onClick={() => run(true)}>{t("dryRun")}</button>}
             <label>
               {t("typeToConfirm", { number: order.number })}
               <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />

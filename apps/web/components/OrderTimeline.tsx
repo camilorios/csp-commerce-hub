@@ -68,16 +68,18 @@ interface TimelineProps {
   readiness?: ProvisioningReadiness | null;
   /** Partner staff see why provisioning is held and how to retry; customers see a plain status. */
   partner?: boolean;
+  /** PROV-RETRY-01: the customer admin can retry a failed provisioning themselves, so the failure says so. */
+  canRetry?: boolean;
 }
 
-export function OrderTimeline({ order, readiness, partner = false }: TimelineProps) {
+export function OrderTimeline({ order, readiness, partner = false, canRetry = false }: TimelineProps) {
   const t = useTranslations("timeline");
   const format = useFormat();
 
   function detailText(detail: NonNullable<TimelineStep["detail"]>): string {
     switch (detail.kind) {
       case "rejected": return t("rejected", { reason: detail.reason });
-      case "provisioningFailed": return partner ? t("provisioningRetry") : t("provisioningFailed");
+      case "provisioningFailed": return partner ? t("provisioningRetry") : canRetry ? t("provisioningFailedRetry") : t("provisioningFailed");
       case "provisioningAuto": return t("provisioningAuto");
       case "pendingProvisioning": {
         const key = provisioningErrorKey(detail.code);

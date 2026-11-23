@@ -70,7 +70,9 @@ public static class ProvisioningEndpoints
     public static IEndpointRouteBuilder MapProvisioningEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/organizations/{organizationId:guid}/orders/{orderId:guid}").WithTags("Provisioning");
-        g.MapPost("/provision", ProvisionAsync).Produces<ProvisioningStartedDto>(StatusCodes.Status202Accepted).RequireAuthorization(Policies.PlatformAdmin);
+        // PROV-RETRY-01: platform admins provision (dry run or live); the organization's customer admin may only retry a live
+        // provisioning that failed. Authorization is checked in the handler (see ProvisionAsync).
+        g.MapPost("/provision", ProvisionAsync).Produces<ProvisioningStartedDto>(StatusCodes.Status202Accepted);
         g.MapGet("/provisioning", ListAsync).Produces<List<ProvisioningOperationDto>>();
         g.MapGet("/provisioning/readiness", ReadinessAsync).Produces<ProvisioningReadinessDto>();
         g.MapPost("/provisioning/{operationId:guid}/reconcile", ReconcileAsync).Produces<ProvisioningOperationDto>().RequireAuthorization(Policies.PlatformAdmin);
@@ -125,6 +127,20 @@ public static class ProvisioningEndpoints
         IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, TimeProvider clock, Operations.AppInstance instance,
         IPartnerCenterClient partnerCenter, HttpContext http, CancellationToken ct)
     {
+        // PROV-RETRY-01: platform admins may do everything below. Anyone else must be the customer admin of this very
+        // organization (a membership row, so another organization's admin gets 403 like a non-admin), and may only retry a
+        // live provisioning that failed: dry runs, the first manual provisioning and reconciliation stay with the partner.
+        var platformAdmin = http.User.IsInRole(PartnerRoles.PlatformAdmin);
+        var customerRetry = false;
+        if (!platformAdmin)
+        {
+            if (request.DryRun || await Marketplace.OrderEndpoints.MemberRoleAsync(db, organizationId, user, ct) != OrganizationRole.CustomerAdmin)
+            {
+                return Results.Forbid();
+            }
+            customerRetry = true;
+        }
+
         var options = pcOptions.Value;
         var writes = options.Writes;
         if (writes.Mode == PartnerCenterWriteMode.Disabled)
@@ -139,6 +155,13 @@ public static class ProvisioningEndpoints
         if (order is null || org is null)
         {
             return Results.NotFound();
+        }
+        // The first provisioning of an approved order is the partner's decision; any other status cannot be retried at all.
+        if (customerRetry && order.Status != OrderStatus.ProvisioningFailed)
+        {
+            return order.Status == OrderStatus.Approved
+                ? Results.Forbid()
+                : Conflict($"Order is {order.Status}; only failed provisioning can be retried.", ProvisioningErrorCodes.InvalidOrderStatus);
         }
         if (!string.Equals(request.ConfirmOrderNumber?.Trim(), order.Number, StringComparison.Ordinal))
         {
@@ -179,7 +202,10 @@ public static class ProvisioningEndpoints
             return Conflict("Provisioning is already running for this order.", ProvisioningErrorCodes.AlreadyRunning);
         }
 
-        var (added, resumed) = ProvisioningGate.Stage(db, order, existing, mode, user.ObjectId!.Value, instance.Id);
+        // The retry keeps the cart (and idempotency key) of the failed attempt, so it cannot buy twice. The customer admin is
+        // recorded as the requester (RequestedBy and the audit entries' actor) and the run as their own portal's (SelfService).
+        var (added, resumed) = ProvisioningGate.Stage(db, order, existing, mode, user.ObjectId!.Value, instance.Id,
+            customerRetry ? ProvisioningTrigger.SelfService : ProvisioningTrigger.Manual);
         // Nothing to send (e.g. every line awaits reconciliation): starting a run would only race with reconciliation.
         if (added == 0 && resumed == 0)
         {

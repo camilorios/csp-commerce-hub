@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { customerAdmin, finance, ORG } from "../test/fixtures";
+import { customerAdmin, finance, ORG, operator } from "../test/fixtures";
 import { render } from "../test/intl";
 import type { Me } from "../lib/types";
 
@@ -76,5 +76,28 @@ describe("AppShell console sections", () => {
     state.path = "/portal/admin/billing/2026-10";
     render(<AppShell><p>contenido</p></AppShell>);
     expect(screen.getByRole("button", { name: "Sección Facturación" })).toBeInTheDocument();
+  });
+});
+
+describe("AppShell area switch (PROV-RETRY-01)", () => {
+  // Partner staff who are also members of a customer organization: they have both areas.
+  const both: Me = { ...operator, organizations: [{ id: ORG, name: "Contoso", role: "CustomerAdmin" }] };
+
+  it("shows only «Consola partner» in the partner console header", () => {
+    state.me = both;
+    state.path = "/portal/admin";
+    render(<AppShell><p>contenido</p></AppShell>);
+    const group = screen.getByRole("group", { name: "Cambiar de área" });
+    expect(within(group).getByRole("link", { name: "Consola partner" })).toHaveAttribute("aria-current", "page");
+    expect(within(group).queryByRole("link", { name: "Portal cliente" })).not.toBeInTheDocument();
+  });
+
+  it("keeps both areas in the customer portal", () => {
+    state.me = both;
+    state.path = "/portal";
+    render(<AppShell><p>contenido</p></AppShell>);
+    const group = screen.getByRole("group", { name: "Cambiar de área" });
+    expect(within(group).getByRole("link", { name: "Portal cliente" })).toHaveAttribute("aria-current", "page");
+    expect(within(group).getByRole("link", { name: "Consola partner" })).toHaveAttribute("href", "/portal/admin");
   });
 });

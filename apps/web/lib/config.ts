@@ -29,6 +29,30 @@ export interface PortalConfig {
   /** Regional settings for numbers and dates (Diagnóstico 4.5): the business is multi-country. */
   locale: string;
   timeZone: string;
+  /**
+   * CSPHUB-UI-05/06: which shell the portal uses. "v2" is the console and self-service redesign (phase 1), "v1" the
+   * previous header and tabs. PORTAL_UI_SHELL=v2 turns it on; the flag is removed when the phase closes.
+   */
+  uiShell: UiShell;
+}
+
+export type UiShell = "v1" | "v2";
+
+/** Cookie that overrides PORTAL_UI_SHELL in the simulated sign-in modes only (local runs and E2E test both shells). */
+export const UI_SHELL_COOKIE = "portal-ui-shell";
+
+/** PORTAL_UI_SHELL: "v2" turns the redesigned shell on; anything else keeps v1. */
+export function readUiShell(value: string | undefined): UiShell {
+  return (value ?? "").trim().toLowerCase() === "v2" ? "v2" : "v1";
+}
+
+/**
+ * The shell for one request: PORTAL_UI_SHELL, or the `portal-ui-shell` cookie when the sign-in is simulated (dev/test,
+ * never a production server, see {@link readAuthMode}).
+ */
+export function uiShellFor(config: Pick<PortalConfig, "authMode" | "uiShell">, cookie: string | undefined): UiShell {
+  if (config.authMode === "msal" || cookie == null) return config.uiShell;
+  return readUiShell(cookie);
 }
 
 /** WCAG relative luminance of a #rrggbb color. */
@@ -129,5 +153,6 @@ export function readConfigFromEnv(env: Record<string, string | undefined>): Port
     },
     locale: /^[a-z]{2}(-[A-Z]{2})?$/.test(env.PORTAL_LOCALE ?? "") ? env.PORTAL_LOCALE! : "es-GT",
     timeZone: env.PORTAL_TIMEZONE && isValidTimeZone(env.PORTAL_TIMEZONE) ? env.PORTAL_TIMEZONE : "America/Guatemala",
+    uiShell: readUiShell(env.PORTAL_UI_SHELL),
   };
 }

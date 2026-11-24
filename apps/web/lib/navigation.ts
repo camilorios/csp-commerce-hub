@@ -7,7 +7,14 @@ export interface NavItem {
   href: string;
   label: NavKey;
   description?: NavKey;
+  /** CSPHUB-UI-05/06: section of the v2 sidebar (message key `nav.groups.<group>`). */
+  group?: NavGroup;
 }
+
+/** Console groups (partner) and self-service destinations (customer), in sidebar order. */
+export const partnerGroups = ["operation", "commercial", "finance", "platform"] as const;
+export const customerGroups = ["home", "buy", "subscriptions", "statements", "help", "more"] as const;
+export type NavGroup = (typeof partnerGroups)[number] | (typeof customerGroups)[number];
 
 export type NavKey = keyof Messages["nav"];
 
@@ -23,17 +30,17 @@ export const PLAN_PATH = "/portal/plan";
 export function customerNavigation(me: Me): NavItem[] {
   if (me.organizations.length === 0) return [];
   return [
-    { href: "/portal", label: "home" },
-    { href: MARKETPLACE_PATH, label: "marketplace" },
-    { href: "/portal/solutions", label: "solutions" },
-    { href: "/portal/learning", label: "learning" },
-    { href: "/portal/subscriptions", label: "subscriptions" },
-    { href: "/portal/orders", label: "orders" },
+    { href: "/portal", label: "home", group: "home" },
+    { href: MARKETPLACE_PATH, label: "marketplace", group: "buy" },
+    { href: "/portal/solutions", label: "solutions", group: "buy" },
+    { href: "/portal/learning", label: "learning", group: "help" },
+    { href: "/portal/subscriptions", label: "subscriptions", group: "subscriptions" },
+    { href: "/portal/orders", label: "orders", group: "more" },
     // PLANS-CAT-01: what the customer's managed-services plan includes.
-    { href: PLAN_PATH, label: "plan" },
-    { href: "/portal/statements", label: "statements" },
+    { href: PLAN_PATH, label: "plan", group: "more" },
+    { href: "/portal/statements", label: "statements", group: "statements" },
     // SUPPORT-04: the customer follows their support cases (read only; they write in the chat).
-    { href: MY_CASES_PATH, label: "myCases" },
+    { href: MY_CASES_PATH, label: "myCases", group: "help" },
   ];
 }
 
@@ -41,25 +48,45 @@ export function customerNavigation(me: Me): NavItem[] {
 export function partnerNavigation(me: Me): NavItem[] {
   const items: NavItem[] = [];
   if (!me.isPartnerStaff) return items;
-  items.push({ href: "/portal/admin", label: "summary", description: "summaryDescription" });
+  items.push({ href: "/portal/admin", label: "summary", description: "summaryDescription", group: "operation" });
   if (isPartnerManager(me)) {
     items.push(
-      { href: "/portal/admin/approvals", label: "approvals", description: "approvalsDescription" },
-      { href: "/portal/admin/support", label: "support", description: "supportDescription" },
-      { href: "/portal/admin/support/dashboard", label: "supportDashboard", description: "supportDashboardDescription" },
-      { href: "/portal/admin/quotes", label: "quotes", description: "quotesDescription" },
-      { href: "/portal/admin/organizations", label: "organizations", description: "organizationsDescription" },
-      { href: "/portal/admin/catalog", label: "catalog", description: "catalogDescription" },
-      { href: "/portal/admin/use-cases", label: "useCases", description: "useCasesDescription" },
-      { href: "/portal/admin/sync", label: "sync", description: "syncDescription" },
+      { href: "/portal/admin/approvals", label: "approvals", description: "approvalsDescription", group: "operation" },
+      { href: "/portal/admin/support", label: "support", description: "supportDescription", group: "platform" },
+      { href: "/portal/admin/support/dashboard", label: "supportDashboard", description: "supportDashboardDescription", group: "platform" },
+      { href: "/portal/admin/quotes", label: "quotes", description: "quotesDescription", group: "commercial" },
+      { href: "/portal/admin/organizations", label: "organizations", description: "organizationsDescription", group: "operation" },
+      { href: "/portal/admin/catalog", label: "catalog", description: "catalogDescription", group: "commercial" },
+      { href: "/portal/admin/use-cases", label: "useCases", description: "useCasesDescription", group: "commercial" },
+      { href: "/portal/admin/sync", label: "sync", description: "syncDescription", group: "platform" },
       // SYNC-ONLINE-01: platform admins and operators (support).
-      { href: "/portal/admin/changes", label: "changes", description: "changesDescription" },
+      { href: "/portal/admin/changes", label: "changes", description: "changesDescription", group: "operation" },
     );
   }
   if (isFinance(me)) {
-    items.push({ href: "/portal/admin/billing", label: "billing", description: "billingDescription" });
+    items.push({ href: "/portal/admin/billing", label: "billing", description: "billingDescription", group: "finance" });
   }
   return items;
+}
+
+/** CSPHUB-UI-05/06: items grouped in the v2 sidebar's order (empty groups left out; item order kept within a group). */
+export function groupNavigation<G extends NavGroup>(items: NavItem[], groups: readonly G[], order: readonly string[] = []): { group: G; items: NavItem[] }[] {
+  const rank = (i: NavItem) => (order.indexOf(i.href) === -1 ? Number.MAX_SAFE_INTEGER : order.indexOf(i.href));
+  return groups.map((group) => ({ group, items: items.filter((i) => i.group === group).sort((a, b) => rank(a) - rank(b)) }))
+    .filter((g) => g.items.length > 0);
+}
+
+/** Order of the console items inside their groups (CSPHUB-UI-05). */
+export const partnerOrder = [
+  "/portal/admin", "/portal/admin/organizations", "/portal/admin/approvals", "/portal/admin/changes",
+  "/portal/admin/catalog", "/portal/admin/use-cases", "/portal/admin/quotes",
+  "/portal/admin/billing",
+  "/portal/admin/sync", "/portal/admin/support", "/portal/admin/support/dashboard",
+] as const;
+
+/** The navigation item a path belongs to (the longest matching href). */
+export function currentItem(items: NavItem[], pathname: string): NavItem | undefined {
+  return [...items].sort((a, b) => b.href.length - a.href.length).find((i) => pathname === i.href || (i.href !== "/portal" && pathname.startsWith(`${i.href}/`)));
 }
 
 /** Kept for callers that need every reachable destination. */

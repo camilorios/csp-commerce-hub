@@ -73,3 +73,39 @@ test("consola del partner", async ({ page }) => {
     }
   });
 });
+
+// CSPHUB-UI-05/06: the same pages with the redesigned shell (PORTAL_UI_SHELL=v2). The simulated sign-in lets the
+// `portal-ui-shell` cookie choose the shell per test, so one run covers the flag on and off.
+test.describe("con PORTAL_UI_SHELL=v2", () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: "portal-ui-shell", value: "v2", url: baseURL! }]);
+  });
+
+  test("consola del partner (v2)", async ({ page }) => {
+    await signInAs(page, users.partnerAdmin, "/portal/admin");
+    await expect(page.getByRole("banner")).toHaveAttribute("data-shell", "console");
+    for (const path of partnerPages) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        await expectAccessible(page, `${path} (v2)`);
+      });
+    }
+  });
+
+  test("consola del partner en 390 px: barra superior de 56 px sin envolver", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAs(page, users.partnerAdmin, "/portal/admin");
+    const banner = page.getByRole("banner");
+    await expect(banner).toHaveAttribute("data-shell", "console");
+    const box = await banner.boundingBox();
+    expect(Math.round(box!.height)).toBe(56);
+    expect(await banner.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const toggle = banner.getByRole("button", { name: "Menú de la consola" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("navigation", { name: "Consola del partner" }).getByRole("link", { name: "Facturación" })).toBeVisible();
+    await expectAccessible(page, "consola 390 px (v2)");
+  });
+});

@@ -14,6 +14,7 @@ import { SupportChat } from "./support/SupportChat";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 import { Wordmark } from "./Wordmark";
+import { ConsoleShell } from "./shell/ConsoleShell";
 
 export function CartBadge() {
   const count = useCartCount();
@@ -30,7 +31,18 @@ export function CartBadge() {
   );
 }
 
+/**
+ * The portal's frame. CSPHUB-UI-05/06: with PORTAL_UI_SHELL=v2 the console uses ConsoleShell (and the self-service
+ * portal its own shell); v1 keeps the blue header with tabs below.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
+  const config = usePortalConfig();
+  const pathname = usePathname();
+  if (config.uiShell === "v2" && isConsolePath(pathname)) return <ConsoleShell>{children}</ConsoleShell>;
+  return <AppShellV1>{children}</AppShellV1>;
+}
+
+function AppShellV1({ children }: { children: ReactNode }) {
   const { me, organizationId, setOrganizationId, signOut } = useSession();
   const config = usePortalConfig();
   const t = useTranslations("shell");

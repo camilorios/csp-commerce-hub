@@ -4,23 +4,34 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customerAdmin, finance, ORG, operator } from "../test/fixtures";
 import { render } from "../test/intl";
 import type { Me } from "../lib/types";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { partnerNavigation, partnerOrder } from "../lib/navigation";
 
-const state = vi.hoisted(() => ({ me: null as unknown as Me, path: "/portal", logoPath: null as string | null }));
+const state = vi.hoisted(() => ({
+  me: null as unknown as Me, path: "/portal", logoPath: null as string | null, uiShell: "v1" as "v1" | "v2",
+  api: {
+    partnerQueue: async () => [{ id: "o1" }, { id: "o2" }, { id: "o3" }],
+    syncRuns: async () => [{ id: "r1", kind: "Subscriptions", status: "Succeeded", createdAt: "2026-11-23T10:00:00Z", completedAt: "2026-11-23T10:05:00Z" }],
+    organizations: async () => ({ items: [], page: 1, pageSize: 25, totalCount: 0 }),
+  },
+}));
 vi.mock("../lib/queries", () => ({ useCartCount: () => 0 }));
 // The floating chat has its own tests; here it would only add API calls.
 vi.mock("./support/SupportChat", () => ({ SupportChat: () => null }));
 vi.mock("../lib/session", () => ({
-  useSession: () => ({ me: state.me, organizationId: state.me.organizations[0]?.id ?? null, setOrganizationId: () => {}, signOut: () => {} }),
+  useSession: () => ({ me: state.me, api: state.api, organizationId: state.me.organizations[0]?.id ?? null, setOrganizationId: () => {}, signOut: () => {} }),
 }));
 vi.mock("./Providers", () => ({
-  usePortalConfig: () => ({ brand: { name: "CSP Commerce Hub", logoPath: state.logoPath, primaryColor: "#00377B", onPrimaryColor: "#ffffff", supportEmail: null } }),
+  usePortalConfig: () => ({ authMode: "test", uiShell: state.uiShell, brand: { name: "CSP Commerce Hub", logoPath: state.logoPath, primaryColor: "#00377B", onPrimaryColor: "#ffffff", supportEmail: null } }),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => state.path, useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => state.path, useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 import { AppShell } from "./AppShell";
 
 beforeEach(() => {
   state.logoPath = null;
+  state.uiShell = "v1";
 });
 
 // Tigo Business brand refresh: text wordmark by default, the partner's logo when configured, and a compact console menu.
@@ -99,5 +110,67 @@ describe("AppShell area switch (PROV-RETRY-01)", () => {
     const group = screen.getByRole("group", { name: "Cambiar de área" });
     expect(within(group).getByRole("link", { name: "Portal cliente" })).toHaveAttribute("aria-current", "page");
     expect(within(group).getByRole("link", { name: "Consola partner" })).toHaveAttribute("href", "/portal/admin");
+  });
+});
+
+// CSPHUB-UI-05: the console shell behind PORTAL_UI_SHELL=v2.
+describe("ConsoleShell (PORTAL_UI_SHELL=v2)", () => {
+  const withQuery = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+  );
+  const renderConsole = (me: Me, path = "/portal/admin") => {
+    state.me = me;
+    state.path = path;
+    state.uiShell = "v2";
+    return render(<AppShell><p>contenido</p></AppShell>, { wrapper: withQuery });
+  };
+  const groupNames = (nav: HTMLElement) => within(nav).getAllByRole("list").map((l) => l.getAttribute("aria-labelledby")).map((id) => document.getElementById(id!)!.textContent);
+
+  it("groups a platform admin's sections and keeps every console route reachable", async () => {
+    const admin: Me = { ...operator, partnerRoles: ["PlatformAdmin"] };
+    renderConsole(admin, "/portal/admin/billing");
+    const nav = screen.getByRole("navigation", { name: "Consola del partner" });
+    expect(groupNames(nav)).toEqual(["Operación", "Comercial", "Finanzas", "Plataforma"]);
+    const hrefs = within(nav).getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(partnerNavigation(admin).map((i) => i.href).sort((a, b) => partnerOrder.indexOf(a as never) - partnerOrder.indexOf(b as never)));
+    expect(within(nav).getByRole("link", { name: "Facturación" })).toHaveAttribute("aria-current", "page");
+    // The description moved to the tooltip; items are one line.
+    expect(within(nav).getByRole("link", { name: "Facturación" })).toHaveAttribute("title", "Conciliación, rentabilidad y estados de cuenta");
+    expect(await within(nav).findByText("3")).toBeInTheDocument();
+    expect(await within(nav).findByText(/Completada/)).toBeInTheDocument();
+  });
+
+  it("filters the groups by role like the v1 console", () => {
+    renderConsole(finance);
+    const nav = screen.getByRole("navigation", { name: "Consola del partner" });
+    expect(groupNames(nav)).toEqual(["Operación", "Finanzas"]);
+    expect(within(nav).queryByRole("link", { name: "Aprobaciones" })).not.toBeInTheDocument();
+    renderConsole(operator);
+    const operatorNav = screen.getAllByRole("navigation", { name: "Consola del partner" })[1];
+    expect(within(operatorNav).queryByRole("link", { name: "Facturación" })).not.toBeInTheDocument();
+  });
+
+  it("has a dark top bar with search, environment, language and user, and a menu button for phones", async () => {
+    renderConsole({ ...operator, organizations: [{ id: ORG, name: "Contoso", role: "CustomerAdmin" }] });
+    const banner = screen.getByRole("banner");
+    expect(banner).toHaveAttribute("data-shell", "console");
+    expect(within(banner).getByRole("searchbox", { name: "Buscar clientes por nombre" })).toBeInTheDocument();
+    expect(within(banner).getByText("DEV")).toBeInTheDocument();
+    expect(within(banner).getByRole("group", { name: /idioma/i })).toBeInTheDocument();
+    expect(within(banner).getByRole("link", { name: "Portal cliente" })).toHaveAttribute("href", "/portal");
+    const toggle = within(banner).getByRole("button", { name: "Menú de la consola" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("navigation", { name: "Consola del partner" })).toHaveAttribute("data-open", "true");
+  });
+
+  it("keeps the v1 shell in the console when the flag is off", () => {
+    state.uiShell = "v1";
+    state.me = finance;
+    state.path = "/portal/admin/billing";
+    render(<AppShell><p>contenido</p></AppShell>);
+    expect(screen.getByRole("banner")).not.toHaveAttribute("data-shell");
+    expect(screen.getByRole("button", { name: "Sección Facturación" })).toBeInTheDocument();
   });
 });

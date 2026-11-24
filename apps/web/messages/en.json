@@ -2159,5 +2159,44 @@
         "network": "The server did not answer. Check your connection and try again."
       }
     }
+  },
+  "navGroups": {
+    "operation": "Operations",
+    "commercial": "Sales",
+    "finance": "Finance",
+    "platform": "Platform",
+    "home": "Home",
+    "buy": "Buy",
+    "subscriptions": "Subscriptions",
+    "statements": "Invoices",
+    "help": "Help",
+    "more": "More"
+  },
+  "consoleShell": {
+    "menu": "Console menu",
+    "searchLabel": "Search customers by name",
+    "searchPlaceholder": "Search customers…",
+    "searchResults": "Customers found",
+    "envDev": "DEV",
+    "envDevTitle": "Development environment with simulated sign-in",
+    "roles": "Role: {roles}",
+    "role": {
+      "PlatformAdmin": "Platform administrator",
+      "PartnerOperator": "Operator",
+      "FinanceAnalyst": "Finance"
+    },
+    "toCustomerPortal": "Go to the customer portal",
+    "pending": "pending",
+    "lastSync": "Last sync",
+    "lastSyncLoading": "Checking…",
+    "lastSyncNever": "No syncs recorded",
+    "lastSyncValue": "{date} · {status}",
+    "syncStatus": {
+      "Running": "Running",
+      "Succeeded": "Completed",
+      "CompletedWithErrors": "With errors",
+      "Failed": "Failed",
+      "Pending": "Pending"
+    }
   }
 }

@@ -2159,5 +2159,44 @@
         "network": "No hubo respuesta del servidor. Revisa tu conexión y vuelve a intentarlo."
       }
     }
+  },
+  "navGroups": {
+    "operation": "Operación",
+    "commercial": "Comercial",
+    "finance": "Finanzas",
+    "platform": "Plataforma",
+    "home": "Inicio",
+    "buy": "Comprar",
+    "subscriptions": "Suscripciones",
+    "statements": "Facturas",
+    "help": "Ayuda",
+    "more": "Más"
+  },
+  "consoleShell": {
+    "menu": "Menú de la consola",
+    "searchLabel": "Buscar clientes por nombre",
+    "searchPlaceholder": "Buscar clientes…",
+    "searchResults": "Clientes encontrados",
+    "envDev": "DEV",
+    "envDevTitle": "Entorno de desarrollo con inicio de sesión simulado",
+    "roles": "Rol: {roles}",
+    "role": {
+      "PlatformAdmin": "Administrador de plataforma",
+      "PartnerOperator": "Operador",
+      "FinanceAnalyst": "Finanzas"
+    },
+    "toCustomerPortal": "Ir al portal del cliente",
+    "pending": "pendientes",
+    "lastSync": "Última sincronización",
+    "lastSyncLoading": "Consultando…",
+    "lastSyncNever": "Sin sincronizaciones registradas",
+    "lastSyncValue": "{date} · {status}",
+    "syncStatus": {
+      "Running": "En curso",
+      "Succeeded": "Completada",
+      "CompletedWithErrors": "Con errores",
+      "Failed": "Fallida",
+      "Pending": "Pendiente"
+    }
   }
 }

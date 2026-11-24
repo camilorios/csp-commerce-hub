@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { customerUser, finance, operator } from "../test/fixtures";
-import { DEFAULT_BRAND_COLOR, DEFAULT_BRAND_LOGO_PATH, isAuthConfigured, readAuthMode, readBrandLogo, readConfigFromEnv, readLogoPath } from "./config";
+import { DEFAULT_BRAND_COLOR, DEFAULT_BRAND_LOGO_PATH, isAuthConfigured, readAuthMode, readBrandLogo, readConfigFromEnv, readLogoPath, readUiShell, uiShellFor } from "./config";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatter } from "../test/intl";
@@ -115,5 +115,22 @@ describe("navigation and formatting", () => {
       expect(format.local(null, "GTQ")).toBe("—");
       expect(format.local(10, null)).toBe("—");
     }
+  });
+});
+
+// CSPHUB-UI-05: the redesigned shell is behind PORTAL_UI_SHELL=v2.
+describe("PORTAL_UI_SHELL", () => {
+  it("is v1 unless the variable says v2", () => {
+    expect(readConfigFromEnv({}).uiShell).toBe("v1");
+    expect(readConfigFromEnv({ PORTAL_UI_SHELL: "v2" }).uiShell).toBe("v2");
+    expect(readConfigFromEnv({ PORTAL_UI_SHELL: " V2 " }).uiShell).toBe("v2");
+    expect(readUiShell("v3")).toBe("v1");
+  });
+
+  it("lets the cookie override it only with the simulated sign-in", () => {
+    expect(uiShellFor({ authMode: "test", uiShell: "v1" }, "v2")).toBe("v2");
+    expect(uiShellFor({ authMode: "dev", uiShell: "v2" }, "v1")).toBe("v1");
+    expect(uiShellFor({ authMode: "test", uiShell: "v2" }, undefined)).toBe("v2");
+    expect(uiShellFor({ authMode: "msal", uiShell: "v1" }, "v2")).toBe("v1");
   });
 });

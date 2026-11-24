@@ -490,6 +490,39 @@
       "Detected": "Cambio hecho en Microsoft",
       "Pending": "Pendiente",
       "Succeeded": "Aplicado"
+    },
+    "colProduct": "Producto",
+    "colQuantity": "Cantidad",
+    "colRenews": "Renueva",
+    "colStatus": "Estado",
+    "colCharge": "Cargo USD",
+    "colActions": "Acciones",
+    "chargeSuffix": "{cycle, select, annual {/año} triennial {/3 años} other {/mes}}",
+    "changeTo": "Cambio a {to} en curso",
+    "actionsFor": "Acciones de {name}",
+    "openDetail": "Ver detalle y cambiar licencias",
+    "viewOrder": "Ver pedido {number}",
+    "tableCaption": "Suscripciones de tu empresa",
+    "exportFile": "suscripciones",
+    "filterLabel": "Filtrar suscripciones",
+    "filter": {
+      "all": "Todas",
+      "renewing": "Por renovar",
+      "suspended": "Suspendidas"
+    },
+    "filterEmpty": "Ninguna suscripción en este filtro",
+    "inactiveDetail": "Estado en Microsoft: {status}. No admite cambios desde el portal.",
+    "recentTitle": "Historial reciente",
+    "recentFailed": "No se pudo leer el historial de esta suscripción.",
+    "whatHappens": {
+      "title": "Qué pasará",
+      "unitPrice": "Precio unitario: {price} por licencia {cycle}.",
+      "chargeNone": "Sin cargo nuevo mientras no cambies la cantidad.",
+      "charge": "Cargo estimado: {sign}{amount} {cycle}, prorrateado en el periodo actual.",
+      "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 7 días posteriores a la compra en Microsoft; el portal acepta la reducción hasta el {date} ({zone}), un día antes como margen.",
+      "existingLicenses": "Las licencias que ya tienes solo se pueden reducir en la renovación ({date}).",
+      "approval": "Requiere la aprobación de tu proveedor antes de aplicarse en Microsoft.",
+      "direct": "Se aplica en Microsoft en cuanto confirmes, sin aprobación adicional."
     }
   },
   "orders": {

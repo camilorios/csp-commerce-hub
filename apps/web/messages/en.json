@@ -490,6 +490,39 @@
       "Detected": "Changed in Microsoft",
       "Pending": "Pending",
       "Succeeded": "Applied"
+    },
+    "colProduct": "Product",
+    "colQuantity": "Quantity",
+    "colRenews": "Renews",
+    "colStatus": "Status",
+    "colCharge": "Charge USD",
+    "colActions": "Actions",
+    "chargeSuffix": "{cycle, select, annual {/yr} triennial {/3 yrs} other {/mo}}",
+    "changeTo": "Change to {to} in progress",
+    "actionsFor": "Actions for {name}",
+    "openDetail": "See details and change licenses",
+    "viewOrder": "View order {number}",
+    "tableCaption": "Your company's subscriptions",
+    "exportFile": "subscriptions",
+    "filterLabel": "Filter subscriptions",
+    "filter": {
+      "all": "All",
+      "renewing": "Renewing soon",
+      "suspended": "Suspended"
+    },
+    "filterEmpty": "No subscriptions in this filter",
+    "inactiveDetail": "Status in Microsoft: {status}. It cannot be changed from the portal.",
+    "recentTitle": "Recent history",
+    "recentFailed": "The history of this subscription could not be read.",
+    "whatHappens": {
+      "title": "What will happen",
+      "unitPrice": "Unit price: {price} per license {cycle}.",
+      "chargeNone": "No new charge until you change the quantity.",
+      "charge": "Estimated charge: {sign}{amount} {cycle}, prorated in the current period.",
+      "newLicenses": "New licenses can only be reduced in the 7 days after the purchase in Microsoft; the portal accepts the reduction until {date} ({zone}), a day earlier as a margin.",
+      "existingLicenses": "The licenses you already have can only be reduced at renewal ({date}).",
+      "approval": "Your provider must approve it before it is applied in Microsoft.",
+      "direct": "It is applied in Microsoft as soon as you confirm, with no further approval."
     }
   },
   "orders": {

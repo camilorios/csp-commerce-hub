@@ -84,3 +84,20 @@ export const RECENT_PURCHASE_SUBSCRIPTION = "de000000-0000-4000-8000-0000000000c
 
 /** Headers of a direct API call as a simulated user, to assert what the API itself allows. */
 export const asUser = (user: User) => ({ Authorization: `Bearer dev.${user.key}` });
+
+/**
+ * CSPHUB-UI-08: "Mis suscripciones" is a table; each subscription's detail (licenses, cancellation, its state) opens in
+ * a side panel from the product name in its row. Opens that panel (closing another one first) and returns it.
+ */
+export async function openSubscription(page: Page, name: string) {
+  const panel = page.getByRole("dialog", { name, exact: true });
+  if (await panel.isVisible()) return panel;
+  const other = page.locator("[role='dialog'][aria-modal='true']");
+  if (await other.count()) {
+    await other.getByRole("button", { name: "Cerrar" }).first().click();
+    await expect(other).toHaveCount(0);
+  }
+  await page.getByRole("table", { name: "Suscripciones de tu empresa" }).getByRole("button", { name, exact: true }).click();
+  await expect(panel).toBeVisible();
+  return panel;
+}

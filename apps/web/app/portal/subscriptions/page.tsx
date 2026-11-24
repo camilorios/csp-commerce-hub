@@ -1,7 +1,7 @@
 "use client";
 
 import { PackageOpen } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useTimeZone, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -11,11 +11,19 @@ import { useSession } from "../../../lib/session";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
+import { DataTable, type Column } from "../../../components/ui/DataTable";
+import { DetailDrawer } from "../../../components/ui/DetailDrawer";
+import { FilterChips } from "../../../components/ui/FilterChips";
+import { Menu } from "../../../components/ui/Menu";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { StatusBadge } from "../../../components/ui/StatusBadge";
+import { useTableError } from "../../../lib/tableErrors";
+import styles from "./subscriptions.module.css";
 import type { CustomerSubscriptionChange, Order, Refundable, Subscription, SubscriptionSyncStatus } from "../../../lib/types";
 import { useCartCache, useSubscriptionSyncStatus, useSubscriptions, useSubscriptionsCache } from "../../../lib/queries";
 import { ApiError } from "../../../lib/api";
 import {
-  billingFrequency, cancelWindow, hasPendingWork, isPropagating, isSyncing, minimumQuantity, pollInterval, quantityChangeCheck, remainingParts, sinceParts,
+  billingFrequency, cancelWindow, chargeSuffix, hasPendingWork, subscriptionFilter, subscriptionState, type SubscriptionFilter, isPropagating, isSyncing, minimumQuantity, pollInterval, quantityChangeCheck, remainingParts, sinceParts,
 } from "../../../lib/subscriptions";
 
 /** The current time, refreshed every minute so the remaining cancellation time stays right while the page is open. */
@@ -54,11 +62,16 @@ export default function SubscriptionsPage() {
   const subsCache = useSubscriptionsCache();
   const cart = useCartCache();
   const [message, setMessage] = useState<{ ok: boolean; text: string; cart?: boolean } | null>(null);
-  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<SubscriptionFilter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const t = useTranslations("subscriptions");
   const common = useTranslations("common");
   const errorMessage = useErrorMessage();
+  const format = useFormat();
+  const labels = useLabels();
+  const tableError = useTableError();
+  const now = useNow();
   const sync = status.data;
   const pending = hasPendingWork(subs.data, sync);
   const poll = usePendingPoll(pending, sync?.pollSeconds ?? 10, sync?.pollMaxMinutes ?? 5);
@@ -85,55 +98,135 @@ export default function SubscriptionsPage() {
     }
   }
 
-  const term = search.trim().toLowerCase();
-  const visible = (subs.data ?? []).filter((s) => !term || (s.friendlyName ?? s.offerName ?? "").toLowerCase().includes(term));
-  const active = visible.filter((s) => s.status === "active" && !s.missingFromSourceSince);
-  const inactive = visible.filter((s) => !(s.status === "active" && !s.missingFromSourceSince));
+  const all = subs.data ?? [];
+  const counts = { all: all.length, renewing: all.filter((s) => subscriptionFilter(s, "renewing", now)).length, suspended: all.filter((s) => subscriptionFilter(s, "suspended", now)).length };
+  const rows = all.filter((s) => subscriptionFilter(s, filter, now));
+  const selected = all.find((s) => s.id === selectedId) ?? null;
+  const onResult = (ok: boolean, text: string, toCart = true) => {
+    setMessage({ ok, text, cart: toCart });
+    if (ok && toCart) void cart.invalidate();
+    // A change just sent: poll until Microsoft shows it (SYNC-ONLINE-01).
+    if (ok && !toCart) poll.restart();
+  };
+
+  const columns: Column<Subscription>[] = [
+    {
+      key: "product", header: t("colProduct"), sortValue: (s) => nameOf(s),
+      cell: (s) => (
+        <div className={styles.product}>
+          <button type="button" className={`link ${styles.open}`} onClick={() => setSelectedId(s.id)}>{nameOf(s)}</button>
+          <span className="muted small">{[labels.termAndCycleShort(s.termDuration, s.billingCycle), s.offerId].filter(Boolean).join(" · ")}</span>
+        </div>
+      ),
+    },
+    { key: "quantity", header: t("colQuantity"), numeric: true, cell: (s) => s.quantity, sortValue: (s) => s.quantity },
+    { key: "renews", header: t("colRenews"), cell: (s) => format.date(s.commitmentEndDate), sortValue: (s) => s.commitmentEndDate ?? "" },
+    {
+      key: "status", header: t("colStatus"), sortValue: (s) => subscriptionState(s, now),
+      cell: (s) => (
+        <span className={styles.status}>
+          <StatusBadge kind="subscription" status={subscriptionState(s, now)} />
+          {s.quantityChange && (s.quantityChange.state === "PendingApproval" || s.quantityChange.state === "Applying") && (
+            <span className="muted small">{t("changeTo", { to: s.quantityChange.newQuantity })}</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "charge", header: t("colCharge"), numeric: true, sortValue: (s) => (s.unitPriceUsd == null ? null : s.unitPriceUsd * s.quantity),
+      csv: (s) => (s.unitPriceUsd == null ? "" : (s.unitPriceUsd * s.quantity).toFixed(2)),
+      cell: (s) => (s.unitPriceUsd == null ? "—" : <>{format.usd(s.unitPriceUsd * s.quantity)} <span className="muted small">{t("chargeSuffix", { cycle: chargeSuffix(s.billingCycle) })}</span></>),
+    },
+    {
+      key: "actions", header: t("colActions"), hideHeader: true,
+      cell: (s) => (
+        <Menu label={<span className="sr-only">{t("actionsFor", { name: nameOf(s) })}</span>}>
+          <div className="user-menu-panel">
+            <button type="button" onClick={() => setSelectedId(s.id)}>{t("openDetail")}</button>
+            {s.sourceOrderId && <Link href={`/portal/orders/${s.sourceOrderId}`}>{t("viewOrder", { number: s.sourceOrderNumber ?? "" })}</Link>}
+          </div>
+        </Menu>
+      ),
+    },
+  ];
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>{t("title")}</h1>
-          <p className="muted">{t.rich("lead", { cart: (chunks) => <Link href="/portal/cart">{chunks}</Link> })}</p>
-        </div>
-        <label className="search">
-          <span className="sr-only">{t("searchLabel")}</span>
-          <input type="search" placeholder={t("searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-      </div>
-      {sync && <Freshness status={sync} busy={refreshing} polling={poll.interval !== false} onRefresh={() => void refresh()} />}
+      <PageHeader title={t("title")} context={<p>{t.rich("lead", { cart: (chunks) => <Link href="/portal/cart">{chunks}</Link> })}</p>}
+        actions={sync ? <Freshness status={sync} busy={refreshing} polling={poll.interval !== false} onRefresh={() => void refresh()} /> : undefined} />
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text} {message.ok && message.cart && <Link href="/portal/cart">{t("viewCart")}</Link>}</p>}</div>
-      {subs.error && <p className="alert" role="alert">{subs.error}</p>}
-      {subs.loading && <p className="muted" role="status">{t("loading")}</p>}
-      {subs.data?.length === 0 && <EmptyState icon={PackageOpen} title={t("emptyTitle")}><p className="mt-0">{t.rich("emptyText", { link: (chunks) => <Link href="/portal/catalog">{chunks}</Link> })}</p></EmptyState>}
-
-      <div className="sub-grid">
-        {active.map((s) => (
-          <SubscriptionCard key={s.id} sub={s} sync={sync}
-            onResult={(ok, text, toCart = true) => {
-              setMessage({ ok, text, cart: toCart });
-              if (ok && toCart) void cart.invalidate();
-              // A change just sent: poll until Microsoft shows it (SYNC-ONLINE-01).
-              if (ok && !toCart) poll.restart();
-            }} />
-        ))}
-      </div>
-      {inactive.length > 0 && (
-        <>
-          <h2>{t("inactive")}</h2>
-          <div className="sub-grid">
-            {inactive.map((s) => (
-              <article key={s.id} className="sub-card inactive">
-                <h3>{s.friendlyName ?? s.offerName}</h3>
-                <span className="badge bad">{s.missingFromSourceSince ? t("missingInMicrosoft") : s.status}</span>
-              </article>
-            ))}
-          </div>
-        </>
+      {subs.data?.length === 0 ? (
+        <EmptyState icon={PackageOpen} title={t("emptyTitle")}><p className="mt-0">{t.rich("emptyText", { link: (chunks) => <Link href="/portal/catalog">{chunks}</Link> })}</p></EmptyState>
+      ) : (
+        <DataTable caption={t("tableCaption")} columns={columns} rows={subs.data ? rows : null} rowKey={(s) => s.id} loading={subs.loading}
+          error={tableError(subs.error, subs.reload)} exportName={t("exportFile")} onRowClick={(s) => setSelectedId(s.id)}
+          search={{ text: nameOf, label: t("searchLabel"), placeholder: t("searchPlaceholder") }}
+          toolbar={<FilterChips label={t("filterLabel")} value={filter} onChange={setFilter} chips={[
+            { key: "all", label: t("filter.all"), count: counts.all },
+            { key: "renewing", label: t("filter.renewing"), count: counts.renewing },
+            { key: "suspended", label: t("filter.suspended"), count: counts.suspended },
+          ]} />}
+          empty={{ title: t("filterEmpty") }} />
       )}
       {(subs.data?.length ?? 0) > 0 && <History />}
+      <DetailDrawer open={selected != null} onClose={() => setSelectedId(null)} title={selected ? nameOf(selected) : ""}
+        subtitle={selected ? labels.termAndCycle(selected.termDuration, selected.billingCycle) : undefined}>
+        {selected && (isActiveSub(selected)
+          ? <SubscriptionCard key={selected.id} sub={selected} sync={sync} onResult={onResult} />
+          : <InactiveDetail sub={selected} />)}
+        {selected && <RecentHistory name={nameOf(selected)} />}
+      </DetailDrawer>
     </>
+  );
+}
+
+const nameOf = (s: Subscription) => s.friendlyName ?? s.offerName ?? "";
+const isActiveSub = (s: Subscription) => s.status === "active" && !s.missingFromSourceSince;
+
+function InactiveDetail({ sub }: { sub: Subscription }) {
+  const t = useTranslations("subscriptions");
+  const format = useFormat();
+  return (
+    <article className="sub-card inactive">
+      <p><StatusBadge kind="subscription" status={subscriptionState(sub, new Date())} /></p>
+      <p className="muted small">{sub.missingFromSourceSince ? t("missingInMicrosoft") : t("inactiveDetail", { status: sub.status ?? "—" })}</p>
+      <p className="muted small">{t("commitmentEnd", { date: format.date(sub.commitmentEndDate) })}</p>
+    </article>
+  );
+}
+
+/** CSPHUB-UI-08: the latest changes of this product, from the organization's change history. */
+function RecentHistory({ name }: { name: string }) {
+  const { api, organizationId } = useSession();
+  const t = useTranslations("subscriptions");
+  const format = useFormat();
+  const [rows, setRows] = useState<CustomerSubscriptionChange[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!organizationId) return;
+    let cancelled = false;
+    Promise.resolve().then(() => api.subscriptionHistory(organizationId)).then(
+      (page) => { if (!cancelled) setRows((page?.items ?? []).filter((r) => r.productName === name).slice(0, 5)); },
+      () => { if (!cancelled) setFailed(true); },
+    );
+    return () => { cancelled = true; };
+  }, [api, organizationId, name]);
+  return (
+    <section aria-labelledby="sub-recent-title" className={styles.recent}>
+      <h3 id="sub-recent-title">{t("recentTitle")}</h3>
+      {failed ? <p className="muted small">{t("recentFailed")}</p>
+        : !rows ? <p className="muted small">{t("loading")}</p>
+          : rows.length === 0 ? <p className="muted small">{t("historyEmpty")}</p> : (
+            <ol className={styles.timeline}>
+              {rows.map((r) => (
+                <li key={r.id}>
+                  <strong>{t(`historyAction.${r.action}`)}</strong> · {r.quantityBefore ?? "—"} → {r.quantityAfter ?? "—"}
+                  <span className="muted small"> · {format.dateTime(r.occurredAt)} · {t(`historyResultValue.${r.result}`)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+    </section>
   );
 }
 
@@ -328,8 +421,7 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
   return (
     <article className="sub-card">
       <div className="sub-head">
-        <h3>{sub.friendlyName ?? sub.offerName}</h3>
-        <span className="badge ok">{t("active")}</span>
+        <StatusBadge kind="subscription" status={subscriptionState(sub, now)} />
       </div>
       {syncing && <p><span className="badge info sub-sync">{t("syncingBadge")}</span></p>}
       <p className="muted small">{labels.termAndCycle(sub.termDuration, sub.billingCycle)}{sub.autoRenewEnabled ? t("autoRenewSuffix") : ""}{sub.isTrial ? t("trialSuffix") : ""}</p>
@@ -396,6 +488,7 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
           <span className="muted small"> {t("prorated")}</span>
         </p>
       )}
+      <WhatHappens sub={sub} delta={invalid ? 0 : qty - sub.quantity} direct={direct} windowUntil={reducible ? until : null} />
       {showQuantity && check.allowed && blocked && <p className="alert small">{refundable ? t("belowMinimum", { minimum }) : t("outsideWindow")}</p>}
       {showQuantity && check.allowed && qty === 1 && sub.quantity > 1 && reducible && <p className="muted small">{t("qtyMinimumOne")}</p>}
       {window.state === "open" && <p className="muted small">{t("approveBefore", { date: until ?? "" })}</p>}
@@ -460,6 +553,36 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
         {/* QTY-REJECT-01: a cancellation is never applied by the customer's own confirmation: the partner approves it. */}
       </ConfirmDialog>
     </article>
+  );
+}
+
+/**
+ * CSPHUB-UI-08: «Qué pasará» in the detail panel: (a) the charge, prorated; (b) new licenses can only be reduced in the
+ * 7 days after the purchase in Microsoft (the portal closes a day earlier, date in the portal's time zone); (c) existing
+ * licenses only at renewal; (d) whether the partner must approve it.
+ */
+function WhatHappens({ sub, delta, direct, windowUntil }: { sub: Subscription; delta: number; direct: boolean; windowUntil: string | null }) {
+  const t = useTranslations("subscriptions.whatHappens");
+  const cycle = useTranslations("subscriptions");
+  const format = useFormat();
+  const zone = useTimeZone() ?? "America/Guatemala";
+  const now = useNow();
+  const hours = sub.cancellationWindowHours ?? 144;
+  const newUntil = windowUntil ?? format.dateTime(new Date(now.getTime() + hours * 3_600_000));
+  return (
+    <section className={styles.whatHappens} aria-labelledby={`wh-${sub.id}`}>
+      <h3 id={`wh-${sub.id}`}>{t("title")}</h3>
+      <ul>
+        <li>
+          {sub.unitPriceUsd != null && <span>{t("unitPrice", { price: format.usd(sub.unitPriceUsd), cycle: cycle("perCycle", { cycle: sub.billingCycle ?? "monthly" }) })} </span>}
+          {delta === 0 || sub.unitPriceUsd == null ? t("chargeNone")
+            : t("charge", { sign: delta > 0 ? "+" : "−", amount: format.usd(Math.abs(delta) * sub.unitPriceUsd), cycle: cycle("perCycle", { cycle: sub.billingCycle ?? "monthly" }) })}
+        </li>
+        <li>{t("newLicenses", { date: newUntil, zone })}</li>
+        <li>{t("existingLicenses", { date: format.date(sub.commitmentEndDate) })}</li>
+        <li>{direct ? t("direct") : t("approval")}</li>
+      </ul>
+    </section>
   );
 }
 

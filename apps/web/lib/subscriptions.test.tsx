@@ -126,6 +126,16 @@ vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api"
 const { default: CartPage } = await import("../app/portal/cart/page");
 const { default: SubscriptionsPage } = await import("../app/portal/subscriptions/page");
 
+/** CSPHUB-UI-08: the subscription's detail now opens in a side panel from its row; returns that panel. */
+function openCard(name: string): HTMLElement {
+  const open = screen.queryByRole("dialog", { name });
+  if (open) return open;
+  const other = document.querySelector<HTMLElement>("[role='dialog'][aria-modal='true']");
+  if (other) fireEvent.keyDown(other, { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name }));
+  return screen.getByRole("dialog", { name });
+}
+
 describe("cart confirmation (CART-TERMS-01)", () => {
   beforeEach(() => {
     api.submit.mockReset().mockResolvedValue(order({ status: "PendingPartnerReview" }));
@@ -201,7 +211,7 @@ describe("Mis suscripciones: new purchases and the cancel button (SUBS-NEW-01)",
 
   it("shows the syncing badge, the deadline and an enabled cancel button on a new purchase", () => {
     render(<SubscriptionsPage />);
-    const card = screen.getByRole("heading", { name: "Microsoft 365 E5" }).closest("article")!;
+    const card = openCard("Microsoft 365 E5");
 
     expect(within(card).getByText("Recién comprada · sincronizando con Microsoft (puede tardar hasta 4 horas)")).toBeInTheDocument();
     expect(within(card).getByText(/^Tienes hasta el .+ para cancelar si no la necesitas\.$/)).toBeInTheDocument();
@@ -213,20 +223,20 @@ describe("Mis suscripciones: new purchases and the cancel button (SUBS-NEW-01)",
 
   it("disables the cancel button after the window, with its reason, and has none for Azure plan", () => {
     render(<SubscriptionsPage />);
-    const closed = screen.getByRole("heading", { name: "Microsoft 365 Business Standard" }).closest("article")!;
+    const closed = openCard("Microsoft 365 Business Standard");
     const button = within(closed).getByRole("button", { name: "Cancelar suscripción" });
 
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(/Ya no se puede cancelar: el plazo de 6 días terminó el/);
     expect(within(closed).queryByText(/Recién comprada/)).toBeNull();
 
-    const azure = screen.getByRole("heading", { name: "Azure plan" }).closest("article")!;
+    const azure = openCard("Azure plan");
     expect(within(azure).queryByRole("button", { name: "Cancelar suscripción" })).toBeNull();
   });
 
   it("warns in the confirmation that approval must happen before the window closes", () => {
     render(<SubscriptionsPage />);
-    const card = screen.getByRole("heading", { name: "Microsoft 365 E5" }).closest("article")!;
+    const card = openCard("Microsoft 365 E5");
     fireEvent.click(within(card).getByRole("button", { name: "Cancelar suscripción" }));
 
     const dialog = screen.getByRole("dialog", { name: "Cancelar Microsoft 365 E5" });
@@ -235,8 +245,9 @@ describe("Mis suscripciones: new purchases and the cancel button (SUBS-NEW-01)",
 
   it("shows the badge in English", () => {
     render(<SubscriptionsPage />, { language: "en" });
-    expect(screen.getByText("Just purchased · syncing with Microsoft (can take up to 4 hours)")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Cancel subscription" })[0]).toBeEnabled();
+    const card = openCard("Microsoft 365 E5");
+    expect(within(card).getByText("Just purchased · syncing with Microsoft (can take up to 4 hours)")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Cancel subscription" })).toBeEnabled();
   });
 });
 
@@ -296,7 +307,7 @@ describe("license changes from Mis suscripciones (SUBS-QTY-01)", () => {
         subscription({ id: "azure", offerName: "Azure plan", isTermBased: false, termDuration: null, productType: "Azure", supportsQuantityChange: false }),
       ];
     });
-    const card = (name: string) => screen.getByRole("heading", { name }).closest("article")!;
+    const card = openCard;
     const setQuantity = (article: HTMLElement, value: string) =>
       fireEvent.change(within(article).getByRole("textbox", { name: "Nueva cantidad" }), { target: { value } });
 
@@ -391,12 +402,12 @@ describe("license changes from Mis suscripciones (SUBS-QTY-01)", () => {
 
     it("reads in English", () => {
       render(<SubscriptionsPage />, { language: "en" });
-      const e5 = screen.getByRole("heading", { name: "Microsoft 365 E5" }).closest("article")!;
+      const e5 = openCard("Microsoft 365 E5");
       fireEvent.change(within(e5).getByRole("textbox", { name: "New quantity" }), { target: { value: "8" } });
       fireEvent.click(within(e5).getByRole("button", { name: "Reduce to 8" }));
       const dialog = screen.getByRole("dialog", { name: "Confirm the license change?" });
       expect(within(dialog).getByRole("note")).toHaveTextContent("Reductions only within the 6-day period");
-      expect(within(screen.getByRole("heading", { name: "Microsoft 365 Business Basic" }).closest("article")!).getByRole("status"))
+      expect(within(openCard("Microsoft 365 Business Basic")).getByRole("status"))
         .toHaveTextContent("Change to 12 licenses pending approval");
     });
   });
@@ -457,7 +468,7 @@ describe("online sync of Mis suscripciones (SYNC-ONLINE-01)", () => {
       api.requestCancellation.mockReset();
     });
     afterEach(() => { syncStatus = null; });
-    const card = (name: string) => screen.getByRole("heading", { name }).closest("article")!;
+    const card = openCard;
 
     it("shows 'Actualizado hace X' and refreshes on demand, explaining the 2-minute limit", async () => {
       render(<SubscriptionsPage />);
@@ -524,5 +535,51 @@ describe("online sync of Mis suscripciones (SYNC-ONLINE-01)", () => {
       render(<SubscriptionsPage />);
       expect(within(card("Microsoft 365 E5")).getByRole("status")).toHaveTextContent("Puede tardar hasta 5 minutos en verse reflejado");
     });
+  });
+});
+
+describe("Mis suscripciones as a table with a detail panel (CSPHUB-UI-08)", () => {
+  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString();
+  const later = new Date(Date.now() + 200 * 86_400_000).toISOString();
+  beforeEach(() => {
+    syncStatus = null;
+    subs = [
+      subscription({ id: "a", offerName: "Microsoft 365 Business Premium", quantity: 25, unitPriceUsd: 22, commitmentEndDate: soon, offerId: "CFQ7TTC0LCHC" }),
+      subscription({ id: "b", offerName: "Microsoft 365 E3", quantity: 12, unitPriceUsd: 432, billingCycle: "annual", commitmentEndDate: later }),
+      subscription({ id: "c", offerName: "Teams Essentials", quantity: 3, status: "suspended", commitmentEndDate: later }),
+    ];
+  });
+
+  it("lists product, quantity, renewal, status and the charge per cycle, with chips whose counts add up", () => {
+    render(<SubscriptionsPage />);
+    const table = screen.getByRole("table", { name: "Suscripciones de tu empresa" });
+    const premium = within(table).getByRole("row", { name: /Microsoft 365 Business Premium/ });
+    expect(premium).toHaveTextContent("CFQ7TTC0LCHC");
+    expect(premium).toHaveTextContent("Por renovar");
+    expect(premium).toHaveTextContent(/550\.00\s?\/mes/);
+    expect(within(table).getByRole("row", { name: /Microsoft 365 E3/ })).toHaveTextContent(/5,184\.00\s?\/año/);
+    const chips = screen.getByRole("group", { name: "Filtrar suscripciones" });
+    expect(within(chips).getByRole("button", { name: "Todas 3" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(chips).getByRole("button", { name: "Suspendidas 1" }));
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(within(table).getByRole("row", { name: /Teams Essentials/ })).toHaveTextContent("Suspendida");
+    fireEvent.click(within(chips).getByRole("button", { name: "Por renovar 1" }));
+    expect(within(table).getByRole("row", { name: /Business Premium/ })).toBeInTheDocument();
+  });
+
+  it("opens the detail panel with the quantity change and «Qué pasará»", () => {
+    render(<SubscriptionsPage />);
+    const panel = openCard("Microsoft 365 Business Premium");
+    expect(panel).toHaveAttribute("aria-modal", "true");
+    const what = within(panel).getByRole("region", { name: "Qué pasará" });
+    expect(what).toHaveTextContent("Precio unitario:");
+    expect(what).toHaveTextContent("Sin cargo nuevo mientras no cambies la cantidad.");
+    expect(what).toHaveTextContent(/7 días posteriores a la compra en Microsoft.*\(America\/Guatemala\)/);
+    expect(what).toHaveTextContent("solo se pueden reducir en la renovación");
+    expect(what).toHaveTextContent("Requiere la aprobación de tu proveedor");
+    fireEvent.change(within(panel).getByRole("textbox", { name: "Nueva cantidad" }), { target: { value: "27" } });
+    expect(what).toHaveTextContent(/Cargo estimado: \+\s?US?D?\$?\s?44\.00 al mes, prorrateado/);
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

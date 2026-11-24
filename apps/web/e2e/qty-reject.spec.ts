@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, signInAs, users } from "./fixtures";
+import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, openSubscription, signInAs, users } from "./fixtures";
 
 /**
  * QTY-REJECT-01 against the real API and PostgreSQL (Partner Center disabled: nothing reaches Microsoft). The partner
@@ -10,8 +10,8 @@ import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible,
 test.describe.configure({ mode: "serial" });
 
 const org = `${apiUrl}/api/v1/organizations/${DEMO_ORG}`;
-const card = (page: import("@playwright/test").Page, name: string) =>
-  page.locator("article.sub-card").filter({ has: page.getByRole("heading", { name, exact: true }) });
+// CSPHUB-UI-08: the subscription's detail opens in a side panel from its row.
+const card = openSubscription;
 
 type Sub = { id: string; quantity: number; status: string; missingFromSourceSince: string | null; quantityChange: { orderId: string; state: string } | null };
 
@@ -38,11 +38,11 @@ test("el partner rechaza un aumento: la suscripción conserva sus licencias y si
   expect(after).toMatchObject({ quantity: before.quantity, status: "active", missingFromSourceSince: null });
 
   await signInAs(page, users.customerAdmin, "/portal/subscriptions");
-  const standard = card(page, "Microsoft 365 Business Standard");
+  const standard = await card(page, "Microsoft 365 Business Standard");
   await expect(standard.getByRole("status")).toContainText(
     `Cambio a ${before.quantity + 1} licencias rechazado: tu suscripción sigue con ${before.quantity} licencias, sin cambios.`);
   await expect(standard.locator(".sub-qty .big")).toHaveText(String(before.quantity));
-  await expect(standard.getByText("Activa")).toBeVisible();
+  await expect(standard.getByText("Activa", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Inactivas" })).toHaveCount(0);
   await expectAccessible(page, "cambio de licencias rechazado");
 });

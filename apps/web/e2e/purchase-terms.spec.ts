@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  addFromCatalog, apiUrl, asUser, cartOrderNumber, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, RECENT_PURCHASE_SUBSCRIPTION, signInAs, users,
+  addFromCatalog, apiUrl, asUser, cartOrderNumber, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, openSubscription, RECENT_PURCHASE_SUBSCRIPTION, signInAs, users,
 } from "./fixtures";
 
 /**
@@ -65,10 +65,11 @@ test("Mis suscripciones: recién comprada con insignia de sincronización y bot�
   await signInAs(page, users.customerAdmin, "/portal/subscriptions");
   await expect(page.getByRole("heading", { name: "Mis suscripciones" })).toBeVisible();
 
-  const card = (name: string) => page.locator("article.sub-card").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  // CSPHUB-UI-08: each subscription's detail opens in a side panel from its row.
+  const card = (name: string) => openSubscription(page, name);
 
   // Bought an hour ago and not listed by Microsoft yet: shown from the order data, with its deadline.
-  const premium = card("Microsoft 365 Business Premium");
+  let premium = await card("Microsoft 365 Business Premium");
   await expect(premium.getByText("Recién comprada · sincronizando con Microsoft (puede tardar hasta 4 horas)")).toBeVisible();
   await expect(premium.getByText(/^Tienes hasta el .+ para cancelar si no la necesitas\.$/)).toBeVisible();
   await expect(premium.getByText(/^Quedan 5 días y 2[23] h$/)).toBeVisible();
@@ -77,13 +78,15 @@ test("Mis suscripciones: recién comprada con insignia de sincronización y bot�
   await expect(premium.getByRole("button", { name: "Cancelar suscripción" })).toBeEnabled();
 
   // Inside the window (4 days left): enabled. Past it: disabled, with the reason.
-  await expect(card("Microsoft 365 Business Basic").getByRole("button", { name: "Cancelar suscripción" })).toBeEnabled();
-  const closed = card("Microsoft 365 Business Standard").getByRole("button", { name: "Cancelar suscripción" });
+  await expect((await card("Microsoft 365 Business Basic")).getByRole("button", { name: "Cancelar suscripción" })).toBeEnabled();
+  const standard = await card("Microsoft 365 Business Standard");
+  const closed = standard.getByRole("button", { name: "Cancelar suscripción" });
   await expect(closed).toBeDisabled();
-  await expect(card("Microsoft 365 Business Standard").getByText(/^Ya no se puede cancelar: el plazo de 6 días terminó el/)).toBeVisible();
+  await expect(standard.getByText(/^Ya no se puede cancelar: el plazo de 6 días terminó el/)).toBeVisible();
   await expectAccessible(page, "suscripciones con compra reciente");
 
   // The cancellation goes to the cart, warning that it must be approved before the window closes.
+  premium = await card("Microsoft 365 Business Premium");
   await premium.getByRole("button", { name: "Cancelar suscripción" }).click();
   const dialog = page.getByRole("dialog", { name: "Cancelar Microsoft 365 Business Premium" });
   await expect(dialog.getByText(/^Debe aprobarse antes del .+\(Quedan 5 días y 2[23] h\)/)).toBeVisible();

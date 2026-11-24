@@ -16,7 +16,8 @@
     "more": "More",
     "dash": "—",
     "selectOrganization": "Select an organization.",
-    "partnerOnly": "This section is only for the partner's operators."
+    "partnerOnly": "This section is only for the partner's operators.",
+    "acknowledgeToContinue": "Tick the confirmation box to enable the button."
   },
   "meta": {
     "description": "CSP Direct Bill self-service portal"
@@ -296,7 +297,7 @@
     "lines": "{count, plural, one {# line} other {# lines}}",
     "viewOrder": "View →",
     "viewOrderLabel": "View order {number}",
-    "reviewOrder": "Review and approve →",
+    "reviewOrder": "Review and approve",
     "reviewOrderLabel": "Review and approve order {number}",
     "reason": {
       "copilot": "You have {n, plural, one {# license} other {# licenses}} of {plan}: Copilot adds AI to Word, Excel, Outlook and Teams.",
@@ -304,7 +305,42 @@
       "e5-security": "Protect your {n, plural, one {# E3 user} other {# E3 users}} with E5 security, without changing plans.",
       "teams": "Your {plan} plan doesn't include Teams: add it for your {n, plural, one {# user} other {# users}}."
     },
-    "helloName": "Hello, {name}"
+    "helloName": "Hello, {name}",
+    "context": "<strong>{org}</strong> · {period}",
+    "today": "today",
+    "next30": "next 30 days",
+    "licensesKpi": "Active licenses",
+    "licensesDefinition": "Sum of licenses on the active subscriptions synced with Microsoft.",
+    "licensesDelta": "{count, plural, one {# subscription} other {# subscriptions}} · estimated {estimate}/mo",
+    "unpricedShort": "{count} without a catalog price",
+    "renewalsDefinition": "Active subscriptions whose commitment ends in the next 30 days.",
+    "lastInvoiceDefinition": "Total of the latest approved or issued statement. The portal does not record payments, so it shows no outstanding balance.",
+    "statementStatus": {
+      "Draft": "Draft",
+      "Approved": "Approved",
+      "Issued": "Issued",
+      "Voided": "Voided"
+    },
+    "casesKpi": "Open cases",
+    "casesDefinition": "Your company's support cases that are not closed yet.",
+    "noOpenCases": "No open cases",
+    "openCasesDelta": "See my cases",
+    "reviewTitle": "To review",
+    "nothingToReviewTitle": "Nothing to review",
+    "nothingToReviewText": "No renewals in 30 days, orders to approve, failed provisioning or new statements.",
+    "reviewKind": {
+      "failed": "Provisioning failed",
+      "approval": "Awaits your approval",
+      "statement": "New statement"
+    },
+    "failedMeta": "{lines, plural, one {# line} other {# lines}} · {total} · Microsoft did not complete the purchase",
+    "retry": "Retry",
+    "retryLabel": "Retry provisioning of order {number}",
+    "retryPartner": "Your partner is reviewing it",
+    "approvalMeta": "{lines, plural, one {# line} other {# lines}} · {total} · submitted {date}",
+    "adjust": "Adjust",
+    "statementMeta": "{total} · issued {date}",
+    "viewStatement": "View statement"
   },
   "statements": {
     "title": "Statements",
@@ -352,7 +388,19 @@
     "notFiscal": "This statement is not a tax invoice.",
     "generatingPdf": "Generating PDF…",
     "downloadPdf": "Download PDF",
-    "pdfFailed": "Couldn't download the PDF: {error}"
+    "pdfFailed": "Couldn't download the PDF: {error}",
+    "exportFile": "statements",
+    "totalUsd": "Total",
+    "status": "Status",
+    "actionsColumn": "Actions",
+    "statusLabel": {
+      "Draft": "Draft",
+      "Approved": "Approved",
+      "Issued": "Issued",
+      "Voided": "Voided"
+    },
+    "viewLabel": "View the {month} statement",
+    "downloadLabel": "Download the {month} PDF"
   },
   "subscriptions": {
     "title": "My subscriptions",
@@ -410,7 +458,7 @@
     "qtyCaption": "License change",
     "qtyCurrentToNew": "{from} → {to}",
     "qtyProrated": "The charge or credit is prorated: only the remaining part of the current period is charged (or refunded).",
-    "qtyIncreaseCommitment": "The licenses you add commit you until the end of the current term ({date}). You can only reduce them within 6 days of adding them.",
+    "qtyIncreaseCommitment": "The licenses you add commit you until the end of the current term ({date}). You can only reduce them within 6 days of them being applied in Microsoft.",
     "qtyReduceTitle": "Reductions only within the 6-day period",
     "qtyReduceText": "Reductions are only allowed within 6 days (144 hours) of the purchase or renewal. Your provider must approve this one before {date}; if approved later it is refused and the quantity doesn't change.",
     "qtyReduceTextRecent": "After the 6 days only recently added licenses can be removed, each within its own 6 days. If the period ends before approval, the change is refused.",
@@ -490,6 +538,41 @@
       "Detected": "Changed in Microsoft",
       "Pending": "Pending",
       "Succeeded": "Applied"
+    },
+    "colProduct": "Product",
+    "colQuantity": "Quantity",
+    "colRenews": "Renews",
+    "colStatus": "Status",
+    "colCharge": "Charge USD",
+    "colActions": "Actions",
+    "chargeSuffix": "{cycle, select, annual {/yr} triennial {/3 yrs} other {/mo}}",
+    "changeTo": "Change to {to} in progress",
+    "actionsFor": "Actions for {name}",
+    "openDetail": "See details and change licenses",
+    "viewOrder": "View order {number}",
+    "tableCaption": "Your company's subscriptions",
+    "exportFile": "subscriptions",
+    "filterLabel": "Filter subscriptions",
+    "filter": {
+      "all": "All",
+      "active": "Active",
+      "renewing": "Renewing soon",
+      "suspended": "Suspended",
+      "other": "Other"
+    },
+    "filterEmpty": "No subscriptions in this filter",
+    "inactiveDetail": "Status in Microsoft: {status}. It cannot be changed from the portal.",
+    "recentTitle": "Recent history",
+    "recentFailed": "The history of this subscription could not be read.",
+    "whatHappens": {
+      "title": "What will happen",
+      "unitPrice": "Unit price: {price} per license {cycle}.",
+      "chargeNone": "No new charge until you change the quantity.",
+      "charge": "Estimated charge: {sign}{amount} {cycle}, prorated in the current period.",
+      "newLicenses": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft; the portal accepts the reduction until {date} ({zone}).",
+      "existingLicenses": "The licenses you already have can only be reduced at renewal ({date}).",
+      "approval": "Your provider must approve it before it is applied in Microsoft.",
+      "direct": "It is applied in Microsoft as soon as you confirm, with no further approval."
     }
   },
   "orders": {
@@ -520,7 +603,26 @@
     "remove": "Remove",
     "actions": "Actions",
     "termsAccepted": "Purchase conditions accepted on {date}.",
-    "managedAmount": "{percent}% of the monthly {line} statement of account"
+    "managedAmount": "{percent}% of the monthly {line} statement of account",
+    "lead": "What your company ordered and the status of each order.",
+    "buyMore": "Buy",
+    "exportFile": "orders",
+    "searchLabel": "Search by number or product",
+    "stageFilter": "Stage",
+    "stage": {
+      "all": "All",
+      "draft": "Cart",
+      "inReview": "In review",
+      "inProgress": "Approved and in progress",
+      "done": "Completed",
+      "closed": "Rejected or cancelled"
+    },
+    "emptyTitle": "No orders yet",
+    "emptyText": "When you submit a cart, the order shows here with its status.",
+    "emptyAction": "Go to the catalog",
+    "noMatchTitle": "No order matches",
+    "noMatchText": "Change the stage or the search.",
+    "timelineTitle": "Order status"
   },
   "orderActions": {
     "label": "Order actions",
@@ -605,7 +707,10 @@
     "technicalDetail": "Technical detail",
     "pcCode": "Partner Center code",
     "pcRequest": "Request",
-    "lineErrors": "Cart line errors"
+    "lineErrors": "Cart line errors",
+    "typeToEnable": "Type exactly {number} to enable the purchase in Microsoft.",
+    "dryRunOnlyApproved": "The dry run is only available while the order is approved and not provisioned.",
+    "windowStartsHere": "The window to reduce or cancel starts when Microsoft records the purchase, when this order is provisioned."
   },
   "cartSummary": {
     "noCharges": "No charges yet.",
@@ -641,7 +746,7 @@
     "removed": "Product removed.",
     "remove": "Remove",
     "summary": "Summary",
-    "pricesNote": "Prices are confirmed when you submit. Reductions and cancellations are only accepted within 6 days of the purchase or renewal.",
+    "pricesNote": "Prices are confirmed when you submit. Reductions and cancellations are only accepted within 6 days of the purchase in Microsoft (at provisioning) or the renewal, not from submission.",
     "reviewAndSubmit": "Review and submit",
     "orderNumber": "Order {number}",
     "reviewTitle": "Are you sure about your purchase?",
@@ -649,12 +754,12 @@
     "acceptTerms": "I accept the Microsoft (NCE) terms and my provider's purchase conditions",
     "sentToProvider": "Order sent to your provider.",
     "sentForApproval": "Order submitted. An administrator at your company must approve it.",
-    "commitmentNote": "Annual and three-year licenses commit you for the whole term; you can only reduce them during the 6 days after buying or renewing them.",
+    "commitmentNote": "Annual and three-year licenses commit you for the whole term; you can only reduce them during the 6 days after Microsoft records the purchase (at provisioning) or the renewal.",
     "submittedTitle": "Order {number} submitted",
     "followStatus": "You can follow its status in <link>Orders</link>.",
     "quantity": "Quantity",
     "save": "Save",
-    "termsLead": "Review the billing conditions of each line before you submit the order.",
+    "termsLead": "Review the billing conditions of each line. Accepting the terms is enough to submit for approval; the purchase in Microsoft happens later, at provisioning.",
     "termsCaption": "Billing conditions per line",
     "colProduct": "Product",
     "colLicenses": "Licenses",
@@ -665,7 +770,7 @@
     "termLength": "{term, select, P1M {1 month} P1Y {1 year} P3Y {3 years} other {No term}}",
     "licensesChange": "{from} → {to}",
     "graceTitle": "6-day grace period to cancel",
-    "graceText": "You can cancel or reduce within 6 days (144 hours) of the purchase; the refund is prorated and only the time already used is charged. After that, the purchase can't be cancelled, removed or reduced, and you're committed for the whole term.",
+    "graceText": "You can cancel or reduce within 6 days (144 hours) of the purchase in Microsoft, which happens when the order is provisioned, not when you submit it; the refund is prorated and only the time already used is charged. After that, the purchase can't be cancelled, removed or reduced, and you're committed for the whole term.",
     "acceptPurchaseTerms": "I confirm the purchase and accept the billing conditions and the 6-day cancellation period",
     "otherLines": "The other lines (cancellations, reductions or Azure consumption) start no new term.",
     "directTitle": "Apply this order in Microsoft?",
@@ -676,7 +781,17 @@
     "directHeld": "Your order was sent to your provider for review: it cannot be applied automatically in Microsoft for your organization right now.",
     "managedName": "{line} managed services · {name}",
     "managedDetail": "{percent}% of your monthly {line} statement of account · Billing frequency: monthly",
-    "managedAmount": "{percent}%"
+    "managedAmount": "{percent}%",
+    "submitDisabledEmpty": "Add at least one product to submit the order.",
+    "whatHappens": {
+      "title": "What will happen",
+      "charge": "Charge: the summary total, by each line's billing frequency; Microsoft starts billing from the purchase, which happens when the order is provisioned.",
+      "managed": "Managed-services plans are calculated as a percentage in your monthly statement.",
+      "approval": "Your provider must approve it before it is applied in Microsoft.",
+      "approvalPartner": "Your provider reviews and approves it before applying it in Microsoft.",
+      "direct": "Applied in Microsoft as soon as you confirm, with no further approval."
+    },
+    "lead": "Review the lines, the charge and the conditions before submitting."
   },
   "catalog": {
     "selectOrganization": "Select an organization to see the marketplace.",
@@ -710,7 +825,20 @@
     "managedLine": {
       "Microsoft365": "Administration of your licensing tenant. The percentage applies to what is billed for Microsoft 365 and licenses (not Azure).",
       "Azure": "Administration of your Azure cloud services. The percentage applies to what is billed for Azure."
-    }
+    },
+    "termFilter": "NCE term",
+    "billingFilter": "Billing",
+    "allBilling": "Any billing",
+    "termChip": {
+      "P1M": "Monthly (no commitment)",
+      "P1Y": "Annual",
+      "P3Y": "Triennial"
+    },
+    "billingChip": {
+      "monthly": "Billed monthly",
+      "annual": "Billed annually"
+    },
+    "noOptionResults": "No product has that term with that billing. Remove one of the filters."
   },
   "productCard": {
     "added": "You added {quantity} × {name} ({variant}) to the cart.",
@@ -768,7 +896,7 @@
     "nce": {
       "monthly": "<strong>Monthly</strong>: no long commitment; renews every month and costs more per license.",
       "longTerm": "<strong>Annual or three-year</strong>: a lower price in exchange for keeping the licenses for the term. You can pay monthly or upfront.",
-      "window": "<strong>6-day window</strong>: after buying or renewing you can reduce or cancel with a prorated refund for 6 days (Microsoft allows 7; the portal closes a day earlier as a safety margin). After that you can only add licenses until the end of the term.",
+      "window": "<strong>6-day window</strong>: it counts from the purchase in Microsoft (when the order is provisioned) or the renewal, not from submission; for 6 days (144 hours) you can reduce or cancel with a prorated refund. After that you can only add licenses until the end of the term.",
       "increases": "<strong>Increases</strong>: licenses you add mid-term are charged prorated and expire with the subscription."
     },
     "compatibleAddOns": "Compatible add-ons",
@@ -790,7 +918,13 @@
     },
     "quantity": "Quantity",
     "total": "Total: {amount} {period}",
-    "addToCart": "Add to cart"
+    "addToCart": "Add to cart",
+    "summaryTitle": "Purchase summary",
+    "summaryPrice": "Price",
+    "summaryTerm": "Term",
+    "summaryBilling": "Billing",
+    "summaryTotal": "Total",
+    "summaryQuote": "Quoted"
   },
   "compare": {
     "marketplace": "Marketplace",
@@ -909,7 +1043,15 @@
     "linesLabel": "Lines of order {number}",
     "quantityDetail": "from {from} to {to} licenses",
     "newDetail": "{quantity} licenses",
-    "cancellationWarning": "This order includes a cancellation ({items}): approving it deletes that subscription in Microsoft. Rejecting it changes no subscription."
+    "cancellationWarning": "This order includes a cancellation ({items}): approving it deletes that subscription in Microsoft. Rejecting it changes no subscription.",
+    "failedTitle": "Failed provisioning",
+    "failedLead": "Approved orders whose provisioning in Microsoft failed. The customer's administrator can retry it from their order (same cart, no double purchase).",
+    "failedEmpty": "No failed provisioning.",
+    "colOrder": "Order",
+    "colLines": "Products",
+    "colSubmitted": "Submitted",
+    "colTotal": "Total USD",
+    "colStatus": "Status"
   },
   "quotes": {
     "title": "Quotes",
@@ -1454,6 +1596,51 @@
         "CompletedWithErrors": "With errors",
         "Failed": "Failed"
       }
+    },
+    "cycle": {
+      "label": "Billing cycle of the selected invoice",
+      "step": {
+        "import": "Import",
+        "reconcile": "Reconcile",
+        "review": "Review margins",
+        "approve": "Approve statements",
+        "issue": "Issue FEL"
+      },
+      "importTitle": "Step 1 · Import Microsoft's reconciliation",
+      "uploadDisabledReason": "Choose the reconciliation file to enable «Upload file».",
+      "registerDisabledReason": "Type the invoice number (at least 4 characters) to enable «Register invoice».",
+      "invoicesCaption": "Microsoft invoices",
+      "invoicesEmpty": "No invoices yet",
+      "invoicesEmptyText": "Upload the reconciliation file or register the invoice number.",
+      "kpisLabel": "Reconciliation indicators",
+      "kpiCost": "Microsoft cost",
+      "kpiCostDefinition": "Total of Microsoft's invoice (with taxes), from the ingested reconciliation.",
+      "kpiBilled": "To bill",
+      "kpiBilledDefinition": "Sum of the customers' statements of this invoice.",
+      "kpiMargin": "Margin",
+      "kpiMarginDefinition": "To bill − cost in statements, and its percentage of the billed amount.",
+      "marginPercent": "{percent}% of billed",
+      "kpiLines": "Reconciled lines",
+      "kpiLinesDefinition": "Invoice lines matched to a portal subscription over all lines.",
+      "linesValue": "{matched} / {total}",
+      "kpiDifference": "Unresolved difference",
+      "kpiDifferenceDefinition": "Microsoft cost that is not in any statement yet.",
+      "differenceBlocks": "Blocks the next step: Approve statements",
+      "differenceNone": "No differences: you can approve the statements",
+      "blockedTitle": "There is an unresolved difference",
+      "blockedText": "{amount} of Microsoft's cost is not in any statement. Resolve it (assign the customers or rebuild the drafts) before approving the statements.",
+      "resultsTitle": "Reconciliation results",
+      "resultsEmpty": "No results for this invoice",
+      "exportFile": "reconciliation-{number}",
+      "colResult": "Result",
+      "colMicrosoftCost": "Microsoft cost",
+      "colBilled": "Billed",
+      "colDifference": "Difference ±",
+      "colMarginPercent": "Margin %",
+      "colStatement": "Statement",
+      "filterLabel": "Filter results",
+      "filterAll": "All",
+      "differenceLegend": "Difference ± = Microsoft cost − billed to the customer; positive = the partner loses margin."
     }
   },
   "accessDenied": {
@@ -2045,7 +2232,8 @@
       "L1": "L1 · First line",
       "L2": "L2 · Specialists",
       "L3": "L3 · Senior specialists"
-    }
+    },
+    "emptyAction": "Open a case"
   },
   "plan": {
     "title": "What my plan includes",
@@ -2104,5 +2292,155 @@
     "filterOption": "What {plan} includes",
     "filtered": "Showing {count, plural, one {# activity included} other {# activities included}} in {plan}.",
     "adminCenter": "Admin center: {center}"
+  },
+  "ui": {
+    "breadcrumbs": "Breadcrumb",
+    "stepper": {
+      "done": "Done",
+      "current": "Current step",
+      "pending": "Pending"
+    },
+    "status": {
+      "subscription": {
+        "active": "Active",
+        "renewing": "Renewing soon",
+        "suspended": "Suspended",
+        "inactive": "Inactive",
+        "missing": "Not found in Microsoft",
+        "syncing": "Syncing"
+      },
+      "provisioning": {
+        "Pending": "Pending",
+        "InProgress": "In progress",
+        "Succeeded": "Completed",
+        "Accepted": "Accepted by Microsoft",
+        "DryRunCompleted": "Dry run",
+        "Failed": "Failed",
+        "NeedsReconciliation": "Needs reconciliation"
+      },
+      "reconciliation": {
+        "match": "Match",
+        "quantityDiff": "Quantity difference",
+        "noSubscription": "No subscription in portal",
+        "noPrice": "No price",
+        "adjustment": "Adjustment"
+      }
+    },
+    "table": {
+      "exportCsv": "Export CSV",
+      "errorTitle": "The table could not be loaded",
+      "loading": "Loading data…",
+      "noMatches": "No rows match the search",
+      "emptyTitle": "No data yet",
+      "clearSearch": "Clear search",
+      "pagination": "Pagination",
+      "range": "{from}–{to} of {total}",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {pages}",
+      "retry": "Retry",
+      "requestAccess": "Request access",
+      "errors": {
+        "forbidden": "No permission: your account lacks the role or the GDAP relationship this view needs.",
+        "notFound": "The data this table asked for no longer exists or changed (for example, another organization is selected).",
+        "sessionExpired": "Your session expired. Sign in again to load the data.",
+        "network": "The server did not answer. Check your connection and try again."
+      }
+    }
+  },
+  "navGroups": {
+    "operation": "Operations",
+    "commercial": "Sales",
+    "finance": "Finance",
+    "platform": "Platform",
+    "home": "Home",
+    "buy": "Buy",
+    "subscriptions": "Subscriptions",
+    "statements": "Invoices",
+    "help": "Help",
+    "more": "More"
+  },
+  "consoleShell": {
+    "menu": "Console menu",
+    "searchLabel": "Search customers by name",
+    "searchPlaceholder": "Search customers…",
+    "searchResults": "Customers found",
+    "envDev": "DEV",
+    "envDevTitle": "Development environment with simulated sign-in",
+    "roles": "Role: {roles}",
+    "role": {
+      "PlatformAdmin": "Platform administrator",
+      "PartnerOperator": "Operator",
+      "FinanceAnalyst": "Finance"
+    },
+    "toCustomerPortal": "Go to the customer portal",
+    "pending": "pending",
+    "lastSync": "Last sync",
+    "lastSyncLoading": "Checking…",
+    "lastSyncNever": "No syncs recorded",
+    "lastSyncValue": "{date} · {status}",
+    "syncStatus": {
+      "Running": "Running",
+      "Succeeded": "Completed",
+      "CompletedWithErrors": "With errors",
+      "Failed": "Failed",
+      "Pending": "Pending"
+    }
+  },
+  "consoleHome": {
+    "kpis": "Console indicators",
+    "now": "now",
+    "noInvoice": "no invoices",
+    "noInvoiceHint": "Upload Microsoft's reconciliation in Billing",
+    "kpiApprovals": "Orders to approve",
+    "kpiApprovalsDefinition": "Submitted customer orders waiting for the partner's review (all organizations).",
+    "kpiFailed": "Failed provisioning",
+    "kpiFailedDefinition": "Approved orders whose provisioning in Microsoft ended with an error.",
+    "kpiReconciliation": "Latest reconciliation",
+    "kpiReconciliationDefinition": "Most recent Microsoft invoice already ingested and its status.",
+    "kpiDifference": "Unresolved difference",
+    "kpiDifferenceDefinition": "Microsoft cost of the latest invoice that is not in any statement yet.",
+    "differenceBlocks": "Blocks approving statements",
+    "differenceNone": "All cost is in statements",
+    "ingest": {
+      "NotIngested": "Not ingested",
+      "Ingesting": "Ingesting",
+      "Ingested": "Ingested",
+      "Failed": "Ingestion failed"
+    },
+    "actionsTitle": "Needs your action",
+    "colType": "Type",
+    "colSubject": "Order or customer",
+    "colDetail": "Detail",
+    "colDate": "Date",
+    "colStatus": "Status",
+    "kind": {
+      "approval": "Approval",
+      "provisioningFailed": "Failed provisioning",
+      "difference": "Reconciliation difference",
+      "toIssue": "Statement to issue"
+    },
+    "status": {
+      "unresolved": "Unresolved",
+      "approvedNotIssued": "Approved, FEL not issued"
+    },
+    "orderDetail": "{lines, plural, one {# line} other {# lines}} · {total}",
+    "differenceDetail": "Difference {amount}",
+    "toIssueDetail": "Total {amount}",
+    "emptyTitle": "Nothing pending",
+    "emptyText": "No approvals, provisioning failures or reconciliation differences.",
+    "exportFile": "needs-your-action"
+  },
+  "customerShell": {
+    "company": "Company",
+    "searchLabel": "Search the marketplace",
+    "searchPlaceholder": "Search products…",
+    "more": "More",
+    "toConsole": "Go to the partner console",
+    "mainDestinations": "Main destinations"
+  },
+  "purchaseWindow": {
+    "newLicenses": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft: the portal accepts the reduction until {portal} ({zone}).",
+    "newLicensesIfToday": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft, which happens when the order is provisioned, not when it is submitted. If it were bought today, the portal would accept the reduction until {portal} ({zone})."
   }
 }

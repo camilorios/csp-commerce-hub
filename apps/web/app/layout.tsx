@@ -1,10 +1,11 @@
 import { Inter } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTimeZone, getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { Providers } from "../components/Providers";
 import { languageOf } from "../i18n/config";
-import { readConfigFromEnv } from "../lib/config";
+import { readConfigFromEnv, UI_SHELL_COOKIE, uiShellFor } from "../lib/config";
 import "./styles/tokens.css";
 import "./globals.css";
 
@@ -22,11 +23,13 @@ export async function generateMetadata() {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const config = readConfigFromEnv(process.env);
-  const [locale, messages, timeZone] = await Promise.all([getLocale(), getMessages(), getTimeZone()]);
+  const env = readConfigFromEnv(process.env);
+  const [locale, messages, timeZone, cookieStore] = await Promise.all([getLocale(), getMessages(), getTimeZone(), cookies()]);
+  // CSPHUB-UI-05: PORTAL_UI_SHELL, overridable by cookie only with the simulated sign-in (local runs and E2E).
+  const config = { ...env, uiShell: uiShellFor(env, cookieStore.get(UI_SHELL_COOKIE)?.value) };
   const brand = { ["--brand" as string]: config.brand.primaryColor, ["--brand-contrast" as string]: config.brand.onPrimaryColor };
   return (
-    <html lang={languageOf(locale)} className={inter.variable} style={brand}>
+    <html lang={languageOf(locale)} className={inter.variable} style={brand} data-ui-shell={config.uiShell}>
       <body>
         <NextIntlClientProvider locale={locale} messages={messages} timeZone={timeZone}>
           <Providers config={config}>{children}</Providers>

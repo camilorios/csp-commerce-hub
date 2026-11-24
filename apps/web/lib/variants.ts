@@ -51,3 +51,23 @@ export function toggleCompare(list: string[], key: string): string[] {
   if (list.includes(key)) return list.filter((k) => k !== key);
   return list.length >= MAX_COMPARE ? list : [...list, key];
 }
+
+/** CSPHUB-UI-13: NCE term and billing filters of the Marketplace ("" = any). */
+export type TermFilter = "" | "P1M" | "P1Y" | "P3Y";
+export type BillingFilter = "" | "monthly" | "annual";
+export const TERM_FILTERS: TermFilter[] = ["", "P1M", "P1Y", "P3Y"];
+export const BILLING_FILTERS: BillingFilter[] = ["", "monthly", "annual"];
+
+/**
+ * Products that have a variant with the chosen term and billing. Each kept group shows only those variants, the
+ * primary one first when it matches, so the card's price and term are the ones the customer filtered by.
+ */
+export function filterGroupsByOption(groups: ProductGroup[], term: TermFilter, billing: BillingFilter): ProductGroup[] {
+  if (!term && !billing) return groups;
+  const matches = (v: CatalogItem) => (!term || v.termDuration === term) && (!billing || v.billingCycle === billing);
+  return groups.flatMap((g) => {
+    const variants = g.variants.filter(matches);
+    if (variants.length === 0) return [];
+    return [{ ...g, variants, primary: variants.includes(g.primary) ? g.primary : variants[0] }];
+  });
+}

@@ -1,0 +1,13 @@
+/* CSPHUB-UI-12: «Para revisar» on the customer home. Tokens only. */
+.section { margin: 0 0 var(--sp-6); }
+.review { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.row { display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-height: var(--row-h); padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border); font-size: var(--cfs-14); }
+.row:first-child { border-top: 0; }
+.text { display: flex; flex-direction: column; min-width: 0; }
+.text strong { overflow-wrap: anywhere; }
+.meta { font-size: var(--cfs-13); color: var(--muted); font-variant-numeric: tabular-nums; }
+.action { justify-self: end; }
+@media (max-width: 768px) {
+  .row { grid-template-columns: minmax(0, 1fr) auto; }
+  .row > :first-child { grid-column: 1 / -1; justify-self: start; }
+}

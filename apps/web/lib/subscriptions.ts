@@ -128,3 +128,38 @@ export function sinceParts(iso: string | null | undefined, now: Date): { unit: "
 /** A change that was already sent to Microsoft and may take a few minutes to show (SYNC-ONLINE-01). */
 export const isPropagating = (sub: Pick<Subscription, "quantityChange">) =>
   sub.quantityChange?.state === "Applying" && (sub.quantityChange.orderStatus === "Provisioning" || sub.quantityChange.orderStatus === "Provisioned");
+
+/** CSPHUB-UI-08: the state a subscription shows in "Mis suscripciones" (one tone per state, see StatusBadge). */
+export function subscriptionState(sub: Pick<Subscription, "status" | "missingFromSourceSince" | "pendingSourceSince" | "commitmentEndDate">, now: Date, renewalDays = 30):
+  "active" | "renewing" | "suspended" | "inactive" | "missing" | "syncing" {
+  if (sub.missingFromSourceSince) return "missing";
+  const status = (sub.status ?? "").toLowerCase();
+  if (status === "suspended") return "suspended";
+  if (status !== "active") return "inactive";
+  if (sub.pendingSourceSince) return "syncing";
+  if (sub.commitmentEndDate) {
+    const days = (new Date(sub.commitmentEndDate).getTime() - now.getTime()) / 86_400_000;
+    if (days >= 0 && days <= renewalDays) return "renewing";
+  }
+  return "active";
+}
+
+export type SubscriptionFilter = "all" | "active" | "renewing" | "suspended" | "other";
+
+/**
+ * The chips of "Mis suscripciones", one per state so their counts add up to the total: all; active (also while a change
+ * syncs); renewing in the next 30 days; suspended; other (inactive in Microsoft or no longer found there).
+ */
+export function subscriptionFilter(sub: Pick<Subscription, "status" | "missingFromSourceSince" | "pendingSourceSince" | "commitmentEndDate">, filter: SubscriptionFilter, now: Date): boolean {
+  if (filter === "all") return true;
+  const state = subscriptionState(sub, now);
+  if (filter === "active") return state === "active" || state === "syncing";
+  if (filter === "other") return state === "inactive" || state === "missing";
+  return state === filter;
+}
+
+/** "/mes", "/año" or "/3 años" after a charge, by billing cycle (message `subscriptions.chargeSuffix`). */
+export function chargeSuffix(billingCycle: string | null | undefined): "monthly" | "annual" | "triennial" {
+  const cycle = (billingCycle ?? "").toLowerCase();
+  return cycle === "annual" || cycle === "triennial" ? cycle : "monthly";
+}

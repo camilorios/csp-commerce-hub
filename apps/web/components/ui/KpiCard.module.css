@@ -1,0 +1,14 @@
+.grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin: 0 0 var(--sp-6); }
+.card { container-type: inline-size; display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding: var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-1); color: var(--text); text-decoration: none; }
+.link:hover { border-color: var(--brand-300); box-shadow: var(--shadow-2); }
+.label { font-size: var(--cfs-12); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--muted); }
+.period { font-weight: var(--fw-regular); text-transform: none; letter-spacing: 0; }
+.value { font-size: var(--cfs-kpi); font-weight: var(--fw-bold); line-height: 1.2; letter-spacing: var(--tracking-tight); color: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delta, .footnote { font-size: var(--cfs-13); color: var(--muted); }
+.default { border-left: 4px solid var(--border); }
+.ok { border-left: 4px solid var(--success); }
+.warn { border-left: 4px solid var(--warning); }
+.err { border-left: 4px solid var(--danger); background: var(--danger-bg); }
+.err .value { color: var(--danger); }
+/* Long amounts stay on one line: narrow cards step the value down to the 20 px size instead of breaking the number. */
+@container (max-width: 14.5rem) { .value { font-size: var(--cfs-20); } }

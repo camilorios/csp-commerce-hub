@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { CartSummary } from "../../../components/CartSummary";
+import { CartWhatHappens } from "../../../components/purchase/CartWhatHappens";
+import { PageHeader } from "../../../components/ui/PageHeader";
 import { ConfirmDialog } from "../../../components/ui/ConfirmDialog";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { QuantityInput } from "../../../components/ui/QuantityInput";
@@ -69,7 +71,7 @@ export default function CartPage() {
 
   return (
     <>
-      <h1>{t("title")}</h1>
+      <PageHeader title={t("title")} context={<p>{t("lead")}</p>} />
       <ol className="flow" aria-label={t("flowLabel")}>
         <li className="done">{t("flowAdd")}</li>
         <li className={submitted ? "done" : "now"}>{t("flowSubmit")}</li>
@@ -123,9 +125,11 @@ export default function CartPage() {
             <h2>{t("summary")}</h2>
             <CartSummary order={order} />
             <p className="muted small">{t("pricesNote")}</p>
+            {order.lines.length > 0 && <CartWhatHappens order={order} direct={direct} isAdmin={isAdmin} />}
             <button className="primary block" disabled={busy || order.lines.length === 0} onClick={() => setConfirmSubmit(true)}>
               {t("reviewAndSubmit")}
             </button>
+            {order.lines.length === 0 && <p className="muted small">{t("submitDisabledEmpty")}</p>}
             <p className="muted small">{t("orderNumber", { number: order.number })}</p>
           </aside>
         </div>

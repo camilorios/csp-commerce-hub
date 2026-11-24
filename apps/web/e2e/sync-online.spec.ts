@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, signInAs, users } from "./fixtures";
+import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, openSubscription, signInAs, users } from "./fixtures";
 
 /**
  * SYNC-ONLINE-01 against the real API and PostgreSQL (Partner Center disabled: nothing reaches Microsoft). "Mis
@@ -10,8 +10,8 @@ import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible,
 test.describe.configure({ mode: "serial" });
 
 const org = `${apiUrl}/api/v1/organizations/${DEMO_ORG}`;
-const card = (page: import("@playwright/test").Page, name: string) =>
-  page.locator("article.sub-card").filter({ has: page.getByRole("heading", { name, exact: true }) });
+// CSPHUB-UI-08: the subscription's detail opens in a side panel from its row.
+const card = openSubscription;
 
 test("tras un cambio de cantidad, Mis suscripciones se actualiza sola, sin sincronización manual", async ({ page, request }) => {
   const headers = asUser(users.customerAdmin);
@@ -22,7 +22,7 @@ test("tras un cambio de cantidad, Mis suscripciones se actualiza sola, sin sincr
   expect([200, 409]).toContain(requested.status());
 
   await signInAs(page, users.customerAdmin, "/portal/subscriptions");
-  const standard = card(page, "Microsoft 365 Business Standard");
+  const standard = await card(page, "Microsoft 365 Business Standard");
   await expect(page.getByText(/^Actualizado hace /)).toBeVisible();
   const subs = (await (await request.get(`${org}/subscriptions`, { headers })).json()) as
     { id: string; quantityChange: { orderId: string; state: string } | null }[];

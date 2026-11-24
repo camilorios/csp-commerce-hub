@@ -139,3 +139,35 @@ export function recommendations(subs: Subscription[], catalog: CatalogItem[], ma
   }
   return result;
 }
+
+/** CSPHUB-UI-12: one row of «Para revisar» on the customer home. */
+export type ReviewItem =
+  | { kind: "renewal"; key: string; date: string | null; renewal: Renewal }
+  | { kind: "approval"; key: string; date: string | null; order: Order }
+  | { kind: "failed"; key: string; date: string | null; order: Order }
+  | { kind: "statement"; key: string; date: string | null; statement: Statement };
+
+/** Licenses on active subscriptions (seats the customer pays for today). */
+export function activeLicenses(subs: Subscription[]): number {
+  return subs.filter(isActive).reduce((sum, s) => sum + s.quantity, 0);
+}
+
+/**
+ * CSPHUB-UI-12: what waits on the customer, most urgent first: failed provisioning, orders awaiting my approval,
+ * renewals in the next 30 days and a statement issued in the last `newDays` days.
+ */
+export function reviewItems({ orders, renewals, statements, me, now, newDays = 30 }: {
+  orders: Order[] | null; renewals: Renewal[] | null; statements: Statement[] | null; me: Me; now: Date; newDays?: number;
+}): ReviewItem[] {
+  const items: ReviewItem[] = [];
+  for (const o of orders ?? []) {
+    if (o.status === "ProvisioningFailed") items.push({ kind: "failed", key: `failed-${o.id}`, date: o.submittedAt ?? o.createdAt, order: o });
+  }
+  for (const o of orders ? awaitingMyApproval(orders, me) : []) items.push({ kind: "approval", key: `approval-${o.id}`, date: o.submittedAt ?? o.createdAt, order: o });
+  for (const r of renewals ?? []) items.push({ kind: "renewal", key: `renewal-${r.subscription.id}`, date: r.subscription.commitmentEndDate ?? null, renewal: r });
+  const latest = statements ? latestStatement(statements) : null;
+  if (latest?.issuedAt && now.getTime() - new Date(latest.issuedAt).getTime() <= newDays * DAY_MS) {
+    items.push({ kind: "statement", key: `statement-${latest.id}`, date: latest.issuedAt, statement: latest });
+  }
+  return items;
+}

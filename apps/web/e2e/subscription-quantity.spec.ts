@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, signInAs, users } from "./fixtures";
+import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, openSubscription, signInAs, users } from "./fixtures";
 
 /**
  * SUBS-QTY-01 against the real API and PostgreSQL (Partner Center disabled: nothing reaches Microsoft). The customer
@@ -9,14 +9,14 @@ import { apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible,
 test.describe.configure({ mode: "serial" });
 
 const orders = `${apiUrl}/api/v1/organizations/${DEMO_ORG}/orders`;
-const card = (page: import("@playwright/test").Page, name: string) =>
-  page.locator("article.sub-card").filter({ has: page.getByRole("heading", { name, exact: true }) });
+// CSPHUB-UI-08: the subscription's detail opens in a side panel from its row.
+const card = openSubscription;
 
 let increaseOrder = "";
 
 test("aumentar licencias: confirmación con cantidad actual → nueva, cobro, prorrateo y condiciones de compra", async ({ page }) => {
   await signInAs(page, users.customerAdmin, "/portal/subscriptions");
-  const premium = card(page, "Microsoft 365 Business Premium");
+  const premium = await card(page, "Microsoft 365 Business Premium");
   await expect(premium.locator(".sub-qty .big")).toHaveText("5");
 
   await premium.getByRole("button", { name: "Más" }).click();
@@ -49,7 +49,7 @@ test("aumentar licencias: confirmación con cantidad actual → nueva, cobro, pr
 
 test("reducir dentro de los 6 días: aviso del plazo, sin condiciones de compra", async ({ page }) => {
   await signInAs(page, users.customerAdmin, "/portal/subscriptions");
-  const basic = card(page, "Microsoft 365 Business Basic");
+  const basic = await card(page, "Microsoft 365 Business Basic");
   await basic.getByRole("textbox", { name: "Nueva cantidad" }).fill("9");
   await basic.getByRole("button", { name: "Bajar a 9" }).click();
 
@@ -91,6 +91,6 @@ test("la API aplica las mismas reglas: plazo, mínimo 1, cambio pendiente y apro
   expect(approved.ok()).toBeTruthy();
 
   await signInAs(page, users.customerAdmin, "/portal/subscriptions");
-  await expect(card(page, "Microsoft 365 Business Premium").getByRole("status")).toContainText("Aplicando cambio a 7 licencias en Microsoft");
+  await expect((await card(page, "Microsoft 365 Business Premium")).getByRole("status")).toContainText("Aplicando cambio a 7 licencias en Microsoft");
   await expectAccessible(page, "suscripciones con cambios de licencias");
 });

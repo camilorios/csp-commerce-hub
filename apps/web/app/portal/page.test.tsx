@@ -60,22 +60,24 @@ describe("customer home (UX-10)", () => {
 
     expect(screen.getByRole("link", { name: "¿Qué licencia necesito?" })).toHaveAttribute("href", "/portal/catalog");
     expect(screen.getByRole("link", { name: "Comprar" })).toHaveAttribute("href", "/portal/catalog");
-    await screen.findByRole("region", { name: "Esperan tu aprobación" });
+    await screen.findByRole("region", { name: "Para revisar" });
   });
 
   it("shows the monthly estimate, renewals, my approvals, recent orders and a recommendation", async () => {
     render(<CustomerHome />);
 
     const summary = screen.getByRole("region", { name: "Resumen" });
-    expect(within(summary).getByText("Estimado mensual").parentElement).toHaveTextContent("432");
+    expect(within(summary).getByText("Licencias activas").parentElement).toHaveTextContent("12");
+    expect(within(summary).getByText("Licencias activas").parentElement).toHaveTextContent(/estimado .*432\.00\/mes/);
     expect(within(summary).getByText("Renovaciones en 30 días").parentElement).toHaveTextContent("1");
+    expect(await within(summary).findByText("Casos abiertos")).toBeInTheDocument();
 
-    const approvals = await screen.findByRole("region", { name: "Esperan tu aprobación" });
-    expect(within(approvals).getByRole("link", { name: "Revisar y aprobar el pedido ORD-1" })).toHaveAttribute("href", "/portal/orders/o1");
-
-    const renewals = screen.getByRole("region", { name: "Próximas renovaciones · 30 días" });
-    expect(within(renewals).getByText("Microsoft 365 E3")).toBeInTheDocument();
-    expect(within(renewals).getByText(/En 1[01] días/)).toBeInTheDocument();
+    // CSPHUB-UI-12: «Para revisar» joins my approvals and the renewals, each with its state in words.
+    const review = await screen.findByRole("region", { name: "Para revisar" });
+    expect(within(review).getByRole("link", { name: "Revisar y aprobar el pedido ORD-1" })).toHaveAttribute("href", "/portal/orders/o1");
+    expect(within(review).getByText("Espera tu aprobación")).toBeInTheDocument();
+    expect(within(review).getByText("Microsoft 365 E3")).toBeInTheDocument();
+    expect(within(review).getByText(/En 1[01] días/)).toBeInTheDocument();
 
     const recent = screen.getByRole("region", { name: "Pedidos recientes" });
     expect(within(recent).getAllByRole("listitem")).toHaveLength(2);
@@ -97,8 +99,7 @@ describe("customer home (UX-10)", () => {
     api.orders.mockResolvedValue([]);
     render(<CustomerHome />);
     expect(await screen.findByRole("heading", { name: "Aún no hay pedidos" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Nada pendiente" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Sin renovaciones próximas" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nada por revisar" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Recomendado para ti" })).not.toBeInTheDocument();
   });
 
@@ -106,7 +107,15 @@ describe("customer home (UX-10)", () => {
     session.me = customerUser;
     render(<CustomerHome />);
     expect(await screen.findByRole("region", { name: "Pedidos recientes" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Esperan tu aprobación" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Espera tu aprobación")).not.toBeInTheDocument();
+  });
+
+  it("CSPHUB-UI-12: a failed provisioning leads to the retry on the order page (PROV-RETRY-01)", async () => {
+    api.orders.mockResolvedValue([order({ id: "o9", number: "ORD-9", status: "ProvisioningFailed", submittedAt: "2026-11-04T12:00:00Z" })]);
+    render(<CustomerHome />);
+    const review = await screen.findByRole("region", { name: "Para revisar" });
+    expect(await within(review).findByText("Aprovisionamiento fallido")).toBeInTheDocument();
+    expect(within(review).getByRole("link", { name: "Reintentar el aprovisionamiento del pedido ORD-9" })).toHaveAttribute("href", "/portal/orders/o9#provisioning");
   });
 
   it("ACCESS-AUTO-01: explains the denial to a customer user who is not a Global Administrator (no request form)", () => {
@@ -131,7 +140,7 @@ describe("customer home (UX-10)", () => {
 
   it("ACCESS-AUTO-02: keeps a customer Global Administrator in the portal", async () => {
     render(<CustomerHome />);
-    await screen.findByRole("region", { name: "Esperan tu aprobación" });
+    await screen.findByRole("region", { name: "Para revisar" });
     expect(replace).not.toHaveBeenCalled();
   });
 

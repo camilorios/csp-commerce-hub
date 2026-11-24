@@ -5,8 +5,18 @@ import { useEffect, useState } from "react";
 import { useErrorMessage, useFormat } from "../../../../lib/i18n";
 import { isFinance } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
-import type { BillingImportRun, PartnerInvoice, Statement } from "../../../../lib/types";
-import { useLoader } from "../../../../lib/useLoader";
+import type { BillingImportRun, PartnerInvoice, ProfitabilityRow, ReconciliationSummary, Statement } from "../../../../lib/types";
+import { useLoader, type Loaded } from "../../../../lib/useLoader";
+import { Callout } from "../../../../components/ui/Callout";
+import { DataTable, type Column } from "../../../../components/ui/DataTable";
+import { FilterChips } from "../../../../components/ui/FilterChips";
+import { KpiCard, KpiGrid } from "../../../../components/ui/KpiCard";
+import { PageHeader } from "../../../../components/ui/PageHeader";
+import { Badge, StatusBadge, type ReconciliationState } from "../../../../components/ui/StatusBadge";
+import { Stepper } from "../../../../components/ui/Stepper";
+import { CYCLE, cycleStates, reconciliationKpis, reconciliationRows, type ReconciliationRow } from "../../../../lib/reconciliation";
+import { useTableError } from "../../../../lib/tableErrors";
+import styles from "./billing.module.css";
 
 type Message = { ok: boolean; text: string } | null;
 
@@ -23,10 +33,15 @@ export default function BillingPage() {
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const t = useTranslations("billing");
+  const c = useTranslations("billing.cycle");
   const format = useFormat();
   const errorMessage = useErrorMessage();
+  const tableError = useTableError();
   const running = invoices.data?.some((i) => i.ingestStatus === "Ingesting") ?? false;
   const { reload } = invoices;
+  // CSPHUB-UI-09: the selected invoice's reconciliation and profitability feed the cycle stepper, the KPIs and the table.
+  const summary = useLoader(selected ? () => api.reconciliation(selected.id) : null, [api, selected?.id]);
+  const rows = useLoader(selected ? () => api.profitability(selected.id) : null, [api, selected?.id]);
 
   // While an ingestion runs the table follows it by itself (stage, lines, final error) instead of asking for a refresh.
   useEffect(() => {
@@ -48,89 +63,101 @@ export default function BillingPage() {
     }
   }
 
+  const states = cycleStates(selected, summary.data, rows.data);
+  const invoiceColumns: Column<PartnerInvoice>[] = [
+    {
+      key: "invoice", header: t("colInvoice"), sortValue: (i) => i.invoiceNumber,
+      cell: (i) => (
+        <>
+          <strong>{i.invoiceNumber}</strong>
+          <div className="muted small">{i.source === "Upload" ? t("source.Upload", { file: i.sourceFileName ?? "" }) : t("source.Graph")}</div>
+          {i.error && <div className="alert">{i.error}</div>}
+        </>
+      ),
+    },
+    {
+      key: "status", header: t("colStatus"), sortValue: (i) => i.ingestStatus,
+      cell: (i) => (
+        <>
+          <Badge tone={i.ingestStatus === "Ingested" ? "ok" : i.ingestStatus === "Failed" ? "err" : i.ingestStatus === "Ingesting" ? "info" : "neutral"}>{t(`ingest.${i.ingestStatus}`)}</Badge>
+          {i.ingestStatus === "Ingesting" && i.ingestStage && (
+            <div className="muted small" role="status">{t(`stage.${i.ingestStage}`, { n: i.ingestProcessedLines ?? 0 })}</div>
+          )}
+        </>
+      ),
+    },
+    { key: "lines", header: t("colLines"), numeric: true, cell: (i) => i.lineCount, sortValue: (i) => i.lineCount },
+    { key: "total", header: t("colTotal"), numeric: true, cell: (i) => format.usd(i.totalCharges), sortValue: (i) => i.totalCharges },
+    { key: "ingested", header: t("colIngested"), cell: (i) => format.date(i.ingestedAt), sortValue: (i) => i.ingestedAt ?? "" },
+    {
+      key: "actions", header: t("colActions"), hideHeader: true,
+      cell: (i) => (
+        <div className="actions">
+          <button disabled={i.ingestStatus === "Ingesting"} onClick={() => act(() => api.ingestInvoice(i.id), t("ingestStarted"))}>{i.ingestStatus === "Failed" ? t("ingest.retry") : t("ingest.action")}</button>
+          <button disabled={i.ingestStatus !== "Ingested"} aria-pressed={selected?.id === i.id} onClick={() => setSelected(i)}>{t("open")}</button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <>
-      <h1>{t("title")}</h1>
-      <p className="muted">{t.rich("lead", { strong: (c) => <strong>{c}</strong> })}</p>
-      <section className="card" aria-labelledby="upload-title">
-        <h2 id="upload-title" className="mt-0">{t("upload.title")}</h2>
-        <ol className="muted small">
-          <li>{t.rich("upload.step1", { strong: (c) => <strong>{c}</strong> })}</li>
-          <li>{t("upload.step2")}</li>
-        </ol>
-        <form
-          className="actions"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!file) return;
-            setUploading(true);
-            void act(() => api.uploadReconciliation(file, fileInvoice), t("upload.started")).finally(() => {
-              setUploading(false);
-              setFile(null);
-              setFileInvoice("");
-              (e.target as HTMLFormElement).reset();
-            });
-          }}
-        >
+      <PageHeader title={t("title")} context={<p>{t.rich("lead", { strong: (chunks) => <strong>{chunks}</strong> })}</p>} />
+      <Stepper label={c("label")} steps={CYCLE.map((key) => ({ key, label: c(`step.${key}`), state: states[key] }))} />
+      <section aria-labelledby="step-import-title" className={styles.step}>
+        <h2 id="step-import-title" className={styles.stepTitle}>{c("importTitle")}</h2>
+        <section className="card" aria-labelledby="upload-title">
+          <h3 id="upload-title" className="mt-0">{t("upload.title")}</h3>
+          <ol className="muted small">
+            <li>{t.rich("upload.step1", { strong: (chunks) => <strong>{chunks}</strong> })}</li>
+            <li>{t("upload.step2")}</li>
+          </ol>
+          <form
+            className="actions"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!file) return;
+              setUploading(true);
+              void act(() => api.uploadReconciliation(file, fileInvoice), t("upload.started")).finally(() => {
+                setUploading(false);
+                setFile(null);
+                setFileInvoice("");
+                (e.target as HTMLFormElement).reset();
+              });
+            }}
+          >
+            <label>
+              {t("upload.file")}
+              <input type="file" name="file" accept=".csv,.zip,.gz,.json,.jsonl" disabled={uploading} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            </label>
+            <label>
+              {t("upload.invoiceOptional")}
+              <input value={fileInvoice} onChange={(e) => setFileInvoice(e.target.value)} placeholder="G016907411" disabled={uploading} />
+            </label>
+            <button type="submit" className="primary" disabled={!file || uploading}>{uploading ? t("upload.uploading") : t("upload.action")}</button>
+          </form>
+          {!file && !uploading && <p className="muted small">{c("uploadDisabledReason")}</p>}
+          <p className="muted small">{t("upload.hint")}</p>
+        </section>
+        <AutoImportPanel onImported={invoices.reload} />
+        <h3 className="mt-6">{t("graph.title")}</h3>
+        <p className="muted small">{t("graph.lead")}</p>
+        <form className="actions" onSubmit={(e) => { e.preventDefault(); void act(() => api.registerInvoice(number), t("registered")); setNumber(""); }}>
           <label>
-            {t("upload.file")}
-            <input type="file" name="file" accept=".csv,.zip,.gz,.json,.jsonl" disabled={uploading} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            {t("invoiceNumber")}
+            <input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="G016907411" />
           </label>
-          <label>
-            {t("upload.invoiceOptional")}
-            <input value={fileInvoice} onChange={(e) => setFileInvoice(e.target.value)} placeholder="G016907411" disabled={uploading} />
-          </label>
-          <button type="submit" className="primary" disabled={!file || uploading}>{uploading ? t("upload.uploading") : t("upload.action")}</button>
+          <button type="submit" disabled={number.trim().length < 4}>{t("register")}</button>
+          <button type="button" onClick={invoices.reload}>{t("refresh")}</button>
         </form>
-        <p className="muted small">{t("upload.hint")}</p>
-      </section>
-      <AutoImportPanel onImported={invoices.reload} />
-      <h2 className="mt-6">{t("graph.title")}</h2>
-      <p className="muted small">{t("graph.lead")}</p>
-      <form className="actions" onSubmit={(e) => { e.preventDefault(); void act(() => api.registerInvoice(number), t("registered")); setNumber(""); }}>
-        <label>
-          {t("invoiceNumber")}
-          <input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="G016907411" />
-        </label>
-        <button type="submit" disabled={number.trim().length < 4}>{t("register")}</button>
-        <button type="button" onClick={invoices.reload}>{t("refresh")}</button>
-      </form>
-      <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
-      {invoices.error && <p className="alert" role="alert">{invoices.error}</p>}
-      {invoices.data && invoices.data.length > 0 && (
-        <div className="table-wrap mt-4">
-          <table>
-            <thead>
-              <tr><th scope="col">{t("colInvoice")}</th><th scope="col">{t("colStatus")}</th><th scope="col" className="num">{t("colLines")}</th><th scope="col" className="num">{t("colTotal")}</th><th scope="col">{t("colIngested")}</th><th scope="col"><span className="sr-only">{t("colActions")}</span></th></tr>
-            </thead>
-            <tbody>
-              {invoices.data.map((i) => (
-                <tr key={i.id}>
-                  <td>
-                    <strong>{i.invoiceNumber}</strong>
-                    <div className="muted small">{i.source === "Upload" ? t("source.Upload", { file: i.sourceFileName ?? "" }) : t("source.Graph")}</div>
-                    {i.error && <div className="alert">{i.error}</div>}
-                  </td>
-                  <td>
-                    <span className={`badge ${i.ingestStatus === "Ingested" ? "ok" : i.ingestStatus === "Failed" ? "bad" : "warn"}`}>{t(`ingest.${i.ingestStatus}`)}</span>
-                    {i.ingestStatus === "Ingesting" && i.ingestStage && (
-                      <div className="muted small" role="status">{t(`stage.${i.ingestStage}`, { n: i.ingestProcessedLines ?? 0 })}</div>
-                    )}
-                  </td>
-                  <td className="num">{i.lineCount}</td>
-                  <td className="num">{format.usd(i.totalCharges)}</td>
-                  <td>{format.date(i.ingestedAt)}</td>
-                  <td className="actions">
-                    <button disabled={i.ingestStatus === "Ingesting"} onClick={() => act(() => api.ingestInvoice(i.id), t("ingestStarted"))}>{i.ingestStatus === "Failed" ? t("ingest.retry") : t("ingest.action")}</button>
-                    <button disabled={i.ingestStatus !== "Ingested"} onClick={() => setSelected(i)}>{t("open")}</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {number.trim().length < 4 && <p className="muted small">{c("registerDisabledReason")}</p>}
+        <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
+        <div className="mt-4">
+          <DataTable caption={c("invoicesCaption")} columns={invoiceColumns} rows={invoices.data} rowKey={(i) => i.id} loading={invoices.loading}
+            error={tableError(invoices.error, invoices.reload)} empty={{ title: c("invoicesEmpty"), text: c("invoicesEmptyText") }} />
         </div>
-      )}
-      {selected && <InvoicePanel key={selected.id} invoice={selected} />}
+      </section>
+      {selected && <InvoicePanel key={selected.id} invoice={selected} summary={summary} rows={rows} />}
     </>
   );
 }
@@ -171,7 +198,7 @@ function AutoImportPanel({ onImported }: { onImported: () => void }) {
 
   return (
     <section className="card mt-6" aria-labelledby="auto-import-title">
-      <h2 id="auto-import-title" className="mt-0">{t("title")}</h2>
+      <h3 id="auto-import-title" className="mt-0">{t("title")}</h3>
       {status.error && <p className="alert" role="alert">{status.error}</p>}
       {s && (
         <>
@@ -218,15 +245,17 @@ function AutoImportPanel({ onImported }: { onImported: () => void }) {
   );
 }
 
-function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
+function InvoicePanel({ invoice, summary, rows }: { invoice: PartnerInvoice; summary: Loaded<ReconciliationSummary>; rows: Loaded<ProfitabilityRow[]> }) {
   const { api } = useSession();
-  const summary = useLoader(() => api.reconciliation(invoice.id), [api, invoice.id]);
-  const rows = useLoader(() => api.profitability(invoice.id), [api, invoice.id]);
   const [statementId, setStatementId] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
+  const [filter, setFilter] = useState<ReconciliationState | "all">("all");
   const t = useTranslations("billing");
+  const states = useTranslations("ui.status.reconciliation");
+  const c = useTranslations("billing.cycle");
   const format = useFormat();
   const errorMessage = useErrorMessage();
+  const tableError = useTableError();
 
   async function generate() {
     setMessage(null);
@@ -252,19 +281,39 @@ function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
     }
   }
 
-  const totals = rows.data?.reduce((t, r) => ({ cost: t.cost + r.cost, revenue: t.revenue + r.revenue }), { cost: 0, revenue: 0 });
+  const results = summary.data && rows.data ? reconciliationRows(summary.data, rows.data) : null;
+  const kpis = summary.data && rows.data ? reconciliationKpis(summary.data, rows.data) : null;
+  const counts = new Map<ReconciliationState, number>();
+  for (const r of results ?? []) counts.set(r.state, (counts.get(r.state) ?? 0) + 1);
+  const visible = (results ?? []).filter((r) => filter === "all" || r.state === filter);
+  const columns: Column<ReconciliationRow>[] = [
+    { key: "customer", header: t("colCustomer"), cell: (r) => r.customer, sortValue: (r) => r.customer },
+    { key: "result", header: c("colResult"), cell: (r) => <StatusBadge kind="reconciliation" status={r.state} />, sortValue: (r) => r.state },
+    { key: "cost", header: c("colMicrosoftCost"), numeric: true, cell: (r) => format.usd(r.cost), sortValue: (r) => r.cost },
+    { key: "billed", header: c("colBilled"), numeric: true, cell: (r) => format.usd(r.billed), sortValue: (r) => r.billed },
+    { key: "difference", header: c("colDifference"), numeric: true, cell: (r) => signedUsd(r.difference, format.usd), sortValue: (r) => r.difference, csv: (r) => r.difference.toFixed(2) },
+    { key: "margin", header: c("colMarginPercent"), numeric: true, cell: (r) => (r.marginPercent == null ? "—" : `${r.marginPercent}%`), sortValue: (r) => r.marginPercent },
+    { key: "unmapped", header: t("colUnmapped"), numeric: true, cell: (r) => r.unmappedLines, sortValue: (r) => r.unmappedLines },
+    { key: "statement", header: c("colStatement"), cell: (r) => (r.statementStatus ? <Badge tone={r.statementStatus === "Draft" ? "warn" : r.statementStatus === "Issued" ? "ok" : "info"}>{t(`statementStatus.${r.statementStatus}`)}</Badge> : "—") },
+    { key: "action", header: t("colAction"), hideHeader: true, cell: (r) => (r.statementId ? <button onClick={() => setStatementId(r.statementId)}>{t("view")}</button> : null) },
+  ];
+  const chipKeys: ReconciliationState[] = ["match", "quantityDiff", "noSubscription", "noPrice", "adjustment"];
 
   return (
     <section aria-labelledby="invoice-title" className="mt-6">
       <h2 id="invoice-title">{t("invoiceTitle", { number: invoice.invoiceNumber })}</h2>
-      {summary.data && (
-        <div className="grid">
-          <div className="card kpi">{t.rich("kpiTotal", { amount: format.usd(summary.data.total), lines: summary.data.lines, strong: (c) => <strong>{c}</strong> })}</div>
-          <div className="card kpi">{t.rich("kpiStatementsCost", { amount: format.usd(summary.data.statementsCost), strong: (c) => <strong>{c}</strong> })}</div>
-          <div className="card kpi">{t.rich("kpiVariance", { amount: format.usd(summary.data.variance), strong: (c) => <strong>{c}</strong> })}</div>
-          <div className="card kpi">{t.rich("kpiUnassigned", { n: summary.data.unassignedCustomers.length, strong: (c) => <strong>{c}</strong> })}</div>
-        </div>
+      {kpis && (
+        <KpiGrid label={c("kpisLabel")}>
+          <KpiCard label={c("kpiCost")} period={invoicePeriod(invoice, format)} value={format.usd(kpis.cost)} definition={c("kpiCostDefinition")} />
+          <KpiCard label={c("kpiBilled")} period={invoicePeriod(invoice, format)} value={format.usd(kpis.billed)} definition={c("kpiBilledDefinition")} />
+          <KpiCard label={c("kpiMargin")} period={invoicePeriod(invoice, format)} value={format.usd(kpis.margin)} tone={kpis.margin < 0 ? "err" : "default"}
+            delta={kpis.marginPercent == null ? undefined : c("marginPercent", { percent: kpis.marginPercent })} definition={c("kpiMarginDefinition")} />
+          <KpiCard label={c("kpiLines")} period={invoicePeriod(invoice, format)} value={c("linesValue", { matched: kpis.matchedLines, total: kpis.totalLines })} definition={c("kpiLinesDefinition")} />
+          <KpiCard label={c("kpiDifference")} period={invoicePeriod(invoice, format)} value={format.usd(kpis.unresolved)} tone={kpis.unresolved === 0 ? "ok" : "err"}
+            delta={kpis.unresolved === 0 ? c("differenceNone") : c("differenceBlocks")} definition={c("kpiDifferenceDefinition")} />
+        </KpiGrid>
       )}
+      {kpis && kpis.unresolved !== 0 && <Callout tone="warn" title={c("blockedTitle")}>{c("blockedText", { amount: format.usd(kpis.unresolved) })}</Callout>}
       {summary.data && summary.data.unassignedCustomers.length > 0 && (
         <details className="mt-3">
           <summary>{t("unassignedSummary")}</summary>
@@ -276,36 +325,28 @@ function InvoicePanel({ invoice }: { invoice: PartnerInvoice }) {
         <button onClick={downloadErp}>{t("exportErp")}</button>
       </div>
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
-      {rows.data && rows.data.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <caption className="muted cell-button">
-              {t("profitability", { cost: format.usd(totals!.cost), revenue: format.usd(totals!.revenue), margin: format.usd(totals!.revenue - totals!.cost) })}
-            </caption>
-            <thead>
-              <tr><th scope="col">{t("colCustomer")}</th><th scope="col">{t("colStatus")}</th><th scope="col" className="num">{t("colCost")}</th><th scope="col" className="num">{t("colRevenue")}</th><th scope="col" className="num">{t("colMargin")}</th><th scope="col" className="num">%</th><th scope="col" className="num">{t("colUnmapped")}</th><th scope="col"><span className="sr-only">{t("colAction")}</span></th></tr>
-            </thead>
-            <tbody>
-              {rows.data.map((r) => (
-                <tr key={r.organizationId}>
-                  <td>{r.organizationName}</td>
-                  <td>{r.status && <span className={`badge ${r.status === "Draft" ? "warn" : "ok"}`}>{t(`statementStatus.${r.status}`)}</span>}</td>
-                  <td className="num">{format.usd(r.cost)}</td>
-                  <td className="num">{format.usd(r.revenue)}</td>
-                  <td className="num">{format.usd(r.margin)}</td>
-                  <td className="num">{r.marginPercent ?? "—"}</td>
-                  <td className="num">{r.unmappedLines > 0 ? <span className="badge warn">{r.unmappedLines}</span> : 0}</td>
-                  <td>{r.statementId && <button onClick={() => setStatementId(r.statementId)}>{t("view")}</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <h3>{c("resultsTitle")}</h3>
+      <DataTable caption={c("resultsTitle")} columns={columns} rows={results ? visible : null} rowKey={(r) => r.key}
+        loading={summary.loading || rows.loading} error={tableError(summary.error ?? rows.error, () => { summary.reload(); rows.reload(); })}
+        exportName={c("exportFile", { number: invoice.invoiceNumber })} empty={{ title: c("resultsEmpty") }}
+        toolbar={results && (
+          <FilterChips label={c("filterLabel")} value={filter} onChange={setFilter} chips={[
+            { key: "all", label: c("filterAll"), count: results.length },
+            ...chipKeys.filter((k) => counts.get(k)).map((k) => ({ key: k, label: st(k), count: counts.get(k) })),
+          ]} />
+        )} />
+      <p className="muted small">{c("differenceLegend")}</p>
       {statementId && <StatementPanel key={statementId} statementId={statementId} onChanged={rows.reload} />}
     </section>
   );
+
+  function st(k: ReconciliationState) {
+    return states(k);
+  }
 }
+
+const signedUsd = (n: number, usd: (v: number) => string) => (n > 0 ? `+${usd(n)}` : n < 0 ? `−${usd(-n)}` : usd(0));
+const invoicePeriod = (i: PartnerInvoice, format: ReturnType<typeof useFormat>) => (i.billingPeriodStart ? format.month(i.billingPeriodStart) : i.invoiceNumber);
 
 function StatementPanel({ statementId, onChanged }: { statementId: string; onChanged: () => void }) {
   const { api } = useSession();

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  addFromCatalog, apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, signInAs, submitCart, users,
+  addFromCatalog, apiUrl, asUser, CLOSED_WINDOW_SUBSCRIPTION, DEMO_ORG, expectAccessible, openSubscription, signInAs, submitCart, users,
 } from "./fixtures";
 
 // The flows hand orders to one another (submitted → approved by the customer → approved by the partner).
@@ -36,7 +36,7 @@ test("reducción fuera de la ventana de cancelación bloqueada", async ({ page, 
   await signInAs(page, users.customerAdmin, "/portal/subscriptions");
   await expect(page.getByRole("heading", { name: "Mis suscripciones" })).toBeVisible();
 
-  const closed = page.locator("article.sub-card").filter({ has: page.getByRole("heading", { name: "Microsoft 365 Business Standard" }) });
+  const closed = await openSubscription(page, "Microsoft 365 Business Standard");
   await expect(closed.getByText("Ventana de reducción cerrada: solo puedes subir licencias.")).toBeVisible();
   await closed.getByRole("textbox", { name: "Nueva cantidad" }).fill("20");
   await expect(closed.getByText(/Pasados los 6 días solo puedes subir licencias/)).toBeVisible();
@@ -45,7 +45,7 @@ test("reducción fuera de la ventana de cancelación bloqueada", async ({ page, 
   await closed.getByRole("textbox", { name: "Nueva cantidad" }).fill("30");
   await expect(closed.getByRole("button", { name: "Subir a 30" })).toBeEnabled();
 
-  const open = page.locator("article.sub-card").filter({ has: page.getByRole("heading", { name: "Microsoft 365 Business Basic" }) });
+  const open = await openSubscription(page, "Microsoft 365 Business Basic");
   await expect(open.getByText(/Puedes reducir o cancelar hasta el/)).toBeVisible();
   await open.getByRole("textbox", { name: "Nueva cantidad" }).fill("8");
   await expect(open.getByRole("button", { name: "Bajar a 8" })).toBeEnabled();

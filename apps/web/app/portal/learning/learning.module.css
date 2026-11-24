@@ -1,0 +1,6 @@
+/* CSPHUB-UI-14: Microsoft Learn results as an ordered list of compact rows. Tokens only. */
+.list { margin: 0; padding: 0 0 0 var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.list > li::marker { color: var(--muted); font-size: var(--cfs-13); }
+.row { padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.row h3 { margin: 0 0 var(--sp-1); font-size: var(--cfs-16); }
+.row p { margin: 0 0 var(--sp-1); font-size: var(--cfs-13); }

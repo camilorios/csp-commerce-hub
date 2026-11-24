@@ -52,3 +52,40 @@ describe("billing ingestion status (BILL-01)", () => {
     expect(ingestInvoice).toHaveBeenCalledWith("inv-1");
   });
 });
+
+describe("billing cycle and reconciliation results (CSPHUB-UI-09)", () => {
+  it("shows the stepper, the KPIs with the blocking difference and the results with their legend", async () => {
+    invoices = [invoice({ ingestStatus: "Ingested", lineCount: 128, totalCharges: 15420.55 })];
+    Object.assign(session.api, {
+      reconciliation: vi.fn(async () => ({ lines: 128, subtotal: 0, tax: 0, total: 15420.55, statementsCost: 0, variance: 312, byChargeType: [],
+        unassignedCustomers: [{ customerTenantId: "t-1", customerName: "Tailspin Toys", lines: 3, subtotal: 312 }] })),
+      profitability: vi.fn(async () => [
+        { organizationId: "o1", organizationName: "Contoso Demo", statementId: "s1", status: "Draft", cost: 1610.2, revenue: 1842.4, margin: 232.2, marginPercent: 12.6, unmappedLines: 0 },
+        { organizationId: "o2", organizationName: "Fabrikam", statementId: "s2", status: "Draft", cost: 4210, revenue: 4630, margin: 420, marginPercent: 9.1, unmappedLines: 2 },
+      ]),
+    });
+    render(<BillingPage />);
+    const steps = screen.getByRole("list", { name: "Ciclo de facturación de la factura seleccionada" });
+    expect(within(steps).getAllByRole("listitem").find((li) => li.getAttribute("aria-current") === "step")).toHaveTextContent("Importar");
+    // The upload guide lives inside the Importar step.
+    expect(within(screen.getByRole("region", { name: /Paso 1 · Importar/ })).getByRole("heading", { name: "Cargar la conciliación de Partner Center" })).toBeInTheDocument();
+
+    const row = (await screen.findByText("G188699687")).closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Abrir" }));
+    const kpis = await screen.findByRole("region", { name: "Indicadores de la conciliación" });
+    expect(within(kpis).getByText(/15,420\.55/)).toBeInTheDocument();
+    expect(within(kpis).getByText("123 / 128")).toBeInTheDocument();
+    expect(within(kpis).getByText("Bloquea el siguiente paso: Aprobar estados")).toBeInTheDocument();
+    expect(within(steps).getAllByRole("listitem").find((li) => li.getAttribute("aria-current") === "step")).toHaveTextContent("Revisar márgenes");
+
+    const table = screen.getByRole("table", { name: "Resultados de la conciliación" });
+    expect(within(table).getByRole("row", { name: /Fabrikam/ })).toHaveTextContent("Sin suscripción en portal");
+    expect(within(table).getByRole("row", { name: /Contoso Demo/ })).toHaveTextContent(/−\s?US?D?\$?\s?232\.20/);
+    expect(within(table).getByRole("row", { name: /Tailspin Toys/ })).toHaveTextContent(/\+\s?US?D?\$?\s?312\.00/);
+    const chips = screen.getByRole("group", { name: "Filtrar resultados" });
+    expect(within(chips).getByRole("button", { name: "Todas 3" })).toBeInTheDocument();
+    expect(within(chips).getByRole("button", { name: "Coincide 1" })).toBeInTheDocument();
+    expect(within(chips).getByRole("button", { name: "Sin suscripción en portal 2" })).toBeInTheDocument();
+    expect(screen.getByText(/positivo = el partner pierde margen/)).toBeInTheDocument();
+  });
+});

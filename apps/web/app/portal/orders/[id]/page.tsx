@@ -7,7 +7,8 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { OrderActions } from "../../../../components/OrderActions";
 import { ProvisioningPanel } from "../../../../components/ProvisioningPanel";
-import { StatusBadge } from "../../../../components/StatusBadge";
+import { StatusBadge } from "../../../../components/ui/StatusBadge";
+import { PageHeader } from "../../../../components/ui/PageHeader";
 import { useErrorMessage, useFormat, useLabels } from "../../../../lib/i18n";
 import { availableActions, canRetryProvisioning } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
@@ -51,8 +52,8 @@ export default function OrderDetailPage() {
 
   return (
     <>
-      <p><Link href="/portal/orders">{t("back")}</Link></p>
-      <h1>{t("orderNumber", { number: order.number })} <StatusBadge status={order.status} /></h1>
+      <PageHeader crumbs={[{ label: t("title"), href: "/portal/orders" }, { label: order.number }]} title={t("orderNumber", { number: order.number })}
+        context={<p><StatusBadge status={order.status} /> · {t("lines")}: {order.lines.length} · {format.usd(order.totalUsd)}</p>} />
       <OrderTimeline order={order} readiness={readiness.data} partner={partner} canRetry={canRetryProvisioning(order, me)} />
       <dl className="grid">
         <div className="card"><dt className="muted">{t("created")}</dt><dd>{format.date(order.createdAt)}</dd></div>

@@ -1,0 +1,10 @@
+.stepper { display: flex; flex-wrap: wrap; gap: var(--sp-2); list-style: none; margin: 0 0 var(--sp-6); padding: 0; counter-reset: step; }
+.step { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 9rem; min-width: 0; padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.marker { display: grid; place-items: center; flex: none; width: 1.6rem; height: 1.6rem; border-radius: var(--r-pill); border: 2px solid var(--border-strong); font-size: var(--cfs-13); font-weight: var(--fw-bold); color: var(--muted); font-variant-numeric: tabular-nums; }
+.text { display: flex; flex-direction: column; min-width: 0; }
+.label { font-size: var(--cfs-14); font-weight: var(--fw-semibold); color: var(--text); }
+.state { font-size: var(--cfs-12); color: var(--muted); }
+.done .marker { background: var(--success-bg); border-color: var(--success); color: var(--success); }
+.current { border-color: var(--primary); box-shadow: inset 0 -3px 0 var(--accent); }
+.current .marker { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.current .label { color: var(--primary-text); }

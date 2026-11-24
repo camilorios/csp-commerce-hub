@@ -1,0 +1,12 @@
+/* The global .badge::before dot is replaced by an explicit dot whose shape changes with the tone. */
+.badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.1rem 0.55rem; border: 1px solid transparent; border-radius: var(--r-pill); font-size: var(--cfs-13); font-weight: var(--fw-semibold); line-height: 1.5; white-space: nowrap; }
+.badge::before { content: none; display: none; }
+.dot { width: 0.5rem; height: 0.5rem; flex: none; background: currentColor; border-radius: var(--r-pill); }
+.ok { color: var(--success); background: var(--success-bg); border-color: color-mix(in srgb, var(--success) 25%, transparent); }
+.warn { color: var(--warning); background: var(--warning-bg); border-color: color-mix(in srgb, var(--warning) 25%, transparent); }
+.warn .dot { border-radius: 1px; transform: rotate(45deg); width: 0.45rem; height: 0.45rem; }
+.err { color: var(--danger); background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
+.err .dot { border-radius: 1px; }
+.info { color: var(--info); background: var(--info-bg); border-color: color-mix(in srgb, var(--info) 25%, transparent); }
+.neutral { color: var(--muted); background: var(--surface-sunken); border-color: var(--border); }
+.neutral .dot { background: transparent; border: 2px solid currentColor; }

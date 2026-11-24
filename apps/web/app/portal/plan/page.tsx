@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { PlanTierCards } from "../../../components/plan/PlanTierCards";
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { PageHeader } from "../../../components/ui/PageHeader";
 import { serviceLines, type ServiceLine } from "../../../lib/managedServices";
 import { MARKETPLACE_PATH } from "../../../lib/navigation";
 import { adminCenters, groupByArea, includedCount, levelKey, levelOf, planTiers, tierOf } from "../../../lib/planActivities";
@@ -57,12 +58,8 @@ export default function PlanPage() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>{t("title")}</h1>
-          <p className="muted">{t("lead")}</p>
-        </div>
-      </div>
+      {/* CSPHUB-UI-14: same header as the rest of the portal; the cards and the 103-activity matrix of #124 stay as they are. */}
+      <PageHeader title={t("title")} context={<p>{t("lead")}</p>} />
 
       <div className="plan-lines" role="group" aria-label={t("serviceLine")}>
         {serviceLines.map((l) => (

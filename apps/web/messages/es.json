@@ -16,7 +16,8 @@
     "more": "Más",
     "dash": "—",
     "selectOrganization": "Selecciona una organización.",
-    "partnerOnly": "Esta sección es solo para operadores del partner."
+    "partnerOnly": "Esta sección es solo para operadores del partner.",
+    "acknowledgeToContinue": "Marca la casilla de confirmación para habilitar el botón."
   },
   "meta": {
     "description": "Portal de autoservicio CSP Direct Bill"
@@ -296,7 +297,7 @@
     "lines": "{count, plural, one {# línea} other {# líneas}}",
     "viewOrder": "Ver →",
     "viewOrderLabel": "Ver el pedido {number}",
-    "reviewOrder": "Revisar y aprobar →",
+    "reviewOrder": "Revisar y aprobar",
     "reviewOrderLabel": "Revisar y aprobar el pedido {number}",
     "reason": {
       "copilot": "Tienes {n, plural, one {# licencia} other {# licencias}} de {plan}: Copilot añade IA en Word, Excel, Outlook y Teams.",
@@ -304,7 +305,42 @@
       "e5-security": "Protege a tus {n, plural, one {# usuario} other {# usuarios}} de E3 con la seguridad de E5, sin cambiar de plan.",
       "teams": "Tu plan {plan} no incluye Teams: agrégalo para tus {n, plural, one {# usuario} other {# usuarios}}."
     },
-    "helloName": "Hola, {name}"
+    "helloName": "Hola, {name}",
+    "context": "<strong>{org}</strong> · {period}",
+    "today": "hoy",
+    "next30": "próximos 30 días",
+    "licensesKpi": "Licencias activas",
+    "licensesDefinition": "Suma de licencias de las suscripciones activas sincronizadas con Microsoft.",
+    "licensesDelta": "{count, plural, one {# suscripción} other {# suscripciones}} · estimado {estimate}/mes",
+    "unpricedShort": "{count, plural, one {# sin precio en el catálogo} other {# sin precio en el catálogo}}",
+    "renewalsDefinition": "Suscripciones activas cuyo compromiso termina en los próximos 30 días.",
+    "lastInvoiceDefinition": "Total del último estado de cuenta aprobado o emitido. El portal no registra pagos, así que no muestra saldo pendiente.",
+    "statementStatus": {
+      "Draft": "Borrador",
+      "Approved": "Aprobado",
+      "Issued": "Emitido",
+      "Voided": "Anulado"
+    },
+    "casesKpi": "Casos abiertos",
+    "casesDefinition": "Casos de soporte de tu empresa que aún no están cerrados.",
+    "noOpenCases": "Sin casos abiertos",
+    "openCasesDelta": "Ver mis casos",
+    "reviewTitle": "Para revisar",
+    "nothingToReviewTitle": "Nada por revisar",
+    "nothingToReviewText": "No hay renovaciones en 30 días, pedidos por aprobar, aprovisionamientos fallidos ni estados de cuenta nuevos.",
+    "reviewKind": {
+      "failed": "Aprovisionamiento fallido",
+      "approval": "Espera tu aprobación",
+      "statement": "Estado de cuenta nuevo"
+    },
+    "failedMeta": "{lines, plural, one {# línea} other {# líneas}} · {total} · Microsoft no completó la compra",
+    "retry": "Reintentar",
+    "retryLabel": "Reintentar el aprovisionamiento del pedido {number}",
+    "retryPartner": "Lo revisa tu partner",
+    "approvalMeta": "{lines, plural, one {# línea} other {# líneas}} · {total} · enviado {date}",
+    "adjust": "Ajustar",
+    "statementMeta": "{total} · emitido {date}",
+    "viewStatement": "Ver estado de cuenta"
   },
   "statements": {
     "title": "Estados de cuenta",
@@ -352,7 +388,19 @@
     "notFiscal": "Este estado de cuenta no es una factura fiscal.",
     "generatingPdf": "Generando PDF…",
     "downloadPdf": "Descargar PDF",
-    "pdfFailed": "No se pudo descargar el PDF: {error}"
+    "pdfFailed": "No se pudo descargar el PDF: {error}",
+    "exportFile": "estados-de-cuenta",
+    "totalUsd": "Total",
+    "status": "Estado",
+    "actionsColumn": "Acciones",
+    "statusLabel": {
+      "Draft": "Borrador",
+      "Approved": "Aprobado",
+      "Issued": "Emitido",
+      "Voided": "Anulado"
+    },
+    "viewLabel": "Ver el estado de cuenta de {month}",
+    "downloadLabel": "Descargar el PDF de {month}"
   },
   "subscriptions": {
     "title": "Mis suscripciones",
@@ -410,7 +458,7 @@
     "qtyCaption": "Cambio de licencias",
     "qtyCurrentToNew": "{from} → {to}",
     "qtyProrated": "El cargo o crédito es prorrateado: solo se cobra (o reembolsa) la parte que queda del periodo actual.",
-    "qtyIncreaseCommitment": "Las licencias que agregas te comprometen hasta el fin del término actual ({date}). Puedes reducirlas solo dentro de los 6 días siguientes a agregarlas.",
+    "qtyIncreaseCommitment": "Las licencias que agregas te comprometen hasta el fin del término actual ({date}). Puedes reducirlas solo dentro de los 6 días siguientes a que se apliquen en Microsoft.",
     "qtyReduceTitle": "Reducción solo dentro del plazo de 6 días",
     "qtyReduceText": "Las reducciones solo se permiten dentro de los 6 días (144 horas) siguientes a la compra o renovación. Tu proveedor debe aprobar esta antes del {date}; si se aprueba después, se rechaza y la cantidad no cambia.",
     "qtyReduceTextRecent": "Pasados los 6 días solo se pueden quitar licencias agregadas recientemente, cada una dentro de sus propios 6 días. Si el plazo vence antes de la aprobación, el cambio se rechaza.",
@@ -490,6 +538,41 @@
       "Detected": "Cambio hecho en Microsoft",
       "Pending": "Pendiente",
       "Succeeded": "Aplicado"
+    },
+    "colProduct": "Producto",
+    "colQuantity": "Cantidad",
+    "colRenews": "Renueva",
+    "colStatus": "Estado",
+    "colCharge": "Cargo USD",
+    "colActions": "Acciones",
+    "chargeSuffix": "{cycle, select, annual {/año} triennial {/3 años} other {/mes}}",
+    "changeTo": "Cambio a {to} en curso",
+    "actionsFor": "Acciones de {name}",
+    "openDetail": "Ver detalle y cambiar licencias",
+    "viewOrder": "Ver pedido {number}",
+    "tableCaption": "Suscripciones de tu empresa",
+    "exportFile": "suscripciones",
+    "filterLabel": "Filtrar suscripciones",
+    "filter": {
+      "all": "Todas",
+      "active": "Activas",
+      "renewing": "Por renovar",
+      "suspended": "Suspendidas",
+      "other": "Otras"
+    },
+    "filterEmpty": "Ninguna suscripción en este filtro",
+    "inactiveDetail": "Estado en Microsoft: {status}. No admite cambios desde el portal.",
+    "recentTitle": "Historial reciente",
+    "recentFailed": "No se pudo leer el historial de esta suscripción.",
+    "whatHappens": {
+      "title": "Qué pasará",
+      "unitPrice": "Precio unitario: {price} por licencia {cycle}.",
+      "chargeNone": "Sin cargo nuevo mientras no cambies la cantidad.",
+      "charge": "Cargo estimado: {sign}{amount} {cycle}, prorrateado en el periodo actual.",
+      "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft; el portal acepta la reducción hasta el {date} ({zone}).",
+      "existingLicenses": "Las licencias que ya tienes solo se pueden reducir en la renovación ({date}).",
+      "approval": "Requiere la aprobación de tu proveedor antes de aplicarse en Microsoft.",
+      "direct": "Se aplica en Microsoft en cuanto confirmes, sin aprobación adicional."
     }
   },
   "orders": {
@@ -520,7 +603,26 @@
     "remove": "Quitar",
     "actions": "Acciones",
     "termsAccepted": "Condiciones de compra aceptadas el {date}.",
-    "managedAmount": "{percent}% del estado de cuenta mensual de {line}"
+    "managedAmount": "{percent}% del estado de cuenta mensual de {line}",
+    "lead": "Lo que tu empresa pidió y en qué estado está cada pedido.",
+    "buyMore": "Comprar",
+    "exportFile": "pedidos",
+    "searchLabel": "Buscar por número o producto",
+    "stageFilter": "Etapa",
+    "stage": {
+      "all": "Todos",
+      "draft": "Carrito",
+      "inReview": "En revisión",
+      "inProgress": "Aprobados y en curso",
+      "done": "Completados",
+      "closed": "Rechazados o cancelados"
+    },
+    "emptyTitle": "Aún no tienes pedidos",
+    "emptyText": "Cuando envíes un carrito, el pedido aparecerá aquí con su estado.",
+    "emptyAction": "Ir al catálogo",
+    "noMatchTitle": "Ningún pedido coincide",
+    "noMatchText": "Cambia la etapa o la búsqueda.",
+    "timelineTitle": "Estado del pedido"
   },
   "orderActions": {
     "label": "Acciones del pedido",
@@ -605,7 +707,10 @@
     "technicalDetail": "Detalle técnico",
     "pcCode": "Código de Partner Center",
     "pcRequest": "Solicitud",
-    "lineErrors": "Errores de línea del carrito"
+    "lineErrors": "Errores de línea del carrito",
+    "typeToEnable": "Escribe exactamente {number} para habilitar la compra en Microsoft.",
+    "dryRunOnlyApproved": "La simulación solo está disponible con el pedido aprobado y sin aprovisionar.",
+    "windowStartsHere": "El plazo para reducir o cancelar empieza cuando Microsoft registra la compra, al aprovisionar este pedido."
   },
   "cartSummary": {
     "noCharges": "Sin cargos todavía.",
@@ -641,7 +746,7 @@
     "removed": "Producto quitado.",
     "remove": "Quitar",
     "summary": "Resumen",
-    "pricesNote": "Los precios se confirman al enviar. Las reducciones y cancelaciones solo se aceptan dentro de los 6 días siguientes a la compra o renovación.",
+    "pricesNote": "Los precios se confirman al enviar. Las reducciones y cancelaciones solo se aceptan dentro de los 6 días siguientes a la compra en Microsoft (al aprovisionar) o a la renovación, no desde el envío.",
     "reviewAndSubmit": "Revisar y enviar",
     "orderNumber": "Pedido {number}",
     "reviewTitle": "¿Estás seguro de tu compra?",
@@ -649,12 +754,12 @@
     "acceptTerms": "Acepto los términos de Microsoft (NCE) y las condiciones de compra de mi proveedor",
     "sentToProvider": "Pedido enviado a tu proveedor.",
     "sentForApproval": "Pedido enviado. Un administrador de tu empresa debe aprobarlo.",
-    "commitmentNote": "Las licencias anuales y trienales te comprometen por todo el plazo; solo puedes reducirlas durante 6 días después de comprarlas o renovarlas.",
+    "commitmentNote": "Las licencias anuales y trienales te comprometen por todo el plazo; solo puedes reducirlas durante 6 días después de que Microsoft registra la compra (al aprovisionar) o la renovación.",
     "submittedTitle": "Pedido {number} enviado",
     "followStatus": "Puedes seguir su estado en <link>Pedidos</link>.",
     "quantity": "Cantidad",
     "save": "Guardar",
-    "termsLead": "Revisa las condiciones de cobro de cada línea antes de enviar el pedido.",
+    "termsLead": "Revisa las condiciones de cobro de cada línea. Para enviar a aprobación basta aceptar los términos; la compra en Microsoft ocurre después, al aprovisionar.",
     "termsCaption": "Condiciones de cobro por línea",
     "colProduct": "Producto",
     "colLicenses": "Licencias",
@@ -665,7 +770,7 @@
     "termLength": "{term, select, P1M {1 mes} P1Y {1 año} P3Y {3 años} other {Sin término}}",
     "licensesChange": "{from} → {to}",
     "graceTitle": "Período de gracia de 6 días para cancelar",
-    "graceText": "Puedes cancelar o reducir dentro de los 6 días (144 horas) siguientes a la compra; el reembolso es prorrateado y solo se cobra el tiempo ya usado. Pasado ese plazo, la compra no se puede cancelar, eliminar ni reducir, y quedas comprometido por todo el término.",
+    "graceText": "Puedes cancelar o reducir dentro de los 6 días (144 horas) siguientes a la compra en Microsoft, que ocurre al aprovisionar el pedido, no al enviarlo; el reembolso es prorrateado y solo se cobra el tiempo ya usado. Pasado ese plazo, la compra no se puede cancelar, eliminar ni reducir, y quedas comprometido por todo el término.",
     "acceptPurchaseTerms": "Confirmo la compra y acepto las condiciones de cobro y el plazo de cancelación de 6 días",
     "otherLines": "Las demás líneas (cancelaciones, reducciones o consumo de Azure) no tienen término nuevo.",
     "directTitle": "¿Aplicar este pedido en Microsoft?",
@@ -676,7 +781,17 @@
     "directHeld": "Tu pedido se envió a tu proveedor para revisión: por ahora no se puede aplicar automáticamente en Microsoft para tu organización.",
     "managedName": "Servicios administrados {line} · {name}",
     "managedDetail": "{percent}% de tu estado de cuenta mensual de {line} · Frecuencia de cobro: mensual",
-    "managedAmount": "{percent}%"
+    "managedAmount": "{percent}%",
+    "submitDisabledEmpty": "Agrega al menos un producto para enviar el pedido.",
+    "whatHappens": {
+      "title": "Qué pasará",
+      "charge": "Cargo: el total del resumen, según la frecuencia de cada línea; Microsoft empieza a cobrar desde la compra, que ocurre al aprovisionar el pedido.",
+      "managed": "Los planes de servicios gestionados se calculan como porcentaje en tu estado de cuenta mensual.",
+      "approval": "Requiere la aprobación de tu proveedor antes de aplicarse en Microsoft.",
+      "approvalPartner": "Tu proveedor lo revisa y aprueba antes de aplicarlo en Microsoft.",
+      "direct": "Se aplica en Microsoft en cuanto confirmes, sin aprobación adicional."
+    },
+    "lead": "Revisa las líneas, el cargo y las condiciones antes de enviar."
   },
   "catalog": {
     "selectOrganization": "Selecciona una organización para ver el marketplace.",
@@ -710,7 +825,20 @@
     "managedLine": {
       "Microsoft365": "Administración de tu tenant de licenciamiento. El porcentaje se aplica a lo facturado de Microsoft 365 y licencias (no Azure).",
       "Azure": "Administración de tus servicios de nube de Azure. El porcentaje se aplica a lo facturado de Azure."
-    }
+    },
+    "termFilter": "Plazo NCE",
+    "billingFilter": "Facturación",
+    "allBilling": "Toda facturación",
+    "termChip": {
+      "P1M": "Mensual (sin compromiso)",
+      "P1Y": "Anual",
+      "P3Y": "Trienal"
+    },
+    "billingChip": {
+      "monthly": "Pago mensual",
+      "annual": "Pago anual"
+    },
+    "noOptionResults": "Ningún producto tiene ese plazo con esa facturación. Quita uno de los filtros."
   },
   "productCard": {
     "added": "Agregaste {quantity} × {name} ({variant}) al carrito.",
@@ -768,7 +896,7 @@
     "nce": {
       "monthly": "<strong>Mensual</strong>: sin compromiso largo; se renueva cada mes y cuesta más por licencia.",
       "longTerm": "<strong>Anual o trienal</strong>: precio menor a cambio de mantener las licencias durante el plazo. Puedes pagar mes a mes o por adelantado.",
-      "window": "<strong>Ventana de 6 días</strong>: tras comprar o renovar puedes reducir o cancelar con reembolso prorrateado durante 6 días (Microsoft permite 7; el portal cierra un día antes como margen). Después solo puedes aumentar licencias hasta el fin del plazo.",
+      "window": "<strong>Ventana de 6 días</strong>: el plazo cuenta desde la compra en Microsoft (al aprovisionar el pedido) o la renovación, no desde el envío; durante 6 días (144 horas) puedes reducir o cancelar con reembolso prorrateado. Después solo puedes aumentar licencias hasta el fin del término.",
       "increases": "<strong>Aumentos</strong>: las licencias que agregues a mitad del plazo se cobran prorrateadas y vencen con la suscripción."
     },
     "compatibleAddOns": "Complementos compatibles",
@@ -790,7 +918,13 @@
     },
     "quantity": "Cantidad",
     "total": "Total: {amount} {period}",
-    "addToCart": "Agregar al carrito"
+    "addToCart": "Agregar al carrito",
+    "summaryTitle": "Resumen de la compra",
+    "summaryPrice": "Precio",
+    "summaryTerm": "Plazo",
+    "summaryBilling": "Facturación",
+    "summaryTotal": "Total",
+    "summaryQuote": "A cotizar"
   },
   "compare": {
     "marketplace": "Marketplace",
@@ -909,7 +1043,15 @@
     "linesLabel": "Líneas del pedido {number}",
     "quantityDetail": "de {from} a {to} licencias",
     "newDetail": "{quantity} licencias",
-    "cancellationWarning": "Este pedido incluye una cancelación ({items}): aprobarlo elimina esa suscripción en Microsoft. Rechazarlo no cambia ninguna suscripción."
+    "cancellationWarning": "Este pedido incluye una cancelación ({items}): aprobarlo elimina esa suscripción en Microsoft. Rechazarlo no cambia ninguna suscripción.",
+    "failedTitle": "Aprovisionamientos fallidos",
+    "failedLead": "Pedidos aprobados cuyo aprovisionamiento en Microsoft falló. El administrador del cliente puede reintentarlo desde su pedido (mismo carrito, sin doble compra).",
+    "failedEmpty": "No hay aprovisionamientos fallidos.",
+    "colOrder": "Pedido",
+    "colLines": "Productos",
+    "colSubmitted": "Enviado",
+    "colTotal": "Total USD",
+    "colStatus": "Estado"
   },
   "quotes": {
     "title": "Cotizaciones",
@@ -1454,6 +1596,51 @@
         "CompletedWithErrors": "Con errores",
         "Failed": "Error"
       }
+    },
+    "cycle": {
+      "label": "Ciclo de facturación de la factura seleccionada",
+      "step": {
+        "import": "Importar",
+        "reconcile": "Conciliar",
+        "review": "Revisar márgenes",
+        "approve": "Aprobar estados",
+        "issue": "Emitir FEL"
+      },
+      "importTitle": "Paso 1 · Importar la conciliación de Microsoft",
+      "uploadDisabledReason": "Elige el archivo de conciliación para habilitar «Cargar archivo».",
+      "registerDisabledReason": "Escribe el número de factura (al menos 4 caracteres) para habilitar «Registrar factura».",
+      "invoicesCaption": "Facturas de Microsoft",
+      "invoicesEmpty": "Aún no hay facturas",
+      "invoicesEmptyText": "Carga el archivo de conciliación o registra el número de factura.",
+      "kpisLabel": "Indicadores de la conciliación",
+      "kpiCost": "Costo Microsoft",
+      "kpiCostDefinition": "Total de la factura de Microsoft (con impuestos), según la conciliación ingerida.",
+      "kpiBilled": "A facturar",
+      "kpiBilledDefinition": "Suma de los estados de cuenta de los clientes de esta factura.",
+      "kpiMargin": "Margen",
+      "kpiMarginDefinition": "A facturar − costo en estados de cuenta, y su porcentaje sobre lo facturado.",
+      "marginPercent": "{percent}% sobre lo facturado",
+      "kpiLines": "Líneas conciliadas",
+      "kpiLinesDefinition": "Líneas de la factura asignadas a una suscripción del portal sobre el total de líneas.",
+      "linesValue": "{matched} / {total}",
+      "kpiDifference": "Diferencia sin resolver",
+      "kpiDifferenceDefinition": "Costo de Microsoft que aún no está en ningún estado de cuenta.",
+      "differenceBlocks": "Bloquea el siguiente paso: Aprobar estados",
+      "differenceNone": "Sin diferencias: puedes aprobar los estados",
+      "blockedTitle": "Hay una diferencia sin resolver",
+      "blockedText": "{amount} del costo de Microsoft no está en ningún estado de cuenta. Resuélvela (asigna los clientes o recalcula los borradores) antes de aprobar los estados.",
+      "resultsTitle": "Resultados de la conciliación",
+      "resultsEmpty": "Sin resultados para esta factura",
+      "exportFile": "conciliacion-{number}",
+      "colResult": "Resultado",
+      "colMicrosoftCost": "Costo Microsoft",
+      "colBilled": "Facturado",
+      "colDifference": "Diferencia ±",
+      "colMarginPercent": "Margen %",
+      "colStatement": "Estado de cuenta",
+      "filterLabel": "Filtrar resultados",
+      "filterAll": "Todas",
+      "differenceLegend": "Diferencia ± = costo Microsoft − facturado al cliente; positivo = el partner pierde margen."
     }
   },
   "accessDenied": {
@@ -2045,7 +2232,8 @@
       "L1": "L1 · Primera línea",
       "L2": "L2 · Especialistas",
       "L3": "L3 · Especialistas avanzados"
-    }
+    },
+    "emptyAction": "Abrir caso"
   },
   "plan": {
     "title": "Qué incluye mi plan",
@@ -2104,5 +2292,155 @@
     "filterOption": "Lo que incluye {plan}",
     "filtered": "Mostrando {count, plural, one {# actividad incluida} other {# actividades incluidas}} en {plan}.",
     "adminCenter": "Centro de administración: {center}"
+  },
+  "ui": {
+    "breadcrumbs": "Ruta de navegación",
+    "stepper": {
+      "done": "Completado",
+      "current": "Paso actual",
+      "pending": "Pendiente"
+    },
+    "status": {
+      "subscription": {
+        "active": "Activa",
+        "renewing": "Por renovar",
+        "suspended": "Suspendida",
+        "inactive": "Inactiva",
+        "missing": "No encontrada en Microsoft",
+        "syncing": "Sincronizando"
+      },
+      "provisioning": {
+        "Pending": "Pendiente",
+        "InProgress": "En curso",
+        "Succeeded": "Completado",
+        "Accepted": "Aceptado por Microsoft",
+        "DryRunCompleted": "Simulación",
+        "Failed": "Fallido",
+        "NeedsReconciliation": "Requiere conciliación"
+      },
+      "reconciliation": {
+        "match": "Coincide",
+        "quantityDiff": "Diferencia de cantidad",
+        "noSubscription": "Sin suscripción en portal",
+        "noPrice": "Sin precio",
+        "adjustment": "Ajuste"
+      }
+    },
+    "table": {
+      "exportCsv": "Exportar CSV",
+      "errorTitle": "No se pudo cargar la tabla",
+      "loading": "Cargando datos…",
+      "noMatches": "Ninguna fila coincide con la búsqueda",
+      "emptyTitle": "Aún no hay datos",
+      "clearSearch": "Limpiar búsqueda",
+      "pagination": "Paginación",
+      "range": "{from}–{to} de {total}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "page": "Página {page} de {pages}",
+      "retry": "Reintentar",
+      "requestAccess": "Solicitar acceso",
+      "errors": {
+        "forbidden": "Sin permiso: tu cuenta no tiene el rol o la relación GDAP que esta vista necesita.",
+        "notFound": "El dato que pedía esta tabla ya no existe o cambió (por ejemplo, otra organización seleccionada).",
+        "sessionExpired": "Tu sesión expiró. Vuelve a iniciar sesión para cargar los datos.",
+        "network": "No hubo respuesta del servidor. Revisa tu conexión y vuelve a intentarlo."
+      }
+    }
+  },
+  "navGroups": {
+    "operation": "Operación",
+    "commercial": "Comercial",
+    "finance": "Finanzas",
+    "platform": "Plataforma",
+    "home": "Inicio",
+    "buy": "Comprar",
+    "subscriptions": "Suscripciones",
+    "statements": "Facturas",
+    "help": "Ayuda",
+    "more": "Más"
+  },
+  "consoleShell": {
+    "menu": "Menú de la consola",
+    "searchLabel": "Buscar clientes por nombre",
+    "searchPlaceholder": "Buscar clientes…",
+    "searchResults": "Clientes encontrados",
+    "envDev": "DEV",
+    "envDevTitle": "Entorno de desarrollo con inicio de sesión simulado",
+    "roles": "Rol: {roles}",
+    "role": {
+      "PlatformAdmin": "Administrador de plataforma",
+      "PartnerOperator": "Operador",
+      "FinanceAnalyst": "Finanzas"
+    },
+    "toCustomerPortal": "Ir al portal del cliente",
+    "pending": "pendientes",
+    "lastSync": "Última sincronización",
+    "lastSyncLoading": "Consultando…",
+    "lastSyncNever": "Sin sincronizaciones registradas",
+    "lastSyncValue": "{date} · {status}",
+    "syncStatus": {
+      "Running": "En curso",
+      "Succeeded": "Completada",
+      "CompletedWithErrors": "Con errores",
+      "Failed": "Fallida",
+      "Pending": "Pendiente"
+    }
+  },
+  "consoleHome": {
+    "kpis": "Indicadores de la consola",
+    "now": "ahora",
+    "noInvoice": "sin facturas",
+    "noInvoiceHint": "Carga la conciliación de Microsoft en Facturación",
+    "kpiApprovals": "Pedidos por aprobar",
+    "kpiApprovalsDefinition": "Pedidos de clientes enviados que esperan la revisión del partner (todas las organizaciones).",
+    "kpiFailed": "Aprovisionamientos fallidos",
+    "kpiFailedDefinition": "Pedidos aprobados cuyo aprovisionamiento en Microsoft terminó con error.",
+    "kpiReconciliation": "Última conciliación",
+    "kpiReconciliationDefinition": "Factura de Microsoft más reciente ya ingerida y su estado.",
+    "kpiDifference": "Diferencia sin resolver",
+    "kpiDifferenceDefinition": "Costo de Microsoft de la última factura que aún no está en ningún estado de cuenta.",
+    "differenceBlocks": "Bloquea la aprobación de estados",
+    "differenceNone": "Todo el costo está en estados de cuenta",
+    "ingest": {
+      "NotIngested": "Sin ingerir",
+      "Ingesting": "Ingiriendo",
+      "Ingested": "Ingerida",
+      "Failed": "Falló la ingesta"
+    },
+    "actionsTitle": "Requiere tu acción",
+    "colType": "Tipo",
+    "colSubject": "Pedido o cliente",
+    "colDetail": "Detalle",
+    "colDate": "Fecha",
+    "colStatus": "Estado",
+    "kind": {
+      "approval": "Aprobación",
+      "provisioningFailed": "Aprovisionamiento fallido",
+      "difference": "Diferencia de conciliación",
+      "toIssue": "Estado por emitir"
+    },
+    "status": {
+      "unresolved": "Sin resolver",
+      "approvedNotIssued": "Aprobado, falta emitir FEL"
+    },
+    "orderDetail": "{lines, plural, one {# línea} other {# líneas}} · {total}",
+    "differenceDetail": "Diferencia {amount}",
+    "toIssueDetail": "Total {amount}",
+    "emptyTitle": "Nada pendiente",
+    "emptyText": "No hay aprobaciones, fallos de aprovisionamiento ni diferencias de conciliación.",
+    "exportFile": "requiere-tu-accion"
+  },
+  "customerShell": {
+    "company": "Empresa",
+    "searchLabel": "Buscar en el marketplace",
+    "searchPlaceholder": "Buscar productos…",
+    "more": "Más",
+    "toConsole": "Ir a la consola del partner",
+    "mainDestinations": "Destinos principales"
+  },
+  "purchaseWindow": {
+    "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft: el portal acepta la reducción hasta el {portal} ({zone}).",
+    "newLicensesIfToday": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft, que ocurre al aprovisionar el pedido, no al enviarlo. Si se comprara hoy, el portal aceptaría la reducción hasta el {portal} ({zone})."
   }
 }

@@ -2,9 +2,17 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { isPartnerManager } from "../../../lib/permissions";
+import { DataTable, type Column } from "../../../components/ui/DataTable";
+import { KpiCard, KpiGrid } from "../../../components/ui/KpiCard";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { Badge, StatusBadge, type Tone } from "../../../components/ui/StatusBadge";
+import { useFormat } from "../../../lib/i18n";
+import { isFinance, isPartnerManager } from "../../../lib/permissions";
 import { useSession } from "../../../lib/session";
+import { useTableError } from "../../../lib/tableErrors";
+import type { PartnerInvoice, ProfitabilityRow, ReconciliationSummary } from "../../../lib/types";
 import { useLoader } from "../../../lib/useLoader";
+import { consoleActions, latestIngested, unresolvedDifference, type ActionRow } from "../../../lib/consoleHome";
 
 // Title and text of each step are messages `console.steps.<key>`.
 const steps = [
@@ -16,29 +24,85 @@ const steps = [
   { href: "/portal/admin/billing", key: "bill" },
 ] as const;
 
+const kindTone: Record<ActionRow["kind"], Tone> = { approval: "warn", provisioningFailed: "err", difference: "err", toIssue: "info" };
+
+/**
+ * CSPHUB-UI-07: console home. KPIs only from data the API already returns (review queue, failed provisioning, the
+ * latest billing reconciliation) and the «Requiere tu acción» table; each row leads to its screen. Renewals in 30 days
+ * are left out: there is no cross-customer subscriptions endpoint.
+ */
 export default function ConsoleHome() {
   const { api, me } = useSession();
-  const queue = useLoader(isPartnerManager(me) ? () => api.partnerQueue() : null, [api]);
+  const manager = isPartnerManager(me);
+  const finance = isFinance(me);
+  const queue = useLoader(manager ? () => api.partnerQueue() : null, [api]);
+  const failed = useLoader(manager ? () => api.ordersInStatus("ProvisioningFailed").then((p) => p.items) : null, [api]);
+  const invoices = useLoader(finance ? () => api.billingInvoices() : null, [api]);
+  const latest = latestIngested(invoices.data ?? []);
+  const billing = useLoader(latest ? () => Promise.all([api.reconciliation(latest.id), api.profitability(latest.id)]) : null, [api, latest?.id]);
   const t = useTranslations("console");
+  const h = useTranslations("consoleHome");
+  const format = useFormat();
+  const tableError = useTableError();
 
   if (!me.isPartnerStaff) return <p className="alert" role="alert">{t("partnerOnly")}</p>;
 
+  const [summary, rows]: [ReconciliationSummary | null, ProfitabilityRow[] | null] = billing.data ? billing.data : [null, null];
+  const difference = summary ? unresolvedDifference(summary) : null;
+  const actions = consoleActions({ queue: queue.data, failed: failed.data, invoice: latest, summary, rows });
+  const loading = (manager && (queue.loading || failed.loading)) || (finance && (invoices.loading || (!!latest && billing.loading)));
+  const error = queue.error ?? failed.error ?? invoices.error ?? billing.error;
+  const period = (i: PartnerInvoice) => (i.billingPeriodStart ? format.month(i.billingPeriodStart) : i.invoiceNumber);
+
+  const columns: Column<ActionRow>[] = [
+    { key: "kind", header: h("colType"), cell: (r) => <Badge tone={kindTone[r.kind]}>{h(`kind.${r.kind}`)}</Badge>, sortValue: (r) => h(`kind.${r.kind}`) },
+    { key: "subject", header: h("colSubject"), cell: (r) => <Link href={r.href}>{r.subject}</Link>, sortValue: (r) => r.subject },
+    { key: "detail", header: h("colDetail"), cell: (r) => detail(r) },
+    { key: "date", header: h("colDate"), cell: (r) => format.date(r.date), sortValue: (r) => r.date ?? "" },
+    { key: "status", header: h("colStatus"), cell: (r) => r.order ? <StatusBadge status={r.order.status} /> : r.statusText ? h(`status.${r.statusText}`) : "—" },
+  ];
+
+  function detail(r: ActionRow) {
+    if (r.order) return h("orderDetail", { lines: r.order.lines.length, total: format.usd(r.order.totalUsd) });
+    if (r.kind === "difference" && r.amount != null) return h("differenceDetail", { amount: format.usd(r.amount) });
+    if (r.kind === "toIssue" && r.amount != null) return h("toIssueDetail", { amount: format.usd(r.amount) });
+    return "—";
+  }
+
   return (
     <>
-      <h1>{t("title")}</h1>
-      <p className="muted">{t.rich("lead", { portal: (chunks) => <Link href="/portal">{chunks}</Link> })}</p>
-      {isPartnerManager(me) && (
-        <div className="grid">
-          <Link className="card kpi" href="/portal/admin/approvals"><strong>{queue.data?.length ?? "…"}</strong> {t("awaitingReview")}</Link>
-        </div>
-      )}
-      {queue.error && <p className="alert" role="alert">{queue.error}</p>}
-      <h2>{t("guide")}</h2>
-      <ol className="steps">
-        {steps.map((s) => (
-          <li key={s.href}><Link href={s.href}><strong>{t(`steps.${s.key}.title`)}</strong></Link><span className="muted">{t(`steps.${s.key}.text`)}</span></li>
-        ))}
-      </ol>
+      <PageHeader title={t("title")} context={<p>{t.rich("lead", { portal: (chunks) => <Link href="/portal">{chunks}</Link> })}</p>} />
+      <KpiGrid label={h("kpis")}>
+        {manager && (
+          <KpiCard label={h("kpiApprovals")} period={h("now")} value={queue.data ? queue.data.length : "…"} href="/portal/admin/approvals"
+            definition={h("kpiApprovalsDefinition")} tone={queue.data?.length ? "warn" : "default"} delta={queue.data ? t("awaitingReview") : undefined} />
+        )}
+        {manager && (
+          <KpiCard label={h("kpiFailed")} period={h("now")} value={failed.data ? failed.data.length : "…"} href="/portal/admin/approvals#failed"
+            definition={h("kpiFailedDefinition")} tone={failed.data?.length ? "err" : "default"} />
+        )}
+        {finance && (
+          <KpiCard label={h("kpiReconciliation")} period={latest ? period(latest) : h("noInvoice")} href="/portal/admin/billing" definition={h("kpiReconciliationDefinition")}
+            value={latest ? latest.invoiceNumber : "—"} delta={latest ? h(`ingest.${latest.ingestStatus}`) : h("noInvoiceHint")} />
+        )}
+        {finance && latest && (
+          <KpiCard label={h("kpiDifference")} period={period(latest)} href="/portal/admin/billing" definition={h("kpiDifferenceDefinition")}
+            value={difference == null ? "…" : format.usd(difference)} tone={difference ? "err" : "ok"}
+            delta={difference == null ? undefined : difference ? h("differenceBlocks") : h("differenceNone")} />
+        )}
+      </KpiGrid>
+      <h2>{h("actionsTitle")}</h2>
+      <DataTable caption={h("actionsTitle")} columns={columns} rows={actions} rowKey={(r) => r.key} loading={loading}
+        error={tableError(error, () => { queue.reload(); failed.reload(); invoices.reload(); billing.reload(); })}
+        empty={{ title: h("emptyTitle"), text: h("emptyText") }} exportName={h("exportFile")} />
+      <details className="mt-6">
+        <summary>{t("guide")}</summary>
+        <ol className="steps">
+          {steps.map((s) => (
+            <li key={s.href}><Link href={s.href}><strong>{t(`steps.${s.key}.title`)}</strong></Link><span className="muted">{t(`steps.${s.key}.text`)}</span></li>
+          ))}
+        </ol>
+      </details>
     </>
   );
 }

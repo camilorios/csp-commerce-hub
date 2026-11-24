@@ -1,7 +1,7 @@
 import { translator } from "../test/intl";
 import { describe, expect, it } from "vitest";
 import { ADMIN, customerAdmin, customerUser, order, USER } from "../test/fixtures";
-import { awaitingMyApproval, latestStatement, monthlyEstimate, recentOrders, recommendations, upcomingRenewals } from "./dashboard";
+import { activeLicenses, awaitingMyApproval, latestStatement, reviewItems, monthlyEstimate, recentOrders, recommendations, upcomingRenewals } from "./dashboard";
 import type { CatalogItem, Statement, Subscription } from "./types";
 
 function sub(id: string, name: string, overrides: Partial<Subscription> = {}): Subscription {
@@ -82,5 +82,24 @@ describe("customer home panel (UX-10)", () => {
     expect(recommendations([...e3, sub("b", "Microsoft 365 Copilot")], catalog).map((r) => r.id)).toEqual(["e5-security"]);
     expect(recommendations(e3, [])).toEqual([]);
     expect(recommendations([sub("c", "Microsoft 365 Business Basic", { quantity: 1 })], catalog).map((r) => r.id)).toEqual(["business-premium"]);
+  });
+
+  it("lists what waits on the customer: failed provisioning, my approvals, renewals and a new statement (CSPHUB-UI-12)", () => {
+    const at = new Date("2026-11-20T12:00:00Z");
+    const orders = [
+      order({ id: "f", number: "ORD-F", status: "ProvisioningFailed", submittedAt: "2026-11-18T12:00:00Z" }),
+      order({ id: "a", number: "ORD-A", status: "PendingCustomerApproval", submittedBy: USER, submittedAt: "2026-11-19T12:00:00Z" }),
+      order({ id: "p", number: "ORD-P", status: "Provisioned" }),
+    ];
+    const renewal = { subscription: sub("r", "E3", { commitmentEndDate: "2026-12-01T00:00:00Z" }), daysLeft: 11 };
+    const fresh = [{ id: "st", number: "1", periodStart: "2026-10-01", issuedAt: "2026-11-05T00:00:00Z" }] as Statement[];
+    const items = reviewItems({ orders, renewals: [renewal], statements: fresh, me: customerAdmin, now: at });
+    expect(items.map((i) => i.kind)).toEqual(["failed", "approval", "renewal", "statement"]);
+    const old = [{ id: "st", number: "1", periodStart: "2026-09-01", issuedAt: "2026-09-05T00:00:00Z" }] as Statement[];
+    expect(reviewItems({ orders: null, renewals: null, statements: old, me: customerAdmin, now: at })).toEqual([]);
+  });
+
+  it("counts licenses on active subscriptions only", () => {
+    expect(activeLicenses([sub("a", "E3", { quantity: 12 }), sub("b", "BB", { quantity: 5, status: "suspended" })])).toBe(12);
   });
 });

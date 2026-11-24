@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "./types";
 import { labels } from "../test/intl";
-import { comparisonRows, groupVariants, monthlyEquivalent, savingsPercent, toggleCompare } from "./variants";
+import { comparisonRows, filterGroupsByOption, groupVariants, monthlyEquivalent, savingsPercent, toggleCompare } from "./variants";
 
 const item = (sku: string, key: string, term: string, cycle: string, price: number, highlights: string[] = []): CatalogItem => ({
   id: sku, sku, name: "Microsoft 365 E3", description: null, categoryId: "c", kind: "Microsoft365License", termDuration: term,
@@ -35,5 +35,19 @@ describe("product variants", () => {
     expect(rows).toEqual([{ feature: "Teams", included: [true, true] }, { feature: "Intune", included: [true, false] }]);
     expect(toggleCompare(["a", "b", "c"], "d")).toEqual(["a", "b", "c"]);
     expect(toggleCompare(["a", "b"], "a")).toEqual(["b"]);
+  });
+
+  it("keeps products with a variant of the chosen term and billing, showing that variant (CSPHUB-UI-13)", () => {
+    const groups = groupVariants([
+      item("E3-M", "e3", "P1M", "monthly", 43.2), item("E3-AM", "e3", "P1Y", "monthly", 36), item("E3-AA", "e3", "P1Y", "annual", 432),
+      item("BB-AM", "bb", "P1Y", "monthly", 6),
+    ]);
+    expect(filterGroupsByOption(groups, "", "")).toBe(groups);
+    const monthlyTerm = filterGroupsByOption(groups, "P1M", "");
+    expect(monthlyTerm.map((g) => g.key)).toEqual(["e3"]);
+    expect(monthlyTerm[0].primary.sku).toBe("E3-M");
+    const annualBilling = filterGroupsByOption(groups, "P1Y", "annual");
+    expect(annualBilling.map((g) => [g.key, g.primary.sku])).toEqual([["e3", "E3-AA"]]);
+    expect(filterGroupsByOption(groups, "P3Y", "")).toEqual([]);
   });
 });

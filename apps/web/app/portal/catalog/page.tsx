@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ProductCard } from "../../../components/marketplace/ProductCard";
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { FilterChips } from "../../../components/ui/FilterChips";
 import { groupByServiceLine, isPercentPlan } from "../../../lib/managedServices";
 import { SERVICE_LINE_LOGOS } from "../../../lib/config";
 import { categoriesWithItems, emptyFilters, filterCatalog, type SortKey } from "../../../lib/marketplace";
@@ -13,8 +14,9 @@ import { useCatalog, useCategories } from "../../../lib/queries";
 import { useSession } from "../../../lib/session";
 import type { Category } from "../../../lib/types";
 import { useDebouncedUrlParam, useUrlParam } from "../../../lib/useUrlState";
-import { groupVariants, MAX_COMPARE, toggleCompare, type ProductGroup } from "../../../lib/variants";
+import { BILLING_FILTERS, filterGroupsByOption, groupVariants, MAX_COMPARE, TERM_FILTERS, toggleCompare, type BillingFilter, type ProductGroup, type TermFilter } from "../../../lib/variants";
 import Loading from "../loading";
+import styles from "./catalog.module.css";
 
 
 export default function MarketplacePage() {
@@ -29,6 +31,11 @@ function Marketplace() {
   // Without an explicit choice, a search orders by relevance and browsing by price (UX-09).
   const [sortParam, setSort] = useUrlParam("sort");
   const [compareParam, setCompareParam] = useUrlParam("compare");
+  // CSPHUB-UI-13: NCE term and billing chips, in the URL too (?term=P1Y&billing=monthly).
+  const [termParam, setTerm] = useUrlParam("term");
+  const [billingParam, setBilling] = useUrlParam("billing");
+  const term = (TERM_FILTERS as string[]).includes(termParam) ? termParam as TermFilter : "";
+  const billing = (BILLING_FILTERS as string[]).includes(billingParam) ? billingParam as BillingFilter : "";
   const searching = search.trim() !== "";
   const sort = ((sortParam === "relevance" && !searching) || !sortParam ? (searching ? "relevance" : "price-asc") : sortParam) as SortKey;
   const compare = compareParam ? compareParam.split(",") : [];
@@ -43,8 +50,13 @@ function Marketplace() {
   const groupOf = new Map(cats.map((c) => [c.id, c.group]));
   const all = filterCatalog(items.data ?? [], { ...emptyFilters, search, sort });
   // MANAGED-01: managed-services plans have their own section, grouped by service line, never mixed with licenses.
-  const managed = groupByServiceLine(all);
-  const groups = groupVariants(all.filter((i) => !isPercentPlan(i)));
+  const optionFiltered = term !== "" || billing !== "";
+  // Managed-services plans have no NCE term, so a term or billing filter leaves them out.
+  const managed = optionFiltered ? [] : groupByServiceLine(all);
+  const allGroups = groupVariants(all.filter((i) => !isPercentPlan(i)));
+  const groups = filterGroupsByOption(allGroups, term, billing);
+  const termChips = TERM_FILTERS.map((k) => ({ key: k, label: k ? t(`termChip.${k}`) : t("all"), count: filterGroupsByOption(allGroups, k, billing).length }));
+  const billingChips = BILLING_FILTERS.map((k) => ({ key: k, label: k ? t(`billingChip.${k}`) : t("allBilling"), count: filterGroupsByOption(allGroups, term, k).length }));
   const plans = groups.filter((g) => groupOf.get(g.primary.categoryId) !== "AddOn");
   const addOns = groups.filter((g) => groupOf.get(g.primary.categoryId) === "AddOn");
   // Featured plans appear once: in their own row, not again among the plans (Diagnóstico 5.1-6).
@@ -74,6 +86,12 @@ function Marketplace() {
           </select>
         </div>
       </div>
+      {items.data && items.data.length > 0 && (
+        <div className={styles.filters} data-testid="catalog-option-filters">
+          <FilterChips label={t("termFilter")} chips={termChips} value={term} onChange={(k) => setTerm(k)} />
+          <FilterChips label={t("billingFilter")} chips={billingChips} value={billing} onChange={(k) => setBilling(k)} />
+        </div>
+      )}
       <p className="sr-only" aria-live="polite">{items.data ? t("resultCount", { count: groups.length + managed.reduce((n, g) => n + g.plans.length, 0) }) : ""}</p>
 
       {items.error && <p className="alert" role="alert">{items.error}</p>}
@@ -82,7 +100,7 @@ function Marketplace() {
         <EmptyState icon={PackageSearch} title={t("emptyTitle")}>{t("emptyText")}</EmptyState>
       )}
       {items.data && items.data.length > 0 && groups.length === 0 && managed.length === 0 && (
-        <EmptyState icon={PackageSearch} title={t("noResultsTitle")}>{t("noResultsText", { search: search.trim() })}</EmptyState>
+        <EmptyState icon={PackageSearch} title={t("noResultsTitle")}>{search.trim() ? t("noResultsText", { search: search.trim() }) : t("noOptionResults")}</EmptyState>
       )}
 
       {featured.length > 0 && (

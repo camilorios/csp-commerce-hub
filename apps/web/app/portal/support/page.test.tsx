@@ -45,7 +45,7 @@ describe("«Mis casos» (SUPPORT-04)", () => {
     expect(within(row).getByText("Tú")).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "SUP-261118-AAAAAA" })).toHaveAttribute("href", "/portal/support/k1");
     expect(screen.queryByText("SUP-261117-BBBBBB")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Todos" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Todos/ }));
     expect(screen.getByRole("row", { name: /SUP-261117-BBBBBB/ })).toHaveTextContent("Luis Pérez");
   });
 

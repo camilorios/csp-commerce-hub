@@ -1,0 +1,5 @@
+.chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 2.25rem; padding: 0.25rem 0.75rem; border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font-size: var(--cfs-13); font-weight: var(--fw-semibold); box-shadow: none; }
+.chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.count { min-width: 1.4rem; padding: 0 0.35rem; border-radius: var(--r-pill); background: var(--surface-sunken); color: var(--text); font-variant-numeric: tabular-nums; text-align: center; }
+.chip[aria-pressed="true"] .count { background: var(--surface); color: var(--primary-text); }

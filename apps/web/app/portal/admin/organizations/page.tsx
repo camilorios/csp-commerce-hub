@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ManagedPlansPanel } from "../../../../components/managed/ManagedPlansPanel";
 import { PlanTagTasksPanel } from "../../../../components/managed/PlanTagTasksPanel";
@@ -13,8 +14,10 @@ import { useLoader } from "../../../../lib/useLoader";
 
 export default function OrganizationsAdminPage() {
   const { api, me } = useSession();
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  // CSPHUB-UI-05: the console's header search opens this page with ?q=<name>.
+  const initial = useSearchParams()?.get("q") ?? "";
+  const [search, setSearch] = useState(initial);
+  const [query, setQuery] = useState(initial);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<OrganizationSummary | null>(null);
   const [gdap, setGdap] = useState<GdapState | "">("");

@@ -212,6 +212,8 @@
   --console-bar-line: color-mix(in srgb, #ffffff 18%, transparent);
   --console-bar-hover: color-mix(in srgb, #ffffff 10%, transparent);
   --neutral-bg: #eef2f8;
+  /* Backdrop behind side panels (CSPHUB-UI-04): non-text, dims the page. */
+  --overlay: color-mix(in srgb, var(--tigo-blue-900) 45%, transparent);
   --sidebar-w: 248px;
   --topbar-h: 56px;
   --row-h: 44px;

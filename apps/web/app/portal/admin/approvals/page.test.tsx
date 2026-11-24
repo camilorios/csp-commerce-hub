@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { operator, order } from "../../../../test/fixtures";
 import type { Order } from "../../../../lib/types";
 
-const api = { partnerQueue: vi.fn() };
+const api = { partnerQueue: vi.fn(), ordersInStatus: vi.fn(async () => ({ items: [] as Order[], nextCursor: null })) };
 vi.mock("../../../../lib/session", () => ({ useSession: () => ({ api, me: operator, organizationId: null }) }));
 
 const { default: ApprovalsPage } = await import("./page");
@@ -36,5 +36,17 @@ describe("partner approvals (QTY-GUARD-01)", () => {
     expect(emsLines).toHaveTextContent("Enterprise Mobility + Security E5 · Cambio de cantidad · de 1 a 2 licencias");
     // Only the order with a cancellation carries the warning.
     expect(screen.getAllByRole("note")).toHaveLength(1);
+  });
+});
+
+describe("failed provisioning on the approvals page (CSPHUB-UI-07)", () => {
+  it("lists the orders whose provisioning failed with their status", async () => {
+    api.partnerQueue.mockResolvedValue([]);
+    api.ordersInStatus.mockResolvedValueOnce({ items: [order({ id: "o-f", number: "ORD-20261120-FAILED01", status: "ProvisioningFailed" })], nextCursor: null });
+    render(<ApprovalsPage />);
+    const table = await screen.findByRole("table", { name: "Aprovisionamientos fallidos" });
+    const row = (await within(table).findByText("ORD-20261120-FAILED01")).closest("tr")!;
+    expect(within(row).getByText("Aprovisionamiento con errores")).toBeInTheDocument();
+    expect(api.ordersInStatus).toHaveBeenCalledWith("ProvisioningFailed");
   });
 });

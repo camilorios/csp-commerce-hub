@@ -909,7 +909,15 @@
     "linesLabel": "Líneas del pedido {number}",
     "quantityDetail": "de {from} a {to} licencias",
     "newDetail": "{quantity} licencias",
-    "cancellationWarning": "Este pedido incluye una cancelación ({items}): aprobarlo elimina esa suscripción en Microsoft. Rechazarlo no cambia ninguna suscripción."
+    "cancellationWarning": "Este pedido incluye una cancelación ({items}): aprobarlo elimina esa suscripción en Microsoft. Rechazarlo no cambia ninguna suscripción.",
+    "failedTitle": "Aprovisionamientos fallidos",
+    "failedLead": "Pedidos aprobados cuyo aprovisionamiento en Microsoft falló. El administrador del cliente puede reintentarlo desde su pedido (mismo carrito, sin doble compra).",
+    "failedEmpty": "No hay aprovisionamientos fallidos.",
+    "colOrder": "Pedido",
+    "colLines": "Productos",
+    "colSubmitted": "Enviado",
+    "colTotal": "Total USD",
+    "colStatus": "Estado"
   },
   "quotes": {
     "title": "Cotizaciones",
@@ -2198,5 +2206,49 @@
       "Failed": "Fallida",
       "Pending": "Pendiente"
     }
+  },
+  "consoleHome": {
+    "kpis": "Indicadores de la consola",
+    "now": "ahora",
+    "noInvoice": "sin facturas",
+    "noInvoiceHint": "Carga la conciliación de Microsoft en Facturación",
+    "kpiApprovals": "Pedidos por aprobar",
+    "kpiApprovalsDefinition": "Pedidos de clientes enviados que esperan la revisión del partner (todas las organizaciones).",
+    "kpiFailed": "Aprovisionamientos fallidos",
+    "kpiFailedDefinition": "Pedidos aprobados cuyo aprovisionamiento en Microsoft terminó con error.",
+    "kpiReconciliation": "Última conciliación",
+    "kpiReconciliationDefinition": "Factura de Microsoft más reciente ya ingerida y su estado.",
+    "kpiDifference": "Diferencia sin resolver",
+    "kpiDifferenceDefinition": "Costo de Microsoft de la última factura que aún no está en ningún estado de cuenta.",
+    "differenceBlocks": "Bloquea la aprobación de estados",
+    "differenceNone": "Todo el costo está en estados de cuenta",
+    "ingest": {
+      "NotIngested": "Sin ingerir",
+      "Ingesting": "Ingiriendo",
+      "Ingested": "Ingerida",
+      "Failed": "Falló la ingesta"
+    },
+    "actionsTitle": "Requiere tu acción",
+    "colType": "Tipo",
+    "colSubject": "Pedido o cliente",
+    "colDetail": "Detalle",
+    "colDate": "Fecha",
+    "colStatus": "Estado",
+    "kind": {
+      "approval": "Aprobación",
+      "provisioningFailed": "Aprovisionamiento fallido",
+      "difference": "Diferencia de conciliación",
+      "toIssue": "Estado por emitir"
+    },
+    "status": {
+      "unresolved": "Sin resolver",
+      "approvedNotIssued": "Aprobado, falta emitir FEL"
+    },
+    "orderDetail": "{lines, plural, one {# línea} other {# líneas}} · {total}",
+    "differenceDetail": "Diferencia {amount}",
+    "toIssueDetail": "Total {amount}",
+    "emptyTitle": "Nada pendiente",
+    "emptyText": "No hay aprobaciones, fallos de aprovisionamiento ni diferencias de conciliación.",
+    "exportFile": "requiere-tu-accion"
   }
 }

@@ -909,7 +909,15 @@
     "linesLabel": "Lines of order {number}",
     "quantityDetail": "from {from} to {to} licenses",
     "newDetail": "{quantity} licenses",
-    "cancellationWarning": "This order includes a cancellation ({items}): approving it deletes that subscription in Microsoft. Rejecting it changes no subscription."
+    "cancellationWarning": "This order includes a cancellation ({items}): approving it deletes that subscription in Microsoft. Rejecting it changes no subscription.",
+    "failedTitle": "Failed provisioning",
+    "failedLead": "Approved orders whose provisioning in Microsoft failed. The customer's administrator can retry it from their order (same cart, no double purchase).",
+    "failedEmpty": "No failed provisioning.",
+    "colOrder": "Order",
+    "colLines": "Products",
+    "colSubmitted": "Submitted",
+    "colTotal": "Total USD",
+    "colStatus": "Status"
   },
   "quotes": {
     "title": "Quotes",
@@ -2198,5 +2206,49 @@
       "Failed": "Failed",
       "Pending": "Pending"
     }
+  },
+  "consoleHome": {
+    "kpis": "Console indicators",
+    "now": "now",
+    "noInvoice": "no invoices",
+    "noInvoiceHint": "Upload Microsoft's reconciliation in Billing",
+    "kpiApprovals": "Orders to approve",
+    "kpiApprovalsDefinition": "Submitted customer orders waiting for the partner's review (all organizations).",
+    "kpiFailed": "Failed provisioning",
+    "kpiFailedDefinition": "Approved orders whose provisioning in Microsoft ended with an error.",
+    "kpiReconciliation": "Latest reconciliation",
+    "kpiReconciliationDefinition": "Most recent Microsoft invoice already ingested and its status.",
+    "kpiDifference": "Unresolved difference",
+    "kpiDifferenceDefinition": "Microsoft cost of the latest invoice that is not in any statement yet.",
+    "differenceBlocks": "Blocks approving statements",
+    "differenceNone": "All cost is in statements",
+    "ingest": {
+      "NotIngested": "Not ingested",
+      "Ingesting": "Ingesting",
+      "Ingested": "Ingested",
+      "Failed": "Ingestion failed"
+    },
+    "actionsTitle": "Needs your action",
+    "colType": "Type",
+    "colSubject": "Order or customer",
+    "colDetail": "Detail",
+    "colDate": "Date",
+    "colStatus": "Status",
+    "kind": {
+      "approval": "Approval",
+      "provisioningFailed": "Failed provisioning",
+      "difference": "Reconciliation difference",
+      "toIssue": "Statement to issue"
+    },
+    "status": {
+      "unresolved": "Unresolved",
+      "approvedNotIssued": "Approved, FEL not issued"
+    },
+    "orderDetail": "{lines, plural, one {# line} other {# lines}} · {total}",
+    "differenceDetail": "Difference {amount}",
+    "toIssueDetail": "Total {amount}",
+    "emptyTitle": "Nothing pending",
+    "emptyText": "No approvals, provisioning failures or reconciliation differences.",
+    "exportFile": "needs-your-action"
   }
 }

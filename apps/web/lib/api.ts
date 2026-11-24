@@ -194,6 +194,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       }
       return all;
     },
+    /** CSPHUB-UI-07: orders in one status across organizations (same partner endpoint as the review queue, first page). */
+    ordersInStatus: (status: OrderStatus, pageSize = 100) =>
+      request<{ items: Order[]; nextCursor: string | null }>("GET", `/api/v1/orders?${new URLSearchParams({ status, pageSize: String(pageSize) })}`),
     organizations: (search: string, page = 1, gdap?: GdapState) =>
       request<PagedResult<OrganizationSummary>>("GET", `/api/v1/organizations?${new URLSearchParams({ search, page: String(page), pageSize: "25", ...(gdap ? { gdap } : {}) })}`),
     /** GDAP-01: the organization's GDAP state (members only; `enabled=false` while the read is off). */

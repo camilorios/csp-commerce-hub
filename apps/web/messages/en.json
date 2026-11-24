@@ -2137,6 +2137,27 @@
         "noPrice": "No price",
         "adjustment": "Adjustment"
       }
+    },
+    "table": {
+      "exportCsv": "Export CSV",
+      "errorTitle": "The table could not be loaded",
+      "loading": "Loading data…",
+      "noMatches": "No rows match the search",
+      "emptyTitle": "No data yet",
+      "clearSearch": "Clear search",
+      "pagination": "Pagination",
+      "range": "{from}–{to} of {total}",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {pages}",
+      "retry": "Retry",
+      "requestAccess": "Request access",
+      "errors": {
+        "forbidden": "No permission: your account lacks the role or the GDAP relationship this view needs.",
+        "notFound": "The data this table asked for no longer exists or changed (for example, another organization is selected).",
+        "sessionExpired": "Your session expired. Sign in again to load the data.",
+        "network": "The server did not answer. Check your connection and try again."
+      }
     }
   }
 }

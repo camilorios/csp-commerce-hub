@@ -2137,6 +2137,27 @@
         "noPrice": "Sin precio",
         "adjustment": "Ajuste"
       }
+    },
+    "table": {
+      "exportCsv": "Exportar CSV",
+      "errorTitle": "No se pudo cargar la tabla",
+      "loading": "Cargando datos…",
+      "noMatches": "Ninguna fila coincide con la búsqueda",
+      "emptyTitle": "Aún no hay datos",
+      "clearSearch": "Limpiar búsqueda",
+      "pagination": "Paginación",
+      "range": "{from}–{to} de {total}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "page": "Página {page} de {pages}",
+      "retry": "Reintentar",
+      "requestAccess": "Solicitar acceso",
+      "errors": {
+        "forbidden": "Sin permiso: tu cuenta no tiene el rol o la relación GDAP que esta vista necesita.",
+        "notFound": "El dato que pedía esta tabla ya no existe o cambió (por ejemplo, otra organización seleccionada).",
+        "sessionExpired": "Tu sesión expiró. Vuelve a iniciar sesión para cargar los datos.",
+        "network": "No hubo respuesta del servidor. Revisa tu conexión y vuelve a intentarlo."
+      }
     }
   }
 }

@@ -47,7 +47,9 @@ main.main :global(h1) { font-size: var(--cfs-24); }
 @media (max-width: 768px) {
   .topbar { gap: var(--sp-2); padding: 0 var(--sp-2); }
   .menuToggle { display: grid; }
-  .searchDesktop, .switch, .userName { display: none; }
+  .searchDesktop, .switch { display: none; }
+  /* The user menu keeps its accessible name at 390 px (axe button-name): hidden visually, not from screen readers. */
+  .userName { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .lang :global(svg) { display: none; }
   /* 390 px: the logo plate gives way so the bar never overflows (CSPHUB-UI-05). */
   .brand { flex: 0 1 auto; min-width: 0; }

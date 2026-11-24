@@ -2333,5 +2333,13 @@
     "emptyTitle": "Nada pendiente",
     "emptyText": "No hay aprobaciones, fallos de aprovisionamiento ni diferencias de conciliación.",
     "exportFile": "requiere-tu-accion"
+  },
+  "customerShell": {
+    "company": "Empresa",
+    "searchLabel": "Buscar en el marketplace",
+    "searchPlaceholder": "Buscar productos…",
+    "more": "Más",
+    "toConsole": "Ir a la consola del partner",
+    "mainDestinations": "Destinos principales"
   }
 }

@@ -2333,5 +2333,13 @@
     "emptyTitle": "Nothing pending",
     "emptyText": "No approvals, provisioning failures or reconciliation differences.",
     "exportFile": "needs-your-action"
+  },
+  "customerShell": {
+    "company": "Company",
+    "searchLabel": "Search the marketplace",
+    "searchPlaceholder": "Search products…",
+    "more": "More",
+    "toConsole": "Go to the partner console",
+    "mainDestinations": "Main destinations"
   }
 }

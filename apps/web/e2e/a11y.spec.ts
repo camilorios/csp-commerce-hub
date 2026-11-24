@@ -108,4 +108,33 @@ test.describe("con PORTAL_UI_SHELL=v2", () => {
     await expect(page.getByRole("navigation", { name: "Consola del partner" }).getByRole("link", { name: "Facturación" })).toBeVisible();
     await expectAccessible(page, "consola 390 px (v2)");
   });
+
+  test("páginas del cliente (v2)", async ({ page }) => {
+    await signInAs(page, users.customerAdmin);
+    await expect(page.getByRole("banner")).toHaveAttribute("data-shell", "customer");
+    for (const path of customerPages) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        await expectAccessible(page, `${path} (v2)`);
+      });
+    }
+  });
+
+  test("portal del cliente en 390 px: cabecera de 56 px como máximo y barra inferior", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAs(page, users.customerAdmin);
+    const banner = page.getByRole("banner");
+    await expect(banner).toHaveAttribute("data-shell", "customer");
+    expect(Math.round((await banner.boundingBox())!.height)).toBeLessThanOrEqual(56);
+    expect(await banner.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const bottom = page.getByRole("navigation", { name: "Destinos principales" });
+    await expect(bottom.getByRole("link")).toHaveCount(5);
+    await expect(bottom.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
+    for (const link of await bottom.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await bottom.getByRole("link", { name: "Suscripciones" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Mis suscripciones" })).toBeVisible();
+    await expect(bottom.getByRole("link", { name: "Suscripciones" })).toHaveAttribute("aria-current", "page");
+    await expectAccessible(page, "portal 390 px (v2)");
+  });
 });

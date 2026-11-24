@@ -5,8 +5,7 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { customerNavigation, isConsolePath, partnerNavigation } from "../lib/navigation";
-import { ChevronDown, LogOut, ShoppingCart, User } from "lucide-react";
-import { useCartCount } from "../lib/queries";
+import { ChevronDown, LogOut, User } from "lucide-react";
 import { useLabels } from "../lib/i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Menu } from "./ui/Menu";
@@ -15,21 +14,10 @@ import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 import { Wordmark } from "./Wordmark";
 import { ConsoleShell } from "./shell/ConsoleShell";
+import { CustomerShell } from "./shell/CustomerShell";
+import { CartBadge } from "./shell/CartBadge";
 
-export function CartBadge() {
-  const count = useCartCount();
-  const t = useTranslations("shell");
-  return (
-    // The accessible name starts with the visible text ("Carrito 2") and the rest is visually hidden, so voice control
-    // users can say what they see (WCAG 2.5.3, axe label-content-name-mismatch, Diagnóstico 4.6).
-    <Link href="/portal/cart" className="cart-link">
-      <ShoppingCart size={20} aria-hidden="true" />
-      <span className="cart-text">{t("cart")}</span>{" "}
-      {count > 0 && <span className="count">{count}</span>}{" "}
-      <span className="sr-only">{t("cartState", { count })}</span>
-    </Link>
-  );
-}
+export { CartBadge };
 
 /**
  * The portal's frame. CSPHUB-UI-05/06: with PORTAL_UI_SHELL=v2 the console uses ConsoleShell (and the self-service
@@ -38,7 +26,7 @@ export function CartBadge() {
 export function AppShell({ children }: { children: ReactNode }) {
   const config = usePortalConfig();
   const pathname = usePathname();
-  if (config.uiShell === "v2" && isConsolePath(pathname)) return <ConsoleShell>{children}</ConsoleShell>;
+  if (config.uiShell === "v2") return isConsolePath(pathname) ? <ConsoleShell>{children}</ConsoleShell> : <CustomerShell>{children}</CustomerShell>;
   return <AppShellV1>{children}</AppShellV1>;
 }
 

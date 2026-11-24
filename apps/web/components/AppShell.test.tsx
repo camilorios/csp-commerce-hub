@@ -6,7 +6,7 @@ import { render } from "../test/intl";
 import type { Me } from "../lib/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { partnerNavigation, partnerOrder } from "../lib/navigation";
+import { customerNavigation, partnerNavigation, partnerOrder } from "../lib/navigation";
 
 const state = vi.hoisted(() => ({
   me: null as unknown as Me, path: "/portal", logoPath: null as string | null, uiShell: "v1" as "v1" | "v2",
@@ -172,5 +172,60 @@ describe("ConsoleShell (PORTAL_UI_SHELL=v2)", () => {
     render(<AppShell><p>contenido</p></AppShell>);
     expect(screen.getByRole("banner")).not.toHaveAttribute("data-shell");
     expect(screen.getByRole("button", { name: "Sección Facturación" })).toBeInTheDocument();
+  });
+});
+
+// CSPHUB-UI-06: the self-service portal's shell behind the same flag.
+describe("CustomerShell (PORTAL_UI_SHELL=v2)", () => {
+  const renderPortal = (me: Me, path = "/portal") => {
+    state.me = me;
+    state.path = path;
+    state.uiShell = "v2";
+    return render(<AppShell><p>contenido</p></AppShell>);
+  };
+  const twoOrgs: Me = { ...customerAdmin, organizations: [{ id: ORG, name: "Contoso", role: "CustomerAdmin" }, { id: "org-2", name: "Fabrikam", role: "CustomerAdmin" }] };
+
+  it("keeps the nine destinations reachable from the sidebar and groups them", () => {
+    renderPortal(customerAdmin, "/portal/statements");
+    expect(screen.getByRole("banner")).toHaveAttribute("data-shell", "customer");
+    const sidebar = screen.getByRole("navigation", { name: "Portal de autoservicio" });
+    expect(within(sidebar).getAllByRole("link").map((a) => a.getAttribute("href")).sort()).toEqual(customerNavigation(customerAdmin).map((i) => i.href).sort());
+    expect(within(sidebar).getByRole("link", { name: "Estados de cuenta" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("has a bottom bar of five destinations for phones with the current one marked", () => {
+    renderPortal(customerAdmin, "/portal/catalog/compare");
+    const bottom = screen.getByRole("navigation", { name: "Destinos principales" });
+    const links = within(bottom).getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual(["Inicio", "Comprar", "Suscripciones", "Facturas", "Ayuda"]);
+    expect(within(bottom).getByRole("link", { name: "Comprar" })).toHaveAttribute("aria-current", "page");
+    expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(1);
+  });
+
+  it("shows the company selector in the top bar and «Más» in the user menu", async () => {
+    renderPortal(twoOrgs);
+    const banner = screen.getByRole("banner");
+    expect(within(banner).getByRole("combobox", { name: "Empresa" })).toHaveValue(ORG);
+    expect(within(banner).getByRole("searchbox", { name: "Buscar en el marketplace" })).toBeInTheDocument();
+    await userEvent.click(within(banner).getByRole("button", { name: /Ana Admin/ }));
+    const more = within(banner).getByRole("navigation", { name: "Más" });
+    expect(within(more).getByRole("link", { name: "Pedidos" })).toHaveAttribute("href", "/portal/orders");
+    expect(within(more).getByRole("link", { name: "Qué incluye mi plan" })).toHaveAttribute("href", "/portal/plan");
+    expect(within(banner).queryByRole("link", { name: "Ir a la consola del partner" })).not.toBeInTheDocument();
+  });
+
+  it("offers the console only to partner staff", async () => {
+    renderPortal({ ...operator, organizations: [{ id: ORG, name: "Contoso", role: "CustomerAdmin" }] });
+    await userEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: /Olga Operadora/ }));
+    expect(screen.getByRole("link", { name: "Ir a la consola del partner" })).toHaveAttribute("href", "/portal/admin");
+  });
+
+  it("keeps the v1 header with tabs when the flag is off", () => {
+    state.uiShell = "v1";
+    state.me = customerAdmin;
+    state.path = "/portal";
+    render(<AppShell><p>contenido</p></AppShell>);
+    expect(screen.getByRole("banner")).not.toHaveAttribute("data-shell");
+    expect(screen.getByRole("navigation", { name: "Portal de autoservicio" })).toHaveClass("tabs");
   });
 });

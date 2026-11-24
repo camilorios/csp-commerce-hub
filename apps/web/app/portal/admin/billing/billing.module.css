@@ -1,0 +1,4 @@
+/* CSPHUB-UI-09: billing cycle (Importar → Conciliar → Revisar márgenes → Aprobar estados → Emitir FEL). */
+.step { display: flex; flex-direction: column; gap: var(--sp-4); }
+.stepTitle { margin: 0; font-size: var(--cfs-16); }
+.step > h3, .step > p, .step > form { margin-top: 0; margin-bottom: 0; }

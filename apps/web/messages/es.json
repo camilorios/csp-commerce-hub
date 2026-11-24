@@ -567,7 +567,7 @@
       "unitPrice": "Precio unitario: {price} por licencia {cycle}.",
       "chargeNone": "Sin cargo nuevo mientras no cambies la cantidad.",
       "charge": "Cargo estimado: {sign}{amount} {cycle}, prorrateado en el periodo actual.",
-      "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 7 días posteriores a la compra en Microsoft; el portal acepta la reducción hasta el {date} ({zone}), un día antes como margen.",
+      "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft; el portal acepta la reducción hasta el {date} ({zone}).",
       "existingLicenses": "Las licencias que ya tienes solo se pueden reducir en la renovación ({date}).",
       "approval": "Requiere la aprobación de tu proveedor antes de aplicarse en Microsoft.",
       "direct": "Se aplica en Microsoft en cuanto confirmes, sin aprobación adicional."
@@ -894,7 +894,7 @@
     "nce": {
       "monthly": "<strong>Mensual</strong>: sin compromiso largo; se renueva cada mes y cuesta más por licencia.",
       "longTerm": "<strong>Anual o trienal</strong>: precio menor a cambio de mantener las licencias durante el plazo. Puedes pagar mes a mes o por adelantado.",
-      "window": "<strong>Ventana de 6 días</strong>: el plazo cuenta desde la compra en Microsoft (al aprovisionar el pedido) o la renovación, no desde el envío; durante 6 días puedes reducir o cancelar con reembolso prorrateado (Microsoft permite 7; el portal cierra un día antes como margen). Después solo puedes aumentar licencias hasta el fin del término.",
+      "window": "<strong>Ventana de 6 días</strong>: el plazo cuenta desde la compra en Microsoft (al aprovisionar el pedido) o la renovación, no desde el envío; durante 6 días (144 horas) puedes reducir o cancelar con reembolso prorrateado. Después solo puedes aumentar licencias hasta el fin del término.",
       "increases": "<strong>Aumentos</strong>: las licencias que agregues a mitad del plazo se cobran prorrateadas y vencen con la suscripción."
     },
     "compatibleAddOns": "Complementos compatibles",
@@ -2438,7 +2438,7 @@
     "mainDestinations": "Destinos principales"
   },
   "purchaseWindow": {
-    "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 7 días posteriores a la compra en Microsoft: Microsoft lo permite hasta el {microsoft} y el portal acepta la reducción hasta el {portal} ({zone}), un día antes como margen.",
-    "newLicensesIfToday": "Las licencias nuevas solo se pueden reducir durante los 7 días posteriores a la compra en Microsoft, que ocurre al aprovisionar el pedido, no al enviarlo. Si se comprara hoy, Microsoft lo permitiría hasta el {microsoft} y el portal aceptaría la reducción hasta el {portal} ({zone}), un día antes como margen."
+    "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft: el portal acepta la reducción hasta el {portal} ({zone}).",
+    "newLicensesIfToday": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft, que ocurre al aprovisionar el pedido, no al enviarlo. Si se comprara hoy, el portal aceptaría la reducción hasta el {portal} ({zone})."
   }
 }

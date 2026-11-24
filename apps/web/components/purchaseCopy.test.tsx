@@ -22,6 +22,18 @@ describe("NCE purchase copy (CSPHUB-UI-10)", () => {
     expect(t("cart.termsLead")).toMatch(language === "es" ? /basta aceptar los términos/ : /Accepting the terms is enough/);
   });
 
+  it.each(["es", "en"] as const)("shows one cancellation window everywhere: 6 days (144 hours), never Microsoft's 7 (%s)", (language) => {
+    const t = translator(language);
+    const six = language === "es" ? /6 días \(144 horas\)/ : /6 days \(144 hours\)/;
+    const seven = language === "es" ? /7 días|permite 7/ : /7 days|allows 7/;
+    const keys = ["purchaseWindow.newLicenses", "purchaseWindow.newLicensesIfToday", "cart.graceText", "product.nce.window"] as const;
+    for (const key of keys) {
+      const text = t.markup(key, { strong: (c) => c, portal: "1/1/2027", zone: "America/Guatemala" });
+      expect(text, key).toMatch(six);
+      expect(text, key).not.toMatch(seven);
+    }
+  });
+
   it("explains why the provisioning button is disabled until the order number is typed", async () => {
     const api = { provisioning: vi.fn().mockResolvedValue([]) } as unknown as Api;
     const failed = order({ status: "ProvisioningFailed" });

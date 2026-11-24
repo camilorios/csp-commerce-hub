@@ -567,7 +567,7 @@
       "unitPrice": "Unit price: {price} per license {cycle}.",
       "chargeNone": "No new charge until you change the quantity.",
       "charge": "Estimated charge: {sign}{amount} {cycle}, prorated in the current period.",
-      "newLicenses": "New licenses can only be reduced in the 7 days after the purchase in Microsoft; the portal accepts the reduction until {date} ({zone}), a day earlier as a margin.",
+      "newLicenses": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft; the portal accepts the reduction until {date} ({zone}).",
       "existingLicenses": "The licenses you already have can only be reduced at renewal ({date}).",
       "approval": "Your provider must approve it before it is applied in Microsoft.",
       "direct": "It is applied in Microsoft as soon as you confirm, with no further approval."
@@ -894,7 +894,7 @@
     "nce": {
       "monthly": "<strong>Monthly</strong>: no long commitment; renews every month and costs more per license.",
       "longTerm": "<strong>Annual or three-year</strong>: a lower price in exchange for keeping the licenses for the term. You can pay monthly or upfront.",
-      "window": "<strong>6-day window</strong>: it counts from the purchase in Microsoft (when the order is provisioned) or the renewal, not from submission; for 6 days you can reduce or cancel with a prorated refund (Microsoft allows 7; the portal closes a day earlier as a safety margin). After that you can only add licenses until the end of the term.",
+      "window": "<strong>6-day window</strong>: it counts from the purchase in Microsoft (when the order is provisioned) or the renewal, not from submission; for 6 days (144 hours) you can reduce or cancel with a prorated refund. After that you can only add licenses until the end of the term.",
       "increases": "<strong>Increases</strong>: licenses you add mid-term are charged prorated and expire with the subscription."
     },
     "compatibleAddOns": "Compatible add-ons",
@@ -2438,7 +2438,7 @@
     "mainDestinations": "Main destinations"
   },
   "purchaseWindow": {
-    "newLicenses": "New licenses can only be reduced in the 7 days after the purchase in Microsoft: Microsoft allows it until {microsoft} and the portal accepts the reduction until {portal} ({zone}), a day earlier as a margin.",
-    "newLicensesIfToday": "New licenses can only be reduced in the 7 days after the purchase in Microsoft, which happens when the order is provisioned, not when it is submitted. If it were bought today, Microsoft would allow it until {microsoft} and the portal would accept the reduction until {portal} ({zone}), a day earlier as a margin."
+    "newLicenses": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft: the portal accepts the reduction until {portal} ({zone}).",
+    "newLicensesIfToday": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft, which happens when the order is provisioned, not when it is submitted. If it were bought today, the portal would accept the reduction until {portal} ({zone})."
   }
 }

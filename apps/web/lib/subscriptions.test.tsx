@@ -574,7 +574,8 @@ describe("Mis suscripciones as a table with a detail panel (CSPHUB-UI-08)", () =
     const what = within(panel).getByRole("region", { name: "Qué pasará" });
     expect(what).toHaveTextContent("Precio unitario:");
     expect(what).toHaveTextContent("Sin cargo nuevo mientras no cambies la cantidad.");
-    expect(what).toHaveTextContent(/7 días posteriores a la compra en Microsoft.*\(America\/Guatemala\)/);
+    expect(what).toHaveTextContent(/6 días \(144 horas\) posteriores a la compra en Microsoft.*\(America\/Guatemala\)/);
+    expect(what).not.toHaveTextContent(/7 días/);
     expect(what).toHaveTextContent("solo se pueden reducir en la renovación");
     expect(what).toHaveTextContent("Requiere la aprobación de tu proveedor");
     fireEvent.change(within(panel).getByRole("textbox", { name: "Nueva cantidad" }), { target: { value: "27" } });

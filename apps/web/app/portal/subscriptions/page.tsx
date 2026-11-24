@@ -559,7 +559,7 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
 
 /**
  * CSPHUB-UI-08: «Qué pasará» in the detail panel: (a) the charge, prorated; (b) new licenses can only be reduced in the
- * 7 days after the purchase in Microsoft (the portal closes a day earlier, date in the portal's time zone); (c) existing
+ * 6 days (144 h) after the purchase in Microsoft (the portal's window, date in the portal's time zone); (c) existing
  * licenses only at renewal; (d) whether the partner must approve it.
  */
 function WhatHappens({ sub, delta, direct, windowUntil }: { sub: Subscription; delta: number; direct: boolean; windowUntil: Date | null }) {

@@ -8,8 +8,8 @@ import { NewLicensesWindow } from "./PurchaseWindow";
 import styles from "./CartWhatHappens.module.css";
 
 /**
- * CSPHUB-UI-13: «Qué pasará» in the cart, before submitting: the charge (from the purchase in Microsoft), the 7-day
- * window to reduce new licenses (same wording as the subscription panel) and whether the partner must approve it.
+ * CSPHUB-UI-13: «Qué pasará» in the cart, before submitting: the charge (from the purchase in Microsoft), the 6-day
+ * (144 h) window to reduce new licenses (same wording as the subscription panel) and whether the partner must approve it.
  */
 export function CartWhatHappens({ order, direct, isAdmin }: { order: Order; direct: boolean; isAdmin: boolean }) {
   const t = useTranslations("cart.whatHappens");

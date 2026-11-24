@@ -1,21 +1,3 @@
-"use client";
-
-import { useLabels } from "../lib/i18n";
-import type { OrderStatus } from "../lib/types";
-
-const tone: Record<OrderStatus, string> = {
-  Draft: "",
-  PendingCustomerApproval: "warn",
-  PendingPartnerReview: "warn",
-  Approved: "ok",
-  Rejected: "bad",
-  Cancelled: "",
-  Provisioning: "warn",
-  Provisioned: "ok",
-  ProvisioningFailed: "bad",
-};
-
-export function StatusBadge({ status }: { status: OrderStatus }) {
-  const labels = useLabels();
-  return <span className={`badge ${tone[status]}`}>{labels.orderStatus(status)}</span>;
-}
+// CSPHUB-UI-02: the order status badge now lives in components/ui/StatusBadge.tsx (one state → tone map for orders,
+// subscriptions, provisioning and reconciliation). Same API: <StatusBadge status={order.status} />.
+export { StatusBadge } from "./ui/StatusBadge";

@@ -2104,5 +2104,39 @@
     "filterOption": "What {plan} includes",
     "filtered": "Showing {count, plural, one {# activity included} other {# activities included}} in {plan}.",
     "adminCenter": "Admin center: {center}"
+  },
+  "ui": {
+    "breadcrumbs": "Breadcrumb",
+    "stepper": {
+      "done": "Done",
+      "current": "Current step",
+      "pending": "Pending"
+    },
+    "status": {
+      "subscription": {
+        "active": "Active",
+        "renewing": "Renewing soon",
+        "suspended": "Suspended",
+        "inactive": "Inactive",
+        "missing": "Not found in Microsoft",
+        "syncing": "Syncing"
+      },
+      "provisioning": {
+        "Pending": "Pending",
+        "InProgress": "In progress",
+        "Succeeded": "Completed",
+        "Accepted": "Accepted by Microsoft",
+        "DryRunCompleted": "Dry run",
+        "Failed": "Failed",
+        "NeedsReconciliation": "Needs reconciliation"
+      },
+      "reconciliation": {
+        "match": "Match",
+        "quantityDiff": "Quantity difference",
+        "noSubscription": "No subscription in portal",
+        "noPrice": "No price",
+        "adjustment": "Adjustment"
+      }
+    }
   }
 }

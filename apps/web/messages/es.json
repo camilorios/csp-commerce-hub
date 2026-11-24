@@ -2104,5 +2104,39 @@
     "filterOption": "Lo que incluye {plan}",
     "filtered": "Mostrando {count, plural, one {# actividad incluida} other {# actividades incluidas}} en {plan}.",
     "adminCenter": "Centro de administración: {center}"
+  },
+  "ui": {
+    "breadcrumbs": "Ruta de navegación",
+    "stepper": {
+      "done": "Completado",
+      "current": "Paso actual",
+      "pending": "Pendiente"
+    },
+    "status": {
+      "subscription": {
+        "active": "Activa",
+        "renewing": "Por renovar",
+        "suspended": "Suspendida",
+        "inactive": "Inactiva",
+        "missing": "No encontrada en Microsoft",
+        "syncing": "Sincronizando"
+      },
+      "provisioning": {
+        "Pending": "Pendiente",
+        "InProgress": "En curso",
+        "Succeeded": "Completado",
+        "Accepted": "Aceptado por Microsoft",
+        "DryRunCompleted": "Simulación",
+        "Failed": "Fallido",
+        "NeedsReconciliation": "Requiere conciliación"
+      },
+      "reconciliation": {
+        "match": "Coincide",
+        "quantityDiff": "Diferencia de cantidad",
+        "noSubscription": "Sin suscripción en portal",
+        "noPrice": "Sin precio",
+        "adjustment": "Ajuste"
+      }
+    }
   }
 }

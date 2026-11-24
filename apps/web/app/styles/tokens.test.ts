@@ -78,7 +78,28 @@ const pairs: Pair[] = [
   ["--focus-color", "--surface", nonText],
   ["--focus-color", "--bg", nonText],
   ["--input-border", "--surface", nonText],
+  // CSPHUB-UI-01: console v2 top bar and neutral page background.
+  ["--console-bar-text", "--console-bar", text],
+  ["--console-bar-muted", "--console-bar", text],
+  ["--console-bar-accent", "--console-bar", nonText],
+  ["--text", "--neutral-bg", text],
+  ["--muted", "--neutral-bg", text],
 ];
+
+describe("console v2 tokens (CSPHUB-UI-01)", () => {
+  it("defines the layout sizes and the console type scale", () => {
+    expect(light["--sidebar-w"]).toBe("248px");
+    expect(light["--topbar-h"]).toBe("56px");
+    expect(light["--row-h"]).toBe("44px");
+    expect(resolve("var(--console-bar)", light)).toBe("#0b1b33");
+    expect(resolve("var(--neutral-bg)", light)).toBe("#eef2f8");
+    for (const name of ["--cfs-12", "--cfs-13", "--cfs-14", "--cfs-16", "--cfs-20", "--cfs-24", "--cfs-kpi"]) expect(light[name], name).toBeTruthy();
+  });
+
+  it("documents the contrast ratio of the console bar text", () => {
+    expect(css).toMatch(/--console-bar-muted #b9c7dc\s+on #0b1b33 10\.1:1/);
+  });
+});
 
 describe("design tokens contrast (WCAG AA)", () => {
   it.each(pairs)("light: %s on %s", (fg, bg, minimum) => {

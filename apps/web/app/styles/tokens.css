@@ -201,6 +201,28 @@
   --console-cell-py-compact: 0.45rem;
   --console-cell-px-compact: 0.5rem;
 
+  /* Console v2 (CSPHUB-UI-01, behind PORTAL_UI_SHELL=v2). Dark navy top bar, neutral page background, fixed layout
+     sizes and the console type scale. Contrast: --console-bar-text white on #0b1b33 17.2:1 · --console-bar-muted #b9c7dc
+     on #0b1b33 10.1:1 · --console-bar-accent #44c8f5 on #0b1b33 8.9:1 (indicators) · --text on --neutral-bg 15.3:1 ·
+     --muted on --neutral-bg 6.4:1. */
+  --console-bar: var(--tigo-blue-900);
+  --console-bar-text: #ffffff;
+  --console-bar-muted: #b9c7dc;
+  --console-bar-accent: var(--tigo-cyan-400);
+  --console-bar-line: color-mix(in srgb, #ffffff 18%, transparent);
+  --console-bar-hover: color-mix(in srgb, #ffffff 10%, transparent);
+  --neutral-bg: #eef2f8;
+  --sidebar-w: 248px;
+  --topbar-h: 56px;
+  --row-h: 44px;
+  --cfs-12: 0.75rem; /* captions, table headers */
+  --cfs-13: 0.8125rem; /* secondary cells, badges */
+  --cfs-14: 0.875rem; /* body and table cells */
+  --cfs-16: 1rem; /* section titles */
+  --cfs-20: 1.25rem; /* drawer titles */
+  --cfs-24: 1.5rem; /* page title (h1) */
+  --cfs-kpi: 1.625rem; /* 26px: KPI values */
+
   /* Layout */
   --container: 80rem; /* header, content and console share one width so edges line up */
   --header-h: 7rem; /* top bar plus customer tabs; every sticky offset derives from it */
@@ -218,6 +240,7 @@
     --focus-color: var(--tigo-cyan-400);
 
     --bg: #0a1424;
+    --neutral-bg: #0a1424;
     --surface: #101e33;
     --surface-muted: #0d192b;
     --surface-sunken: #0a1424;

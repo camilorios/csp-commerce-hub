@@ -67,12 +67,12 @@ jobs:
       - name: What-if (review in the log before images are pushed)
         run: |
           az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
-            -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" --result-format ResourceIdOnly
+            -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" portalUiShell="${{ vars.PORTAL_UI_SHELL || 'v1' }}" --result-format ResourceIdOnly
       - name: Deploy infrastructure
         id: infra
         run: |
           az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
-            -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" -o none
+            -p environment=prod deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" portalUiShell="${{ vars.PORTAL_UI_SHELL || 'v1' }}" -o none
           echo "acr=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-infra --query properties.outputs.registryName.value -o tsv)" >> "$GITHUB_OUTPUT"
       - name: Build images
         id: images
@@ -132,6 +132,7 @@ jobs:
                acceptLegacyApiAudience="${{ vars.ENTRA_ACCEPT_LEGACY_AUDIENCE || 'true' }}" \
                customerLiveTenantLookup="${{ vars.CUSTOMER_LIVE_TENANT_LOOKUP || 'true' }}" \
                customerAccessRequireActiveGdap="${{ vars.CUSTOMER_ACCESS_REQUIRE_ACTIVE_GDAP || 'false' }}" \
+               portalUiShell="${{ vars.PORTAL_UI_SHELL || 'v1' }}" \
                apiImage="${{ steps.images.outputs.api }}" webImage="${{ steps.images.outputs.web }}" -o none
           echo "api=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.apiUrl.value -o tsv)" >> "$GITHUB_OUTPUT"
           echo "web=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-apps --query properties.outputs.webUrl.value -o tsv)" >> "$GITHUB_OUTPUT"

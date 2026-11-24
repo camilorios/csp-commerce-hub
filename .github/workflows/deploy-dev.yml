@@ -43,13 +43,13 @@ jobs:
       - name: Infrastructure what-if
         run: |
           az deployment group what-if -g "$RESOURCE_GROUP" -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
-            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" --result-format ResourceIdOnly
+            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" portalUiShell="${{ vars.PORTAL_UI_SHELL || 'v1' }}" --result-format ResourceIdOnly
 
       - name: Deploy infrastructure (without apps)
         id: infra
         run: |
           az deployment group create -g "$RESOURCE_GROUP" -n cspch-infra -f infra/main.bicep ${BUDGET_ARGS:+-p "$BUDGET_ARGS"} \
-            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" -o none
+            -p deployApps=false apiAudience="${{ vars.ENTRA_API_AUDIENCE }}" databaseLeastPrivilege="${{ vars.DATABASE_LEAST_PRIVILEGE || 'false' }}" portalUiShell="${{ vars.PORTAL_UI_SHELL || 'v1' }}" -o none
           echo "acr=$(az deployment group show -g "$RESOURCE_GROUP" -n cspch-infra --query properties.outputs.registryName.value -o tsv)" >> "$GITHUB_OUTPUT"
 
       - name: Build images
@@ -118,6 +118,7 @@ jobs:
                acceptLegacyApiAudience="${{ vars.ENTRA_ACCEPT_LEGACY_AUDIENCE || 'true' }}" \
                customerLiveTenantLookup="${{ vars.CUSTOMER_LIVE_TENANT_LOOKUP || 'true' }}" \
                customerAccessRequireActiveGdap="${{ vars.CUSTOMER_ACCESS_REQUIRE_ACTIVE_GDAP || 'false' }}" \
+               portalUiShell="${{ vars.PORTAL_UI_SHELL || 'v1' }}" \
                supportAssistantProvider="${{ vars.SUPPORT_ASSISTANT_PROVIDER || 'Foundry' }}" \
                supportAssistantFoundryResource="${{ vars.SUPPORT_ASSISTANT_FOUNDRY_RESOURCE }}" \
                supportAssistantFoundryResourceId="${{ vars.SUPPORT_ASSISTANT_FOUNDRY_RESOURCE_ID }}" \

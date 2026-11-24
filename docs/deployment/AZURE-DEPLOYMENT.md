@@ -167,6 +167,28 @@ API viejo (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`) sigue aceptada mientras dure 
 gh workflow run deploy-dev.yml -R alberperez/csp-commerce-hub --ref <rama>
 ```
 
+## Shell del portal (`PORTAL_UI_SHELL`, UI-FLAG-01)
+
+El contenedor web lee `PORTAL_UI_SHELL` en tiempo de ejecución (`apps/web/lib/config.ts`, `app/layout.tsx` es
+`force-dynamic`): no hace falta reconstruir la imagen para cambiarlo, solo redesplegar. `v2` activa el rediseño de la
+consola y del portal de autoservicio (CSPHUB-UI fase 1); `v1` (por defecto) deja el diseño anterior.
+
+La variable sale del parámetro Bicep `portalUiShell` (`@allowed ['v1','v2']`, por defecto `v1`), que los workflows
+toman de la variable de GitHub `PORTAL_UI_SHELL` del environment (`deploy-dev.yml` con environment `dev`,
+`deploy-prod.yml` con `prod`; sin variable, `v1`). **No la pongas a mano en el container app**: el siguiente
+despliegue la sobrescribe con el valor del parámetro.
+
+```bash
+# Activar v2 en dev (y redesplegar)
+gh variable set PORTAL_UI_SHELL --env dev --body v2 -R personal-org-all/csp-commerce-hub
+gh workflow run deploy-dev.yml -R personal-org-all/csp-commerce-hub --ref main
+
+# Volver a v1
+gh variable set PORTAL_UI_SHELL --env dev --body v1 -R personal-org-all/csp-commerce-hub   # o: gh variable delete PORTAL_UI_SHELL --env dev ...
+```
+
+Producción queda en `v1` mientras no se defina `PORTAL_UI_SHELL` en el environment `prod`.
+
 ## Riesgos aceptados en dev
 
 - Identidad de despliegue compartida y con Contributor en la suscripción (SEC-04: migrar a una identidad dedicada con alcance al RG).

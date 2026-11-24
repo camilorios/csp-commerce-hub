@@ -297,7 +297,7 @@
     "lines": "{count, plural, one {# línea} other {# líneas}}",
     "viewOrder": "Ver →",
     "viewOrderLabel": "Ver el pedido {number}",
-    "reviewOrder": "Revisar y aprobar →",
+    "reviewOrder": "Revisar y aprobar",
     "reviewOrderLabel": "Revisar y aprobar el pedido {number}",
     "reason": {
       "copilot": "Tienes {n, plural, one {# licencia} other {# licencias}} de {plan}: Copilot añade IA en Word, Excel, Outlook y Teams.",
@@ -305,7 +305,42 @@
       "e5-security": "Protege a tus {n, plural, one {# usuario} other {# usuarios}} de E3 con la seguridad de E5, sin cambiar de plan.",
       "teams": "Tu plan {plan} no incluye Teams: agrégalo para tus {n, plural, one {# usuario} other {# usuarios}}."
     },
-    "helloName": "Hola, {name}"
+    "helloName": "Hola, {name}",
+    "context": "<strong>{org}</strong> · {period}",
+    "today": "hoy",
+    "next30": "próximos 30 días",
+    "licensesKpi": "Licencias activas",
+    "licensesDefinition": "Suma de licencias de las suscripciones activas sincronizadas con Microsoft.",
+    "licensesDelta": "{count, plural, one {# suscripción} other {# suscripciones}} · estimado {estimate}/mes",
+    "unpricedShort": "{count, plural, one {# sin precio en el catálogo} other {# sin precio en el catálogo}}",
+    "renewalsDefinition": "Suscripciones activas cuyo compromiso termina en los próximos 30 días.",
+    "lastInvoiceDefinition": "Total del último estado de cuenta aprobado o emitido. El portal no registra pagos, así que no muestra saldo pendiente.",
+    "statementStatus": {
+      "Draft": "Borrador",
+      "Approved": "Aprobado",
+      "Issued": "Emitido",
+      "Voided": "Anulado"
+    },
+    "casesKpi": "Casos abiertos",
+    "casesDefinition": "Casos de soporte de tu empresa que aún no están cerrados.",
+    "noOpenCases": "Sin casos abiertos",
+    "openCasesDelta": "Ver mis casos",
+    "reviewTitle": "Para revisar",
+    "nothingToReviewTitle": "Nada por revisar",
+    "nothingToReviewText": "No hay renovaciones en 30 días, pedidos por aprobar, aprovisionamientos fallidos ni estados de cuenta nuevos.",
+    "reviewKind": {
+      "failed": "Aprovisionamiento fallido",
+      "approval": "Espera tu aprobación",
+      "statement": "Estado de cuenta nuevo"
+    },
+    "failedMeta": "{lines, plural, one {# línea} other {# líneas}} · {total} · Microsoft no completó la compra",
+    "retry": "Reintentar",
+    "retryLabel": "Reintentar el aprovisionamiento del pedido {number}",
+    "retryPartner": "Lo revisa tu partner",
+    "approvalMeta": "{lines, plural, one {# línea} other {# líneas}} · {total} · enviado {date}",
+    "adjust": "Ajustar",
+    "statementMeta": "{total} · emitido {date}",
+    "viewStatement": "Ver estado de cuenta"
   },
   "statements": {
     "title": "Estados de cuenta",

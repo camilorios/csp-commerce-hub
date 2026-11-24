@@ -142,7 +142,7 @@ export function ProvisioningPanel({ api, me, order, automatic = false, onOrderCh
   if (!allowed && (ops.data?.length ?? 0) === 0) return null;
 
   return (
-    <section aria-labelledby="provisioning-title">
+    <section id="provisioning" aria-labelledby="provisioning-title">
       <h2 id="provisioning-title">{t("title")} <button onClick={ops.reload}>{t("refresh")}</button></h2>
       {allowed && (
         <div className="card mb-4">

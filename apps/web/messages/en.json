@@ -297,7 +297,7 @@
     "lines": "{count, plural, one {# line} other {# lines}}",
     "viewOrder": "View →",
     "viewOrderLabel": "View order {number}",
-    "reviewOrder": "Review and approve →",
+    "reviewOrder": "Review and approve",
     "reviewOrderLabel": "Review and approve order {number}",
     "reason": {
       "copilot": "You have {n, plural, one {# license} other {# licenses}} of {plan}: Copilot adds AI to Word, Excel, Outlook and Teams.",
@@ -305,7 +305,42 @@
       "e5-security": "Protect your {n, plural, one {# E3 user} other {# E3 users}} with E5 security, without changing plans.",
       "teams": "Your {plan} plan doesn't include Teams: add it for your {n, plural, one {# user} other {# users}}."
     },
-    "helloName": "Hello, {name}"
+    "helloName": "Hello, {name}",
+    "context": "<strong>{org}</strong> · {period}",
+    "today": "today",
+    "next30": "next 30 days",
+    "licensesKpi": "Active licenses",
+    "licensesDefinition": "Sum of licenses on the active subscriptions synced with Microsoft.",
+    "licensesDelta": "{count, plural, one {# subscription} other {# subscriptions}} · estimated {estimate}/mo",
+    "unpricedShort": "{count} without a catalog price",
+    "renewalsDefinition": "Active subscriptions whose commitment ends in the next 30 days.",
+    "lastInvoiceDefinition": "Total of the latest approved or issued statement. The portal does not record payments, so it shows no outstanding balance.",
+    "statementStatus": {
+      "Draft": "Draft",
+      "Approved": "Approved",
+      "Issued": "Issued",
+      "Voided": "Voided"
+    },
+    "casesKpi": "Open cases",
+    "casesDefinition": "Your company's support cases that are not closed yet.",
+    "noOpenCases": "No open cases",
+    "openCasesDelta": "See my cases",
+    "reviewTitle": "To review",
+    "nothingToReviewTitle": "Nothing to review",
+    "nothingToReviewText": "No renewals in 30 days, orders to approve, failed provisioning or new statements.",
+    "reviewKind": {
+      "failed": "Provisioning failed",
+      "approval": "Awaits your approval",
+      "statement": "New statement"
+    },
+    "failedMeta": "{lines, plural, one {# line} other {# lines}} · {total} · Microsoft did not complete the purchase",
+    "retry": "Retry",
+    "retryLabel": "Retry provisioning of order {number}",
+    "retryPartner": "Your partner is reviewing it",
+    "approvalMeta": "{lines, plural, one {# line} other {# lines}} · {total} · submitted {date}",
+    "adjust": "Adjust",
+    "statementMeta": "{total} · issued {date}",
+    "viewStatement": "View statement"
   },
   "statements": {
     "title": "Statements",

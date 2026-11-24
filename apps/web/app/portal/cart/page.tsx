@@ -126,6 +126,7 @@ export default function CartPage() {
             <button className="primary block" disabled={busy || order.lines.length === 0} onClick={() => setConfirmSubmit(true)}>
               {t("reviewAndSubmit")}
             </button>
+            {order.lines.length === 0 && <p className="muted small">{t("submitDisabledEmpty")}</p>}
             <p className="muted small">{t("orderNumber", { number: order.number })}</p>
           </aside>
         </div>

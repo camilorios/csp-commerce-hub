@@ -160,6 +160,10 @@ export function ProvisioningPanel({ api, me, order, automatic = false, onOrderCh
               {order.status === "ProvisioningFailed" ? t("retry") : t("provision")}
             </button>
           </div>
+          {/* CSPHUB-UI-10: a disabled button says why. The typed order number is only asked here, where the purchase happens. */}
+          {!busy && confirm.trim() !== order.number && <p className="muted small">{t("typeToEnable", { number: order.number })}</p>}
+          {admin && !busy && order.status !== "Approved" && <p className="muted small">{t("dryRunOnlyApproved")}</p>}
+          <p className="muted small">{t("windowStartsHere")}</p>
         </div>
       )}
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>

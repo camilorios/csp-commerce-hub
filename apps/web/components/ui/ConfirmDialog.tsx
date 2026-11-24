@@ -27,6 +27,8 @@ export function ConfirmDialog({ title, open, confirmLabel, cancelLabel, danger =
           <button className={danger ? "danger" : "primary"} disabled={busy || (!!acknowledge && !accepted)} onClick={onConfirm}>{confirmLabel}</button>
           <button type="button" onClick={() => { setAccepted(false); onClose(); }}>{cancelLabel ?? t("back")}</button>
         </div>
+        {/* CSPHUB-UI-10: a disabled confirmation says why. */}
+        {acknowledge && !accepted && !busy && <p className="muted small">{t("acknowledgeToContinue")}</p>}
       </div>
     </Dialog>
   );

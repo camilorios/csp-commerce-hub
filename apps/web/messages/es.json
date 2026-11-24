@@ -16,7 +16,8 @@
     "more": "Más",
     "dash": "—",
     "selectOrganization": "Selecciona una organización.",
-    "partnerOnly": "Esta sección es solo para operadores del partner."
+    "partnerOnly": "Esta sección es solo para operadores del partner.",
+    "acknowledgeToContinue": "Marca la casilla de confirmación para habilitar el botón."
   },
   "meta": {
     "description": "Portal de autoservicio CSP Direct Bill"
@@ -410,7 +411,7 @@
     "qtyCaption": "Cambio de licencias",
     "qtyCurrentToNew": "{from} → {to}",
     "qtyProrated": "El cargo o crédito es prorrateado: solo se cobra (o reembolsa) la parte que queda del periodo actual.",
-    "qtyIncreaseCommitment": "Las licencias que agregas te comprometen hasta el fin del término actual ({date}). Puedes reducirlas solo dentro de los 6 días siguientes a agregarlas.",
+    "qtyIncreaseCommitment": "Las licencias que agregas te comprometen hasta el fin del término actual ({date}). Puedes reducirlas solo dentro de los 6 días siguientes a que se apliquen en Microsoft.",
     "qtyReduceTitle": "Reducción solo dentro del plazo de 6 días",
     "qtyReduceText": "Las reducciones solo se permiten dentro de los 6 días (144 horas) siguientes a la compra o renovación. Tu proveedor debe aprobar esta antes del {date}; si se aprueba después, se rechaza y la cantidad no cambia.",
     "qtyReduceTextRecent": "Pasados los 6 días solo se pueden quitar licencias agregadas recientemente, cada una dentro de sus propios 6 días. Si el plazo vence antes de la aprobación, el cambio se rechaza.",
@@ -638,7 +639,10 @@
     "technicalDetail": "Detalle técnico",
     "pcCode": "Código de Partner Center",
     "pcRequest": "Solicitud",
-    "lineErrors": "Errores de línea del carrito"
+    "lineErrors": "Errores de línea del carrito",
+    "typeToEnable": "Escribe exactamente {number} para habilitar la compra en Microsoft.",
+    "dryRunOnlyApproved": "La simulación solo está disponible con el pedido aprobado y sin aprovisionar.",
+    "windowStartsHere": "El plazo para reducir o cancelar empieza cuando Microsoft registra la compra, al aprovisionar este pedido."
   },
   "cartSummary": {
     "noCharges": "Sin cargos todavía.",
@@ -674,7 +678,7 @@
     "removed": "Producto quitado.",
     "remove": "Quitar",
     "summary": "Resumen",
-    "pricesNote": "Los precios se confirman al enviar. Las reducciones y cancelaciones solo se aceptan dentro de los 6 días siguientes a la compra o renovación.",
+    "pricesNote": "Los precios se confirman al enviar. Las reducciones y cancelaciones solo se aceptan dentro de los 6 días siguientes a la compra en Microsoft (al aprovisionar) o a la renovación, no desde el envío.",
     "reviewAndSubmit": "Revisar y enviar",
     "orderNumber": "Pedido {number}",
     "reviewTitle": "¿Estás seguro de tu compra?",
@@ -682,12 +686,12 @@
     "acceptTerms": "Acepto los términos de Microsoft (NCE) y las condiciones de compra de mi proveedor",
     "sentToProvider": "Pedido enviado a tu proveedor.",
     "sentForApproval": "Pedido enviado. Un administrador de tu empresa debe aprobarlo.",
-    "commitmentNote": "Las licencias anuales y trienales te comprometen por todo el plazo; solo puedes reducirlas durante 6 días después de comprarlas o renovarlas.",
+    "commitmentNote": "Las licencias anuales y trienales te comprometen por todo el plazo; solo puedes reducirlas durante 6 días después de que Microsoft registra la compra (al aprovisionar) o la renovación.",
     "submittedTitle": "Pedido {number} enviado",
     "followStatus": "Puedes seguir su estado en <link>Pedidos</link>.",
     "quantity": "Cantidad",
     "save": "Guardar",
-    "termsLead": "Revisa las condiciones de cobro de cada línea antes de enviar el pedido.",
+    "termsLead": "Revisa las condiciones de cobro de cada línea. Para enviar a aprobación basta aceptar los términos; la compra en Microsoft ocurre después, al aprovisionar.",
     "termsCaption": "Condiciones de cobro por línea",
     "colProduct": "Producto",
     "colLicenses": "Licencias",
@@ -698,7 +702,7 @@
     "termLength": "{term, select, P1M {1 mes} P1Y {1 año} P3Y {3 años} other {Sin término}}",
     "licensesChange": "{from} → {to}",
     "graceTitle": "Período de gracia de 6 días para cancelar",
-    "graceText": "Puedes cancelar o reducir dentro de los 6 días (144 horas) siguientes a la compra; el reembolso es prorrateado y solo se cobra el tiempo ya usado. Pasado ese plazo, la compra no se puede cancelar, eliminar ni reducir, y quedas comprometido por todo el término.",
+    "graceText": "Puedes cancelar o reducir dentro de los 6 días (144 horas) siguientes a la compra en Microsoft, que ocurre al aprovisionar el pedido, no al enviarlo; el reembolso es prorrateado y solo se cobra el tiempo ya usado. Pasado ese plazo, la compra no se puede cancelar, eliminar ni reducir, y quedas comprometido por todo el término.",
     "acceptPurchaseTerms": "Confirmo la compra y acepto las condiciones de cobro y el plazo de cancelación de 6 días",
     "otherLines": "Las demás líneas (cancelaciones, reducciones o consumo de Azure) no tienen término nuevo.",
     "directTitle": "¿Aplicar este pedido en Microsoft?",
@@ -709,7 +713,8 @@
     "directHeld": "Tu pedido se envió a tu proveedor para revisión: por ahora no se puede aplicar automáticamente en Microsoft para tu organización.",
     "managedName": "Servicios administrados {line} · {name}",
     "managedDetail": "{percent}% de tu estado de cuenta mensual de {line} · Frecuencia de cobro: mensual",
-    "managedAmount": "{percent}%"
+    "managedAmount": "{percent}%",
+    "submitDisabledEmpty": "Agrega al menos un producto para enviar el pedido."
   },
   "catalog": {
     "selectOrganization": "Selecciona una organización para ver el marketplace.",
@@ -801,7 +806,7 @@
     "nce": {
       "monthly": "<strong>Mensual</strong>: sin compromiso largo; se renueva cada mes y cuesta más por licencia.",
       "longTerm": "<strong>Anual o trienal</strong>: precio menor a cambio de mantener las licencias durante el plazo. Puedes pagar mes a mes o por adelantado.",
-      "window": "<strong>Ventana de 6 días</strong>: tras comprar o renovar puedes reducir o cancelar con reembolso prorrateado durante 6 días (Microsoft permite 7; el portal cierra un día antes como margen). Después solo puedes aumentar licencias hasta el fin del plazo.",
+      "window": "<strong>Ventana de 6 días</strong>: el plazo cuenta desde la compra en Microsoft (al aprovisionar el pedido) o la renovación, no desde el envío; durante 6 días puedes reducir o cancelar con reembolso prorrateado (Microsoft permite 7; el portal cierra un día antes como margen). Después solo puedes aumentar licencias hasta el fin del término.",
       "increases": "<strong>Aumentos</strong>: las licencias que agregues a mitad del plazo se cobran prorrateadas y vencen con la suscripción."
     },
     "compatibleAddOns": "Complementos compatibles",

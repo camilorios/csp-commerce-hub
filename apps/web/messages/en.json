@@ -16,7 +16,8 @@
     "more": "More",
     "dash": "—",
     "selectOrganization": "Select an organization.",
-    "partnerOnly": "This section is only for the partner's operators."
+    "partnerOnly": "This section is only for the partner's operators.",
+    "acknowledgeToContinue": "Tick the confirmation box to enable the button."
   },
   "meta": {
     "description": "CSP Direct Bill self-service portal"
@@ -410,7 +411,7 @@
     "qtyCaption": "License change",
     "qtyCurrentToNew": "{from} → {to}",
     "qtyProrated": "The charge or credit is prorated: only the remaining part of the current period is charged (or refunded).",
-    "qtyIncreaseCommitment": "The licenses you add commit you until the end of the current term ({date}). You can only reduce them within 6 days of adding them.",
+    "qtyIncreaseCommitment": "The licenses you add commit you until the end of the current term ({date}). You can only reduce them within 6 days of them being applied in Microsoft.",
     "qtyReduceTitle": "Reductions only within the 6-day period",
     "qtyReduceText": "Reductions are only allowed within 6 days (144 hours) of the purchase or renewal. Your provider must approve this one before {date}; if approved later it is refused and the quantity doesn't change.",
     "qtyReduceTextRecent": "After the 6 days only recently added licenses can be removed, each within its own 6 days. If the period ends before approval, the change is refused.",
@@ -638,7 +639,10 @@
     "technicalDetail": "Technical detail",
     "pcCode": "Partner Center code",
     "pcRequest": "Request",
-    "lineErrors": "Cart line errors"
+    "lineErrors": "Cart line errors",
+    "typeToEnable": "Type exactly {number} to enable the purchase in Microsoft.",
+    "dryRunOnlyApproved": "The dry run is only available while the order is approved and not provisioned.",
+    "windowStartsHere": "The window to reduce or cancel starts when Microsoft records the purchase, when this order is provisioned."
   },
   "cartSummary": {
     "noCharges": "No charges yet.",
@@ -674,7 +678,7 @@
     "removed": "Product removed.",
     "remove": "Remove",
     "summary": "Summary",
-    "pricesNote": "Prices are confirmed when you submit. Reductions and cancellations are only accepted within 6 days of the purchase or renewal.",
+    "pricesNote": "Prices are confirmed when you submit. Reductions and cancellations are only accepted within 6 days of the purchase in Microsoft (at provisioning) or the renewal, not from submission.",
     "reviewAndSubmit": "Review and submit",
     "orderNumber": "Order {number}",
     "reviewTitle": "Are you sure about your purchase?",
@@ -682,12 +686,12 @@
     "acceptTerms": "I accept the Microsoft (NCE) terms and my provider's purchase conditions",
     "sentToProvider": "Order sent to your provider.",
     "sentForApproval": "Order submitted. An administrator at your company must approve it.",
-    "commitmentNote": "Annual and three-year licenses commit you for the whole term; you can only reduce them during the 6 days after buying or renewing them.",
+    "commitmentNote": "Annual and three-year licenses commit you for the whole term; you can only reduce them during the 6 days after Microsoft records the purchase (at provisioning) or the renewal.",
     "submittedTitle": "Order {number} submitted",
     "followStatus": "You can follow its status in <link>Orders</link>.",
     "quantity": "Quantity",
     "save": "Save",
-    "termsLead": "Review the billing conditions of each line before you submit the order.",
+    "termsLead": "Review the billing conditions of each line. Accepting the terms is enough to submit for approval; the purchase in Microsoft happens later, at provisioning.",
     "termsCaption": "Billing conditions per line",
     "colProduct": "Product",
     "colLicenses": "Licenses",
@@ -698,7 +702,7 @@
     "termLength": "{term, select, P1M {1 month} P1Y {1 year} P3Y {3 years} other {No term}}",
     "licensesChange": "{from} → {to}",
     "graceTitle": "6-day grace period to cancel",
-    "graceText": "You can cancel or reduce within 6 days (144 hours) of the purchase; the refund is prorated and only the time already used is charged. After that, the purchase can't be cancelled, removed or reduced, and you're committed for the whole term.",
+    "graceText": "You can cancel or reduce within 6 days (144 hours) of the purchase in Microsoft, which happens when the order is provisioned, not when you submit it; the refund is prorated and only the time already used is charged. After that, the purchase can't be cancelled, removed or reduced, and you're committed for the whole term.",
     "acceptPurchaseTerms": "I confirm the purchase and accept the billing conditions and the 6-day cancellation period",
     "otherLines": "The other lines (cancellations, reductions or Azure consumption) start no new term.",
     "directTitle": "Apply this order in Microsoft?",
@@ -709,7 +713,8 @@
     "directHeld": "Your order was sent to your provider for review: it cannot be applied automatically in Microsoft for your organization right now.",
     "managedName": "{line} managed services · {name}",
     "managedDetail": "{percent}% of your monthly {line} statement of account · Billing frequency: monthly",
-    "managedAmount": "{percent}%"
+    "managedAmount": "{percent}%",
+    "submitDisabledEmpty": "Add at least one product to submit the order."
   },
   "catalog": {
     "selectOrganization": "Select an organization to see the marketplace.",
@@ -801,7 +806,7 @@
     "nce": {
       "monthly": "<strong>Monthly</strong>: no long commitment; renews every month and costs more per license.",
       "longTerm": "<strong>Annual or three-year</strong>: a lower price in exchange for keeping the licenses for the term. You can pay monthly or upfront.",
-      "window": "<strong>6-day window</strong>: after buying or renewing you can reduce or cancel with a prorated refund for 6 days (Microsoft allows 7; the portal closes a day earlier as a safety margin). After that you can only add licenses until the end of the term.",
+      "window": "<strong>6-day window</strong>: it counts from the purchase in Microsoft (when the order is provisioned) or the renewal, not from submission; for 6 days you can reduce or cancel with a prorated refund (Microsoft allows 7; the portal closes a day earlier as a safety margin). After that you can only add licenses until the end of the term.",
       "increases": "<strong>Increases</strong>: licenses you add mid-term are charged prorated and expire with the subscription."
     },
     "compatibleAddOns": "Compatible add-ons",

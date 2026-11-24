@@ -49,6 +49,10 @@ main.main :global(h1) { font-size: var(--cfs-24); }
   .menuToggle { display: grid; }
   .searchDesktop, .switch, .userName { display: none; }
   .lang :global(svg) { display: none; }
+  /* 390 px: the logo plate gives way so the bar never overflows (CSPHUB-UI-05). */
+  .brand { flex: 0 1 auto; min-width: 0; }
+  .brand :global(.brand-logo-plate) { min-width: 0; padding: 0.25rem 0.4rem; }
+  .brand :global(.brand-logo) { height: 20px; max-width: 100%; object-fit: contain; object-position: left center; }
   .body { grid-template-columns: minmax(0, 1fr); }
   .sidebar { display: none; position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 9; height: auto; border-right: none; box-shadow: var(--shadow-3); }
   .sidebar[data-open="true"] { display: flex; }

@@ -3,15 +3,21 @@
 import { ReceiptText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { DataTable, type Column } from "../../../components/ui/DataTable";
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { Badge, type Tone } from "../../../components/ui/StatusBadge";
 import { StatementPdfButton } from "../../../components/statements/StatementPdfButton";
 import { useFormat } from "../../../lib/i18n";
 import { invoiceMonth, sectionRows } from "../../../lib/invoice";
 import { useSession } from "../../../lib/session";
 import type { Statement, StatementLineCategory } from "../../../lib/types";
 import { useLoader } from "../../../lib/useLoader";
+import styles from "./statements.module.css";
 
 // Title and hint of each section are messages `statements.section.<category>`.
+const statusTone: Record<Statement["status"], Tone> = { Draft: "neutral", Approved: "info", Issued: "ok", Voided: "err" };
+
 const sections: StatementLineCategory[] = ["License", "AzureConsumption", "ManagedService", "Adjustment"];
 
 export default function StatementsPage() {
@@ -27,16 +33,28 @@ export default function StatementsPage() {
   const list = [...(statements.data ?? [])].sort((a, b) => (b.periodStart ?? b.number).localeCompare(a.periodStart ?? a.number));
   const current = list.find((s) => s.id === selectedId) ?? list[0];
   const org = me.organizations.find((o) => o.id === organizationId);
+  const columns: Column<Statement>[] = [
+    { key: "period", header: t("month"), cell: (s) => invoiceMonth(s, format.month), sortValue: (s) => s.periodStart ?? s.number },
+    { key: "licenses", header: t("licenses"), numeric: true, cell: (s) => format.money(s.totals?.licenses ?? 0, s.currency), sortValue: (s) => s.totals?.licenses ?? 0 },
+    { key: "azure", header: t("azure"), numeric: true, cell: (s) => format.money(s.totals?.azureConsumption ?? 0, s.currency), sortValue: (s) => s.totals?.azureConsumption ?? 0 },
+    { key: "total", header: t("totalUsd"), numeric: true, cell: (s) => <strong>{format.money(s.revenue, s.currency)}</strong>, sortValue: (s) => s.revenue },
+    { key: "status", header: t("status"), cell: (s) => <Badge tone={statusTone[s.status]}>{t(`statusLabel.${s.status}`)}</Badge>, sortValue: (s) => s.status },
+    {
+      key: "actions", header: t("actionsColumn"), hideHeader: true, cell: (s) => (
+        <span className={styles.rowActions}>
+          <button className="link" aria-current={s.id === current?.id ? "true" : undefined} aria-label={t("viewLabel", { month: invoiceMonth(s, format.month) })}
+            onClick={() => { setSelectedId(s.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("view")}</button>
+          <StatementPdfButton api={api} organizationId={organizationId} statement={s} compact={{ label: t("downloadLabel", { month: invoiceMonth(s, format.month) }) }} />
+        </span>
+      ),
+    },
+  ];
 
   return (
     <>
-      <div className="page-head no-print">
-        <div>
-          <h1>{t("title")}</h1>
-          <p className="muted">{t("lead")}</p>
-        </div>
-        {list.length > 0 && (
-          <div className="actions">
+      <div className="no-print">
+        <PageHeader title={t("title")} context={<p>{t("lead")}</p>} actions={list.length > 0 && (
+          <>
             <label>
               {t("month")}
               <select value={current?.id} onChange={(e) => setSelectedId(e.target.value)}>
@@ -46,8 +64,8 @@ export default function StatementsPage() {
             {current && <StatementPdfButton api={api} organizationId={organizationId} statement={current} />}
             {/* Browser print stays as the alternative (UX-13). */}
             <button onClick={() => window.print()}>{t("print")}</button>
-          </div>
-        )}
+          </>
+        )} />
       </div>
 
       {statements.error && <p className="alert" role="alert">{statements.error}</p>}
@@ -58,25 +76,11 @@ export default function StatementsPage() {
 
       {current && <MonthlyInvoice statement={current} customerName={org?.name} />}
 
-      {list.length > 1 && (
-        <section className="no-print">
-          <h2>{t("history")}</h2>
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th scope="col">{t("month")}</th><th scope="col" className="num">{t("licenses")}</th><th scope="col" className="num">{t("azure")}</th><th scope="col" className="num">{t("total")}</th><th scope="col"><span className="sr-only">{t("view")}</span></th></tr></thead>
-              <tbody>
-                {list.map((s) => (
-                  <tr key={s.id} aria-current={s.id === current?.id ? "true" : undefined}>
-                    <td>{invoiceMonth(s, format.month)}</td>
-                    <td className="num">{format.money(s.totals?.licenses ?? 0, s.currency)}</td>
-                    <td className="num">{format.money(s.totals?.azureConsumption ?? 0, s.currency)}</td>
-                    <td className="num"><strong>{format.money(s.revenue, s.currency)}</strong></td>
-                    <td><button className="link" onClick={() => { setSelectedId(s.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("view")}</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {list.length > 0 && (
+        // CSPHUB-UI-14: every statement in a DataTable (period, totals with tabular figures, status in words, download).
+        <section className="no-print" aria-labelledby="statements-history">
+          <h2 id="statements-history">{t("history")}</h2>
+          <DataTable caption={t("history")} columns={columns} rows={list} rowKey={(s) => s.id} exportName={t("exportFile")} />
         </section>
       )}
     </>
@@ -97,7 +101,7 @@ function MonthlyInvoice({ statement: s, customerName }: { statement: Statement; 
           <p className="muted small">{customerName} · {t("period", { start: format.date(s.periodStart), end: format.date(s.periodEnd) })}</p>
         </div>
         <div className="invoice-meta">
-          <span className={`badge ${s.status === "Issued" ? "ok" : ""}`}>{s.status === "Issued" ? t("issued") : t("statement")}</span>
+          <Badge tone={s.status === "Issued" ? "ok" : "info"}>{s.status === "Issued" ? t("issued") : t("statement")}</Badge>
           <span className="muted small">{t("number", { number: s.number })}</span>
         </div>
       </header>

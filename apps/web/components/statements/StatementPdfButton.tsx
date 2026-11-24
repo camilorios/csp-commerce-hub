@@ -9,6 +9,8 @@ interface Props {
   api: Pick<Api, "statementPdf">;
   organizationId: string;
   statement: { id: string; number: string };
+  /** CSPHUB-UI-14: a link-styled button for table rows, with an accessible name that says which statement. */
+  compact?: { label: string };
 }
 
 /** "estado-de-cuenta-EC-…pdf", same name the API sends; only safe characters from the number. */
@@ -20,7 +22,7 @@ export function statementPdfFileName(number: string): string {
  * Downloads the server-rendered PDF of the statement (Diagnóstico UX-13). The browser print stays as an alternative
  * next to it. The file is fetched with the bearer token (a plain link would not carry it) and saved through a blob URL.
  */
-export function StatementPdfButton({ api, organizationId, statement }: Props) {
+export function StatementPdfButton({ api, organizationId, statement, compact }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const t = useTranslations("statements");
@@ -49,7 +51,7 @@ export function StatementPdfButton({ api, organizationId, statement }: Props) {
 
   return (
     <>
-      <button className="primary" onClick={download} disabled={busy} aria-busy={busy || undefined}>
+      <button className={compact ? "link" : "primary"} onClick={download} disabled={busy} aria-busy={busy || undefined} aria-label={compact && !busy ? compact.label : undefined}>
         {busy ? t("generatingPdf") : t("downloadPdf")}
       </button>
       {error && <p className="alert" role="alert">{t("pdfFailed", { error })}</p>}

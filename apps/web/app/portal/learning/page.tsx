@@ -4,11 +4,13 @@ import { ExternalLink, GraduationCap } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { usePortalConfig } from "../../../components/Providers";
+import { PageHeader } from "../../../components/ui/PageHeader";
 import type { LearnFilters } from "../../../lib/api";
 import { useFormat } from "../../../lib/i18n";
 import { useSession } from "../../../lib/session";
 import type { LearnItem } from "../../../lib/types";
 import { useLoader } from "../../../lib/useLoader";
+import styles from "./learning.module.css";
 
 const TECHNOLOGIES = ["m365", "azure"] as const;
 const TYPES = ["learningPath", "module", "certification", "exam"] as const;
@@ -41,13 +43,11 @@ export default function LearningPage() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1><GraduationCap size={24} aria-hidden="true" /> {t("title", { brand })}</h1>
-          <p className="muted">{t("lead")}</p>
-          {data?.updatedAt && <p className="muted small">{t("updatedAt", { date: format.date(data.updatedAt) })}</p>}
-        </div>
-      </div>
+      <PageHeader title={<><GraduationCap size={24} aria-hidden="true" /> {t("title", { brand })}</>}
+        context={<>
+          <p>{t("lead")}</p>
+          {data?.updatedAt && <p className="small">{t("updatedAt", { date: format.date(data.updatedAt) })}</p>}
+        </>} />
 
       <form className="toolbar" role="search" aria-label={t("filters")} onSubmit={(e) => { e.preventDefault(); apply(draft); }}>
         <label>
@@ -109,7 +109,10 @@ export default function LearningPage() {
           <section className="dash-section" aria-labelledby="learn-results">
             <h2 id="learn-results" className="section-title">{t("results", { n: data.totalCount })}</h2>
             {data.items.length === 0 ? <p className="muted">{t("empty")}</p> : (
-              <div className="dash-recs">{data.items.map((i) => <LearnCard key={i.uid} item={i} roleLabel={roleLabel} />)}</div>
+              // CSPHUB-UI-14: results as an ordered list (popularity or recency, as chosen), one compact row each.
+              <ol className={styles.list} start={(data.page - 1) * data.pageSize + 1}>
+                {data.items.map((i) => <li key={i.uid}><LearnCard item={i} roleLabel={roleLabel} compact /></li>)}
+              </ol>
             )}
             {totalPages > 1 && (
               <div className="actions mt-3">
@@ -126,11 +129,11 @@ export default function LearningPage() {
   );
 }
 
-function LearnCard({ item, roleLabel }: { item: LearnItem; roleLabel: (role: string) => string }) {
+function LearnCard({ item, roleLabel, compact = false }: { item: LearnItem; roleLabel: (role: string) => string; compact?: boolean }) {
   const t = useTranslations("learning");
   const tech = [item.microsoft365 && t("tech.m365"), item.azure && t("tech.azure")].filter(Boolean).join(" · ");
   return (
-    <article className="card">
+    <article className={compact ? styles.row : "card"}>
       <p className="eyebrow">{t(`types.${item.type as Type}`)}{tech && ` · ${tech}`}</p>
       <h3>{item.title}</h3>
       {item.summary && <p className="muted">{item.summary}</p>}

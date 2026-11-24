@@ -388,7 +388,19 @@
     "notFiscal": "This statement is not a tax invoice.",
     "generatingPdf": "Generating PDF…",
     "downloadPdf": "Download PDF",
-    "pdfFailed": "Couldn't download the PDF: {error}"
+    "pdfFailed": "Couldn't download the PDF: {error}",
+    "exportFile": "statements",
+    "totalUsd": "Total",
+    "status": "Status",
+    "actionsColumn": "Actions",
+    "statusLabel": {
+      "Draft": "Draft",
+      "Approved": "Approved",
+      "Issued": "Issued",
+      "Voided": "Voided"
+    },
+    "viewLabel": "View the {month} statement",
+    "downloadLabel": "Download the {month} PDF"
   },
   "subscriptions": {
     "title": "My subscriptions",
@@ -2218,7 +2230,8 @@
       "L1": "L1 · First line",
       "L2": "L2 · Specialists",
       "L3": "L3 · Senior specialists"
-    }
+    },
+    "emptyAction": "Open a case"
   },
   "plan": {
     "title": "What my plan includes",

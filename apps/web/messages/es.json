@@ -388,7 +388,19 @@
     "notFiscal": "Este estado de cuenta no es una factura fiscal.",
     "generatingPdf": "Generando PDF…",
     "downloadPdf": "Descargar PDF",
-    "pdfFailed": "No se pudo descargar el PDF: {error}"
+    "pdfFailed": "No se pudo descargar el PDF: {error}",
+    "exportFile": "estados-de-cuenta",
+    "totalUsd": "Total",
+    "status": "Estado",
+    "actionsColumn": "Acciones",
+    "statusLabel": {
+      "Draft": "Borrador",
+      "Approved": "Aprobado",
+      "Issued": "Emitido",
+      "Voided": "Anulado"
+    },
+    "viewLabel": "Ver el estado de cuenta de {month}",
+    "downloadLabel": "Descargar el PDF de {month}"
   },
   "subscriptions": {
     "title": "Mis suscripciones",
@@ -2218,7 +2230,8 @@
       "L1": "L1 · Primera línea",
       "L2": "L2 · Especialistas",
       "L3": "L3 · Especialistas avanzados"
-    }
+    },
+    "emptyAction": "Abrir caso"
   },
   "plan": {
     "title": "Qué incluye mi plan",

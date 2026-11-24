@@ -1,13 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { MessageBody } from "../../../../components/support/MessageBody";
+import { PageHeader } from "../../../../components/ui/PageHeader";
+import { Badge } from "../../../../components/ui/StatusBadge";
 import { useFormat } from "../../../../lib/i18n";
 import { MY_CASES_PATH } from "../../../../lib/navigation";
 import { useSession } from "../../../../lib/session";
-import { openSupportChat } from "../../../../lib/support";
+import { finished, openSupportChat } from "../../../../lib/support";
 import { useLoader } from "../../../../lib/useLoader";
 
 /**
@@ -29,24 +30,15 @@ export default function MyCasePage() {
 
   return (
     <>
-      <p className="no-print"><Link href={MY_CASES_PATH}>{t("back")}</Link></p>
       {detail.error && <p className="alert" role="alert">{detail.error}</p>}
       {detail.loading && <p className="muted" role="status">{common("loading")}</p>}
       {c && detail.data && (
         <>
-          <div className="page-head">
-            <div>
-              <h1>{t("caseTitle", { number: c.number })}</h1>
-              <p className="muted">{c.subject}</p>
-            </div>
-            {detail.data.canContinueInChat && (
-              <div className="actions">
-                <button type="button" className="primary" onClick={openSupportChat}>{t("continueInChat")}</button>
-              </div>
-            )}
-          </div>
+          <PageHeader crumbs={[{ label: t("title"), href: MY_CASES_PATH }, { label: c.number }]} title={t("caseTitle", { number: c.number })}
+            context={<p>{c.subject}</p>}
+            actions={detail.data.canContinueInChat && <button type="button" className="primary" onClick={openSupportChat}>{t("continueInChat")}</button>} />
           <dl className="case-facts">
-            <div><dt>{t("status")}</dt><dd>{chat(`caseStatus.${c.status}`)}</dd></div>
+            <div><dt>{t("status")}</dt><dd><Badge tone={finished(c) ? "neutral" : c.status === "WaitingCustomer" ? "warn" : "info"}>{chat(`caseStatus.${c.status}`)}</Badge></dd></div>
             <div><dt>{t("level")}</dt><dd>{t(`levelName.${c.level}`)}</dd></div>
             <div><dt>{t("severity")}</dt><dd>{severity(c.severity)}</dd></div>
             <div><dt>{t("product")}</dt><dd>{c.product ?? t("noProduct")}</dd></div>
@@ -56,7 +48,7 @@ export default function MyCasePage() {
           </dl>
           {!detail.data.canContinueInChat && <p className="muted small">{t(c.isMine ? "closedHint" : "colleagueHint")}</p>}
           <h2 className="section-title">{t("history")}</h2>
-          <ol className="case-history">
+          <ol className="case-history" aria-label={t("history")}>
             {detail.data.messages.map((m) => (
               <li key={m.id} className={`case-entry from-${m.role.toLowerCase()}`}>
                 <div className="case-entry-head">

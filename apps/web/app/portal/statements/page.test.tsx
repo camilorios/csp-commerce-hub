@@ -31,7 +31,9 @@ describe("customer statement (V2-02)", () => {
     api.customerStatements.mockResolvedValue([statement("Issued")]);
     render(<StatementsPage />);
 
-    expect(await screen.findByText("Emitido")).toBeInTheDocument();
+    expect((await screen.findAllByText("Emitido")).length).toBeGreaterThan(0);
+    // CSPHUB-UI-14: the history table says the status in words and offers the download per statement.
+    expect(screen.getByRole("button", { name: /^Descargar el PDF de / })).toBeInTheDocument();
     expect(screen.getByText("Estado de cuenta mensual")).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Factura mensual/);
     expect(screen.getByText(/Este estado de cuenta no es una factura fiscal\./)).toBeInTheDocument();
@@ -53,7 +55,7 @@ describe("customer statement (V2-02)", () => {
     api.customerStatements.mockResolvedValue([statement("Issued")]);
     render(<StatementsPage />, { language: "en" });
 
-    expect(await screen.findByText("Issued")).toBeInTheDocument();
+    expect((await screen.findAllByText("Issued")).length).toBeGreaterThan(0);
     expect(screen.getByText("Monthly statement")).toBeInTheDocument();
     expect(screen.getByText(/This statement is not a tax invoice\./)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Invoice issued|FEL/);

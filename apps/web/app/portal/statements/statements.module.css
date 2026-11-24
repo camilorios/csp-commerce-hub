@@ -1,0 +1,2 @@
+/* CSPHUB-UI-14: actions of a statement row. Tokens only. */
+.rowActions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }

@@ -823,13 +823,13 @@ tr.group-row th { text-align: left; border-top: 2px solid var(--border-strong); 
 .tier-card > article { position: relative; flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-6) var(--sp-5) var(--sp-5); box-shadow: var(--shadow-1); }
 .tier-card.recommended > article { border: 2px solid var(--primary); box-shadow: var(--shadow-3); }
 .tier-card.current > article { border: 2px solid var(--success); }
-.tier-card h3 { font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--heading); margin: 0; }
-.tier-description { margin: 0; color: var(--muted); min-height: 3em; }
+.tier-card h3 { font-size: var(--cfs-20); font-weight: var(--fw-bold); color: var(--heading); margin: 0; }
+.tier-description { margin: 0; color: var(--muted); min-height: 3em; font-size: var(--cfs-14); }
 .tier-ribbon { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; background: var(--primary); color: var(--on-primary); font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: var(--tracking-caps); padding: 0.3rem 0.9rem; border-radius: var(--r-pill); }
 .tier-current { align-self: stretch; color: var(--success); background: var(--success-bg); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 0.2rem 0.6rem; border-radius: var(--r-pill); }
 .tier-total { margin: 0; display: flex; flex-direction: column; line-height: 1.1; }
-.tier-total strong { font-size: var(--fs-4xl); font-weight: 800; color: var(--heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.tier-total span { font-size: var(--fs-sm); color: var(--muted); margin-top: var(--sp-1); }
+.tier-total strong { font-size: var(--cfs-kpi); font-weight: var(--fw-bold); color: var(--heading); letter-spacing: var(--tracking-tight); font-variant-numeric: tabular-nums; }
+.tier-total span { font-size: var(--cfs-13); color: var(--muted); margin-top: var(--sp-1); }
 .tier-levels { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .tier-levels li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
 .tier-levels li:last-child { border-bottom: 0; }

@@ -6,6 +6,8 @@ export interface FilterChip<K extends string = string> {
   key: K;
   label: string;
   count?: number;
+  /** Optional `data-testid` of the chip's button. */
+  testId?: string;
 }
 
 /**
@@ -18,7 +20,8 @@ export function FilterChips<K extends string>({ chips, value, onChange, label }:
   return (
     <div role="group" aria-label={label} className={styles.chips}>
       {chips.map((c) => (
-        <button key={c.key} type="button" className={styles.chip} aria-pressed={c.key === value} onClick={() => onChange(c.key)}>
+        <button key={c.key} type="button" className={styles.chip} aria-pressed={c.key === value} onClick={() => onChange(c.key)}
+          data-testid={c.testId}>
           {c.label}
           {c.count != null && <>{" "}<span className={styles.count}>{c.count}</span></>}
         </button>

@@ -555,8 +555,10 @@
     "filterLabel": "Filter subscriptions",
     "filter": {
       "all": "All",
+      "active": "Active",
       "renewing": "Renewing soon",
-      "suspended": "Suspended"
+      "suspended": "Suspended",
+      "other": "Other"
     },
     "filterEmpty": "No subscriptions in this filter",
     "inactiveDetail": "Status in Microsoft: {status}. It cannot be changed from the portal.",

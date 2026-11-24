@@ -144,12 +144,18 @@ export function subscriptionState(sub: Pick<Subscription, "status" | "missingFro
   return "active";
 }
 
-export type SubscriptionFilter = "all" | "renewing" | "suspended";
+export type SubscriptionFilter = "all" | "active" | "renewing" | "suspended" | "other";
 
-/** The chips of "Mis suscripciones": all, renewing in the next 30 days, suspended. */
+/**
+ * The chips of "Mis suscripciones", one per state so their counts add up to the total: all; active (also while a change
+ * syncs); renewing in the next 30 days; suspended; other (inactive in Microsoft or no longer found there).
+ */
 export function subscriptionFilter(sub: Pick<Subscription, "status" | "missingFromSourceSince" | "pendingSourceSince" | "commitmentEndDate">, filter: SubscriptionFilter, now: Date): boolean {
   if (filter === "all") return true;
-  return subscriptionState(sub, now) === filter;
+  const state = subscriptionState(sub, now);
+  if (filter === "active") return state === "active" || state === "syncing";
+  if (filter === "other") return state === "inactive" || state === "missing";
+  return state === filter;
 }
 
 /** "/mes", "/año" or "/3 años" after a charge, by billing cycle (message `subscriptions.chargeSuffix`). */

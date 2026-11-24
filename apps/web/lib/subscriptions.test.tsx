@@ -6,7 +6,7 @@ import { ApiError, createApi, orderErrorKey } from "./api";
 import { useErrorMessage } from "./i18n";
 import {
   billingFrequency, cancelWindow, hasPendingWork, isPropagating, isSyncing, isTermCommitment, minimumQuantity, PORTAL_CANCEL_WINDOW_MS, pollInterval,
-  quantityChangeCheck, remainingParts, sinceParts, termLines,
+  quantityChangeCheck, remainingParts, sinceParts, subscriptionFilter, termLines,
 } from "./subscriptions";
 import type { Order, Subscription, SubscriptionSyncStatus } from "./types";
 
@@ -538,6 +538,25 @@ describe("online sync of Mis suscripciones (SYNC-ONLINE-01)", () => {
   });
 });
 
+describe("subscriptionFilter (CSPHUB-UI-08)", () => {
+  it("puts every subscription in exactly one chip besides «Todas»", () => {
+    const soon = new Date(NOW.getTime() + 10 * 86_400_000).toISOString();
+    const later = new Date(NOW.getTime() + 200 * 86_400_000).toISOString();
+    const cases = [
+      subscription({ commitmentEndDate: later }),
+      subscription({ commitmentEndDate: later, pendingSourceSince: NOW.toISOString() }),
+      subscription({ commitmentEndDate: soon }),
+      subscription({ status: "suspended" }),
+      subscription({ status: "expired" }),
+      subscription({ missingFromSourceSince: NOW.toISOString() }),
+    ];
+    const chips = ["active", "renewing", "suspended", "other"] as const;
+    for (const sub of cases) expect(chips.filter((f) => subscriptionFilter(sub, f, NOW))).toHaveLength(1);
+    expect(cases.filter((s) => subscriptionFilter(s, "active", NOW))).toHaveLength(2);
+    expect(cases.filter((s) => subscriptionFilter(s, "other", NOW))).toHaveLength(2);
+  });
+});
+
 describe("Mis suscripciones as a table with a detail panel (CSPHUB-UI-08)", () => {
   const soon = new Date(Date.now() + 10 * 86_400_000).toISOString();
   const later = new Date(Date.now() + 200 * 86_400_000).toISOString();
@@ -565,6 +584,25 @@ describe("Mis suscripciones as a table with a detail panel (CSPHUB-UI-08)", () =
     expect(within(table).getByRole("row", { name: /Teams Essentials/ })).toHaveTextContent("Suspendida");
     fireEvent.click(within(chips).getByRole("button", { name: "Por renovar 1" }));
     expect(within(table).getByRole("row", { name: /Business Premium/ })).toBeInTheDocument();
+    // «Activas» completes the states: Activas + Por renovar + Suspendidas = Todas; «Otras» only shows when there is one.
+    const active = screen.getByTestId("subscriptions-chip-active");
+    expect(active).toHaveAccessibleName("Activas 1");
+    fireEvent.click(active);
+    expect(active).toHaveAttribute("aria-pressed", "true");
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(within(table).getByRole("row", { name: /Microsoft 365 E3/ })).toHaveTextContent("Activa");
+    expect(screen.queryByTestId("subscriptions-chip-other")).not.toBeInTheDocument();
+  });
+
+  it("adds «Otras» for inactive or missing subscriptions so the chips still add up to the total", () => {
+    subs = [...subs, subscription({ id: "d", offerName: "Visio Plan 2", status: "expired", commitmentEndDate: later })];
+    render(<SubscriptionsPage />);
+    const chips = screen.getByRole("group", { name: "Filtrar suscripciones" });
+    const counts = within(chips).getAllByRole("button").map((b) => b.textContent ?? "");
+    expect(counts).toEqual(["Todas 4", "Activas 1", "Por renovar 1", "Suspendidas 1", "Otras 1"]);
+    fireEvent.click(screen.getByTestId("subscriptions-chip-other"));
+    const table = screen.getByRole("table", { name: "Suscripciones de tu empresa" });
+    expect(within(table).getByRole("row", { name: /Visio Plan 2/ })).toBeInTheDocument();
   });
 
   it("opens the detail panel with the quantity change and «Qué pasará»", () => {

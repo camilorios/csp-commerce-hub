@@ -100,7 +100,9 @@ export default function SubscriptionsPage() {
   }
 
   const all = subs.data ?? [];
-  const counts = { all: all.length, renewing: all.filter((s) => subscriptionFilter(s, "renewing", now)).length, suspended: all.filter((s) => subscriptionFilter(s, "suspended", now)).length };
+  // One chip per state, so the counts add up to the total; «Otras» only shows when there is one (or it is selected).
+  const count = (f: SubscriptionFilter) => all.filter((s) => subscriptionFilter(s, f, now)).length;
+  const counts = { all: all.length, active: count("active"), renewing: count("renewing"), suspended: count("suspended"), other: count("other") };
   const rows = all.filter((s) => subscriptionFilter(s, filter, now));
   const selected = all.find((s) => s.id === selectedId) ?? null;
   const onResult = (ok: boolean, text: string, toCart = true) => {
@@ -164,8 +166,10 @@ export default function SubscriptionsPage() {
           search={{ text: nameOf, label: t("searchLabel"), placeholder: t("searchPlaceholder") }}
           toolbar={<FilterChips label={t("filterLabel")} value={filter} onChange={setFilter} chips={[
             { key: "all", label: t("filter.all"), count: counts.all },
+            { key: "active", label: t("filter.active"), count: counts.active, testId: "subscriptions-chip-active" },
             { key: "renewing", label: t("filter.renewing"), count: counts.renewing },
             { key: "suspended", label: t("filter.suspended"), count: counts.suspended },
+            ...(counts.other > 0 || filter === "other" ? [{ key: "other" as const, label: t("filter.other"), count: counts.other, testId: "subscriptions-chip-other" }] : []),
           ]} />}
           empty={{ title: t("filterEmpty") }} />
       )}

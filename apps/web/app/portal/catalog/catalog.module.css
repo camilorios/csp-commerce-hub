@@ -1,0 +1,5 @@
+/* CSPHUB-UI-13: NCE term and billing chips of the Marketplace. Tokens only. */
+.filters { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0 0 var(--sp-4); }
+/* Term selector and quantity inside the product sheet's SummaryAside. */
+.buyFields { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-3) 0 0; }
+.buyFields label { display: flex; flex-direction: column; gap: var(--sp-1); }

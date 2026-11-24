@@ -589,7 +589,26 @@
     "remove": "Remove",
     "actions": "Actions",
     "termsAccepted": "Purchase conditions accepted on {date}.",
-    "managedAmount": "{percent}% of the monthly {line} statement of account"
+    "managedAmount": "{percent}% of the monthly {line} statement of account",
+    "lead": "What your company ordered and the status of each order.",
+    "buyMore": "Buy",
+    "exportFile": "orders",
+    "searchLabel": "Search by number or product",
+    "stageFilter": "Stage",
+    "stage": {
+      "all": "All",
+      "draft": "Cart",
+      "inReview": "In review",
+      "inProgress": "Approved and in progress",
+      "done": "Completed",
+      "closed": "Rejected or cancelled"
+    },
+    "emptyTitle": "No orders yet",
+    "emptyText": "When you submit a cart, the order shows here with its status.",
+    "emptyAction": "Go to the catalog",
+    "noMatchTitle": "No order matches",
+    "noMatchText": "Change the stage or the search.",
+    "timelineTitle": "Order status"
   },
   "orderActions": {
     "label": "Order actions",
@@ -749,7 +768,16 @@
     "managedName": "{line} managed services · {name}",
     "managedDetail": "{percent}% of your monthly {line} statement of account · Billing frequency: monthly",
     "managedAmount": "{percent}%",
-    "submitDisabledEmpty": "Add at least one product to submit the order."
+    "submitDisabledEmpty": "Add at least one product to submit the order.",
+    "whatHappens": {
+      "title": "What will happen",
+      "charge": "Charge: the summary total, by each line's billing frequency; Microsoft starts billing from the purchase, which happens when the order is provisioned.",
+      "managed": "Managed-services plans are calculated as a percentage in your monthly statement.",
+      "approval": "Your provider must approve it before it is applied in Microsoft.",
+      "approvalPartner": "Your provider reviews and approves it before applying it in Microsoft.",
+      "direct": "Applied in Microsoft as soon as you confirm, with no further approval."
+    },
+    "lead": "Review the lines, the charge and the conditions before submitting."
   },
   "catalog": {
     "selectOrganization": "Select an organization to see the marketplace.",
@@ -783,7 +811,20 @@
     "managedLine": {
       "Microsoft365": "Administration of your licensing tenant. The percentage applies to what is billed for Microsoft 365 and licenses (not Azure).",
       "Azure": "Administration of your Azure cloud services. The percentage applies to what is billed for Azure."
-    }
+    },
+    "termFilter": "NCE term",
+    "billingFilter": "Billing",
+    "allBilling": "Any billing",
+    "termChip": {
+      "P1M": "Monthly (no commitment)",
+      "P1Y": "Annual",
+      "P3Y": "Triennial"
+    },
+    "billingChip": {
+      "monthly": "Billed monthly",
+      "annual": "Billed annually"
+    },
+    "noOptionResults": "No product has that term with that billing. Remove one of the filters."
   },
   "productCard": {
     "added": "You added {quantity} × {name} ({variant}) to the cart.",
@@ -863,7 +904,13 @@
     },
     "quantity": "Quantity",
     "total": "Total: {amount} {period}",
-    "addToCart": "Add to cart"
+    "addToCart": "Add to cart",
+    "summaryTitle": "Purchase summary",
+    "summaryPrice": "Price",
+    "summaryTerm": "Term",
+    "summaryBilling": "Billing",
+    "summaryTotal": "Total",
+    "summaryQuote": "Quoted"
   },
   "compare": {
     "marketplace": "Marketplace",
@@ -2376,5 +2423,9 @@
     "more": "More",
     "toConsole": "Go to the partner console",
     "mainDestinations": "Main destinations"
+  },
+  "purchaseWindow": {
+    "newLicenses": "New licenses can only be reduced in the 7 days after the purchase in Microsoft: Microsoft allows it until {microsoft} and the portal accepts the reduction until {portal} ({zone}), a day earlier as a margin.",
+    "newLicensesIfToday": "New licenses can only be reduced in the 7 days after the purchase in Microsoft, which happens when the order is provisioned, not when it is submitted. If it were bought today, Microsoft would allow it until {microsoft} and the portal would accept the reduction until {portal} ({zone}), a day earlier as a margin."
   }
 }

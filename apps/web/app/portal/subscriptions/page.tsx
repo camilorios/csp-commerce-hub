@@ -1,7 +1,7 @@
 "use client";
 
 import { PackageOpen } from "lucide-react";
-import { useTimeZone, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -18,6 +18,7 @@ import { Menu } from "../../../components/ui/Menu";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { StatusBadge } from "../../../components/ui/StatusBadge";
 import { useTableError } from "../../../lib/tableErrors";
+import { NewLicensesWindow } from "../../../components/purchase/PurchaseWindow";
 import styles from "./subscriptions.module.css";
 import type { CustomerSubscriptionChange, Order, Refundable, Subscription, SubscriptionSyncStatus } from "../../../lib/types";
 import { useCartCache, useSubscriptionSyncStatus, useSubscriptions, useSubscriptionsCache } from "../../../lib/queries";
@@ -488,7 +489,7 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
           <span className="muted small"> {t("prorated")}</span>
         </p>
       )}
-      <WhatHappens sub={sub} delta={invalid ? 0 : qty - sub.quantity} direct={direct} windowUntil={reducible ? until : null} />
+      <WhatHappens sub={sub} delta={invalid ? 0 : qty - sub.quantity} direct={direct} windowUntil={reducible && window.state === "open" ? window.until : null} />
       {showQuantity && check.allowed && blocked && <p className="alert small">{refundable ? t("belowMinimum", { minimum }) : t("outsideWindow")}</p>}
       {showQuantity && check.allowed && qty === 1 && sub.quantity > 1 && reducible && <p className="muted small">{t("qtyMinimumOne")}</p>}
       {window.state === "open" && <p className="muted small">{t("approveBefore", { date: until ?? "" })}</p>}
@@ -561,14 +562,10 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
  * 7 days after the purchase in Microsoft (the portal closes a day earlier, date in the portal's time zone); (c) existing
  * licenses only at renewal; (d) whether the partner must approve it.
  */
-function WhatHappens({ sub, delta, direct, windowUntil }: { sub: Subscription; delta: number; direct: boolean; windowUntil: string | null }) {
+function WhatHappens({ sub, delta, direct, windowUntil }: { sub: Subscription; delta: number; direct: boolean; windowUntil: Date | null }) {
   const t = useTranslations("subscriptions.whatHappens");
   const cycle = useTranslations("subscriptions");
   const format = useFormat();
-  const zone = useTimeZone() ?? "America/Guatemala";
-  const now = useNow();
-  const hours = sub.cancellationWindowHours ?? 144;
-  const newUntil = windowUntil ?? format.dateTime(new Date(now.getTime() + hours * 3_600_000));
   return (
     <section className={styles.whatHappens} aria-labelledby={`wh-${sub.id}`}>
       <h3 id={`wh-${sub.id}`}>{t("title")}</h3>
@@ -578,7 +575,7 @@ function WhatHappens({ sub, delta, direct, windowUntil }: { sub: Subscription; d
           {delta === 0 || sub.unitPriceUsd == null ? t("chargeNone")
             : t("charge", { sign: delta > 0 ? "+" : "−", amount: format.usd(Math.abs(delta) * sub.unitPriceUsd), cycle: cycle("perCycle", { cycle: sub.billingCycle ?? "monthly" }) })}
         </li>
-        <li>{t("newLicenses", { date: newUntil, zone })}</li>
+        <li><NewLicensesWindow portalUntil={windowUntil} portalHours={sub.cancellationWindowHours ?? 144} /></li>
         <li>{t("existingLicenses", { date: format.date(sub.commitmentEndDate) })}</li>
         <li>{direct ? t("direct") : t("approval")}</li>
       </ul>

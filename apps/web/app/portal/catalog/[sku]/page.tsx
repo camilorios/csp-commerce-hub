@@ -4,9 +4,10 @@ import { useTranslations } from "next-intl";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { QuoteButton } from "../../../../components/QuoteButton";
-import { PercentPrice, Price } from "../../../../components/PlanCard";
+import { PercentPrice } from "../../../../components/PlanCard";
+import { SummaryAside } from "../../../../components/ui/SummaryAside";
 import { QuantityInput } from "../../../../components/ui/QuantityInput";
 import { useToast } from "../../../../components/ui/Toast";
 import { useErrorMessage, useFormat, useLabels } from "../../../../lib/i18n";
@@ -14,6 +15,7 @@ import { useAddToCart, useCatalog, useCategories } from "../../../../lib/queries
 import { useSession } from "../../../../lib/session";
 import { isPercentPlan, percentText } from "../../../../lib/managedServices";
 import { groupVariants, monthlyEquivalent, savingsPercent } from "../../../../lib/variants";
+import styles from "../catalog.module.css";
 
 /**
  * Product detail (Diagnóstico UX-01): full description and features, every term and billing option with its price and
@@ -28,6 +30,7 @@ export default function ProductPage() {
   const addToCart = useAddToCart();
   const [selectedSku, setSelectedSku] = useState(decodeURIComponent(sku));
   const [qty, setQty] = useState<number | null>(null);
+  const summaryId = useId();
   const t = useTranslations("product");
   const common = useTranslations("common");
   const card = useTranslations("productCard");
@@ -166,26 +169,32 @@ export default function ProductPage() {
           ))}
         </div>
 
-        <aside className="card buy-box">
-          <label>
-            {card("termAndBilling")}
-            <select value={item.sku} onChange={(e) => setSelectedSku(e.target.value)}>
-              {group.variants.map((v) => <option key={v.sku} value={v.sku}>{labels.variant(v)}</option>)}
-            </select>
-          </label>
-          <Price usd={item.price?.unitPriceUsd ?? null} unit={labels.priceUnit(item)} quoteOnly={item.isQuoteOnly} />
-          {item.isQuoteOnly ? (
-            <QuoteButton subject={card("quoteSubject", { name: item.name })} source={`catalog:${item.sku}`} label={card("requestQuote")} />
-          ) : (
-            <>
+        {/* CSPHUB-UI-13: fixed summary with price, NCE term, billing and total, next to the product sheet. */}
+        <SummaryAside
+          title={t("summaryTitle")}
+          labelId={summaryId}
+          rows={[
+            { label: t("summaryPrice"), value: item.isQuoteOnly ? t("summaryQuote") : item.price ? `${format.usd(item.price.unitPriceUsd)} ${labels.priceUnit(item)}` : "—" },
+            { label: t("summaryTerm"), value: labels.commitment(item.termDuration) },
+            { label: t("summaryBilling"), value: item.billingCycle ? labels.cycle(item.billingCycle) || item.billingCycle : "—" },
+          ]}
+          total={item.price && !item.isQuoteOnly ? { label: t("summaryTotal"), value: `${format.usd(item.price.unitPriceUsd * quantity)} ${labels.perPeriod(item.billingCycle)}` } : undefined}
+          actions={item.isQuoteOnly
+            ? <QuoteButton subject={card("quoteSubject", { name: item.name })} source={`catalog:${item.sku}`} label={card("requestQuote")} />
+            : <button className="primary block" disabled={addToCart.isPending} onClick={add}>{addToCart.isPending ? card("adding") : t("addToCart")}</button>}
+        >
+          <div className={styles.buyFields} data-testid="sku-buy-box">
+            <label>
+              {card("termAndBilling")}
+              <select value={item.sku} onChange={(e) => setSelectedSku(e.target.value)}>
+                {group.variants.map((v) => <option key={v.sku} value={v.sku}>{labels.variant(v)}</option>)}
+              </select>
+            </label>
+            {!item.isQuoteOnly && (
               <QuantityInput value={quantity} min={item.minQuantity} max={item.maxQuantity} label={t("quantity")} onChange={setQty} />
-              {item.price && qty !== null && <p className="muted small">{t("total", { amount: format.usd(item.price.unitPriceUsd * quantity), period: labels.perPeriod(item.billingCycle) })}</p>}
-              <button className="primary block" disabled={addToCart.isPending} onClick={add}>
-                {addToCart.isPending ? card("adding") : t("addToCart")}
-              </button>
-            </>
-          )}
-        </aside>
+            )}
+          </div>
+        </SummaryAside>
       </div>
     </article>
   );

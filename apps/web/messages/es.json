@@ -589,7 +589,26 @@
     "remove": "Quitar",
     "actions": "Acciones",
     "termsAccepted": "Condiciones de compra aceptadas el {date}.",
-    "managedAmount": "{percent}% del estado de cuenta mensual de {line}"
+    "managedAmount": "{percent}% del estado de cuenta mensual de {line}",
+    "lead": "Lo que tu empresa pidió y en qué estado está cada pedido.",
+    "buyMore": "Comprar",
+    "exportFile": "pedidos",
+    "searchLabel": "Buscar por número o producto",
+    "stageFilter": "Etapa",
+    "stage": {
+      "all": "Todos",
+      "draft": "Carrito",
+      "inReview": "En revisión",
+      "inProgress": "Aprobados y en curso",
+      "done": "Completados",
+      "closed": "Rechazados o cancelados"
+    },
+    "emptyTitle": "Aún no tienes pedidos",
+    "emptyText": "Cuando envíes un carrito, el pedido aparecerá aquí con su estado.",
+    "emptyAction": "Ir al catálogo",
+    "noMatchTitle": "Ningún pedido coincide",
+    "noMatchText": "Cambia la etapa o la búsqueda.",
+    "timelineTitle": "Estado del pedido"
   },
   "orderActions": {
     "label": "Acciones del pedido",
@@ -749,7 +768,16 @@
     "managedName": "Servicios administrados {line} · {name}",
     "managedDetail": "{percent}% de tu estado de cuenta mensual de {line} · Frecuencia de cobro: mensual",
     "managedAmount": "{percent}%",
-    "submitDisabledEmpty": "Agrega al menos un producto para enviar el pedido."
+    "submitDisabledEmpty": "Agrega al menos un producto para enviar el pedido.",
+    "whatHappens": {
+      "title": "Qué pasará",
+      "charge": "Cargo: el total del resumen, según la frecuencia de cada línea; Microsoft empieza a cobrar desde la compra, que ocurre al aprovisionar el pedido.",
+      "managed": "Los planes de servicios gestionados se calculan como porcentaje en tu estado de cuenta mensual.",
+      "approval": "Requiere la aprobación de tu proveedor antes de aplicarse en Microsoft.",
+      "approvalPartner": "Tu proveedor lo revisa y aprueba antes de aplicarlo en Microsoft.",
+      "direct": "Se aplica en Microsoft en cuanto confirmes, sin aprobación adicional."
+    },
+    "lead": "Revisa las líneas, el cargo y las condiciones antes de enviar."
   },
   "catalog": {
     "selectOrganization": "Selecciona una organización para ver el marketplace.",
@@ -783,7 +811,20 @@
     "managedLine": {
       "Microsoft365": "Administración de tu tenant de licenciamiento. El porcentaje se aplica a lo facturado de Microsoft 365 y licencias (no Azure).",
       "Azure": "Administración de tus servicios de nube de Azure. El porcentaje se aplica a lo facturado de Azure."
-    }
+    },
+    "termFilter": "Plazo NCE",
+    "billingFilter": "Facturación",
+    "allBilling": "Toda facturación",
+    "termChip": {
+      "P1M": "Mensual (sin compromiso)",
+      "P1Y": "Anual",
+      "P3Y": "Trienal"
+    },
+    "billingChip": {
+      "monthly": "Pago mensual",
+      "annual": "Pago anual"
+    },
+    "noOptionResults": "Ningún producto tiene ese plazo con esa facturación. Quita uno de los filtros."
   },
   "productCard": {
     "added": "Agregaste {quantity} × {name} ({variant}) al carrito.",
@@ -863,7 +904,13 @@
     },
     "quantity": "Cantidad",
     "total": "Total: {amount} {period}",
-    "addToCart": "Agregar al carrito"
+    "addToCart": "Agregar al carrito",
+    "summaryTitle": "Resumen de la compra",
+    "summaryPrice": "Precio",
+    "summaryTerm": "Plazo",
+    "summaryBilling": "Facturación",
+    "summaryTotal": "Total",
+    "summaryQuote": "A cotizar"
   },
   "compare": {
     "marketplace": "Marketplace",
@@ -2376,5 +2423,9 @@
     "more": "Más",
     "toConsole": "Ir a la consola del partner",
     "mainDestinations": "Destinos principales"
+  },
+  "purchaseWindow": {
+    "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 7 días posteriores a la compra en Microsoft: Microsoft lo permite hasta el {microsoft} y el portal acepta la reducción hasta el {portal} ({zone}), un día antes como margen.",
+    "newLicensesIfToday": "Las licencias nuevas solo se pueden reducir durante los 7 días posteriores a la compra en Microsoft, que ocurre al aprovisionar el pedido, no al enviarlo. Si se comprara hoy, Microsoft lo permitiría hasta el {microsoft} y el portal aceptaría la reducción hasta el {portal} ({zone}), un día antes como margen."
   }
 }

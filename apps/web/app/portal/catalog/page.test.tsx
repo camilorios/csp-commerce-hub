@@ -56,4 +56,14 @@ describe("marketplace search (UX-09)", () => {
     expect(names()[0]).toBe("Microsoft Teams Essentials");
     vi.useRealTimers();
   });
+
+  it("filters by NCE term and billing with chips that count products (CSPHUB-UI-13)", async () => {
+    render(<ToastProvider><MarketplacePage /></ToastProvider>);
+    const term = screen.getByRole("group", { name: "Plazo NCE" });
+    expect(screen.getByRole("button", { name: "Anual 3" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Trienal 0" })).toBeInTheDocument();
+    expect(term).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Pago anual 0" }));
+    expect(replace).toHaveBeenLastCalledWith(expect.stringContaining("billing=annual"), { scroll: false });
+  });
 });

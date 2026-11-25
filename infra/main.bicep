@@ -111,6 +111,10 @@ param customerAccessRequireActiveGdap bool = false
 @description('Brand name shown in the portal (white-label)')
 param portalBrandName string = 'CSP Commerce Hub'
 
+@description('UI-FLAG-01: portal shell (PORTAL_UI_SHELL in the web container). v2 = console and self-service redesign (CSPHUB-UI phase 1), v1 = previous header and tabs. Set here, not by hand on the container app, so it survives every deploy')
+@allowed(['v1', 'v2'])
+param portalUiShell string = 'v1'
+
 @description('Monthly budget for this resource group in USD')
 param budgetAmount int = 100
 
@@ -652,6 +656,7 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'PORTAL_ENTRA_CLIENT_ID', value: portalClientId }
             { name: 'PORTAL_ENTRA_API_SCOPE', value: portalApiScope }
             { name: 'PORTAL_BRAND_NAME', value: portalBrandName }
+            { name: 'PORTAL_UI_SHELL', value: portalUiShell }
           ]
         }
       ]

@@ -2523,7 +2523,7 @@
     "quantityRange": "Entre {min} y {max} licencias.",
     "percentNote": "Este plan se cobra como porcentaje del estado de cuenta mensual: no lleva cantidad.",
     "commitmentTitle": "Compromiso por todo el plazo",
-    "reviewLead": "Pedido {number} de {customer}. Revisa las líneas y confirma para enviarlo.",
+    "reviewLead": "Pedido {number} para {customer}: revisa las líneas y confirma para enviarlo.",
     "linesCaption": "Líneas del pedido",
     "colFrequency": "Frecuencia de cobro",
     "thisSale": "esta venta",

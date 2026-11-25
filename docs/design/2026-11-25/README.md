@@ -2,7 +2,7 @@
 
 Pedido de Alber del 25/11/2026. Continúa la Fase 1 (`docs/design/2026-11-23/`): mismo lenguaje visual (CSS Modules con tokens, componentes de `components/ui/`), sin cambios de API, de rutas existentes ni de permisos. El mockup 02 (Nueva venta) no se recibió como imagen; la pantalla se diseñó con el lenguaje de los mockups 01, 03 y 04.
 
-Capturas: `screens/` (escritorio 1440 px y móvil 390 px, datos ficticios con la API interceptada). Se apila sobre RENEWALS-30D-01 (KPI de renovaciones en el Inicio y `/portal/admin/renewals`).
+Capturas: `screens/` (escritorio 1440 px y móvil 390 px, datos ficticios con la API interceptada). `antes-consola-resumen-*` es el Inicio de consola al cierre de la Fase 1 (sin el KPI de renovaciones); `despues-*` son las pantallas de esta fase: Inicio con el KPI, `/portal/admin/renewals`, Nueva venta (pasos 1 a 4, enviado y sin clientes) y la búsqueda global abierta. En la captura de la búsqueda la API simulada devuelve todos los clientes sin filtrar; la API real filtra por nombre. Se apila sobre RENEWALS-30D-01 (KPI de renovaciones en el Inicio y `/portal/admin/renewals`).
 
 ## 1. Nueva venta (`/portal/admin/new-sale`)
 

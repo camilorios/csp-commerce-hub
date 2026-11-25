@@ -12,26 +12,28 @@
 .options { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; border: 0; min-width: 0; }
 .scroll { max-height: 22rem; overflow-y: auto; padding-right: var(--sp-1); }
 .legend { margin-bottom: var(--sp-2); padding: 0; font-size: var(--cfs-14); font-weight: var(--fw-semibold); }
-.option { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-h); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; }
+.option { display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); min-height: var(--row-h); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; }
 .option:hover { border-color: var(--border-strong); background: var(--surface-muted); }
 .option:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); background: var(--surface-muted); }
 .option input { flex: none; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--primary); }
 .optionText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .optionTitle { font-size: var(--cfs-14); font-weight: var(--fw-semibold); color: var(--text); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-pill); font-size: var(--cfs-14); cursor: pointer; }
+.chip { display: inline-flex; flex-direction: row; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-pill); font-size: var(--cfs-14); cursor: pointer; }
 .chip:has(input:checked) { border-color: var(--primary); background: var(--surface-muted); font-weight: var(--fw-semibold); box-shadow: inset 0 0 0 1px var(--primary); }
 .chip input { margin: 0; accent-color: var(--primary); }
-.quantity { display: flex; flex-direction: column; gap: var(--sp-1); max-width: 16rem; }
+.quantity { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+.quantityLabel { font-size: var(--cfs-14); font-weight: var(--fw-semibold); }
 .quantity p { margin: 0; }
 .lines { width: 100%; border-collapse: collapse; font-size: var(--cfs-14); }
 .lines th, .lines td { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .lines thead th { font-size: var(--cfs-12); color: var(--muted); font-weight: var(--fw-semibold); }
-.lines tbody th { font-weight: var(--fw-medium); }
+/* Row headers keep the table's body style (the global th is an uppercase column label that does not wrap). */
+.lines tbody th { font-weight: var(--fw-medium); text-transform: none; letter-spacing: normal; font-size: inherit; color: var(--text); background: transparent; white-space: normal; min-width: 12rem; }
 .lines tr[data-new="true"] { background: var(--surface-muted); box-shadow: inset 3px 0 0 var(--primary); }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.accept { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--cfs-14); font-weight: var(--fw-medium); }
-.accept input { margin-top: 3px; width: 1.1rem; height: 1.1rem; accent-color: var(--primary); }
+.accept { display: flex; flex-direction: row; align-items: flex-start; gap: var(--sp-2); font-size: var(--cfs-14); font-weight: var(--fw-medium); color: var(--text); cursor: pointer; }
+.accept input { flex: none; margin: 3px 0 0; width: 1.1rem; height: 1.1rem; accent-color: var(--primary); }
 .nav { display: flex; justify-content: flex-end; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
 .nav button { min-height: 40px; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

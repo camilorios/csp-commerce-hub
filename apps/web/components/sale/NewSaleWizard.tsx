@@ -333,6 +333,8 @@ export function NewSaleWizard() {
               </fieldset>
               {item && !percent && (
                 <div className={styles.quantity}>
+                  {/* Visible caption; the input keeps its own accessible name (aria-label of QuantityInput). */}
+                  <span className={styles.quantityLabel} aria-hidden="true">{t("quantityLabel")}</span>
                   <QuantityInput key={item.id} value={sel.quantity ?? item.minQuantity} min={item.minQuantity} max={item.maxQuantity} label={t("quantityLabel")}
                     onChange={(q) => setSel({ ...sel, quantity: q })} />
                   <p className="muted small">{t("quantityRange", { min: item.minQuantity, max: item.maxQuantity })}</p>

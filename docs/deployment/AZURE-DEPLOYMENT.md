@@ -164,7 +164,7 @@ API viejo (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`) sigue aceptada mientras dure 
 ## Desplegar
 
 ```bash
-gh workflow run deploy-dev.yml -R alberperez/csp-commerce-hub --ref <rama>
+gh workflow run deploy-dev.yml -R personal-org-all/csp-commerce-hub --ref <rama>
 ```
 
 ## Shell del portal (`PORTAL_UI_SHELL`, UI-FLAG-01)

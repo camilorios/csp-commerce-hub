@@ -10,7 +10,7 @@ LOCATION="${LOCATION:-eastus2}"
 RG="${RG:-rg-csp-commerce-hub-dev}"
 DEPLOY_IDENTITY="${DEPLOY_IDENTITY:-id-csp-}"
 DEPLOY_IDENTITY_RG="${DEPLOY_IDENTITY_RG:-rg-csp-analytics-dev}"
-REPO="${REPO:-alberperez/csp-commerce-hub}"
+REPO="${REPO:-personal-org-all/csp-commerce-hub}"
 GH_ENV="${GH_ENV:-dev}"
 API_APP_NAME="${API_APP_NAME:-csp-commerce-hub-api-dev}"
 

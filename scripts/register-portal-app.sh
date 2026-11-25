@@ -20,7 +20,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/entra-single-app.sh"
 API_APP_ID="${API_APP_ID:-260de6b2-077a-4abb-8605-e4c4fd0f8e98}"   # old separate API app; empty = none
 PORTAL_APP_NAME="${PORTAL_APP_NAME:-csp-commerce-hub-portal-dev}"
 PORTAL_URL="${PORTAL_URL:?Set PORTAL_URL to the deployed portal origin, e.g. https://ca-cspch-dev-web.<domain>}"
-REPO="${REPO:-alberperez/csp-commerce-hub}"
+REPO="${REPO:-personal-org-all/csp-commerce-hub}"
 GH_ENV="${GH_ENV:-dev}"
 SCOPE_ID="${SCOPE_ID:-}"
 COPY_ROLE_ASSIGNMENTS="${COPY_ROLE_ASSIGNMENTS:-0}"

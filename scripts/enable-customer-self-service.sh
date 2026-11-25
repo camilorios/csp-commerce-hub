@@ -28,7 +28,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/entra-single-app.sh"
 
 API_APP_ID="${API_APP_ID:-260de6b2-077a-4abb-8605-e4c4fd0f8e98}"   # old separate API app (legacy audience)
 PORTAL_APP_ID="${PORTAL_APP_ID:-ed6c0188-0a1a-4053-b307-788e5452229c}"
-REPO="${REPO:-alberperez/csp-commerce-hub}"
+REPO="${REPO:-personal-org-all/csp-commerce-hub}"
 GH_ENV="${GH_ENV:-dev}"
 COPY_ROLE_ASSIGNMENTS="${COPY_ROLE_ASSIGNMENTS:-1}"
 

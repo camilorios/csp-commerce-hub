@@ -25,6 +25,14 @@ export function matches(text: string, query: string): boolean {
   return words.every((w) => haystack.includes(w));
 }
 
+const sameId = (a: string | null | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
+
+/** A partner customer matches by name (every word) or by its tenant ID / ID pasted whole, as the organizations API does. */
+export function customerMatches(o: Pick<OrganizationSummary, "id" | "name" | "partnerCenterTenantId">, query: string): boolean {
+  const q = query.trim();
+  return matches(o.name, q) || sameId(o.partnerCenterTenantId, q) || sameId(o.id, q);
+}
+
 export interface PaletteInput {
   query: string;
   /** Sections the user can open (already filtered by role), with their translated label. */
@@ -58,7 +66,9 @@ export function paletteResults(input: PaletteInput): PaletteGroup[] {
   if (q.length < 2) return groups;
 
   const customers: PaletteItem[] = [];
-  for (const o of input.partnerCustomers ?? []) {
+  // The API already filters by name (or a pasted tenant ID), but a stale or unfiltered answer must never list every
+  // customer: keep only those that match the query here too.
+  for (const o of (input.partnerCustomers ?? []).filter((o) => customerMatches(o, q))) {
     customers.push({ key: `org:${o.id}`, label: o.name, hint: input.labels.customerHint, href: `/portal/admin/organizations?q=${encodeURIComponent(o.name)}` });
   }
   for (const c of input.ownCompanies.filter((c) => matches(c.name, q))) {

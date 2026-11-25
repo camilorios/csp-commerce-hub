@@ -133,4 +133,21 @@ describe("CommandPalette", () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
     expect(trigger).toHaveFocus();
   });
+
+  it("filters the customers by the query and highlights the first result", async () => {
+    api.organizations.mockImplementationOnce(async () => ({
+      items: ["Contoso Demo S.A.", "Fabrikam Ltda.", "Northwind Traders", "Tailspin Toys"].map((name, i) => ({ id: `o-${i}`, name })),
+      page: 1, pageSize: 25, totalCount: 4,
+    }));
+    setup(operator);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.type(screen.getByRole("combobox"), "contoso");
+    const customers = await screen.findByRole("group", { name: "Clientes" });
+    const options = within(customers).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining("Contoso Demo S.A.")]);
+    const first = screen.getAllByRole("option")[0];
+    expect(first).toHaveTextContent("Contoso Demo S.A.");
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("combobox")).toHaveAttribute("aria-activedescendant", first.id);
+  });
 });

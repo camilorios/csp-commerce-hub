@@ -54,4 +54,16 @@ describe("palette results", () => {
     expect(orders.items[0]).toMatchObject({ href: "/portal/admin/approvals", hint: "por aprobar" });
     expect(new Set(orders.items.map((i) => i.key)).size).toBe(PALETTE_LIMIT);
   });
+
+  it("lists only the partner customers that match the query, even if the API answers all of them", () => {
+    const all = ["Contoso Demo S.A.", "Fabrikam Ltda.", "Northwind Traders", "Tailspin Toys"].map((name, i) => ({
+      id: `o${i}`, name, partnerCenterTenantId: `00000000-0000-4000-8000-00000000000${i}`,
+    })) as unknown as NonNullable<PaletteInput["partnerCustomers"]>;
+    const customers = (query: string) =>
+      paletteResults({ ...base, ownCompanies: [], partnerCustomers: all, query }).find((g) => g.kind === "customers")?.items.map((i) => i.label) ?? [];
+    expect(customers("contoso")).toEqual(["Contoso Demo S.A."]);
+    expect(customers("CONTÓSO demo")).toEqual(["Contoso Demo S.A."]);
+    expect(customers("00000000-0000-4000-8000-000000000002")).toEqual(["Northwind Traders"]);
+    expect(customers("zzz")).toEqual([]);
+  });
 });

@@ -13,13 +13,14 @@ import { isPartnerManager } from "../../lib/permissions";
 import { useSession } from "../../lib/session";
 import type { SyncRun } from "../../lib/types";
 import { LanguageSwitcher } from "../LanguageSwitcher";
+import { PaletteTrigger } from "../search/PaletteTrigger";
 import { usePortalConfig } from "../Providers";
 import { Menu } from "../ui/Menu";
 import { Wordmark } from "../Wordmark";
 import { navIcons } from "./navIcons";
 import styles from "./ConsoleShell.module.css";
 
-/** Customers by name from the existing organizations API (CSPHUB-UI-05; Ctrl K comes in phase 2). */
+/** Customers by name from the existing organizations API (CSPHUB-UI-05). The global search (Ctrl K) is PaletteTrigger. */
 function CustomerSearch({ id }: { id: string }) {
   const { api, me } = useSession();
   const t = useTranslations("consoleShell");
@@ -117,6 +118,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         </Link>
         <div className={styles.searchDesktop}><CustomerSearch id={searchId} /></div>
         <div className={styles.actions}>
+          <PaletteTrigger className={styles.paletteTrigger} />
           {env && <span className={styles.env} title={t("envDevTitle")}>{t("envDev")}</span>}
           <div className={styles.lang}><LanguageSwitcher /></div>
           {hasCustomer && <Link className={styles.switch} href="/portal">{shell("customerPortal")}</Link>}
@@ -131,7 +133,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       </header>
       <div className={styles.body}>
         <nav id={sidebarId} className={styles.sidebar} aria-label={shell("partnerConsole")} data-open={open}>
-          <div className={styles.searchMobile}><CustomerSearch id={searchMobileId} /></div>
+          <div className={styles.searchMobile}>
+            <CustomerSearch id={searchMobileId} />
+            <PaletteTrigger className={styles.paletteTriggerMobile} onOpen={() => setOpen(false)} />
+          </div>
           {grouped.map(({ group, items: groupItems }) => (
             <div key={group} className={styles.group}>
               <p className={styles.groupLabel} id={`${sidebarId}-${group}`}>{groups(group)}</p>

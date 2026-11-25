@@ -5,7 +5,7 @@ Entorno dev: RG `rg-csp-commerce-hub-dev` (eastus2), PostgreSQL en centralus. Lo
 ## Despliegue y rollback
 
 ```bash
-gh workflow run deploy-dev.yml -R alberperez/csp-commerce-hub --ref main
+gh workflow run deploy-dev.yml -R personal-org-all/csp-commerce-hub --ref main
 ```
 
 **Rollback** (Container Apps guarda las revisiones; el modo es Single, así que se reactiva la anterior):

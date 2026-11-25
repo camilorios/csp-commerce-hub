@@ -3,7 +3,7 @@
 Confirmed by project owner:
 - Subscription display name: `az-ccoetrans-jun01-2026-dev-1000USD-01-gt`
 - Isolated development resource group: `rg-csp-commerce-hub-dev`
-- Repository: `alberperez/csp-commerce-hub`, private
+- Repository: `personal-org-all/csp-commerce-hub`, private
 - Deployment technology: Azure Container Apps with GitHub Actions OIDC
 
 Not yet confirmed:

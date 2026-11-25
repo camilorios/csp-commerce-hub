@@ -112,24 +112,28 @@ public sealed class SupportConcurrencyTests : IDisposable
         AssertNumbered(messages, conversation.MessageCount);
     }
 
-    [Fact]
-    public async Task SimultaneousMessages_OfOneUser_ShareOneConversation_AndEveryAnswerIsKept()
+    // 24 tabs: more writers on one conversation than a request has attempts (MaxWriteAttempts). Before the writes of one
+    // conversation were serialized, each attempt could lose to any write that committed meanwhile, and on PostgreSQL some
+    // requests ran out of attempts and answered 500 (seen in CI with 6 tabs on a busy runner).
+    [Theory]
+    [InlineData(6)]
+    [InlineData(24)]
+    public async Task SimultaneousMessages_OfOneUser_ShareOneConversation_AndEveryAnswerIsKept(int tabs)
     {
         var user = TestUser.Customer();
         var org = await _factory.SeedOrganizationAsync("Contoso " + Guid.NewGuid(), (user.ObjectId, OrganizationRole.CustomerUser));
         var assistant = new EchoAssistant();
         using var host = Host(assistant);
-        const int Tabs = 6;
 
         // A double click and several tabs: every request may be the one that starts the conversation.
-        var responses = await Task.WhenAll(Enumerable.Range(1, Tabs).Select(i => SendAsync(As(host, user), org.Id, $"Pregunta {i}")));
+        var responses = await Task.WhenAll(Enumerable.Range(1, tabs).Select(i => SendAsync(As(host, user), org.Id, $"Pregunta {i}")));
 
         var conversation = Assert.Single(await ConversationsAsync(org.Id, user.ObjectId));
         var messages = await MessagesAsync(conversation.Id);
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
         Assert.Equal(SupportConversationStatus.Open, conversation.Status);
-        Assert.Equal(Enumerable.Range(1, Tabs).Select(i => $"Pregunta {i}").Order(), messages.Where(m => m.Role == SupportMessageRole.Customer).Select(m => m.Body).Order());
-        Assert.Equal(Tabs, messages.Count(m => m.Role == SupportMessageRole.Assistant));
+        Assert.Equal(Enumerable.Range(1, tabs).Select(i => $"Pregunta {i}").Order(), messages.Where(m => m.Role == SupportMessageRole.Customer).Select(m => m.Body).Order());
+        Assert.Equal(tabs, messages.Count(m => m.Role == SupportMessageRole.Assistant));
         AssertNumbered(messages, conversation.MessageCount);
     }
 

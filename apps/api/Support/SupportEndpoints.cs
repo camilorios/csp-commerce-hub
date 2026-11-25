@@ -146,7 +146,7 @@ public static class SupportEndpoints
         {
             return Results.NotFound();
         }
-        var conversation = await WriteAsync(db, async () =>
+        var conversation = await WriteAsync(db, UserLock(organizationId, user), async () =>
         {
             var current = await CurrentConversationAsync(db, organizationId, user, ct);
             if (current is not null && CloseIfIdle(current, options.Value.Assistant, clock))
@@ -182,7 +182,7 @@ public static class SupportEndpoints
         var plan = assistant.IsAvailable ? await PlanActivities.CustomerPlanAsync(db, organizationId, clock.GetUtcNow(), ct) : null;
 
         // The question is saved before calling the model, so it is kept even if the answer fails.
-        var (conversation, askModel) = await WriteAsync(db, async () =>
+        var (conversation, askModel) = await WriteAsync(db, ConversationLock(organizationId, userId), async () =>
         {
             var (current, started) = await ConversationsOfUserAsync(db, organizationId, userId, ct);
             var expired = current is not null && CloseIfIdle(current, options.Value.Assistant, clock);
@@ -262,7 +262,7 @@ public static class SupportEndpoints
 
         // The answer is already paid for: it is saved on the conversation as it is now, whatever happened to it while the
         // model was working (another tab, the customer asking for an agent, an agent answering from the console).
-        conversation = await WriteAsync(db, async () =>
+        conversation = await WriteAsync(db, ConversationLock(organizationId, userId), async () =>
         {
             var current = await db.SupportConversations.SingleAsync(c => c.Id == conversationId, ct);
             if (reply.Text.Length > 0)
@@ -293,7 +293,7 @@ public static class SupportEndpoints
         {
             return Invalid("reason", $"Up to {MessageMaxLength} characters.");
         }
-        var conversation = await WriteAsync(db, async () =>
+        var conversation = await WriteAsync(db, UserLock(organizationId, user), async () =>
         {
             var current = await CurrentConversationAsync(db, organizationId, user, ct);
             if (current is { Status: SupportConversationStatus.Open })
@@ -320,7 +320,7 @@ public static class SupportEndpoints
         {
             return Results.NotFound();
         }
-        await WriteAsync(db, async () =>
+        await WriteAsync(db, UserLock(organizationId, user), async () =>
         {
             var conversation = await CurrentConversationAsync(db, organizationId, user, ct);
             if (conversation is null)
@@ -385,12 +385,16 @@ public static class SupportEndpoints
     }
 
     /// <summary>
-    /// Runs one write of the chat or the console on freshly loaded rows and saves it. When a concurrent write got there
-    /// first (the next message number is taken, the conversation or case changed, or the same conversation was just
-    /// started), the attempt is discarded and <paramref name="write"/> runs again on the current rows, so the customer,
-    /// the assistant and the agents can write to one conversation at the same time without losing a message.
+    /// Runs one write of the chat or the console on freshly loaded rows and saves it. Writes that share a
+    /// <paramref name="lockKey"/> (every write to one user's conversations, see <see cref="ConversationLock"/>) wait for each
+    /// other instead of racing: on PostgreSQL the attempt runs in a transaction that first takes a transaction-scoped
+    /// advisory lock on the key, elsewhere (SQLite: tests, local) an in-process lock. Without it every write raced on the
+    /// conversation's next message number, and each attempt lost to any write that committed meanwhile: with several tabs
+    /// and the assistant's answers at once, a request could lose every one of its <see cref="MaxWriteAttempts"/> and
+    /// answer 500. When a write still collides (no key, or a row changed by a path that does not take the lock), the
+    /// attempt is discarded and <paramref name="write"/> runs again on the current rows.
     /// </summary>
-    internal static async Task<T> WriteAsync<T>(AppDbContext db, Func<Task<T>> write, CancellationToken ct)
+    internal static async Task<T> WriteAsync<T>(AppDbContext db, long? lockKey, Func<Task<T>> write, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -398,7 +402,7 @@ public static class SupportEndpoints
             db.ChangeTracker.Clear();
             try
             {
-                return await write();
+                return await SerializedAsync(db, lockKey, write, ct);
             }
             catch (DbUpdateException) when (attempt < MaxWriteAttempts)
             {
@@ -406,6 +410,56 @@ public static class SupportEndpoints
                 await Task.Delay(TimeSpan.FromMilliseconds(RandomNumberGenerator.GetInt32(5, 25) * attempt), ct);
             }
         }
+    }
+
+    private static async Task<T> SerializedAsync<T>(AppDbContext db, long? lockKey, Func<Task<T>> write, CancellationToken ct)
+    {
+        if (lockKey is not { } key)
+        {
+            return await write();
+        }
+        if (db.Database.IsNpgsql())
+        {
+            // The lock is released when the transaction ends (commit, rollback or a dropped connection), and only writers
+            // of the same user's conversations wait: the assistant is called outside of any write.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", ct);
+            var result = await write();
+            await transaction.CommitAsync(ct);
+            return result;
+        }
+        var gate = LocalWriteGates[(int)((ulong)key % (ulong)LocalWriteGates.Length)];
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await write();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>In-process stand-in for the advisory lock where there is no PostgreSQL (one process: tests, local).</summary>
+    private static readonly SemaphoreSlim[] LocalWriteGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+
+    private static long? UserLock(Guid organizationId, ICurrentUser user) =>
+        user.ObjectId is { } userId ? ConversationLock(organizationId, userId) : null;
+
+    /// <summary>
+    /// Key that serializes the writes to one user's support conversations in one organization: the chat (every tab, the
+    /// assistant's answers) and the console (replies, notes, status) of the cases that came out of them.
+    /// </summary>
+    internal static long ConversationLock(Guid organizationId, Guid userId) =>
+        BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes($"support-conversation-lock:{organizationId:N}:{userId:N}")), 0);
+
+    /// <summary>The lock of the conversation a case came from, or null when the case does not exist (the write answers 404).</summary>
+    private static async Task<long?> CaseLockAsync(AppDbContext db, Guid caseId, CancellationToken ct)
+    {
+        var owner = await db.SupportConversations.AsNoTracking()
+            .Where(c => db.SupportCases.Any(sc => sc.Id == caseId && sc.ConversationId == c.Id))
+            .Select(c => new { c.OrganizationId, c.UserObjectId }).FirstOrDefaultAsync(ct);
+        return owner is null ? null : ConversationLock(owner.OrganizationId, owner.UserObjectId);
     }
 
     /// <summary>Closes a conversation with the assistant that has been quiet for longer than the idle timeout.</summary>
@@ -659,7 +713,7 @@ public static class SupportEndpoints
             return Invalid("text", $"Write a reply of up to {MessageMaxLength} characters.");
         }
         var agent = AgentName(http);
-        var refused = await WriteAsync<IResult?>(db, async () =>
+        var refused = await WriteAsync<IResult?>(db, await CaseLockAsync(db, id, ct), async () =>
         {
             if (await LoadAsync(db, id, ct) is not var (supportCase, conversation))
             {
@@ -689,7 +743,7 @@ public static class SupportEndpoints
     private static async Task<IResult> AssignAsync(Guid id, AppDbContext db, ICurrentUser user, HttpContext http, CancellationToken ct)
     {
         var agent = AgentName(http);
-        var found = await WriteAsync(db, async () =>
+        var found = await WriteAsync(db, await CaseLockAsync(db, id, ct), async () =>
         {
             var supportCase = await db.SupportCases.FirstOrDefaultAsync(c => c.Id == id, ct);
             if (supportCase is null)
@@ -715,7 +769,7 @@ public static class SupportEndpoints
         {
             return Invalid("status", "Unknown status.");
         }
-        var found = await WriteAsync(db, async () =>
+        var found = await WriteAsync(db, await CaseLockAsync(db, id, ct), async () =>
         {
             if (await LoadAsync(db, id, ct) is not var (supportCase, conversation))
             {
@@ -795,7 +849,7 @@ public static class SupportEndpoints
         }
 
         // The ticket exists now: its reference is saved even if the case changed meanwhile, without calling the ITSM again.
-        await WriteAsync(db, async () =>
+        await WriteAsync(db, await CaseLockAsync(db, id, ct), async () =>
         {
             var (current, thread) = (await LoadAsync(db, id, ct))!.Value;
             if (ticket is not null)

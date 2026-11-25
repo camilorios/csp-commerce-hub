@@ -137,6 +137,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapOrganizationEndpoints();
 app.MapPartnerCenterEndpoints();
+app.MapSubscriptionRenewalEndpoints();
 app.MapOnlineSyncEndpoints();
 app.MapCatalogEndpoints();
 app.MapPriceListEndpoints();

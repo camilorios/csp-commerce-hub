@@ -181,6 +181,44 @@
         }
       }
     },
+    "/api/v1/subscriptions/renewals": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 30
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewalsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/partner-center/sync/schedule": {
       "get": {
         "tags": [
@@ -7989,6 +8027,149 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RenewalDto": {
+        "required": [
+          "subscriptionId",
+          "organizationId",
+          "organizationName",
+          "offerId",
+          "offerName",
+          "friendlyName",
+          "productType",
+          "quantity",
+          "endDate",
+          "billingCycle",
+          "termDuration",
+          "autoRenewEnabled",
+          "isTrial",
+          "status",
+          "unitPriceUsd",
+          "estimatedAmountUsd"
+        ],
+        "type": "object",
+        "properties": {
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "offerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "friendlyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "billingCycle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "termDuration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "autoRenewEnabled": {
+            "type": "boolean"
+          },
+          "isTrial": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitPriceUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "estimatedAmountUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "RenewalsDto": {
+        "required": [
+          "days",
+          "from",
+          "to",
+          "renewing",
+          "ending",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "renewing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenewalDto"
+            }
           }
         }
       },

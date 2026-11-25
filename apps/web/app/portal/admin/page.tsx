@@ -28,8 +28,8 @@ const kindTone: Record<ActionRow["kind"], Tone> = { approval: "warn", provisioni
 
 /**
  * CSPHUB-UI-07: console home. KPIs only from data the API already returns (review queue, failed provisioning, the
- * latest billing reconciliation) and the «Requiere tu acción» table; each row leads to its screen. Renewals in 30 days
- * are left out: there is no cross-customer subscriptions endpoint.
+ * latest billing reconciliation, RENEWALS-30D-01: renewals in the next 30 days of every customer) and the «Requiere tu
+ * acción» table; each row leads to its screen.
  */
 export default function ConsoleHome() {
   const { api, me } = useSession();
@@ -38,6 +38,8 @@ export default function ConsoleHome() {
   const queue = useLoader(manager ? () => api.partnerQueue() : null, [api]);
   const failed = useLoader(manager ? () => api.ordersInStatus("ProvisioningFailed").then((p) => p.items) : null, [api]);
   const invoices = useLoader(finance ? () => api.billingInvoices() : null, [api]);
+  // RENEWALS-30D-01: every partner role reads the renewals list (GET /api/v1/subscriptions/renewals).
+  const renewals = useLoader(me.isPartnerStaff ? () => api.renewals(30) : null, [api]);
   const latest = latestIngested(invoices.data ?? []);
   const billing = useLoader(latest ? () => Promise.all([api.reconciliation(latest.id), api.profitability(latest.id)]) : null, [api, latest?.id]);
   const t = useTranslations("console");
@@ -81,6 +83,10 @@ export default function ConsoleHome() {
           <KpiCard label={h("kpiFailed")} period={h("now")} value={failed.data ? failed.data.length : "…"} href="/portal/admin/approvals#failed"
             definition={h("kpiFailedDefinition")} tone={failed.data?.length ? "err" : "default"} />
         )}
+        <KpiCard label={h("kpiRenewals")} period={h("next30")} href="/portal/admin/renewals" definition={h("kpiRenewalsDefinition")}
+          value={renewals.data ? renewals.data.items.length : renewals.error ? "—" : "…"}
+          tone={renewals.data?.ending ? "warn" : "default"}
+          delta={renewals.data ? h("renewalsDelta", { renewing: renewals.data.renewing, ending: renewals.data.ending }) : renewals.error ? h("renewalsError") : undefined} />
         {finance && (
           <KpiCard label={h("kpiReconciliation")} period={latest ? period(latest) : h("noInvoice")} href="/portal/admin/billing" definition={h("kpiReconciliationDefinition")}
             value={latest ? latest.invoiceNumber : "—"} delta={latest ? h(`ingest.${latest.ingestStatus}`) : h("noInvoiceHint")} />

@@ -184,7 +184,9 @@
     "supportDashboard": "Seguimiento de soporte",
     "supportDashboardDescription": "Casos abiertos, clientes y planes administrados",
     "myCases": "Mis casos",
-    "plan": "Qué incluye mi plan"
+    "plan": "Qué incluye mi plan",
+    "renewals": "Renovaciones",
+    "renewalsDescription": "Suscripciones que renuevan o terminan en los próximos 30 días"
   },
   "landing": {
     "title": "Tus licencias Microsoft, en autoservicio",
@@ -2434,7 +2436,12 @@
     "toIssueDetail": "Total {amount}",
     "emptyTitle": "Nada pendiente",
     "emptyText": "No hay aprobaciones, fallos de aprovisionamiento ni diferencias de conciliación.",
-    "exportFile": "requiere-tu-accion"
+    "exportFile": "requiere-tu-accion",
+    "kpiRenewals": "Renovaciones",
+    "next30": "próximos 30 días",
+    "kpiRenewalsDefinition": "Suscripciones activas de todos los clientes cuyo plazo termina en los próximos 30 días: se renuevan solas o terminan si no tienen auto-renovación.",
+    "renewalsDelta": "{renewing} se renuevan · {ending} terminan",
+    "renewalsError": "No se pudo cargar"
   },
   "customerShell": {
     "company": "Empresa",
@@ -2447,5 +2454,34 @@
   "purchaseWindow": {
     "newLicenses": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft: el portal acepta la reducción hasta el {portal} ({zone}).",
     "newLicensesIfToday": "Las licencias nuevas solo se pueden reducir durante los 6 días (144 horas) posteriores a la compra en Microsoft, que ocurre al aprovisionar el pedido, no al enviarlo. Si se comprara hoy, el portal aceptaría la reducción hasta el {portal} ({zone})."
+  },
+  "renewals": {
+    "title": "Renovaciones",
+    "lead": "Suscripciones de tus clientes que renuevan o terminan en los próximos 30 días.",
+    "context": "Del {from} al {to} · datos de la última sincronización con Partner Center",
+    "caption": "Suscripciones que renuevan o terminan en los próximos 30 días",
+    "colCustomer": "Cliente",
+    "colProduct": "Producto",
+    "colQuantity": "Cantidad",
+    "colDate": "Renueva o termina",
+    "colCycle": "Frecuencia de cobro",
+    "colAutoRenew": "Auto-renovación",
+    "colAmount": "Monto estimado USD",
+    "renews": "Se renueva",
+    "ends": "Termina",
+    "perCycle": "{cycle, select, annual {/año} triennial {/3 años} other {/mes}}",
+    "noEstimate": "Sin precio: la oferta no está en el catálogo del portal",
+    "filterLabel": "Filtrar renovaciones",
+    "filter": {
+      "all": "Todas",
+      "renewing": "Se renuevan",
+      "ending": "Terminan"
+    },
+    "searchLabel": "Buscar por cliente o producto",
+    "searchPlaceholder": "Cliente o producto…",
+    "emptyTitle": "Sin renovaciones en 30 días",
+    "emptyText": "Ninguna suscripción activa termina su plazo en los próximos 30 días.",
+    "filterEmpty": "Ninguna renovación con este filtro",
+    "exportFile": "renovaciones-30-dias"
   }
 }

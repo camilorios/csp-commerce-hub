@@ -184,7 +184,9 @@
     "supportDashboard": "Support follow-up",
     "supportDashboardDescription": "Open cases, customers and managed plans",
     "myCases": "My cases",
-    "plan": "What my plan includes"
+    "plan": "What my plan includes",
+    "renewals": "Renewals",
+    "renewalsDescription": "Subscriptions renewing or ending in the next 30 days"
   },
   "landing": {
     "title": "Your Microsoft licenses, self-service",
@@ -2434,7 +2436,12 @@
     "toIssueDetail": "Total {amount}",
     "emptyTitle": "Nothing pending",
     "emptyText": "No approvals, provisioning failures or reconciliation differences.",
-    "exportFile": "needs-your-action"
+    "exportFile": "needs-your-action",
+    "kpiRenewals": "Renewals",
+    "next30": "next 30 days",
+    "kpiRenewalsDefinition": "Active subscriptions of every customer whose term ends in the next 30 days: they renew automatically or end when auto-renewal is off.",
+    "renewalsDelta": "{renewing} renew · {ending} end",
+    "renewalsError": "Could not load"
   },
   "customerShell": {
     "company": "Company",
@@ -2447,5 +2454,34 @@
   "purchaseWindow": {
     "newLicenses": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft: the portal accepts the reduction until {portal} ({zone}).",
     "newLicensesIfToday": "New licenses can only be reduced in the 6 days (144 hours) after the purchase in Microsoft, which happens when the order is provisioned, not when it is submitted. If it were bought today, the portal would accept the reduction until {portal} ({zone})."
+  },
+  "renewals": {
+    "title": "Renewals",
+    "lead": "Your customers' subscriptions renewing or ending in the next 30 days.",
+    "context": "From {from} to {to} · data from the latest Partner Center sync",
+    "caption": "Subscriptions renewing or ending in the next 30 days",
+    "colCustomer": "Customer",
+    "colProduct": "Product",
+    "colQuantity": "Quantity",
+    "colDate": "Renews or ends",
+    "colCycle": "Billing frequency",
+    "colAutoRenew": "Auto-renewal",
+    "colAmount": "Estimated amount USD",
+    "renews": "Renews",
+    "ends": "Ends",
+    "perCycle": "{cycle, select, annual {/year} triennial {/3 years} other {/month}}",
+    "noEstimate": "No price: the offer is not in the portal catalog",
+    "filterLabel": "Filter renewals",
+    "filter": {
+      "all": "All",
+      "renewing": "Renewing",
+      "ending": "Ending"
+    },
+    "searchLabel": "Search by customer or product",
+    "searchPlaceholder": "Customer or product…",
+    "emptyTitle": "No renewals in 30 days",
+    "emptyText": "No active subscription ends its term in the next 30 days.",
+    "filterEmpty": "No renewals match this filter",
+    "exportFile": "renewals-30-days"
   }
 }

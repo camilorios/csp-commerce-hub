@@ -67,6 +67,9 @@ export type BillingCycleCode = "monthly" | "annual" | "triennial" | "none";
 export type Order = S["OrderDto"];
 
 export type Subscription = S["SubscriptionDto"];
+/** RENEWALS-30D-01: cross-customer subscriptions renewing or ending in the next N days (partner console). */
+export type Renewal = S["RenewalDto"];
+export type Renewals = S["RenewalsDto"];
 
 export type SyncKind = S["SyncKind"];
 export type SyncStatus = S["SyncStatus"];

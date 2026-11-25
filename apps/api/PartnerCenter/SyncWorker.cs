@@ -137,6 +137,8 @@ public sealed class SyncRunner(
                 run.ItemsUpdated = counts.Updated;
                 run.ItemsFailed = counts.Failed;
                 run.ItemsRetired = counts.Retired;
+                run.ItemsSkipped = counts.Skipped;
+                run.ItemsCleaned = counts.Cleaned;
                 run.Error = counts.Error;
                 run.Status = counts.Failed > 0 ? SyncStatus.CompletedWithErrors : SyncStatus.Succeeded;
             }

@@ -167,9 +167,9 @@ public sealed class CatalogSyncTests : IDisposable
         _factory.PartnerCenter.Skus[Basic] =
             [new PcSku("0001", "Business Basic", 1, 300, false, null), new PcSku("0002", "Business Basic (no Teams)", 1, 300, false, null), new PcSku("9999", "Trial", 1, 25, true, null)];
         _factory.PartnerCenter.Availabilities[$"{Basic}/0001"] = [Availability(Basic, "AV1", ("P1M", "monthly"))];
-        _factory.PartnerCenter.Availabilities[$"{Basic}/0002"] = [Availability(Basic, "AVN", ("P1Y", "annual"), ("P1M", "annual"))];
+        _factory.PartnerCenter.Availabilities[$"{Basic}/0002"] = [Availability(Basic, "AVN", ("P1Y", "monthly"), ("P1Y", "annual"), ("P1M", "annual"))];
         _factory.PartnerCenter.Availabilities[$"{Basic}/9999"] = [Availability(Basic, "AVT", ("P1M", "monthly"))];
-        await AddPriceAsync(Basic, "0002", "P1Y", "annual", 70m);
+        await AddPriceAsync(Basic, "0002", "P1Y", "monthly", 7m);
         // A recommended product of the products mirror that is not in the catalog yet.
         await _factory.WithDbAsync(async db =>
         {
@@ -182,12 +182,13 @@ public sealed class CatalogSyncTests : IDisposable
         var run = await RunAsync();
         var drafts = await _factory.WithDbAsync(db => db.CatalogItems.AsNoTracking().Include(i => i.Category).Where(i => i.Name != "Business Basic").ToListAsync());
 
-        // 0002 P1Y annual and E5 P1M monthly; the trial and the unsupported P1M annual are skipped.
-        Assert.Equal(2, run.ItemsCreated);
+        // 0002 P1Y monthly and E5 P1M monthly; the trial and the unsupported P1M annual are left out, and P1Y annual is
+        // skipped because it is not in PartnerCenter:CatalogDraftTermCycles (CATALOG-SYNC-02).
+        Assert.Equal((2, 1), (run.ItemsCreated, run.ItemsSkipped));
         Assert.Equal(2, drafts.Count);
         Assert.All(drafts, d => Assert.Equal((false, 0m, (decimal?)null), (d.IsPublished, d.DefaultMarginPercent, d.FixedListPriceUsd)));
         var noTeams = drafts.Single(d => d.PartnerCenterProductId == Basic);
-        Assert.Equal(("0002", "AVN", "P1Y", "annual", 70m, "business"), (noTeams.PartnerCenterSkuId, noTeams.PartnerCenterAvailabilityId, noTeams.TermDuration, noTeams.BillingCycle, noTeams.CostUsd, noTeams.Category!.Slug));
+        Assert.Equal(("0002", "AVN", "P1Y", "monthly", 7m, "business"), (noTeams.PartnerCenterSkuId, noTeams.PartnerCenterAvailabilityId, noTeams.TermDuration, noTeams.BillingCycle, noTeams.CostUsd, noTeams.Category!.Slug));
         var e5 = drafts.Single(d => d.PartnerCenterProductId == E5);
         Assert.Equal(("Microsoft 365 E5", CatalogSyncService.UnclassifiedSlug), (e5.Name, e5.Category!.Slug));
     }

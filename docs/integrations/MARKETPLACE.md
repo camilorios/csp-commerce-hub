@@ -21,6 +21,21 @@ Tipo de sincronización `Catalog` (`POST /api/v1/partner-center/sync/catalog`, �
 
 Una ejecución repetida sin cambios en Partner Center no escribe nada (sin auditoría). Los cambios quedan en `audit_entries` (propiedades cambiadas). La importación manual de la lista de precios y «Aplicar costos» siguen como respaldo; la API de *price sheet* no se usa porque exige App+User. Con precio por margen (sin precio fijo), el precio de venta sigue al costo de Microsoft, como con «Aplicar costos».
 
+#### Términos y ciclos de los borradores (CATALOG-SYNC-02)
+
+Pedido de Alber del 20/11/2026: en dev la primera ejecución creó 44 borradores de 5 productos con P1Y/annual, P1Y/monthly y P1M/monthly. Los borradores nuevos se limitan a las combinaciones término/ciclo que el partner vende:
+
+| Configuración | Variable de entorno | Por defecto |
+|---|---|---|
+| `PartnerCenter:CatalogDraftTermCycles` | `PartnerCenter__CatalogDraftTermCycles=P1Y/monthly,P1M/monthly` (una lista separada por comas) o `PartnerCenter__CatalogDraftTermCycles__0=P1Y/monthly`, `__1=P1M/monthly` | `P1Y/monthly,P1M/monthly` (contrato anual y contrato mensual, ambos con facturación mensual) |
+
+- Formato `TÉRMINO/ciclo`, sin distinguir mayúsculas, separado por comas o como arreglo (se pueden combinar). Vacía o ausente → el valor por defecto. Una combinación que el portal no vende (p. ej. `P1M/annual`) o mal escrita impide que la API arranque (`ValidateOnStart`), como el resto de las opciones de Partner Center.
+- Solo limita la **creación** de borradores. Los ítems existentes (publicados, creados por el partner o borradores) se siguen actualizando igual (disponibilidad, nombre, costo, «no disponible»), sea cual sea su término. Las ofertas nuevas con otra combinación no se crean y se cuentan como **omitidas** (`sync_runs.ItemsSkipped`; no cuenta pruebas ni términos que el portal no vende, que nunca se crean).
+- **Limpieza** en cada ejecución: un borrador cuya combinación ya no está permitida se elimina con **borrado lógico** (`IsDeleted`, como cualquier borrado del catálogo; la fila queda para auditoría y se puede recuperar) solo si se cumplen todas: lo creó la propia sincronización, nunca se publicó, margen 0 y sin precio fijo, nadie lo editó y nada lo referencia (líneas de pedido o carrito, precios por cliente, audiencia, planes administrados, casos de uso, solicitudes de cotización `catalog:<sku>`; también los borrados). Se cuenta como **limpiado** (`sync_runs.ItemsCleaned`) y queda en `audit_entries` (`Deleted`, actor sistema, `CorrelationId` = ID de la ejecución) y en el log.
+- **Cómo se sabe que lo creó la sincronización** (sin columna nueva): por la auditoría que ya existe. La sincronización corre como actor de sistema con el ID de la ejecución como `CorrelationId`; un ítem es «de la sincronización» solo si su rastro en `audit_entries` tiene su `Created` y **todas** sus entradas con actor nulo y un `CorrelationId` de una ejecución `Catalog`. Cualquier edición de una persona (o de otro proceso) lo excluye para siempre; sin rastro de auditoría no se toca. Esto también reconoce los 44 borradores que creó CATALOG-SYNC-01 en dev.
+- Si la combinación vuelve a permitirse, el borrador limpiado se **restaura** (mismo ID y código) en lugar de crear otro. Un borrador que **el partner** borró sigue sin volver a crearse.
+- *Catálogo y precios* → «Sincronización con Partner Center» muestra las combinaciones permitidas («Contrato anual con facturación mensual y Contrato mensual con facturación mensual») y, de la última ejecución, «Omitidos (término no permitido)» y «Borradores limpiados» (ES/EN). `GET /api/v1/marketplace/admin/catalog-sync` devuelve `allowedDraftTermCycles`; `SyncRunDto` trae `itemsSkipped` e `itemsCleaned`.
+
 ## Precios
 
 > **Guatemala (configuración actual):** precios **solo en USD**. `Marketplace:LocalCurrency` vacío: no hay conversión ni se pueden registrar tipos de cambio (409). Para mostrar una moneda local (p. ej. COP o GTQ), basta con definir el código ISO 4217. Los montos se redondean a unidades enteras en COP/CLP/PYG/JPY y a 2 decimales en el resto.

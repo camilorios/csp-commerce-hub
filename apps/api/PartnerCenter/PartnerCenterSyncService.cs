@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace CspCommerce.Api.PartnerCenter;
 
-public sealed record SyncCounts(int Read, int Created, int Updated, int Failed, string? Error = null, int Retired = 0);
+public sealed record SyncCounts(int Read, int Created, int Updated, int Failed, string? Error = null, int Retired = 0, int Skipped = 0, int Cleaned = 0);
 
 /// <summary>Which customers a subscription sync reads (SYNC-ONLINE-01).</summary>
 /// <param name="Confirmer">CHANGELOG-APPLIED-01: the process the change log names when this sync confirms a portal write.</param>

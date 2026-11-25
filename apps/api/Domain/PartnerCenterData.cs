@@ -197,6 +197,18 @@ public class SyncRun : Entity
     /// <summary>CATALOG-SYNC-01: catalog items this run marked as no longer offered by Partner Center.</summary>
     public int ItemsRetired { get; set; }
 
+    /// <summary>
+    /// CATALOG-SYNC-02: new Partner Center offers this run did not create as drafts because their term and billing cycle are
+    /// not in PartnerCenter:CatalogDraftTermCycles.
+    /// </summary>
+    public int ItemsSkipped { get; set; }
+
+    /// <summary>
+    /// CATALOG-SYNC-02: untouched drafts the catalog sync itself created, whose term and billing cycle are no longer allowed,
+    /// that this run removed (soft delete, audited).
+    /// </summary>
+    public int ItemsCleaned { get; set; }
+
     /// <summary>API instance whose in-process queue holds this work; recovery only touches it once that instance is gone.</summary>
     public Guid? OwnerInstanceId { get; set; }
 

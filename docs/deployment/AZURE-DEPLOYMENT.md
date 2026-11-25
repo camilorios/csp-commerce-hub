@@ -161,6 +161,23 @@ API viejo (`260de6b2-077a-4abb-8605-e4c4fd0f8e98`) sigue aceptada mientras dure 
    y redeploy. Opcional después: quitar los roles y asignaciones de la app empresarial del API viejo. Volver atrás:
    `singleAppAuth=false` y redeploy (el API viejo no se tocó).
 
+## Catálogo: términos y ciclos de los borradores (CATALOG-SYNC-02)
+
+La sincronización del catálogo solo crea borradores para `PartnerCenter:CatalogDraftTermCycles`. El valor por defecto
+(`P1Y/monthly,P1M/monthly`: contrato anual y contrato mensual, ambos con facturación mensual) es el que vende el partner, así
+que **no hace falta configurar nada** en dev. Para cambiarlo, variable de entorno de la API:
+
+| Variable | Ejemplo | Notas |
+|---|---|---|
+| `PartnerCenter__CatalogDraftTermCycles` | `P1Y/monthly,P1M/monthly` | Lista separada por comas. Vacía = el valor por defecto |
+| `PartnerCenter__CatalogDraftTermCycles__0`, `__1`… | `P1Y/monthly`, `P1M/monthly` | Mismo valor como arreglo |
+
+Una combinación que el portal no vende (p. ej. `P1M/annual`) impide que la API arranque. Hoy `infra/main.bicep` no la
+expone como parámetro: una variable puesta a mano en la Container App se pierde en el siguiente despliegue de Bicep.
+La migración `CatalogSync02` (dos columnas enteras en `sync_runs`) va con el job de migración de siempre. En la primera
+ejecución tras desplegar, los borradores P1Y/annual que creó CATALOG-SYNC-01 y nadie tocó se eliminan (borrado lógico,
+auditado); ver [`MARKETPLACE.md`](../integrations/MARKETPLACE.md#términos-y-ciclos-de-los-borradores-catalog-sync-02).
+
 ## Desplegar
 
 ```bash

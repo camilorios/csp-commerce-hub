@@ -19,7 +19,13 @@ namespace CspCommerce.Api.PartnerCenter;
 /// (<see cref="CatalogItem.UnavailableSince"/>), never deleted; customers stop seeing it and it cannot be bought. It is
 /// cleared when the offer returns.</item>
 /// <item>New offers (another SKU, term or cycle of a product already in the catalog, or of a recommended product of the
-/// products mirror) enter as unpublished drafts with no margin, for the partner to review and publish.</item>
+/// products mirror) enter as unpublished drafts with no margin, for the partner to review and publish. CATALOG-SYNC-02: only
+/// for the term/billing-cycle combinations of <see cref="PartnerCenterOptions.CatalogDraftTermCycles"/> (by default
+/// P1Y/monthly and P1M/monthly); other new offers are skipped and counted.</item>
+/// <item>CATALOG-SYNC-02: drafts the sync itself created whose combination is no longer allowed are removed (soft delete,
+/// audited) while nobody has touched them: never published, no margin or fixed price, no edit by a person (their whole
+/// audit trail is the system actor inside catalog sync runs) and no orders, prices, audiences, plans, use cases or quotes
+/// pointing at them. If the combination is allowed again, the same draft is restored instead of creating a new code.</item>
 /// </list>
 /// A product or SKU whose read fails leaves its items as they are and counts as failed; the rest of the catalog continues.
 /// </summary>
@@ -47,9 +53,21 @@ public sealed class CatalogSyncService(
         // Offers already in the catalog, deleted drafts included: a draft the partner deleted is not created again.
         var known = (await db.CatalogItems.IgnoreQueryFilters().AsNoTracking()
                 .Where(i => i.PartnerCenterProductId != null && i.PartnerCenterSkuId != null)
-                .Select(i => new { i.PartnerCenterProductId, i.PartnerCenterSkuId, i.TermDuration, i.BillingCycle, i.Sku })
+                .Select(i => new { i.Id, i.PartnerCenterProductId, i.PartnerCenterSkuId, i.TermDuration, i.BillingCycle, i.Sku, i.IsDeleted, i.DeletedBy })
                 .ToListAsync(ct));
-        var knownOffers = known.Select(k => OfferKey(k.PartnerCenterProductId!, k.PartnerCenterSkuId!, k.TermDuration, k.BillingCycle)).ToHashSet();
+        var allowed = CatalogDraftTerms.Allowed(options.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var catalogRuns = (await db.SyncRuns.IgnoreQueryFilters().AsNoTracking().Where(r => r.Kind == SyncKind.Catalog).Select(r => r.Id).ToListAsync(ct))
+            .Select(id => id.ToString()).Append(correlationId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // CATALOG-SYNC-02: drafts this sync removed because their combination was not allowed (deleted by the system actor,
+        // never by a person) do not block the offer: if it is allowed again, that same draft comes back.
+        var removedBySync = await OwnedBySyncAsync(db,
+            known.Where(k => k.IsDeleted && k.DeletedBy == null).Select(k => k.Id).ToList(), catalogRuns, ct);
+        var restorable = known.Where(k => removedBySync.Contains(k.Id))
+            .GroupBy(k => OfferKey(k.PartnerCenterProductId!, k.PartnerCenterSkuId!, k.TermDuration, k.BillingCycle))
+            .ToDictionary(g => g.Key, g => g.First().Id);
+        var knownOffers = known.Where(k => !removedBySync.Contains(k.Id))
+            .Select(k => OfferKey(k.PartnerCenterProductId!, k.PartnerCenterSkuId!, k.TermDuration, k.BillingCycle)).ToHashSet();
         var skuCodes = known.Select(k => k.Sku).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var allCodes = await db.CatalogItems.IgnoreQueryFilters().AsNoTracking().Select(i => i.Sku).ToListAsync(ct);
         skuCodes.UnionWith(allCodes);
@@ -66,7 +84,15 @@ public sealed class CatalogSyncService(
         var prices = await CostsAsync(db, ct);
         var categories = await db.ProductCategories.ToListAsync(ct);
 
-        int read = 0, created = 0, updated = 0, retired = 0, failed = 0;
+        var removed = await RemoveDisallowedDraftsAsync(db, items, allowed, catalogRuns, ct);
+        // A removed draft no longer blocks its offer (it is counted as skipped from now on, and restored if allowed again).
+        foreach (var item in removed)
+        {
+            knownOffers.Remove(OfferKey(item.PartnerCenterProductId!, item.PartnerCenterSkuId!, item.TermDuration, item.BillingCycle));
+        }
+        var cleaned = removed.Count;
+
+        int read = 0, created = 0, updated = 0, retired = 0, failed = 0, skipped = 0;
         var problems = new List<string>();
         foreach (var productId in productIds)
         {
@@ -187,6 +213,21 @@ public sealed class CatalogSyncService(
                 {
                     continue;
                 }
+                if (!allowed.Contains(CatalogDraftTerms.Key(offer.Term, offer.Cycle)))
+                {
+                    // CATALOG-SYNC-02: a combination the partner does not sell (e.g. P1Y/annual by default).
+                    skipped++;
+                    continue;
+                }
+                if (restorable.TryGetValue(key, out var removedId))
+                {
+                    if (await RestoreAsync(db, removedId, offer, prices.GetValueOrDefault(key), ct))
+                    {
+                        knownOffers.Add(key);
+                        created++;
+                    }
+                    continue;
+                }
                 var draft = Draft(productId, offer, productItems, recommended.GetValueOrDefault(productId), categories, db, skuCodes, prices.GetValueOrDefault(key));
                 if (draft is null)
                 {
@@ -212,7 +253,100 @@ public sealed class CatalogSyncService(
         }
         db.ChangeTracker.Clear();
         return new SyncCounts(read, created, updated, failed,
-            problems.Count == 0 ? null : Truncate($"Not read ({problems.Count}): {string.Join("; ", problems.Take(20))}"), retired);
+            problems.Count == 0 ? null : Truncate($"Not read ({problems.Count}): {string.Join("; ", problems.Take(20))}"), retired, skipped, cleaned);
+    }
+
+    /// <summary>
+    /// CATALOG-SYNC-02: removes (soft delete, audited as "Deleted" by the system actor with this run's correlation ID) the
+    /// drafts this sync created whose term and billing cycle are no longer allowed, only while nobody has touched them, and
+    /// takes them out of <paramref name="items"/>. Anything published, priced, edited by a person or referenced stays.
+    /// </summary>
+    private async Task<List<CatalogItem>> RemoveDisallowedDraftsAsync(
+        AppDbContext db, List<CatalogItem> items, HashSet<string> allowed, HashSet<string> catalogRuns, CancellationToken ct)
+    {
+        var candidates = items.Where(i =>
+                i.Kind == CatalogItemKind.Microsoft365License && !i.IsPublished && i.DefaultMarginPercent == 0m &&
+                i.FixedListPriceUsd is null && i.MicrosoftName is not null && i.CreatedBy is null && i.UpdatedBy is null &&
+                !allowed.Contains(CatalogDraftTerms.Key(i.TermDuration, i.BillingCycle)))
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+        var ids = candidates.Select(i => i.Id).ToList();
+        var owned = await OwnedBySyncAsync(db, ids, catalogRuns, ct);
+        var referenced = new HashSet<Guid>();
+        referenced.UnionWith(await db.OrderLines.IgnoreQueryFilters().Where(l => ids.Contains(l.CatalogItemId)).Select(l => l.CatalogItemId).ToListAsync(ct));
+        referenced.UnionWith(await db.CustomerPrices.IgnoreQueryFilters().Where(p => ids.Contains(p.CatalogItemId)).Select(p => p.CatalogItemId).ToListAsync(ct));
+        referenced.UnionWith(await db.CatalogItemAudiences.IgnoreQueryFilters().Where(a => ids.Contains(a.CatalogItemId)).Select(a => a.CatalogItemId).ToListAsync(ct));
+        referenced.UnionWith(await db.ManagedPlanEnrollments.IgnoreQueryFilters().Where(e => ids.Contains(e.CatalogItemId)).Select(e => e.CatalogItemId).ToListAsync(ct));
+        referenced.UnionWith((await db.UseCaseItems.IgnoreQueryFilters().Where(u => u.CatalogItemId != null && ids.Contains(u.CatalogItemId.Value))
+            .Select(u => u.CatalogItemId).ToListAsync(ct)).OfType<Guid>());
+        // Quote requests point at an item by its code ("catalog:<sku>").
+        var sources = candidates.Select(i => $"catalog:{i.Sku}").ToList();
+        var quoted = (await db.QuoteRequests.IgnoreQueryFilters().Where(q => q.Source != null && sources.Contains(q.Source)).Select(q => q.Source!).ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var removed = new List<CatalogItem>();
+        foreach (var item in candidates)
+        {
+            if (!owned.Contains(item.Id) || referenced.Contains(item.Id) || quoted.Contains($"catalog:{item.Sku}"))
+            {
+                continue;
+            }
+            db.CatalogItems.Remove(item);
+            items.Remove(item);
+            removed.Add(item);
+            logger.LogInformation("Catalog sync removed its draft {ItemId} ({Sku}): {Term}/{Cycle} is not in {Setting}",
+                item.Id, item.Sku, item.TermDuration, item.BillingCycle, CatalogDraftTerms.ConfigurationKey);
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// CATALOG-SYNC-02: of <paramref name="ids"/>, the catalog items the catalog sync created and nobody else ever changed: the
+    /// audit trail has their creation by the system actor inside a catalog sync run, and every entry is the system actor inside
+    /// a catalog sync run (any edit by a person, or by another process, keeps the item out). No audit trail, no ownership.
+    /// </summary>
+    private static async Task<HashSet<Guid>> OwnedBySyncAsync(AppDbContext db, List<Guid> ids, HashSet<string> catalogRuns, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+        var trail = await db.AuditEntries.AsNoTracking()
+            .Where(a => a.EntityType == nameof(CatalogItem) && ids.Contains(a.EntityId))
+            .Select(a => new { a.EntityId, a.Action, a.ActorObjectId, a.CorrelationId })
+            .ToListAsync(ct);
+        return trail.GroupBy(a => a.EntityId)
+            .Where(g => g.Any(a => a.Action == "Created") &&
+                        g.All(a => a.ActorObjectId is null && a.CorrelationId is not null && catalogRuns.Contains(a.CorrelationId)))
+            .Select(g => g.Key)
+            .ToHashSet();
+    }
+
+    /// <summary>CATALOG-SYNC-02: brings back a draft this sync removed, now that its combination is allowed again.</summary>
+    private static async Task<bool> RestoreAsync(AppDbContext db, Guid id, Offer offer, decimal cost, CancellationToken ct)
+    {
+        var item = await db.CatalogItems.IgnoreQueryFilters().SingleOrDefaultAsync(i => i.Id == id && i.IsDeleted, ct);
+        var availability = item is null ? null : CatalogAvailability.Pick(offer.Availabilities, item);
+        if (item is null || availability is null)
+        {
+            return false;
+        }
+        item.IsDeleted = false;
+        item.DeletedAt = null;
+        item.DeletedBy = null;
+        item.IsPublished = false;
+        item.UnavailableSince = null;
+        item.UnavailableReason = null;
+        item.PartnerCenterAvailabilityId = availability.Id;
+        item.MicrosoftName = Clip(offer.Sku.Title, CatalogItem.MicrosoftNameMaxLength) ?? item.MicrosoftName;
+        if (cost != 0m)
+        {
+            item.CostUsd = cost;
+        }
+        return true;
     }
 
     private CatalogItem? Draft(

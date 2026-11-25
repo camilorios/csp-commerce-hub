@@ -31,7 +31,9 @@ public sealed record CatalogItemAdminDto(
 
 /// <summary>CATALOG-SYNC-01: the catalog sync as the catalog screen shows it: schedule, latest run and items no longer offered.</summary>
 public sealed record CatalogSyncStatusDto(
-    bool Enabled, int IntervalMinutes, DateTimeOffset? NextRunAt, PartnerCenter.SyncRunDto? LastRun, int UnavailableItems, int DraftItems);
+    bool Enabled, int IntervalMinutes, DateTimeOffset? NextRunAt, PartnerCenter.SyncRunDto? LastRun, int UnavailableItems, int DraftItems,
+    // CATALOG-SYNC-02: the term/billing-cycle combinations new drafts are limited to (TERM/cycle, e.g. "P1Y/monthly").
+    IReadOnlyList<string>? AllowedDraftTermCycles = null);
 
 public sealed record UpsertCatalogItemRequest(
     string? Sku, string? Name, string? Description, Guid CategoryId, CatalogItemKind Kind, string? TermDuration, string? BillingCycle,
@@ -203,7 +205,8 @@ public static class CatalogEndpoints
         var drafts = await db.CatalogItems.CountAsync(i => !i.IsPublished && i.MicrosoftName != null, ct);
         return Results.Ok(new CatalogSyncStatusDto(enabled, (int)interval.TotalMinutes,
             enabled ? await PartnerCenter.SyncSchedule.NextRunAsync(db, o.OnlineSync, SyncKind.Catalog, clock.GetUtcNow(), ct) : null,
-            last is null ? null : PartnerCenter.PartnerCenterEndpoints.ToDto(last), unavailable, drafts));
+            last is null ? null : PartnerCenter.PartnerCenterEndpoints.ToDto(last), unavailable, drafts,
+            PartnerCenter.CatalogDraftTerms.Allowed(o)));
     }
 
     private static async Task<List<AudienceMemberDto>> AudienceAsync(AppDbContext db, Guid itemId, CancellationToken ct) =>

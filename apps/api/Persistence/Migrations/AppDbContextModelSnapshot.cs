@@ -2582,6 +2582,9 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("ItemsCleaned")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ItemsCreated")
                         .HasColumnType("integer");
 
@@ -2592,6 +2595,9 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int>("ItemsRetired")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ItemsSkipped")
                         .HasColumnType("integer");
 
                     b.Property<int>("ItemsUpdated")

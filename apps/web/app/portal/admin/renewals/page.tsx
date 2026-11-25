@@ -64,7 +64,7 @@ function Renewals() {
       key: "amount", header: t("colAmount"), numeric: true, sortValue: (r) => r.estimatedAmountUsd, csv: (r) => r.estimatedAmountUsd?.toFixed(2) ?? "",
       cell: (r) => (r.estimatedAmountUsd == null
         ? <span className="muted" title={t("noEstimate")}>—</span>
-        : <>{format.usd(r.estimatedAmountUsd)} <span className="muted small">{t("perCycle", { cycle: chargeSuffix(r.billingCycle) })}</span></>),
+        : <span className={styles.amount}>{format.usd(r.estimatedAmountUsd)} <span className="muted small">{t("perCycle", { cycle: chargeSuffix(r.billingCycle) })}</span></span>),
     },
   ];
 

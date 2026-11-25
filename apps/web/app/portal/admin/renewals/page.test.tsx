@@ -38,7 +38,7 @@ describe("renewals list", () => {
     const table = await screen.findByRole("table", { name: /renuevan o terminan/ });
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(3);
-    expect(within(table).getByRole("columnheader", { name: /Frecuencia de cobro/ })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /Cobro/ })).toBeInTheDocument();
     expect(within(rows[1]).getByText("Contoso")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Se renueva")).toBeInTheDocument();
     expect(within(rows[1]).getByText(/220\.00/)).toBeInTheDocument();

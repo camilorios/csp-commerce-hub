@@ -58,7 +58,15 @@ describe("billing cycle and reconciliation results (CSPHUB-UI-09)", () => {
     invoices = [invoice({ ingestStatus: "Ingested", lineCount: 128, totalCharges: 15420.55 })];
     Object.assign(session.api, {
       reconciliation: vi.fn(async () => ({ lines: 128, subtotal: 0, tax: 0, total: 15420.55, statementsCost: 0, variance: 312, byChargeType: [],
-        unassignedCustomers: [{ customerTenantId: "t-1", customerName: "Tailspin Toys", lines: 3, subtotal: 312 }] })),
+        unassignedCustomers: [{ customerTenantId: "t-1", customerName: "Tailspin Toys", lines: 3, subtotal: 312 }],
+        unresolvedLines: 5, unresolvedDifferenceUsd: 336, lineResultsTruncated: false,
+        statusCounts: { match: 123, quantityDiff: 2, noSubscription: 3, noPrice: 0, adjustment: 0 },
+        lineResults: [
+          { id: 1, organizationId: null, customerName: "Tailspin Toys", productName: "Microsoft 365 E3", subscriptionId: "S-1", chargeType: "new", chargeStartDate: null, chargeEndDate: null,
+            microsoftQuantity: 3, customerQuantity: null, microsoftCostUsd: 312, billedUsd: null, differenceUsd: 312, status: "NoSubscription", pricingBasis: null },
+          { id: 2, organizationId: "o2", customerName: "Fabrikam", productName: "Microsoft 365 Business Basic", subscriptionId: "S-2", chargeType: "new", chargeStartDate: null, chargeEndDate: null,
+            microsoftQuantity: 12, customerQuantity: 10, microsoftCostUsd: 72, billedUsd: 86.4, differenceUsd: 12, status: "QuantityDiff", pricingBasis: "catalog" },
+        ] })),
       profitability: vi.fn(async () => [
         { organizationId: "o1", organizationName: "Contoso Demo", statementId: "s1", status: "Draft", cost: 1610.2, revenue: 1842.4, margin: 232.2, marginPercent: 12.6, unmappedLines: 0 },
         { organizationId: "o2", organizationName: "Fabrikam", statementId: "s2", status: "Draft", cost: 4210, revenue: 4630, margin: 420, marginPercent: 9.1, unmappedLines: 2 },
@@ -74,18 +82,25 @@ describe("billing cycle and reconciliation results (CSPHUB-UI-09)", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Abrir" }));
     const kpis = await screen.findByRole("region", { name: "Indicadores de la conciliación" });
     expect(within(kpis).getByText(/15,420\.55/)).toBeInTheDocument();
-    expect(within(kpis).getByText("123 / 128")).toBeInTheDocument();
+    expect(within(kpis).getByText("123 / 128")).toBeInTheDocument(); // 128 lines − 5 unresolved
     expect(within(kpis).getByText("Bloquea el siguiente paso: Aprobar estados")).toBeInTheDocument();
     expect(within(steps).getAllByRole("listitem").find((li) => li.getAttribute("aria-current") === "step")).toHaveTextContent("Revisar márgenes");
 
-    const table = screen.getByRole("table", { name: "Resultados de la conciliación" });
-    expect(within(table).getByRole("row", { name: /Fabrikam/ })).toHaveTextContent("Sin suscripción en portal");
+    // DIFF-LINE-01: one row per line of Microsoft's invoice, with chips that count every line.
+    const lines = screen.getByRole("table", { name: "Diferencia por línea" });
+    const diff = within(lines).getByRole("row", { name: /Fabrikam/ });
+    expect(diff).toHaveTextContent("Diferencia de cantidad");
+    expect(diff).toHaveTextContent(/\+\s?US?D?\$?\s?12\.00/);
+    expect(within(lines).getByRole("row", { name: /Tailspin Toys/ })).toHaveTextContent("Sin suscripción en portal");
+    const chips = screen.getByRole("group", { name: "Filtrar líneas por resultado" });
+    expect(within(chips).getByRole("button", { name: "Todas 128" })).toBeInTheDocument();
+    expect(within(chips).getByRole("button", { name: "Coincide 123" })).toBeInTheDocument();
+    expect(within(chips).getByRole("button", { name: "Sin suscripción en portal 3" })).toBeInTheDocument();
+    expect(within(chips).getByRole("button", { name: "Diferencia de cantidad 2" })).toBeInTheDocument();
+    // Per customer: cost, billed and the signed difference, with the statement to open.
+    const table = screen.getByRole("table", { name: "Por cliente" });
     expect(within(table).getByRole("row", { name: /Contoso Demo/ })).toHaveTextContent(/−\s?US?D?\$?\s?232\.20/);
     expect(within(table).getByRole("row", { name: /Tailspin Toys/ })).toHaveTextContent(/\+\s?US?D?\$?\s?312\.00/);
-    const chips = screen.getByRole("group", { name: "Filtrar resultados" });
-    expect(within(chips).getByRole("button", { name: "Todas 3" })).toBeInTheDocument();
-    expect(within(chips).getByRole("button", { name: "Coincide 1" })).toBeInTheDocument();
-    expect(within(chips).getByRole("button", { name: "Sin suscripción en portal 2" })).toBeInTheDocument();
-    expect(screen.getByText(/positivo = el partner pierde margen/)).toBeInTheDocument();
+    expect(screen.getAllByText(/positivo = el partner pierde margen/)).toHaveLength(2); // per line and per customer
   });
 });

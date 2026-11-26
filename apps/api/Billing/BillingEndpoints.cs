@@ -15,9 +15,17 @@ public sealed record PartnerInvoiceDto(
     string? SourceFileName = null, DateTimeOffset? BillingPeriodStart = null, DateTimeOffset? BillingPeriodEnd = null,
     InvoiceIngestStage? IngestStage = null, int IngestProcessedLines = 0, DateTimeOffset? IngestProgressAt = null, string? CorrelationRef = null);
 
+/// <summary>
+/// DIFF-LINE-01 adds the per-line results: <see cref="LineResults"/> (unresolved and costliest first, at most
+/// <see cref="ReconciliationResults.MaxLineResults"/>; <see cref="LineResultsTruncated"/> says when there are more),
+/// <see cref="StatusCounts"/> over every line, and the unresolved lines and their difference (Microsoft cost − billed to
+/// the customer, at Microsoft's cost; positive = the partner loses margin).
+/// </summary>
 public sealed record ReconciliationSummaryDto(
     int Lines, decimal Subtotal, decimal Tax, decimal Total, decimal StatementsCost, decimal Variance,
-    IReadOnlyList<ChargeTypeTotal> ByChargeType, IReadOnlyList<UnassignedCustomer> UnassignedCustomers);
+    IReadOnlyList<ChargeTypeTotal> ByChargeType, IReadOnlyList<UnassignedCustomer> UnassignedCustomers,
+    IReadOnlyList<ReconciliationLineResultDto>? LineResults = null, ReconciliationStatusCounts? StatusCounts = null,
+    int UnresolvedLines = 0, decimal UnresolvedDifferenceUsd = 0, bool LineResultsTruncated = false);
 
 public sealed record ChargeTypeTotal(string ChargeType, int Lines, decimal Subtotal);
 
@@ -166,6 +174,8 @@ public static class BillingEndpoints
             .WithSummary("Lanza ahora la importación desde Partner Center/Graph (la misma del job mensual).");
         finance.MapPost("/invoices/{id:guid}/ingest", IngestAsync).Produces<PartnerInvoiceDto>().RequireAuthorization(Policies.ManageFinance);
         finance.MapGet("/invoices/{id:guid}/reconciliation", ReconciliationAsync).Produces<ReconciliationSummaryDto>().RequireAuthorization(Policies.PartnerStaff);
+        finance.MapGet("/reconciliation/open-differences", OpenDifferencesAsync).Produces<OpenDifferencesDto>().RequireAuthorization(Policies.PartnerStaff)
+            .WithSummary("Líneas con diferencia sin resolver de la última factura de Microsoft importada (contador de «Facturación» en la consola).");
         finance.MapPost("/invoices/{id:guid}/statements", GenerateAsync).Produces<StatementGenerationResult>().RequireAuthorization(Policies.ManageFinance);
         finance.MapGet("/invoices/{id:guid}/profitability", ProfitabilityAsync).Produces<List<ProfitabilityRow>>().RequireAuthorization(Policies.PartnerStaff);
         finance.MapGet("/invoices/{id:guid}/erp-export", ErpExportAsync).Produces<List<ErpStatementExport>>().RequireAuthorization(Policies.ManageFinance);
@@ -391,7 +401,11 @@ public static class BillingEndpoints
         return Results.Accepted("/api/v1/billing/import-runs", BillingAutoImportService.ToDto(run));
     }
 
-    private static async Task<IResult> ReconciliationAsync(Guid id, AppDbContext db, CancellationToken ct)
+    /// <summary>BILLING-COUNT-01: a light read for the sidebar; partner roles only (customers never see Microsoft's invoice).</summary>
+    private static async Task<IResult> OpenDifferencesAsync(AppDbContext db, IOptions<BillingOptions> options, CancellationToken ct) =>
+        Results.Ok(await ReconciliationResults.OpenDifferencesAsync(db, options.Value.FallbackMarginPercent, ct));
+
+    private static async Task<IResult> ReconciliationAsync(Guid id, AppDbContext db, IOptions<BillingOptions> options, CancellationToken ct)
     {
         if (!await db.PartnerInvoices.AnyAsync(i => i.Id == id, ct))
         {
@@ -403,6 +417,7 @@ public static class BillingEndpoints
             .ToListAsync(ct);
         var statementsCost = (await db.CustomerStatements.AsNoTracking().Where(s => s.PartnerInvoiceId == id).Select(s => s.CostUsd).ToListAsync(ct)).Sum();
         var assignedCost = lines.Where(l => l.OrganizationId is not null).Sum(l => l.Subtotal);
+        var perLine = await ReconciliationResults.ComputeAsync(db, id, options.Value.FallbackMarginPercent, ct);
         return Results.Ok(new ReconciliationSummaryDto(
             lines.Count, lines.Sum(l => l.Subtotal), lines.Sum(l => l.TaxTotal), lines.Sum(l => l.Total), statementsCost,
             // Cost on Microsoft's invoice for synced customers that is not yet on a statement (excluding manual adjustments).
@@ -410,7 +425,9 @@ public static class BillingEndpoints
             lines.GroupBy(l => l.ChargeType ?? "(none)").Select(g => new ChargeTypeTotal(g.Key, g.Count(), g.Sum(l => l.Subtotal))).OrderByDescending(g => g.Subtotal).ToList(),
             lines.Where(l => l.OrganizationId is null).GroupBy(l => (l.CustomerTenantId, l.CustomerName))
                 .Select(g => new UnassignedCustomer(g.Key.CustomerTenantId, g.Key.CustomerName, g.Count(), g.Sum(l => l.Subtotal)))
-                .OrderByDescending(u => u.Subtotal).Take(50).ToList()));
+                .OrderByDescending(u => u.Subtotal).Take(50).ToList(),
+            perLine.Lines.Take(ReconciliationResults.MaxLineResults).ToList(), perLine.Counts, perLine.UnresolvedLines, perLine.UnresolvedDifferenceUsd,
+            perLine.Lines.Count > ReconciliationResults.MaxLineResults));
     }
 
     private static async Task<IResult> GenerateAsync(Guid id, AppDbContext db, BillingService billing, CancellationToken ct)

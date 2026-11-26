@@ -11,7 +11,7 @@ import { useFormat } from "../../lib/i18n";
 import { currentItem, customerNavigation, groupNavigation, partnerGroups, partnerNavigation, partnerOrder } from "../../lib/navigation";
 import { isFinance, isPartnerManager } from "../../lib/permissions";
 import { useSession } from "../../lib/session";
-import type { SyncRun } from "../../lib/types";
+import type { PartnerCenterWriteMode, SyncRun } from "../../lib/types";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import { PaletteTrigger } from "../search/PaletteTrigger";
 import { usePortalConfig } from "../Providers";
@@ -77,6 +77,34 @@ function LastSync() {
 }
 
 /**
+ * PC-MODE-BADGE-01: Partner Center write mode next to DEV (Live limited to the allowlist, simulated, or no writes), from
+ * the read-only API; any partner role. Never shows tenant IDs: only how many customers are allowlisted.
+ */
+export function PartnerCenterModeBadge({ className, inMenu = false }: { className?: string; inMenu?: boolean }) {
+  const { api, me } = useSession();
+  const t = useTranslations("consoleShell.pcMode");
+  const mode = useQuery({ queryKey: ["shellPartnerCenterWriteMode"], queryFn: () => api.partnerCenterWriteMode(), enabled: me.isPartnerStaff, staleTime: 5 * 60_000, retry: false });
+  const m: PartnerCenterWriteMode | undefined = mode.data;
+  if (!me.isPartnerStaff || !m) return null;
+  const yes = (v: boolean) => (v ? "yes" : "no");
+  const title = [
+    t(`description.${m.mode}`, { count: m.allowlistedTenants }),
+    m.mode === "Live" ? t("attestation", { accepted: yes(m.attestationAccepted) }) : null,
+    m.mode === "Live" ? t("autoProvision", { on: yes(m.autoProvision) }) : null,
+    m.integrationEnabled ? null : t("integrationOff"),
+  ].filter(Boolean).join(" ");
+  return (
+    <span className={`${styles.pcMode}${className ? ` ${className}` : ""}`} data-mode={m.mode} title={title} data-testid={inMenu ? "pc-write-mode-menu" : "pc-write-mode"}>
+      <span className={styles.pcModeDot} aria-hidden="true" />
+      <span className="sr-only">{t("label")} </span>
+      <span className={styles.pcModeTag} aria-hidden="true">{t("tag")}</span>
+      <span>{t(`short.${m.mode}`)}</span>
+      {m.mode === "Live" && <span className={styles.pcModeDetail}>{t("allowlist", { count: m.allowlistedTenants })}</span>}
+    </span>
+  );
+}
+
+/**
  * CSPHUB-UI-05: the partner console shell (PORTAL_UI_SHELL=v2). Dark 56 px top bar (brand, customer search, environment
  * badge, ES/EN, user with role, switch to the customer portal), white 248 px sidebar with the role-filtered groups and
  * the last Partner Center sync; on phones the sidebar opens from a button with aria-expanded.
@@ -125,6 +153,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         <div className={styles.actions}>
           <PaletteTrigger className={styles.paletteTrigger} />
           {env && <span className={styles.env} title={t("envDevTitle")}>{t("envDev")}</span>}
+          <PartnerCenterModeBadge className={styles.pcModeTopbar} />
           <div className={styles.lang}><LanguageSwitcher /></div>
           {hasCustomer && <Link className={styles.switch} href="/portal">{shell("customerPortal")}</Link>}
           <Menu label={<><User size={16} aria-hidden="true" /> <span className={styles.userName}>{me.name ?? shell("myAccount")}</span></>}>
@@ -141,6 +170,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           <div className={styles.searchMobile}>
             <CustomerSearch id={searchMobileId} />
             <PaletteTrigger className={styles.paletteTriggerMobile} onOpen={() => setOpen(false)} />
+            {/* Phones: the write mode moves into the menu so the 56 px bar keeps the brand and never wraps. */}
+            <p className={styles.pcModeMobile}><PartnerCenterModeBadge inMenu /></p>
           </div>
           {grouped.map(({ group, items: groupItems }) => (
             <div key={group} className={styles.group}>

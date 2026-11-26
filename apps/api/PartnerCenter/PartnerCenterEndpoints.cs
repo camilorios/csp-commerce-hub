@@ -37,6 +37,14 @@ public sealed record ProductOfferDto(
     string SkuId, string? SkuTitle, int MinimumQuantity, int MaximumQuantity, bool IsTrial,
     string AvailabilityId, string? CatalogItemId, string? TermDuration, string? BillingCycle, string? TermDescription);
 
+/// <summary>
+/// PC-MODE-BADGE-01: how the Hub writes to Partner Center, for the console's top bar. Read-only and partner roles only;
+/// it carries how many customer tenants are allowlisted, never their IDs, and no secret or app registration value.
+/// </summary>
+public sealed record PartnerCenterWriteModeDto(
+    PartnerCenterWriteMode Mode, bool IntegrationEnabled, int AllowlistedTenants, bool AttestationAccepted, bool AutoProvision,
+    bool SelfServiceDirectExecution);
+
 public sealed record ProductDto(string ProductId, string Country, string TargetView, string? Title, string? ProductType, string? PublisherName);
 
 public static class PartnerCenterEndpoints
@@ -104,12 +112,26 @@ public static class PartnerCenterEndpoints
 
         app.MapGet("/api/v1/organizations/{id:guid}/subscriptions", ListSubscriptionsAsync).Produces<List<SubscriptionDto>>().WithTags("Subscriptions");
         app.MapGet("/api/v1/organizations/{id:guid}/subscriptions/{subscriptionId:guid}/refundable", RefundableAsync).Produces<RefundableDto>().WithTags("Subscriptions");
+        app.MapGet("/api/v1/partner-center/write-mode", WriteMode).Produces<PartnerCenterWriteModeDto>().WithTags("Partner Center")
+            .RequireAuthorization(Policies.PartnerStaff)
+            .WithSummary("Modo de escritura de Partner Center (desactivado, simulado o Live limitado a la allowlist), sin IDs de tenants ni secretos.");
         app.MapGet("/api/v1/partner-center/products", ListProductsAsync).Produces<PagedResult<ProductDto>>().WithTags("Partner Center")
             .RequireAuthorization(Policies.PartnerStaff);
         app.MapGet("/api/v1/partner-center/products/{productId}/offers", ListProductOffersAsync).Produces<List<ProductOfferDto>>().WithTags("Partner Center")
             .RequireAuthorization(Policies.ManageCatalog);
         return app;
     }
+
+    /// <summary>PC-MODE-BADGE-01: the configured write mode; Live always comes with a non-empty allowlist (validated at startup).</summary>
+    internal static PartnerCenterWriteModeDto WriteModeOf(PartnerCenterOptions options)
+    {
+        var writes = options.Writes;
+        var allowlisted = writes.TenantAllowlist?.Where(t => Guid.TryParse(t, out _)).Distinct(StringComparer.OrdinalIgnoreCase).Count() ?? 0;
+        return new PartnerCenterWriteModeDto(writes.Mode, options.Enabled, allowlisted, writes.PartnerOnRecordAttestationAccepted,
+            writes.AutoProvision, writes.SelfServiceDirectExecution);
+    }
+
+    private static IResult WriteMode(IOptions<PartnerCenterOptions> options) => Results.Ok(WriteModeOf(options.Value));
 
     internal static SyncRunDto ToDto(SyncRun r) =>
         new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error,

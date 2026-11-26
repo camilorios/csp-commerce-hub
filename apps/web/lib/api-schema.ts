@@ -112,6 +112,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/partner-center/write-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Modo de escritura de Partner Center (desactivado, simulado o Live limitado a la allowlist), sin IDs de tenants ni secretos. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PartnerCenterWriteModeDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/partner-center/products": {
         parameters: {
             query?: never;
@@ -4837,6 +4873,15 @@ export interface components {
         };
         /** @enum {unknown} */
         PartnerCenterWriteMode: "Disabled" | "DryRun" | "Live";
+        PartnerCenterWriteModeDto: {
+            mode: components["schemas"]["PartnerCenterWriteMode"];
+            integrationEnabled: boolean;
+            /** Format: int32 */
+            allowlistedTenants: number;
+            attestationAccepted: boolean;
+            autoProvision: boolean;
+            selfServiceDirectExecution: boolean;
+        };
         PartnerInvoiceDto: {
             /** Format: uuid */
             id: string;

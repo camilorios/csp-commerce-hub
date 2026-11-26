@@ -212,6 +212,9 @@ export type ReconciliationLineResult = S["ReconciliationLineResultDto"];
 /** BILLING-COUNT-01: unresolved lines of the latest ingested invoice (sidebar counter of «Facturación»). */
 export type OpenDifferences = S["OpenDifferencesDto"];
 
+/** PC-MODE-BADGE-01: Partner Center write mode for the console's top bar (no tenant IDs). */
+export type PartnerCenterWriteMode = S["PartnerCenterWriteModeDto"];
+
 export type ProfitabilityRow = S["ProfitabilityRow"];
 
 export type StatementLine = S["StatementLineDto"];

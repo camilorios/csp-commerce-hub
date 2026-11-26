@@ -2414,7 +2414,25 @@
       "Failed": "Fallida",
       "Pending": "Pendiente"
     },
-    "openDifferences": "{count, plural, one {diferencia sin resolver} other {diferencias sin resolver}}"
+    "openDifferences": "{count, plural, one {diferencia sin resolver} other {diferencias sin resolver}}",
+    "pcMode": {
+      "label": "Modo de escritura de Partner Center:",
+      "tag": "PC",
+      "short": {
+        "Live": "Live",
+        "DryRun": "Simulado",
+        "Disabled": "Sin escrituras"
+      },
+      "allowlist": "· {count, plural, one {# cliente} other {# clientes}}",
+      "description": {
+        "Live": "Compras y cambios reales en Partner Center, solo para {count, plural, one {el cliente} other {los # clientes}} de la lista permitida.",
+        "DryRun": "Simulado: las compras y cambios se validan y registran, pero no se envían a Partner Center.",
+        "Disabled": "El aprovisionamiento en Partner Center está desactivado: no se envía ni se simula nada."
+      },
+      "attestation": "Atestación de partner de registro: {accepted, select, yes {aceptada} other {pendiente (las compras reales se rechazan)}}.",
+      "autoProvision": "Aprovisionamiento automático al aprobar: {on, select, yes {activado} other {desactivado}}.",
+      "integrationOff": "La integración con Partner Center está desactivada."
+    }
   },
   "consoleHome": {
     "kpis": "Indicadores de la consola",

@@ -89,6 +89,26 @@
         }
       }
     },
+    "/api/v1/partner-center/write-mode": {
+      "get": {
+        "tags": [
+          "Partner Center"
+        ],
+        "summary": "Modo de escritura de Partner Center (desactivado, simulado o Live limitado a la allowlist), sin IDs de tenants ni secretos.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerCenterWriteModeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/partner-center/products": {
       "get": {
         "tags": [
@@ -7050,6 +7070,38 @@
           "DryRun",
           "Live"
         ]
+      },
+      "PartnerCenterWriteModeDto": {
+        "required": [
+          "mode",
+          "integrationEnabled",
+          "allowlistedTenants",
+          "attestationAccepted",
+          "autoProvision",
+          "selfServiceDirectExecution"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/PartnerCenterWriteMode"
+          },
+          "integrationEnabled": {
+            "type": "boolean"
+          },
+          "allowlistedTenants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attestationAccepted": {
+            "type": "boolean"
+          },
+          "autoProvision": {
+            "type": "boolean"
+          },
+          "selfServiceDirectExecution": {
+            "type": "boolean"
+          }
+        }
       },
       "PartnerInvoiceDto": {
         "required": [

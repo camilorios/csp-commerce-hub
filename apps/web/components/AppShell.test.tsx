@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     syncRuns: async () => [{ id: "r1", kind: "Subscriptions", status: "Succeeded", createdAt: "2026-11-23T10:00:00Z", completedAt: "2026-11-23T10:05:00Z" }],
     organizations: async () => ({ items: [], page: 1, pageSize: 25, totalCount: 0 }),
     openDifferences: vi.fn(async () => ({ invoiceId: "i1", invoiceNumber: "G016907411", unresolvedLines: 7, unresolvedDifferenceUsd: 312 })),
+    partnerCenterWriteMode: vi.fn(async () => ({ mode: "Live", integrationEnabled: true, allowlistedTenants: 2, attestationAccepted: true, autoProvision: false, selfServiceDirectExecution: false })),
   },
 }));
 vi.mock("../lib/queries", () => ({ useCartCount: () => 0 }));
@@ -187,6 +188,34 @@ describe("ConsoleShell (PORTAL_UI_SHELL=v2)", () => {
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("navigation", { name: "Consola del partner" })).toHaveAttribute("data-open", "true");
+  });
+
+  // PC-MODE-BADGE-01
+  it("shows the Partner Center write mode next to DEV, with the allowlist size and never a tenant ID", async () => {
+    renderConsole(operator);
+    const badge = await within(screen.getByRole("banner")).findByTestId("pc-write-mode");
+    expect(badge).toHaveAttribute("data-mode", "Live");
+    expect(badge).toHaveTextContent("Modo de escritura de Partner Center: PCLive· 2 clientes");
+    expect(badge.getAttribute("title")).toContain("solo para los 2 clientes de la lista permitida");
+    expect(badge.getAttribute("title")).toContain("Atestación de partner de registro: aceptada.");
+    expect(badge.getAttribute("title")).toContain("Aprovisionamiento automático al aprobar: desactivado.");
+    expect(badge.textContent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+    // Phones: the same mode inside the menu (the bar hides its copy at ≤ 768 px).
+    expect(within(screen.getByRole("navigation", { name: "Consola del partner" })).getByTestId("pc-write-mode-menu")).toHaveTextContent("Live· 2 clientes");
+  });
+
+  it("labels simulated and disabled writes in text, not only by color", async () => {
+    state.api.partnerCenterWriteMode.mockResolvedValueOnce({ mode: "DryRun", integrationEnabled: true, allowlistedTenants: 0, attestationAccepted: false, autoProvision: false, selfServiceDirectExecution: false } as never);
+    const { unmount } = renderConsole(finance);
+    const dry = await within(screen.getByRole("banner")).findByTestId("pc-write-mode");
+    expect(dry).toHaveTextContent("Simulado");
+    expect(dry.getAttribute("title")).toMatch(/no se envían a Partner Center/);
+    unmount();
+    state.api.partnerCenterWriteMode.mockResolvedValueOnce({ mode: "Disabled", integrationEnabled: false, allowlistedTenants: 0, attestationAccepted: false, autoProvision: false, selfServiceDirectExecution: false } as never);
+    renderConsole(finance);
+    const off = await within(screen.getByRole("banner")).findByTestId("pc-write-mode");
+    expect(off).toHaveTextContent("Sin escrituras");
+    expect(off.getAttribute("title")).toMatch(/integración con Partner Center está desactivada/);
   });
 
   it("keeps the v1 shell in the console when the flag is off", () => {

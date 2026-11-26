@@ -1,5 +1,5 @@
 import type {
-  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, OpenDifferences, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, Renewals, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, OpenDifferences, PartnerCenterWriteMode, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, Renewals, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -322,6 +322,8 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
       (await send("GET", `${org(organizationId)}/statements/${encodeURIComponent(statementId)}/pdf`)).blob(),
     startSync: (kind: SyncKind) => request<SyncRun>("POST", `/api/v1/partner-center/sync/${kind.toLowerCase()}`),
     syncRuns: () => request<SyncRun[]>("GET", "/api/v1/partner-center/sync/runs"),
+    /** PC-MODE-BADGE-01: read-only, any partner role. */
+    partnerCenterWriteMode: () => request<PartnerCenterWriteMode>("GET", "/api/v1/partner-center/write-mode"),
     syncSchedule: () => request<SyncSchedule[]>("GET", "/api/v1/partner-center/sync/schedule"),
     /** LEARN-01: Microsoft Learn catalog (cached by the API); empty filters are left out. */
     learningCatalog: (filters: LearnFilters = {}, page = 1) => {

@@ -2414,7 +2414,25 @@
       "Failed": "Failed",
       "Pending": "Pending"
     },
-    "openDifferences": "{count, plural, one {unresolved difference} other {unresolved differences}}"
+    "openDifferences": "{count, plural, one {unresolved difference} other {unresolved differences}}",
+    "pcMode": {
+      "label": "Partner Center write mode:",
+      "tag": "PC",
+      "short": {
+        "Live": "Live",
+        "DryRun": "Simulated",
+        "Disabled": "No writes"
+      },
+      "allowlist": "· {count, plural, one {# customer} other {# customers}}",
+      "description": {
+        "Live": "Real purchases and changes in Partner Center, only for {count, plural, one {the customer} other {the # customers}} on the allowlist.",
+        "DryRun": "Simulated: purchases and changes are validated and recorded, but never sent to Partner Center.",
+        "Disabled": "Partner Center provisioning is off: nothing is sent or simulated."
+      },
+      "attestation": "Partner of record attestation: {accepted, select, yes {accepted} other {pending (real purchases are refused)}}.",
+      "autoProvision": "Automatic provisioning on approval: {on, select, yes {on} other {off}}.",
+      "integrationOff": "The Partner Center integration is off."
+    }
   },
   "consoleHome": {
     "kpis": "Console indicators",

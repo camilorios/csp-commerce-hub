@@ -17,6 +17,17 @@
 .searchMobile .paletteTriggerMobile { width: 100%; margin-top: var(--sp-2); justify-content: flex-start; }
 .actions { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex: none; }
 .env { padding: 0.1rem 0.5rem; border-radius: var(--r-sm); background: var(--highlight); color: var(--on-highlight); font-size: var(--cfs-12); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); }
+/* PC-MODE-BADGE-01: Partner Center write mode. Text and dot on token pairs: --warning on --warning-bg 5.2:1 (Live),
+   --info on --info-bg 5.5:1 (simulated), --console-bar-muted on --console-bar 10.1:1 (no writes); never color only. */
+.pcMode { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.1rem 0.5rem; border-radius: var(--r-pill); font-size: var(--cfs-12); font-weight: var(--fw-semibold); white-space: nowrap; border: 1px solid var(--console-bar-line); color: var(--console-bar-muted); }
+.pcMode[data-mode="Live"] { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-bg); }
+.pcMode[data-mode="DryRun"] { background: var(--info-bg); color: var(--info); border-color: var(--info-bg); }
+.pcModeDot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; flex: none; }
+.pcModeTag { font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); }
+.searchMobile .pcModeMobile { margin: var(--sp-2) 0 0; }
+.searchMobile .pcModeMobile .pcMode { border-color: var(--border); color: var(--muted); }
+.searchMobile .pcModeMobile .pcMode[data-mode="Live"] { color: var(--warning); border-color: var(--warning-bg); }
+.searchMobile .pcModeMobile .pcMode[data-mode="DryRun"] { color: var(--info); border-color: var(--info-bg); }
 .lang { display: flex; }
 .switch { color: var(--console-bar-text); font-size: var(--cfs-13); font-weight: var(--fw-medium); padding: 0.35rem 0.6rem; border: 1px solid var(--console-bar-line); border-radius: var(--r-md); text-decoration: none; white-space: nowrap; }
 .switch:hover { background: var(--console-bar-hover); }
@@ -51,7 +62,7 @@ main.main :global(h1) { font-size: var(--cfs-24); }
 @media (max-width: 768px) {
   .topbar { gap: var(--sp-2); padding: 0 var(--sp-2); }
   .menuToggle { display: grid; }
-  .searchDesktop, .switch, .actions .paletteTrigger { display: none; }
+  .searchDesktop, .switch, .actions .paletteTrigger, .pcModeTopbar { display: none; }
   /* The user menu keeps its accessible name at 390 px (axe button-name): hidden visually, not from screen readers. */
   .userName { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .lang :global(svg) { display: none; }

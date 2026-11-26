@@ -57,6 +57,8 @@ export function partnerNavigation(me: Me): NavItem[] {
       { href: "/portal/admin/support", label: "support", description: "supportDescription", group: "platform" },
       { href: "/portal/admin/support/dashboard", label: "supportDashboard", description: "supportDashboardDescription", group: "platform" },
       { href: "/portal/admin/quotes", label: "quotes", description: "quotesDescription", group: "commercial" },
+      // CSPHUB-UI Fase 2: console purchase wizard (the API still only lets members of the organization create orders).
+      { href: "/portal/admin/new-sale", label: "newSale", description: "newSaleDescription", group: "commercial" },
       { href: "/portal/admin/organizations", label: "organizations", description: "organizationsDescription", group: "operation" },
       { href: "/portal/admin/catalog", label: "catalog", description: "catalogDescription", group: "commercial" },
       { href: "/portal/admin/use-cases", label: "useCases", description: "useCasesDescription", group: "commercial" },
@@ -81,7 +83,7 @@ export function groupNavigation<G extends NavGroup>(items: NavItem[], groups: re
 /** Order of the console items inside their groups (CSPHUB-UI-05). */
 export const partnerOrder = [
   "/portal/admin", "/portal/admin/organizations", "/portal/admin/approvals", "/portal/admin/renewals", "/portal/admin/changes",
-  "/portal/admin/catalog", "/portal/admin/use-cases", "/portal/admin/quotes",
+  "/portal/admin/new-sale", "/portal/admin/catalog", "/portal/admin/use-cases", "/portal/admin/quotes",
   "/portal/admin/billing",
   "/portal/admin/sync", "/portal/admin/support", "/portal/admin/support/dashboard",
 ] as const;

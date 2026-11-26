@@ -16,7 +16,8 @@ const TECHNICAL = new Set([
   "className", "id", "href", "type", "role", "variant", "inputMode", "autoComplete", "rel", "target", "name", "htmlFor",
   "key", "method", "lang", "accept", "pattern", "src", "encType", "dateTime", "tone", "size", "kind", "align",
   "aria-live", "aria-current", "aria-hidden", "aria-controls", "aria-describedby", "aria-labelledby", "aria-haspopup",
-  "aria-sort", "aria-autocomplete", "aria-required", "aria-expanded", "aria-pressed", "aria-invalid", "scope", "status", "action",
+  "aria-sort", "aria-autocomplete", "aria-keyshortcuts", "aria-required", "aria-expanded", "aria-pressed", "aria-invalid", "scope", "status", "action",
+  // aria-keyshortcuts holds key names defined by the ARIA spec (Control+K), never translated.
   // Values sent to code, not shown: <option value>, section group and URL parameter names, quote source tags.
   "value", "group", "param", "source",
 ]);

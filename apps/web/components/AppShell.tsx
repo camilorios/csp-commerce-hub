@@ -13,6 +13,7 @@ import { SupportChat } from "./support/SupportChat";
 import { useSession } from "../lib/session";
 import { usePortalConfig } from "./Providers";
 import { Wordmark } from "./Wordmark";
+import { CommandPalette } from "./search/CommandPalette";
 import { ConsoleShell } from "./shell/ConsoleShell";
 import { CustomerShell } from "./shell/CustomerShell";
 import { CartBadge } from "./shell/CartBadge";
@@ -26,8 +27,11 @@ export { CartBadge };
 export function AppShell({ children }: { children: ReactNode }) {
   const config = usePortalConfig();
   const pathname = usePathname();
-  if (config.uiShell === "v2") return isConsolePath(pathname) ? <ConsoleShell>{children}</ConsoleShell> : <CustomerShell>{children}</CustomerShell>;
-  return <AppShellV1>{children}</AppShellV1>;
+  // CSPHUB-UI Fase 2: Ctrl K / Cmd K opens the global search from every screen of both shells.
+  const shell = config.uiShell === "v2"
+    ? (isConsolePath(pathname) ? <ConsoleShell>{children}</ConsoleShell> : <CustomerShell>{children}</CustomerShell>)
+    : <AppShellV1>{children}</AppShellV1>;
+  return <>{shell}<CommandPalette /></>;
 }
 
 function AppShellV1({ children }: { children: ReactNode }) {

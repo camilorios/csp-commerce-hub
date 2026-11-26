@@ -82,6 +82,7 @@ const partnerPagesEn: [path: string, title: string][] = [
   ["/portal/admin/renewals", en.renewals.title],
   ["/portal/admin/support", en.supportDesk.title],
   ["/portal/admin/quotes", en.quotes.title],
+  ["/portal/admin/new-sale", en.newSale.title],
   ["/portal/admin/organizations", en.organizations.title],
   ["/portal/admin/catalog", en.catalogAdmin.title],
   ["/portal/admin/use-cases", en.useCasesAdmin.title],

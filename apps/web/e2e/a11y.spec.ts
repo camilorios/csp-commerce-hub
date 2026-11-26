@@ -49,6 +49,7 @@ const partnerPages = [
   "/portal/admin/renewals",
   "/portal/admin/support",
   "/portal/admin/quotes",
+  "/portal/admin/new-sale",
   "/portal/admin/organizations",
   "/portal/admin/catalog",
   "/portal/admin/sync",

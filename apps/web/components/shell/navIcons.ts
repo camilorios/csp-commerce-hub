@@ -1,6 +1,6 @@
 import {
   BadgeCheck, BookOpen, Boxes, CalendarClock, CreditCard, FileText, History, Home, LayoutDashboard, LifeBuoy, Lightbulb, MessagesSquare,
-  Package, Receipt, RefreshCw, ShoppingBag, Store, Users, type LucideIcon,
+  Package, Receipt, ShoppingCart, RefreshCw, ShoppingBag, Store, Users, type LucideIcon,
 } from "lucide-react";
 import type { NavKey } from "../../lib/navigation";
 
@@ -14,6 +14,7 @@ export const navIcons: Partial<Record<NavKey, LucideIcon>> = {
   catalog: Boxes,
   useCases: Lightbulb,
   quotes: FileText,
+  newSale: ShoppingCart,
   billing: CreditCard,
   sync: RefreshCw,
   support: LifeBuoy,

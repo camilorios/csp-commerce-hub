@@ -1,0 +1,30 @@
+/* CSPHUB-UI Fase 2 · Ctrl K: centered dialog over the overlay; full width on phones. Tokens only. */
+.overlay { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; padding: 12vh var(--sp-4) var(--sp-4); background: var(--overlay); }
+.dialog { display: flex; flex-direction: column; width: 640px; max-width: 100%; max-height: 70vh; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-3); font-size: var(--cfs-14); overflow: hidden; }
+.inputRow { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+.searchIcon { flex: none; color: var(--muted); }
+.input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; font-size: var(--cfs-16); color: var(--text); }
+.input:focus { outline: none; }
+.inputRow:focus-within { box-shadow: inset 0 -2px 0 var(--focus-color); }
+.esc { flex: none; min-height: 32px; padding: 0 var(--sp-2); font-size: var(--cfs-12); color: var(--muted); }
+.list { flex: 1; overflow-y: auto; padding: var(--sp-2) 0; }
+.group + .group { border-top: 1px solid var(--border); margin-top: var(--sp-1); padding-top: var(--sp-1); }
+.groupLabel { margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-1); font-size: var(--cfs-12); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.option { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-h); padding: var(--sp-1) var(--sp-4); cursor: pointer; }
+.option[aria-selected="true"] { background: var(--surface-muted); box-shadow: inset 3px 0 0 var(--primary); }
+.optionIcon { flex: none; color: var(--muted); }
+.optionText { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.optionLabel { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.optionHint { font-size: var(--cfs-12); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.enter { flex: none; color: var(--muted); }
+.footer { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border); background: var(--surface-muted); font-size: var(--cfs-12); color: var(--muted); }
+.keys { white-space: nowrap; }
+@media (max-width: 768px) {
+  .overlay { padding: 0; }
+  .dialog { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; }
+  .keys { display: none; }
+}
+
+/* Trigger in the top bars: looks like a search field and says its shortcut. */
+.trigger { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--r-md); font-size: var(--cfs-13); white-space: nowrap; }
+.kbd { padding: 1px var(--sp-1); border: 1px solid currentColor; border-radius: 4px; font-size: var(--cfs-12); font-family: inherit; opacity: 0.85; }

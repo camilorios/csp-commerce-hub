@@ -9,7 +9,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { isSimulatedAuth } from "../../lib/config";
 import { useFormat } from "../../lib/i18n";
 import { currentItem, customerNavigation, groupNavigation, partnerGroups, partnerNavigation, partnerOrder } from "../../lib/navigation";
-import { isPartnerManager } from "../../lib/permissions";
+import { isFinance, isPartnerManager } from "../../lib/permissions";
 import { useSession } from "../../lib/session";
 import type { SyncRun } from "../../lib/types";
 import { LanguageSwitcher } from "../LanguageSwitcher";
@@ -98,10 +98,15 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const current = currentItem(items, pathname);
   const hasCustomer = customerNavigation(me).length > 0;
   const manager = isPartnerManager(me);
-  // Counter on «Aprobaciones»: the existing partner queue. TODO(CSPHUB-UI-05): «Facturación» (open differences) has no
-  // endpoint that returns the count without opening each invoice; it is left out until the API exposes it.
+  // Counters: «Aprobaciones» (the existing partner queue) and BILLING-COUNT-01 «Facturación» (unresolved lines of the latest
+  // ingested Microsoft invoice), each only for the roles that see the item.
   const queue = useQuery({ queryKey: ["shellPartnerQueue"], queryFn: () => api.partnerQueue(), enabled: manager, staleTime: 60_000, retry: false });
-  const counts: Partial<Record<string, number>> = { "/portal/admin/approvals": queue.data?.length };
+  const finance = isFinance(me);
+  const differences = useQuery({ queryKey: ["shellOpenDifferences"], queryFn: () => api.openDifferences(), enabled: finance, staleTime: 60_000, retry: false });
+  const counts: Partial<Record<string, { count: number | undefined; label: string }>> = {
+    "/portal/admin/approvals": { count: queue.data?.length, label: t("pending") },
+    "/portal/admin/billing": { count: finance ? differences.data?.unresolvedLines : undefined, label: t("openDifferences", { count: differences.data?.unresolvedLines ?? 0 }) },
+  };
   const env = isSimulatedAuth(config) ? "dev" : null;
 
   return (
@@ -143,14 +148,15 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               <ul aria-labelledby={`${sidebarId}-${group}`}>
                 {groupItems.map((item) => {
                   const Icon = navIcons[item.label];
-                  const count = counts[item.href];
+                  const counter = counts[item.href];
+                  const count = counter?.count;
                   return (
                     <li key={item.href}>
                       <Link href={item.href} className={styles.item} aria-current={current?.href === item.href ? "page" : undefined}
                         title={item.description ? nav(item.description) : undefined} onClick={() => setOpen(false)}>
                         {Icon && <Icon size={18} aria-hidden="true" />}
                         <span className={styles.itemLabel}>{nav(item.label)}</span>
-                        {count != null && count > 0 && <span className={styles.count}>{count}<span className="sr-only"> {t("pending")}</span></span>}
+                        {count != null && count > 0 && <span className={styles.count}>{count}<span className="sr-only"> {counter?.label}</span></span>}
                       </Link>
                     </li>
                   );

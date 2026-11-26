@@ -206,6 +206,12 @@ export type BillingImportRun = S["BillingImportRunDto"];
 
 export type ReconciliationSummary = S["ReconciliationSummaryDto"];
 
+/** DIFF-LINE-01: one line of Microsoft's invoice against what the customer is billed. */
+export type ReconciliationLineResult = S["ReconciliationLineResultDto"];
+
+/** BILLING-COUNT-01: unresolved lines of the latest ingested invoice (sidebar counter of «Facturación»). */
+export type OpenDifferences = S["OpenDifferencesDto"];
+
 export type ProfitabilityRow = S["ProfitabilityRow"];
 
 export type StatementLine = S["StatementLineDto"];

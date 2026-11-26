@@ -9,10 +9,10 @@ import type { BillingImportRun, PartnerInvoice, ProfitabilityRow, Reconciliation
 import { useLoader, type Loaded } from "../../../../lib/useLoader";
 import { Callout } from "../../../../components/ui/Callout";
 import { DataTable, type Column } from "../../../../components/ui/DataTable";
-import { FilterChips } from "../../../../components/ui/FilterChips";
 import { KpiCard, KpiGrid } from "../../../../components/ui/KpiCard";
 import { PageHeader } from "../../../../components/ui/PageHeader";
-import { Badge, StatusBadge, type ReconciliationState } from "../../../../components/ui/StatusBadge";
+import { Badge } from "../../../../components/ui/StatusBadge";
+import { ReconciliationLinesTable, signedUsd } from "../../../../components/billing/ReconciliationLinesTable";
 import { Stepper } from "../../../../components/ui/Stepper";
 import { CYCLE, cycleStates, reconciliationKpis, reconciliationRows, type ReconciliationRow } from "../../../../lib/reconciliation";
 import { useTableError } from "../../../../lib/tableErrors";
@@ -249,9 +249,7 @@ function InvoicePanel({ invoice, summary, rows }: { invoice: PartnerInvoice; sum
   const { api } = useSession();
   const [statementId, setStatementId] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
-  const [filter, setFilter] = useState<ReconciliationState | "all">("all");
   const t = useTranslations("billing");
-  const states = useTranslations("ui.status.reconciliation");
   const c = useTranslations("billing.cycle");
   const format = useFormat();
   const errorMessage = useErrorMessage();
@@ -283,12 +281,8 @@ function InvoicePanel({ invoice, summary, rows }: { invoice: PartnerInvoice; sum
 
   const results = summary.data && rows.data ? reconciliationRows(summary.data, rows.data) : null;
   const kpis = summary.data && rows.data ? reconciliationKpis(summary.data, rows.data) : null;
-  const counts = new Map<ReconciliationState, number>();
-  for (const r of results ?? []) counts.set(r.state, (counts.get(r.state) ?? 0) + 1);
-  const visible = (results ?? []).filter((r) => filter === "all" || r.state === filter);
   const columns: Column<ReconciliationRow>[] = [
     { key: "customer", header: t("colCustomer"), cell: (r) => r.customer, sortValue: (r) => r.customer },
-    { key: "result", header: c("colResult"), cell: (r) => <StatusBadge kind="reconciliation" status={r.state} />, sortValue: (r) => r.state },
     { key: "cost", header: c("colMicrosoftCost"), numeric: true, cell: (r) => format.usd(r.cost), sortValue: (r) => r.cost },
     { key: "billed", header: c("colBilled"), numeric: true, cell: (r) => format.usd(r.billed), sortValue: (r) => r.billed },
     { key: "difference", header: c("colDifference"), numeric: true, cell: (r) => signedUsd(r.difference, format.usd), sortValue: (r) => r.difference, csv: (r) => r.difference.toFixed(2) },
@@ -297,7 +291,6 @@ function InvoicePanel({ invoice, summary, rows }: { invoice: PartnerInvoice; sum
     { key: "statement", header: c("colStatement"), cell: (r) => (r.statementStatus ? <Badge tone={r.statementStatus === "Draft" ? "warn" : r.statementStatus === "Issued" ? "ok" : "info"}>{t(`statementStatus.${r.statementStatus}`)}</Badge> : "—") },
     { key: "action", header: t("colAction"), hideHeader: true, cell: (r) => (r.statementId ? <button onClick={() => setStatementId(r.statementId)}>{t("view")}</button> : null) },
   ];
-  const chipKeys: ReconciliationState[] = ["match", "quantityDiff", "noSubscription", "noPrice", "adjustment"];
 
   return (
     <section aria-labelledby="invoice-title" className="mt-6">
@@ -325,27 +318,19 @@ function InvoicePanel({ invoice, summary, rows }: { invoice: PartnerInvoice; sum
         <button onClick={downloadErp}>{t("exportErp")}</button>
       </div>
       <div aria-live="polite">{message && <p className={message.ok ? "notice" : "alert"}>{message.text}</p>}</div>
-      <h3>{c("resultsTitle")}</h3>
-      <DataTable caption={c("resultsTitle")} columns={columns} rows={results ? visible : null} rowKey={(r) => r.key}
+      {/* DIFF-LINE-01: one row per line of Microsoft's invoice, with its result and signed difference. */}
+      <ReconciliationLinesTable summary={summary.data} invoiceNumber={invoice.invoiceNumber} loading={summary.loading}
+        error={tableError(summary.error, summary.reload)} />
+      <h3 className="mt-6">{c("customersTitle")}</h3>
+      <DataTable caption={c("customersTitle")} columns={columns} rows={results} rowKey={(r) => r.key}
         loading={summary.loading || rows.loading} error={tableError(summary.error ?? rows.error, () => { summary.reload(); rows.reload(); })}
-        exportName={c("exportFile", { number: invoice.invoiceNumber })} empty={{ title: c("resultsEmpty") }}
-        toolbar={results && (
-          <FilterChips label={c("filterLabel")} value={filter} onChange={setFilter} chips={[
-            { key: "all", label: c("filterAll"), count: results.length },
-            ...chipKeys.filter((k) => counts.get(k)).map((k) => ({ key: k, label: st(k), count: counts.get(k) })),
-          ]} />
-        )} />
+        exportName={c("exportFile", { number: invoice.invoiceNumber })} empty={{ title: c("resultsEmpty") }} />
       <p className="muted small">{c("differenceLegend")}</p>
       {statementId && <StatementPanel key={statementId} statementId={statementId} onChanged={rows.reload} />}
     </section>
   );
-
-  function st(k: ReconciliationState) {
-    return states(k);
-  }
 }
 
-const signedUsd = (n: number, usd: (v: number) => string) => (n > 0 ? `+${usd(n)}` : n < 0 ? `−${usd(-n)}` : usd(0));
 const invoicePeriod = (i: PartnerInvoice, format: ReturnType<typeof useFormat>) => (i.billingPeriodStart ? format.month(i.billingPeriodStart) : i.invoiceNumber);
 
 function StatementPanel({ statementId, onChanged }: { statementId: string; onChanged: () => void }) {

@@ -3284,6 +3284,26 @@
         }
       }
     },
+    "/api/v1/billing/reconciliation/open-differences": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Líneas con diferencia sin resolver de la última factura de Microsoft importada (contador de «Facturación» en la consola).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDifferencesDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/billing/invoices/{id}/statements": {
       "post": {
         "tags": [
@@ -6386,6 +6406,38 @@
           }
         }
       },
+      "OpenDifferencesDto": {
+        "required": [
+          "invoiceId",
+          "invoiceNumber",
+          "unresolvedLines",
+          "unresolvedDifferenceUsd"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unresolvedLines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unresolvedDifferenceUsd": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "OrderActionRequest": {
         "required": [
           "concurrencyStamp",
@@ -7924,6 +7976,153 @@
           "Lost"
         ]
       },
+      "ReconciliationLineResultDto": {
+        "required": [
+          "id",
+          "organizationId",
+          "customerName",
+          "productName",
+          "subscriptionId",
+          "chargeType",
+          "chargeStartDate",
+          "chargeEndDate",
+          "microsoftQuantity",
+          "customerQuantity",
+          "microsoftCostUsd",
+          "billedUsd",
+          "differenceUsd",
+          "status",
+          "pricingBasis"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organizationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subscriptionId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chargeType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chargeStartDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "chargeEndDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "microsoftQuantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "customerQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "microsoftCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "billedUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "differenceUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReconciliationLineStatus"
+          },
+          "pricingBasis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ReconciliationLineStatus": {
+        "enum": [
+          "Match",
+          "QuantityDiff",
+          "NoSubscription",
+          "NoPrice",
+          "Adjustment"
+        ]
+      },
+      "ReconciliationStatusCounts": {
+        "required": [
+          "match",
+          "quantityDiff",
+          "noSubscription",
+          "noPrice",
+          "adjustment"
+        ],
+        "type": "object",
+        "properties": {
+          "match": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quantityDiff": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noSubscription": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noPrice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adjustment": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ReconciliationSummaryDto": {
         "required": [
           "lines",
@@ -7972,6 +8171,39 @@
             "items": {
               "$ref": "#/components/schemas/UnassignedCustomer"
             }
+          },
+          "lineResults": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationLineResultDto"
+            }
+          },
+          "statusCounts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReconciliationStatusCounts"
+              }
+            ]
+          },
+          "unresolvedLines": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "unresolvedDifferenceUsd": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "lineResultsTruncated": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

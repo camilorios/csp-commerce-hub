@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
     partnerQueue: async () => [{ id: "o1" }, { id: "o2" }, { id: "o3" }],
     syncRuns: async () => [{ id: "r1", kind: "Subscriptions", status: "Succeeded", createdAt: "2026-11-23T10:00:00Z", completedAt: "2026-11-23T10:05:00Z" }],
     organizations: async () => ({ items: [], page: 1, pageSize: 25, totalCount: 0 }),
+    openDifferences: vi.fn(async () => ({ invoiceId: "i1", invoiceNumber: "G016907411", unresolvedLines: 7, unresolvedDifferenceUsd: 312 })),
   },
 }));
 vi.mock("../lib/queries", () => ({ useCartCount: () => 0 }));
@@ -148,6 +149,29 @@ describe("ConsoleShell (PORTAL_UI_SHELL=v2)", () => {
     renderConsole(operator);
     const operatorNav = screen.getAllByRole("navigation", { name: "Consola del partner" })[1];
     expect(within(operatorNav).queryByRole("link", { name: "Facturación" })).not.toBeInTheDocument();
+  });
+
+  // BILLING-COUNT-01
+  it("counts the unresolved reconciliation lines next to «Facturación» for finance roles only", async () => {
+    state.api.openDifferences.mockClear();
+    renderConsole(finance, "/portal/admin/billing");
+    const nav = screen.getByRole("navigation", { name: "Consola del partner" });
+    const billing = within(nav).getByRole("link", { name: /Facturación/ });
+    expect(await within(billing).findByText("7")).toBeInTheDocument();
+    expect(billing).toHaveTextContent("7 diferencias sin resolver");
+    expect(state.api.openDifferences).toHaveBeenCalledTimes(1);
+
+    state.api.openDifferences.mockClear();
+    renderConsole(operator);
+    expect(state.api.openDifferences).not.toHaveBeenCalled();
+  });
+
+  it("shows no billing counter when nothing is left to resolve", async () => {
+    state.api.openDifferences.mockResolvedValueOnce({ invoiceId: null, invoiceNumber: null, unresolvedLines: 0, unresolvedDifferenceUsd: 0 } as never);
+    renderConsole(finance, "/portal/admin/billing");
+    const billing = within(screen.getByRole("navigation", { name: "Consola del partner" })).getByRole("link", { name: /Facturación/ });
+    await vi.waitFor(() => expect(state.api.openDifferences).toHaveBeenCalled());
+    expect(billing).not.toHaveTextContent(/sin resolver/);
   });
 
   it("has a dark top bar with search, environment, language and user, and a menu button for phones", async () => {

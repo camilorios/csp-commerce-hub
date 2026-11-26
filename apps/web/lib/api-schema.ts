@@ -3170,6 +3170,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/reconciliation/open-differences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Líneas con diferencia sin resolver de la última factura de Microsoft importada (contador de «Facturación» en la consola). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OpenDifferencesDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/invoices/{id}/statements": {
         parameters: {
             query?: never;
@@ -4631,6 +4667,15 @@ export interface components {
             name: string;
             role: components["schemas"]["OrganizationRole"];
         };
+        OpenDifferencesDto: {
+            /** Format: uuid */
+            invoiceId: null | string;
+            invoiceNumber: null | string;
+            /** Format: int32 */
+            unresolvedLines: number;
+            /** Format: double */
+            unresolvedDifferenceUsd: number;
+        };
         OrderActionRequest: {
             /** Format: uuid */
             concurrencyStamp: string;
@@ -5028,6 +5073,46 @@ export interface components {
         };
         /** @enum {unknown} */
         QuoteStatus: "New" | "InProgress" | "Won" | "Lost";
+        ReconciliationLineResultDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: uuid */
+            organizationId: null | string;
+            customerName: null | string;
+            productName: null | string;
+            subscriptionId: null | string;
+            chargeType: null | string;
+            /** Format: date-time */
+            chargeStartDate: null | string;
+            /** Format: date-time */
+            chargeEndDate: null | string;
+            /** Format: double */
+            microsoftQuantity: number;
+            /** Format: double */
+            customerQuantity: null | number;
+            /** Format: double */
+            microsoftCostUsd: number;
+            /** Format: double */
+            billedUsd: null | number;
+            /** Format: double */
+            differenceUsd: number;
+            status: components["schemas"]["ReconciliationLineStatus"];
+            pricingBasis: null | string;
+        };
+        /** @enum {unknown} */
+        ReconciliationLineStatus: "Match" | "QuantityDiff" | "NoSubscription" | "NoPrice" | "Adjustment";
+        ReconciliationStatusCounts: {
+            /** Format: int32 */
+            match: number;
+            /** Format: int32 */
+            quantityDiff: number;
+            /** Format: int32 */
+            noSubscription: number;
+            /** Format: int32 */
+            noPrice: number;
+            /** Format: int32 */
+            adjustment: number;
+        };
         ReconciliationSummaryDto: {
             /** Format: int32 */
             lines: number;
@@ -5043,6 +5128,20 @@ export interface components {
             variance: number;
             byChargeType: components["schemas"]["ChargeTypeTotal"][];
             unassignedCustomers: components["schemas"]["UnassignedCustomer"][];
+            lineResults?: null | components["schemas"]["ReconciliationLineResultDto"][];
+            statusCounts?: null | components["schemas"]["ReconciliationStatusCounts"];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            unresolvedLines: number;
+            /**
+             * Format: double
+             * @default 0
+             */
+            unresolvedDifferenceUsd: number;
+            /** @default false */
+            lineResultsTruncated: boolean;
         };
         RefundableDetail: {
             /** Format: int32 */

@@ -1,7 +1,7 @@
 import type { ReconciliationState } from "../components/ui/StatusBadge";
 import { stepStates, type StepState } from "../components/ui/Stepper";
 import { unresolvedDifference } from "./consoleHome";
-import type { PartnerInvoice, ProfitabilityRow, ReconciliationSummary, StatementStatus } from "./types";
+import type { PartnerInvoice, ProfitabilityRow, ReconciliationLineResult, ReconciliationSummary, StatementStatus } from "./types";
 
 /**
  * CSPHUB-UI-09: the reconciliation results the console shows, built from the existing endpoints (reconciliation summary
@@ -46,6 +46,54 @@ export function reconciliationRows(summary: ReconciliationSummary, rows: Profita
   return out;
 }
 
+/** DIFF-LINE-01: the API's per-line status → the console's reconciliation state (one StatusBadge map). */
+export const LINE_STATES: Record<ReconciliationLineResult["status"], ReconciliationState> = {
+  Match: "match",
+  QuantityDiff: "quantityDiff",
+  NoSubscription: "noSubscription",
+  NoPrice: "noPrice",
+  Adjustment: "adjustment",
+};
+
+/** DIFF-LINE-01: one row per line of Microsoft's invoice, as the API classified it. */
+export interface LineRow {
+  key: string;
+  customer: string;
+  product: string;
+  subscriptionId: string | null;
+  chargeType: string | null;
+  state: ReconciliationState;
+  microsoftQuantity: number;
+  /** Licenses of the customer's subscription in the portal; null without one. */
+  customerQuantity: number | null;
+  cost: number;
+  /** Billed to the customer on the draft statement; null before statements are generated. */
+  billed: number | null;
+  /** Microsoft cost − billed to the customer (at Microsoft's cost): positive means the partner loses margin. */
+  difference: number;
+}
+
+export function lineRows(summary: ReconciliationSummary): LineRow[] {
+  return (summary.lineResults ?? []).map((l) => ({
+    key: String(l.id), customer: l.customerName ?? "—", product: l.productName ?? "—", subscriptionId: l.subscriptionId ?? null, chargeType: l.chargeType ?? null,
+    state: LINE_STATES[l.status], microsoftQuantity: l.microsoftQuantity, customerQuantity: l.customerQuantity ?? null,
+    cost: l.microsoftCostUsd, billed: l.billedUsd ?? null, difference: cents(l.differenceUsd),
+  }));
+}
+
+/** Lines per state over the whole invoice (the API counts every line, also beyond the rows it returns); they add up to the total. */
+export function lineCounts(summary: ReconciliationSummary): Record<ReconciliationState, number> {
+  const c = summary.statusCounts;
+  return {
+    match: c?.match ?? 0, quantityDiff: c?.quantityDiff ?? 0, noSubscription: c?.noSubscription ?? 0, noPrice: c?.noPrice ?? 0, adjustment: c?.adjustment ?? 0,
+  };
+}
+
+/** Quantity difference with sign (Microsoft − portal), or null when there is no portal subscription to compare. */
+export function quantityDelta(r: Pick<LineRow, "microsoftQuantity" | "customerQuantity">): number | null {
+  return r.customerQuantity == null ? null : r.microsoftQuantity - r.customerQuantity;
+}
+
 export interface ReconciliationKpis {
   cost: number;
   billed: number;
@@ -67,7 +115,8 @@ export function reconciliationKpis(summary: ReconciliationSummary, rows: Profita
     billed,
     margin,
     marginPercent: billed ? Math.round((margin / billed) * 1000) / 10 : null,
-    matchedLines: Math.max(0, summary.lines - unmapped),
+    // DIFF-LINE-01: with the per-line results, conciliated = every line without an unresolved state.
+    matchedLines: summary.statusCounts ? Math.max(0, summary.lines - (summary.unresolvedLines ?? 0)) : Math.max(0, summary.lines - unmapped),
     totalLines: summary.lines,
     unresolved: cents(summary.variance),
   };

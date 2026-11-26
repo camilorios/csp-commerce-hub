@@ -1630,7 +1630,7 @@
       "kpiMarginDefinition": "To bill − cost in statements, and its percentage of the billed amount.",
       "marginPercent": "{percent}% of billed",
       "kpiLines": "Reconciled lines",
-      "kpiLinesDefinition": "Invoice lines matched to a portal subscription over all lines.",
+      "kpiLinesDefinition": "Invoice lines without a difference to resolve (matching or adjustments) over all lines.",
       "linesValue": "{matched} / {total}",
       "kpiDifference": "Unresolved difference",
       "kpiDifferenceDefinition": "Microsoft cost that is not in any statement yet.",
@@ -1638,18 +1638,37 @@
       "differenceNone": "No differences: you can approve the statements",
       "blockedTitle": "There is an unresolved difference",
       "blockedText": "{amount} of Microsoft's cost is not in any statement. Resolve it (assign the customers or rebuild the drafts) before approving the statements.",
-      "resultsTitle": "Reconciliation results",
       "resultsEmpty": "No results for this invoice",
       "exportFile": "reconciliation-{number}",
-      "colResult": "Result",
       "colMicrosoftCost": "Microsoft cost",
       "colBilled": "Billed",
       "colDifference": "Difference ±",
       "colMarginPercent": "Margin %",
       "colStatement": "Statement",
-      "filterLabel": "Filter results",
+      "differenceLegend": "Difference ± = Microsoft cost − billed to the customer; positive = the partner loses margin.",
+      "customersTitle": "By customer"
+    },
+    "lines": {
+      "title": "Difference per line",
+      "unresolved": "{count, plural, =0 {Every line is reconciled.} one {# unresolved line} other {# unresolved lines}}{count, plural, =0 {} other { · difference {amount}}}",
+      "colCustomer": "Customer",
+      "colProduct": "Product",
+      "colResult": "Result",
+      "colMicrosoftCost": "MS cost",
+      "colBilled": "Billed",
+      "notBilledYet": "No statement yet: generate the drafts",
+      "colDifference": "Difference ±",
+      "filterLabel": "Filter lines by result",
       "filterAll": "All",
-      "differenceLegend": "Difference ± = Microsoft cost − billed to the customer; positive = the partner loses margin."
+      "searchLabel": "Search lines",
+      "searchPlaceholder": "Customer or product",
+      "empty": "No lines with this result",
+      "exportFile": "difference-per-line-{number}",
+      "truncatedTitle": "Showing the first {shown} lines",
+      "truncatedText": "Showing {shown} of {total} lines: unresolved and largest differences first. The counters count every line.",
+      "legend": "Difference ± = Microsoft cost − billed to the customer, measured at Microsoft's cost (a matching line is 0 even with a margin); positive = the partner loses margin. MS = Microsoft. MS / customer qty = licenses Microsoft bills / licenses of the customer's subscription in the portal (in brackets, the difference).",
+      "quantityDeltaTitle": "Microsoft quantity − customer quantity",
+      "colQuantity": "MS / customer qty"
     }
   },
   "accessDenied": {
@@ -2394,7 +2413,8 @@
       "CompletedWithErrors": "With errors",
       "Failed": "Failed",
       "Pending": "Pending"
-    }
+    },
+    "openDifferences": "{count, plural, one {unresolved difference} other {unresolved differences}}"
   },
   "consoleHome": {
     "kpis": "Console indicators",

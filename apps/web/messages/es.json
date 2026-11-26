@@ -1630,7 +1630,7 @@
       "kpiMarginDefinition": "A facturar − costo en estados de cuenta, y su porcentaje sobre lo facturado.",
       "marginPercent": "{percent}% sobre lo facturado",
       "kpiLines": "Líneas conciliadas",
-      "kpiLinesDefinition": "Líneas de la factura asignadas a una suscripción del portal sobre el total de líneas.",
+      "kpiLinesDefinition": "Líneas de la factura sin diferencia por resolver (coinciden o son ajustes) sobre el total de líneas.",
       "linesValue": "{matched} / {total}",
       "kpiDifference": "Diferencia sin resolver",
       "kpiDifferenceDefinition": "Costo de Microsoft que aún no está en ningún estado de cuenta.",
@@ -1638,18 +1638,37 @@
       "differenceNone": "Sin diferencias: puedes aprobar los estados",
       "blockedTitle": "Hay una diferencia sin resolver",
       "blockedText": "{amount} del costo de Microsoft no está en ningún estado de cuenta. Resuélvela (asigna los clientes o recalcula los borradores) antes de aprobar los estados.",
-      "resultsTitle": "Resultados de la conciliación",
       "resultsEmpty": "Sin resultados para esta factura",
       "exportFile": "conciliacion-{number}",
-      "colResult": "Resultado",
       "colMicrosoftCost": "Costo Microsoft",
       "colBilled": "Facturado",
       "colDifference": "Diferencia ±",
       "colMarginPercent": "Margen %",
       "colStatement": "Estado de cuenta",
-      "filterLabel": "Filtrar resultados",
+      "differenceLegend": "Diferencia ± = costo Microsoft − facturado al cliente; positivo = el partner pierde margen.",
+      "customersTitle": "Por cliente"
+    },
+    "lines": {
+      "title": "Diferencia por línea",
+      "unresolved": "{count, plural, =0 {Todas las líneas están conciliadas.} one {# línea sin resolver} other {# líneas sin resolver}}{count, plural, =0 {} other { · diferencia {amount}}}",
+      "colCustomer": "Cliente",
+      "colProduct": "Producto",
+      "colResult": "Resultado",
+      "colMicrosoftCost": "Costo MS",
+      "colBilled": "Facturado",
+      "notBilledYet": "Aún sin estado de cuenta: genera los borradores",
+      "colDifference": "Diferencia ±",
+      "filterLabel": "Filtrar líneas por resultado",
       "filterAll": "Todas",
-      "differenceLegend": "Diferencia ± = costo Microsoft − facturado al cliente; positivo = el partner pierde margen."
+      "searchLabel": "Buscar líneas",
+      "searchPlaceholder": "Cliente o producto",
+      "empty": "Sin líneas con este resultado",
+      "exportFile": "diferencia-por-linea-{number}",
+      "truncatedTitle": "Se muestran las primeras {shown} líneas",
+      "truncatedText": "Se muestran {shown} de {total} líneas: primero las sin resolver y las de mayor diferencia. Los contadores cuentan todas las líneas.",
+      "legend": "Diferencia ± = costo Microsoft − facturado al cliente, medido a costo Microsoft (una línea que coincide da 0 aunque tenga margen); positivo = el partner pierde margen. MS = Microsoft. Cant. MS / cliente = licencias que factura Microsoft / licencias de la suscripción del cliente en el portal (entre paréntesis, la diferencia).",
+      "quantityDeltaTitle": "Cantidad Microsoft − cantidad del cliente",
+      "colQuantity": "Cant. MS / cliente"
     }
   },
   "accessDenied": {
@@ -2394,7 +2413,8 @@
       "CompletedWithErrors": "Con errores",
       "Failed": "Fallida",
       "Pending": "Pendiente"
-    }
+    },
+    "openDifferences": "{count, plural, one {diferencia sin resolver} other {diferencias sin resolver}}"
   },
   "consoleHome": {
     "kpis": "Indicadores de la consola",

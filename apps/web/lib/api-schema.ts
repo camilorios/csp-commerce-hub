@@ -190,6 +190,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscriptions/renewals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    organizationId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RenewalsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/partner-center/sync/schedule": {
         parameters: {
             query?: never;
@@ -5021,6 +5059,43 @@ export interface components {
         };
         RegisterInvoiceRequest: {
             invoiceNumber: null | string;
+        };
+        RenewalDto: {
+            /** Format: uuid */
+            subscriptionId: string;
+            /** Format: uuid */
+            organizationId: string;
+            organizationName: string;
+            offerId: null | string;
+            offerName: null | string;
+            friendlyName: null | string;
+            productType: null | string;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: date-time */
+            endDate: string;
+            billingCycle: null | string;
+            termDuration: null | string;
+            autoRenewEnabled: boolean;
+            isTrial: boolean;
+            status: null | string;
+            /** Format: double */
+            unitPriceUsd: null | number;
+            /** Format: double */
+            estimatedAmountUsd: null | number;
+        };
+        RenewalsDto: {
+            /** Format: int32 */
+            days: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: int32 */
+            renewing: number;
+            /** Format: int32 */
+            ending: number;
+            items: components["schemas"]["RenewalDto"][];
         };
         ReplyToCaseRequest: {
             text: null | string;

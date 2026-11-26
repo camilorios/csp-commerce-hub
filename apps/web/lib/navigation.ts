@@ -49,6 +49,8 @@ export function partnerNavigation(me: Me): NavItem[] {
   const items: NavItem[] = [];
   if (!me.isPartnerStaff) return items;
   items.push({ href: "/portal/admin", label: "summary", description: "summaryDescription", group: "operation" });
+  // RENEWALS-30D-01: every partner role (the API's PartnerStaff policy).
+  items.push({ href: "/portal/admin/renewals", label: "renewals", description: "renewalsDescription", group: "operation" });
   if (isPartnerManager(me)) {
     items.push(
       { href: "/portal/admin/approvals", label: "approvals", description: "approvalsDescription", group: "operation" },
@@ -78,7 +80,7 @@ export function groupNavigation<G extends NavGroup>(items: NavItem[], groups: re
 
 /** Order of the console items inside their groups (CSPHUB-UI-05). */
 export const partnerOrder = [
-  "/portal/admin", "/portal/admin/organizations", "/portal/admin/approvals", "/portal/admin/changes",
+  "/portal/admin", "/portal/admin/organizations", "/portal/admin/approvals", "/portal/admin/renewals", "/portal/admin/changes",
   "/portal/admin/catalog", "/portal/admin/use-cases", "/portal/admin/quotes",
   "/portal/admin/billing",
   "/portal/admin/sync", "/portal/admin/support", "/portal/admin/support/dashboard",

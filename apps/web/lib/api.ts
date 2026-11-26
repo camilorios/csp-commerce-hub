@@ -1,5 +1,5 @@
 import type {
-  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, Renewals, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -197,6 +197,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     /** CSPHUB-UI-07: orders in one status across organizations (same partner endpoint as the review queue, first page). */
     ordersInStatus: (status: OrderStatus, pageSize = 100) =>
       request<{ items: Order[]; nextCursor: string | null }>("GET", `/api/v1/orders?${new URLSearchParams({ status, pageSize: String(pageSize) })}`),
+    /** RENEWALS-30D-01: subscriptions of every customer renewing (or ending) in the next `days` days, soonest first. */
+    renewals: (days = 30, organizationId?: string) =>
+      request<Renewals>("GET", `/api/v1/subscriptions/renewals?${new URLSearchParams({ days: String(days), ...(organizationId ? { organizationId } : {}) })}`),
     organizations: (search: string, page = 1, gdap?: GdapState) =>
       request<PagedResult<OrganizationSummary>>("GET", `/api/v1/organizations?${new URLSearchParams({ search, page: String(page), pageSize: "25", ...(gdap ? { gdap } : {}) })}`),
     /** GDAP-01: the organization's GDAP state (members only; `enabled=false` while the read is off). */

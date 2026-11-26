@@ -93,9 +93,9 @@ describe("navigation and formatting", () => {
     expect(customerNavigation(customerUser).map((i) => i.href)).toEqual(["/portal", "/portal/catalog", "/portal/solutions", "/portal/learning", "/portal/subscriptions", "/portal/orders", "/portal/plan", "/portal/statements", "/portal/support"]);
     expect(partnerNavigation(customerUser)).toEqual([]);
     expect(customerNavigation(finance)).toEqual([]);
-    expect(partnerNavigation(finance).map((i) => i.href)).toEqual(["/portal/admin", "/portal/admin/billing"]);
+    expect(partnerNavigation(finance).map((i) => i.href)).toEqual(["/portal/admin", "/portal/admin/renewals", "/portal/admin/billing"]);
     expect(partnerNavigation(operator).map((i) => i.href)).toEqual([
-      "/portal/admin", "/portal/admin/approvals", "/portal/admin/support", "/portal/admin/support/dashboard", "/portal/admin/quotes", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/use-cases",
+      "/portal/admin", "/portal/admin/renewals", "/portal/admin/approvals", "/portal/admin/support", "/portal/admin/support/dashboard", "/portal/admin/quotes", "/portal/admin/organizations", "/portal/admin/catalog", "/portal/admin/use-cases",
       "/portal/admin/sync",
       "/portal/admin/changes",
     ]);

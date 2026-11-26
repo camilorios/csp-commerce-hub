@@ -1,0 +1,5 @@
+/* RENEWALS-30D-01: cells of the renewals list. Tokens only. Compact so the seven columns fit a 1440 px console; below
+   that the table's own region scrolls horizontally (focusable, labelled by the caption). */
+.product { display: flex; flex-direction: column; gap: 2px; min-width: 12rem; }
+.customer { font-weight: var(--fw-semibold); white-space: nowrap; }
+.amount { white-space: nowrap; }

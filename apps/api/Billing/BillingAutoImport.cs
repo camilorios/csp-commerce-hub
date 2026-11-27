@@ -59,9 +59,24 @@ public sealed record BillingImportRunDto(
     int InvoicesFound, int InvoicesImported, int InvoicesSkipped, int InvoicesFailed, int StatementsGenerated, int StatementsPublished,
     string? Details, string? Error);
 
+/// <summary>
+/// State of the monthly import. <see cref="Enabled"/> and <see cref="DayOfMonth"/> are the effective values: the console
+/// setting when Finance saved one (ADMIN-AUTOIMPORT-01), otherwise the configuration; their source says which.
+/// </summary>
 public sealed record BillingAutoImportStatusDto(
     bool Enabled, bool GraphEnabled, bool DiscoverInvoices, int DayOfMonth, int HourUtc, bool GenerateDrafts, bool PublishStatements,
-    DateTimeOffset? NextAttemptAt, IReadOnlyList<BillingImportRunDto> Runs);
+    DateTimeOffset? NextAttemptAt, IReadOnlyList<BillingImportRunDto> Runs,
+    BillingSettingSource EnabledSource, BillingSettingSource DayOfMonthSource, bool ConfigurationEnabled, int ConfigurationDayOfMonth,
+    Guid? SettingsConcurrencyStamp, DateTimeOffset? SettingsUpdatedAt, Guid? SettingsUpdatedBy);
+
+/// <summary>
+/// ADMIN-AUTOIMPORT-01: replaces the console settings of the monthly import. A null value returns that setting to the
+/// configuration. <see cref="ConcurrencyStamp"/> is the one the status returned (null while no setting was ever saved).
+/// </summary>
+public sealed record UpdateBillingAutoImportSettingsRequest(bool? Enabled, int? DayOfMonth, Guid? ConcurrencyStamp);
+
+/// <summary>Effective schedule settings of the monthly import: the console row over the configuration.</summary>
+public sealed record EffectiveAutoImportSettings(BillingAutoImportOptions Options, BillingSettingSource EnabledSource, BillingSettingSource DayOfMonthSource, BillingSettings? Row);
 
 public sealed class BillingImportQueue
 {
@@ -87,6 +102,30 @@ public sealed class BillingAutoImportService(
 {
     private BillingAutoImportOptions Options => billingOptions.Value.AutoImport;
 
+    /// <summary>
+    /// ADMIN-AUTOIMPORT-01: the schedule as it is now: Enabled and DayOfMonth from the console setting when there is one,
+    /// otherwise from Billing:AutoImport. Read on every scheduler check, so a change applies without a restart.
+    /// </summary>
+    public static async Task<EffectiveAutoImportSettings> EffectiveAsync(AppDbContext db, BillingAutoImportOptions configured, CancellationToken ct)
+    {
+        var row = await db.BillingSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == BillingSettings.SingletonId, ct);
+        var effective = new BillingAutoImportOptions
+        {
+            Enabled = row?.AutoImportEnabled ?? configured.Enabled,
+            DayOfMonth = row?.AutoImportDayOfMonth ?? configured.DayOfMonth,
+            HourUtc = configured.HourUtc,
+            CheckInterval = configured.CheckInterval,
+            LookbackDays = configured.LookbackDays,
+            DiscoverInvoices = configured.DiscoverInvoices,
+            GenerateDrafts = configured.GenerateDrafts,
+            PublishStatements = configured.PublishStatements,
+        };
+        return new(effective,
+            row?.AutoImportEnabled is null ? BillingSettingSource.Configuration : BillingSettingSource.Console,
+            row?.AutoImportDayOfMonth is null ? BillingSettingSource.Configuration : BillingSettingSource.Console,
+            row);
+    }
+
     /// <summary>Billing month an attempt at <paramref name="now"/> is for: the previous calendar month.</summary>
     public static string PeriodFor(DateTimeOffset now) => now.UtcDateTime.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
@@ -95,9 +134,12 @@ public sealed class BillingAutoImportService(
         new(now.UtcDateTime.Year, now.UtcDateTime.Month, o.DayOfMonth, o.HourUtc, 0, 0, TimeSpan.Zero);
 
     /// <summary>When the scheduler will try next (null when scheduling is off or this month is done).</summary>
-    public async Task<DateTimeOffset?> NextAttemptAsync(AppDbContext db, CancellationToken ct)
+    public async Task<DateTimeOffset?> NextAttemptAsync(AppDbContext db, CancellationToken ct) =>
+        await NextAttemptAsync(db, (await EffectiveAsync(db, Options, ct)).Options, ct);
+
+    /// <summary>When the scheduler will try next with the given effective settings.</summary>
+    public async Task<DateTimeOffset?> NextAttemptAsync(AppDbContext db, BillingAutoImportOptions o, CancellationToken ct)
     {
-        var o = Options;
         if (!o.Enabled || !billingOptions.Value.Enabled)
         {
             return null;
@@ -133,9 +175,13 @@ public sealed class BillingAutoImportService(
     /// </summary>
     public async Task<BillingImportRun?> TryStartScheduledAsync(AppDbContext db, Guid instanceId, CancellationToken ct)
     {
-        var o = Options;
+        if (!billingOptions.Value.Enabled)
+        {
+            return null;
+        }
+        var o = (await EffectiveAsync(db, Options, ct)).Options;
         var now = clock.GetUtcNow();
-        if (!o.Enabled || !billingOptions.Value.Enabled || now < WindowStart(now, o))
+        if (!o.Enabled || now < WindowStart(now, o))
         {
             return null;
         }
@@ -339,8 +385,9 @@ public sealed class BillingAutoImportService(
 }
 
 /// <summary>
-/// Runs console-requested imports and, when Billing:AutoImport:Enabled, checks every CheckInterval whether this
-/// month's attempt is due. Background work runs as the system actor.
+/// Runs console-requested imports and, when Billing:Enabled, checks every CheckInterval whether this month's attempt is
+/// due. Whether the schedule is on is read on every check (console setting over Billing:AutoImport:Enabled,
+/// ADMIN-AUTOIMPORT-01), so switching it from the console needs no restart. Background work runs as the system actor.
 /// </summary>
 public sealed class BillingAutoImportWorker(
     BillingImportQueue queue,
@@ -353,16 +400,16 @@ public sealed class BillingAutoImportWorker(
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var manual = ProcessQueueAsync(stoppingToken);
-        if (!options.Value.AutoImport.Enabled)
-        {
-            logger.LogInformation("Monthly billing import is off (Billing:AutoImport:Enabled=false)");
-            return manual;
-        }
         if (!options.Value.Enabled)
         {
-            logger.LogWarning("Billing:AutoImport:Enabled is true but Billing:Enabled is false: the monthly import will not run");
+            if (options.Value.AutoImport.Enabled)
+            {
+                logger.LogWarning("Billing:AutoImport:Enabled is true but Billing:Enabled is false: the monthly import will not run");
+            }
             return manual;
         }
+        logger.LogInformation("Monthly billing import scheduler started (configuration default: {Enabled}; the console setting prevails)",
+            options.Value.AutoImport.Enabled ? "on" : "off");
         return Task.WhenAll(manual, ScheduleAsync(stoppingToken));
     }
 
@@ -377,6 +424,12 @@ public sealed class BillingAutoImportWorker(
     private async Task ScheduleAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(options.Value.AutoImport.CheckInterval, clock);
+        // Configured on: check right away (as before). Configured off: only a console setting can turn it on, and the
+        // first check waits one interval, so hosts where it is off do not query the database while starting.
+        if (!options.Value.AutoImport.Enabled && !await timer.WaitForNextTickAsync(ct))
+        {
+            return;
+        }
         do
         {
             try

@@ -42,6 +42,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<PartnerInvoice> PartnerInvoices => Set<PartnerInvoice>();
     public DbSet<ReconciliationLine> ReconciliationLines => Set<ReconciliationLine>();
     public DbSet<BillingImportRun> BillingImportRuns => Set<BillingImportRun>();
+    public DbSet<BillingSettings> BillingSettings => Set<BillingSettings>();
+    public DbSet<BillingSettingChange> BillingSettingChanges => Set<BillingSettingChange>();
     public DbSet<CustomerStatement> CustomerStatements => Set<CustomerStatement>();
     public DbSet<StatementLine> StatementLines => Set<StatementLine>();
     public DbSet<UseCase> UseCases => Set<UseCase>();
@@ -483,6 +485,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
             b.HasIndex(x => x.InvoiceNumber).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<BillingSettings>(b =>
+        {
+            // ADMIN-AUTOIMPORT-01: one row (BillingSettings.SingletonId); partner-only through the Finance endpoints.
+            b.ToTable("billing_settings");
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<BillingSettingChange>(b =>
+        {
+            b.ToTable("billing_setting_changes");
+            b.Property(x => x.Setting).HasMaxLength(64);
+            b.Property(x => x.OldValue).HasMaxLength(BillingSettingChange.ValueMaxLength);
+            b.Property(x => x.NewValue).HasMaxLength(BillingSettingChange.ValueMaxLength);
+            b.Property(x => x.CorrelationId).HasMaxLength(64);
+            b.HasIndex(x => x.OccurredAt);
         });
 
         modelBuilder.Entity<BillingImportRun>(b =>

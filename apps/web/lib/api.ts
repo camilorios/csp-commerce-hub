@@ -1,5 +1,5 @@
 import type {
-  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, ProfitabilityRow, ReconciliationSummary, OpenDifferences, PartnerCenterWriteMode, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, Renewals, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, UpdateBillingImportSchedule, ProfitabilityRow, ReconciliationSummary, OpenDifferences, PartnerCenterWriteMode, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, Renewals, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -305,6 +305,9 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     },
     billingImportRuns: () => request<BillingAutoImportStatus>("GET", "/api/v1/billing/import-runs"),
     startBillingImport: () => request<BillingImportRun>("POST", "/api/v1/billing/import-runs"),
+    /** ADMIN-AUTOIMPORT-01: turns the monthly import on or off from the console (null returns a setting to the configuration). */
+    updateBillingImportSchedule: (body: UpdateBillingImportSchedule) =>
+      request<BillingAutoImportStatus>("PUT", "/api/v1/billing/import-runs/schedule", body),
     reconciliation: (id: string) => request<ReconciliationSummary>("GET", `/api/v1/billing/invoices/${id}/reconciliation`),
     /** BILLING-COUNT-01: light read for the console sidebar (partner roles). */
     openDifferences: () => request<OpenDifferences>("GET", "/api/v1/billing/reconciliation/open-differences"),

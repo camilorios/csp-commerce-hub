@@ -201,6 +201,7 @@ export type StatementStatus = S["StatementStatus"];
 export type PartnerInvoice = S["PartnerInvoiceDto"];
 
 export type BillingAutoImportStatus = S["BillingAutoImportStatusDto"];
+export type UpdateBillingImportSchedule = S["UpdateBillingAutoImportSettingsRequest"];
 
 export type BillingImportRun = S["BillingImportRunDto"];
 

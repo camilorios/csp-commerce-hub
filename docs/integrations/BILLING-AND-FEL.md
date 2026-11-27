@@ -56,7 +56,7 @@ Es el camino por defecto mientras `Billing:Enabled=false`.
 
 Se rechaza con un mensaje concreto: el uso diario calificado (`UsageDate`, `MeterId`, `BillingPreTaxTotal`), la lista de precios, una factura heredada (`D…`), columnas faltantes, una factura distinta de la indicada o líneas de otra factura. La cabecera se valida durante la petición; las líneas se importan en segundo plano para no chocar con el tiempo máximo de 240 s del ingreso de Container Apps. Un número o fecha inválido deja la factura en «Error» con la fila y la columna. Reimportar reemplaza las líneas (en una transacción) mientras los estados de cuenta sigan en borrador.
 
-## Importación automática mensual (desactivada por defecto)
+## Importación automática mensual (desactivada por defecto; se enciende desde la consola)
 
 Un `BackgroundService` de la API (`BillingAutoImportWorker`; no es un job aparte, así que hace falta `apiMinReplicas >= 1`, que es el valor por defecto) revisa cada 30 min si toca intentar la importación:
 
@@ -79,13 +79,22 @@ Idempotencia y registro:
 | Permiso de **aplicación** de Microsoft Graph `PartnerBilling.Read.All` con consentimiento de administrador, en la app de Partner Center (`PARTNER_CENTER_CLIENT_ID`, la misma con credencial federada) | Entra ID → Registros de aplicaciones → Permisos de API |
 | La app debe pertenecer al tenant del partner CSP (es la que ya usa la sincronización de Partner Center) | — |
 | `BILLING_ENABLED=true` (Graph) | Variables del environment de GitHub (`dev`/`prod`) |
-| `BILLING_AUTO_IMPORT_ENABLED=true` (programa el job) | Variables del environment |
-| `BILLING_AUTO_IMPORT_DAY` (opcional, 1-28, por defecto 9) | Variables del environment |
+| **Encender la programación**: interruptor «Importación mensual automática» en Facturación (ADMIN-AUTOIMPORT-01). Alternativa: `BILLING_AUTO_IMPORT_ENABLED=true`, que solo es el valor por defecto mientras nadie lo cambie en la consola | Consola → Facturación (o variables del environment) |
+| `BILLING_AUTO_IMPORT_DAY` (opcional, 1-28, por defecto 9; la API también admite fijarlo desde la consola) | Variables del environment |
 | `BILLING_AUTO_IMPORT_PUBLISH=true` (opcional: publicar sin revisión) | Variables del environment |
 | `PARTNER_CENTER_ENABLED=true` para descubrir facturas (si no, solo importa las registradas en la consola) | Variables del environment |
 | Desplegar (`deploy-dev.yml`) | Actions |
 
 Configuración equivalente: `Billing:Enabled`, `Billing:AutoImport:Enabled|DayOfMonth|HourUtc|CheckInterval|LookbackDays|DiscoverInvoices|GenerateDrafts|PublishStatements`.
+
+### Encender o apagar desde la consola (ADMIN-AUTOIMPORT-01)
+
+- La tarjeta «Importación automática mensual» de Facturación tiene un interruptor On/Off con confirmación (PlatformAdmin y FinanceAnalyst, la política `ManageFinance` de las demás acciones de importación). Se guarda en la base de datos (`billing_settings`, una sola fila) y **prevalece** sobre `Billing:AutoImport:Enabled`; lo mismo `DayOfMonth` si se fija por API.
+- Valor efectivo = ajuste de la consola si existe; si no, la configuración. `GET /api/v1/billing/import-runs` devuelve el valor efectivo y su origen (`enabledSource`/`dayOfMonthSource`: `Console` o `Configuration`), el valor configurado y el `settingsConcurrencyStamp`.
+- `PUT /api/v1/billing/import-runs/schedule` `{ "enabled": true|false|null, "dayOfMonth": 1-28|null, "concurrencyStamp": "…"|null }` reemplaza el ajuste (null = volver a la configuración). Concurrencia optimista: sin el sello vigente responde 409. Encenderlo con `Billing:Enabled=false` responde 409 y en la consola el interruptor aparece deshabilitado con la explicación.
+- El planificador lee el valor efectivo en cada comprobación (`CheckInterval`, 30 min): no hace falta reiniciar ni desplegar. Con la configuración apagada, la primera comprobación espera un intervalo.
+- Auditoría: cada cambio queda en `billing_setting_changes` (quién, cuándo, ajuste, valor anterior y nuevo; null = «según configuración») y en `audit_entries`.
+- `PublishStatements`, la hora, `LookbackDays` y `Billing:Enabled` siguen solo en configuración.
 
 ## Reglas de re-facturación
 

@@ -172,6 +172,9 @@ public static class BillingEndpoints
             .WithSummary("Estado de la importación mensual automática y sus últimas ejecuciones.");
         finance.MapPost("/import-runs", StartImportRunAsync).Produces<BillingImportRunDto>(StatusCodes.Status202Accepted).RequireAuthorization(Policies.ManageFinance)
             .WithSummary("Lanza ahora la importación desde Partner Center/Graph (la misma del job mensual).");
+        finance.MapPut("/import-runs/schedule", UpdateImportScheduleAsync).Produces<BillingAutoImportStatusDto>()
+            .ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict).RequireAuthorization(Policies.ManageFinance)
+            .WithSummary("Enciende o apaga la importación mensual automática desde la consola (sustituye a Billing:AutoImport:Enabled; null vuelve a la configuración).");
         finance.MapPost("/invoices/{id:guid}/ingest", IngestAsync).Produces<PartnerInvoiceDto>().RequireAuthorization(Policies.ManageFinance);
         finance.MapGet("/invoices/{id:guid}/reconciliation", ReconciliationAsync).Produces<ReconciliationSummaryDto>().RequireAuthorization(Policies.PartnerStaff);
         finance.MapGet("/reconciliation/open-differences", OpenDifferencesAsync).Produces<OpenDifferencesDto>().RequireAuthorization(Policies.PartnerStaff)
@@ -362,15 +365,91 @@ public static class BillingEndpoints
         return Results.Accepted($"/api/v1/billing/invoices", ToDto(invoice));
     }
 
-    private static async Task<IResult> ImportRunsAsync(AppDbContext db, BillingAutoImportService imports, IOptions<BillingOptions> options, CancellationToken ct)
+    private static async Task<IResult> ImportRunsAsync(AppDbContext db, BillingAutoImportService imports, IOptions<BillingOptions> options, CancellationToken ct) =>
+        Results.Ok(await ImportStatusAsync(db, imports, options.Value, ct));
+
+    private static async Task<BillingAutoImportStatusDto> ImportStatusAsync(AppDbContext db, BillingAutoImportService imports, BillingOptions o, CancellationToken ct)
     {
-        var o = options.Value;
         // A handful of rows per month; ordered in memory for provider portability (SQLite cannot order DateTimeOffset).
         var runs = (await db.BillingImportRuns.AsNoTracking().ToListAsync(ct)).OrderByDescending(r => r.StartedAt).Take(24).ToList();
-        return Results.Ok(new BillingAutoImportStatusDto(
-            o.AutoImport.Enabled, o.Enabled, o.AutoImport.DiscoverInvoices, o.AutoImport.DayOfMonth, o.AutoImport.HourUtc,
-            o.AutoImport.GenerateDrafts, o.AutoImport.PublishStatements, await imports.NextAttemptAsync(db, ct),
-            runs.Select(BillingAutoImportService.ToDto).ToList()));
+        var effective = await BillingAutoImportService.EffectiveAsync(db, o.AutoImport, ct);
+        var e = effective.Options;
+        return new BillingAutoImportStatusDto(
+            e.Enabled, o.Enabled, e.DiscoverInvoices, e.DayOfMonth, e.HourUtc,
+            e.GenerateDrafts, e.PublishStatements, await imports.NextAttemptAsync(db, e, ct),
+            runs.Select(BillingAutoImportService.ToDto).ToList(),
+            effective.EnabledSource, effective.DayOfMonthSource, o.AutoImport.Enabled, o.AutoImport.DayOfMonth,
+            effective.Row?.ConcurrencyStamp, effective.Row?.UpdatedAt ?? effective.Row?.CreatedAt, effective.Row?.UpdatedBy ?? effective.Row?.CreatedBy);
+    }
+
+    /// <summary>
+    /// ADMIN-AUTOIMPORT-01: Finance switches the monthly import from the console instead of a deployment variable. The
+    /// value is stored in the database and prevails over Billing:AutoImport:Enabled (and DayOfMonth); the scheduler reads
+    /// it on its next check. Each changed value is recorded with its previous and new value (plus the generic audit).
+    /// PublishStatements is not exposed: publishing automatically stays a configuration decision.
+    /// </summary>
+    private static async Task<IResult> UpdateImportScheduleAsync(UpdateBillingAutoImportSettingsRequest request, AppDbContext db,
+        BillingAutoImportService imports, IOptions<BillingOptions> options, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+    {
+        if (request.DayOfMonth is { } day && day is < 1 or > 28)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["dayOfMonth"] = ["El día del mes debe estar entre 1 y 28."] });
+        }
+        if (request.Enabled == true && !options.Value.Enabled)
+        {
+            return Conflict("The monthly import needs Microsoft Graph (Billing:Enabled=true and the permission PartnerBilling.Read.All); it cannot be turned on from the console until then.");
+        }
+        var row = await db.BillingSettings.FirstOrDefaultAsync(s => s.Id == BillingSettings.SingletonId, ct);
+        if (row is null ? request.ConcurrencyStamp is not null : request.ConcurrencyStamp != row.ConcurrencyStamp)
+        {
+            return Conflict("The automatic import settings were changed by someone else. Reload and retry.");
+        }
+        if (row is null)
+        {
+            row = new BillingSettings { Id = BillingSettings.SingletonId };
+            db.BillingSettings.Add(row);
+        }
+        else
+        {
+            db.Entry(row).Property(s => s.ConcurrencyStamp).OriginalValue = request.ConcurrencyStamp!.Value;
+        }
+        var now = clock.GetUtcNow();
+        void Record(string setting, string? oldValue, string? newValue)
+        {
+            if (oldValue != newValue)
+            {
+                db.BillingSettingChanges.Add(new BillingSettingChange
+                {
+                    OccurredAt = now,
+                    ActorObjectId = user.ObjectId,
+                    Setting = setting,
+                    OldValue = oldValue,
+                    NewValue = newValue,
+                    CorrelationId = user.CorrelationId,
+                });
+            }
+        }
+        static string? Bool(bool? value) => value is { } v ? (v ? "true" : "false") : null;
+        static string? Int(int? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Record(nameof(BillingSettings.AutoImportEnabled), Bool(row.AutoImportEnabled), Bool(request.Enabled));
+        Record(nameof(BillingSettings.AutoImportDayOfMonth), Int(row.AutoImportDayOfMonth), Int(request.DayOfMonth));
+        row.AutoImportEnabled = request.Enabled;
+        row.AutoImportDayOfMonth = request.DayOfMonth;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict("The automatic import settings were changed by someone else. Reload and retry.");
+        }
+        catch (DbUpdateException)
+        {
+            // Two first saves at the same time: the singleton key lets only one in.
+            return Conflict("The automatic import settings were changed by someone else. Reload and retry.");
+        }
+        db.ChangeTracker.Clear();
+        return Results.Ok(await ImportStatusAsync(db, imports, options.Value, ct));
     }
 
     /// <summary>Manual relaunch from the console; works whether or not the schedule is on, but needs Graph (Billing:Enabled).</summary>

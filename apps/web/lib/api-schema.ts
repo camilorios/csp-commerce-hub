@@ -3132,6 +3132,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/import-runs/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enciende o apaga la importación mensual automática desde la consola (sustituye a Billing:AutoImport:Enabled; null vuelve a la configuración). */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateBillingAutoImportSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BillingAutoImportStatusDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/invoices/{id}/ingest": {
         parameters: {
             query?: never;
@@ -4172,6 +4230,17 @@ export interface components {
             /** Format: date-time */
             nextAttemptAt: null | string;
             runs: components["schemas"]["BillingImportRunDto"][];
+            enabledSource: components["schemas"]["BillingSettingSource"];
+            dayOfMonthSource: components["schemas"]["BillingSettingSource"];
+            configurationEnabled: boolean;
+            /** Format: int32 */
+            configurationDayOfMonth: number;
+            /** Format: uuid */
+            settingsConcurrencyStamp: null | string;
+            /** Format: date-time */
+            settingsUpdatedAt: null | string;
+            /** Format: uuid */
+            settingsUpdatedBy: null | string;
         };
         BillingImportRunDto: {
             /** Format: uuid */
@@ -4202,6 +4271,8 @@ export interface components {
         BillingImportStatus: "Running" | "Succeeded" | "NoNewInvoices" | "CompletedWithErrors" | "Failed";
         /** @enum {unknown} */
         BillingImportTrigger: "Scheduled" | "Manual";
+        /** @enum {unknown} */
+        BillingSettingSource: "Configuration" | "Console";
         CartLineErrorDto: {
             /** Format: int32 */
             lineItemId: null | number;
@@ -4562,6 +4633,17 @@ export interface components {
             percentOfStatement: null | number;
             /** Format: date-time */
             since: null | string;
+        };
+        HttpValidationProblemDetails: {
+            type?: null | string;
+            title?: null | string;
+            /** Format: int32 */
+            status?: null | number;
+            detail?: null | string;
+            instance?: null | string;
+            errors?: {
+                [key: string]: string[];
+            };
         };
         /** Format: binary */
         IFormFile: string;
@@ -5012,6 +5094,14 @@ export interface components {
             exchangeRate: null | number;
             /** Format: date */
             exchangeRateDate: null | string;
+        };
+        ProblemDetails: {
+            type?: null | string;
+            title?: null | string;
+            /** Format: int32 */
+            status?: null | number;
+            detail?: null | string;
+            instance?: null | string;
         };
         ProductDto: {
             productId: string;
@@ -5714,6 +5804,13 @@ export interface components {
             lines: number;
             /** Format: double */
             subtotal: number;
+        };
+        UpdateBillingAutoImportSettingsRequest: {
+            enabled: null | boolean;
+            /** Format: int32 */
+            dayOfMonth: null | number;
+            /** Format: uuid */
+            concurrencyStamp: null | string;
         };
         UpdateCaseStatusRequest: {
             status: components["schemas"]["SupportCaseStatus"];

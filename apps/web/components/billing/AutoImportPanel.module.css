@@ -1,0 +1,20 @@
+/* ADMIN-AUTOIMPORT-01: On/Off switch of the monthly import. Tokens only. The whole button (track + label) is the
+   target, at least 44 px high; aria-checked carries the state, the badge beside it repeats it in words. */
+.switchRow { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.switch {
+  display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 2.75rem; padding: 0 var(--sp-2);
+  background: transparent; border: 1px solid transparent; box-shadow: none; color: var(--text); font-weight: var(--fw-semibold);
+}
+.switch:disabled { cursor: not-allowed; opacity: 0.6; }
+.track {
+  position: relative; display: inline-block; width: 2.75rem; height: 1.5rem; border-radius: 999px;
+  background: var(--border-strong); transition: background-color 120ms ease;
+}
+.thumb {
+  position: absolute; top: 0.1875rem; left: 0.1875rem; width: 1.125rem; height: 1.125rem; border-radius: 50%;
+  background: var(--surface); transition: transform 120ms ease;
+}
+.switch[aria-checked="true"] .track { background: var(--primary); }
+.switch[aria-checked="true"] .thumb { transform: translateX(1.25rem); }
+.label { white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .track, .thumb { transition: none; } }

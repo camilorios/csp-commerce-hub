@@ -3244,6 +3244,56 @@
         }
       }
     },
+    "/api/v1/billing/import-runs/schedule": {
+      "put": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Enciende o apaga la importación mensual automática desde la consola (sustituye a Billing:AutoImport:Enabled; null vuelve a la configuración).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBillingAutoImportSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingAutoImportStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/billing/invoices/{id}/ingest": {
       "post": {
         "tags": [
@@ -4303,7 +4353,14 @@
           "generateDrafts",
           "publishStatements",
           "nextAttemptAt",
-          "runs"
+          "runs",
+          "enabledSource",
+          "dayOfMonthSource",
+          "configurationEnabled",
+          "configurationDayOfMonth",
+          "settingsConcurrencyStamp",
+          "settingsUpdatedAt",
+          "settingsUpdatedBy"
         ],
         "type": "object",
         "properties": {
@@ -4342,6 +4399,40 @@
             "items": {
               "$ref": "#/components/schemas/BillingImportRunDto"
             }
+          },
+          "enabledSource": {
+            "$ref": "#/components/schemas/BillingSettingSource"
+          },
+          "dayOfMonthSource": {
+            "$ref": "#/components/schemas/BillingSettingSource"
+          },
+          "configurationEnabled": {
+            "type": "boolean"
+          },
+          "configurationDayOfMonth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "settingsConcurrencyStamp": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "settingsUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "settingsUpdatedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -4439,6 +4530,12 @@
         "enum": [
           "Scheduled",
           "Manual"
+        ]
+      },
+      "BillingSettingSource": {
+        "enum": [
+          "Configuration",
+          "Console"
         ]
       },
       "CartLineErrorDto": {
@@ -5911,6 +6008,51 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       },
@@ -7601,6 +7743,42 @@
               "string"
             ],
             "format": "date"
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -10236,6 +10414,36 @@
           "subtotal": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "UpdateBillingAutoImportSettingsRequest": {
+        "required": [
+          "enabled",
+          "dayOfMonth",
+          "concurrencyStamp"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "dayOfMonth": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "concurrencyStamp": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

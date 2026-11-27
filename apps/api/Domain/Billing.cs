@@ -266,3 +266,47 @@ public class BillingImportRun : Entity
 
     public string? Error { get; set; }
 }
+
+/// <summary>
+/// ADMIN-AUTOIMPORT-01: settings of the monthly import that Finance changes from the console. A single row; a null
+/// value means "use the configuration" (Billing:AutoImport:*). The deployment's switches (Billing:Enabled,
+/// PublishStatements, hour, lookback) stay in configuration.
+/// </summary>
+public class BillingSettings : Entity
+{
+    /// <summary>Id of the only row, so two first saves at the same time collide instead of creating two.</summary>
+    public static readonly Guid SingletonId = new("b1111111-0000-4000-8000-000000000001");
+
+    /// <summary>Overrides Billing:AutoImport:Enabled when set.</summary>
+    public bool? AutoImportEnabled { get; set; }
+
+    /// <summary>Overrides Billing:AutoImport:DayOfMonth (1–28) when set.</summary>
+    public int? AutoImportDayOfMonth { get; set; }
+}
+
+/// <summary>Where an effective setting comes from.</summary>
+public enum BillingSettingSource
+{
+    Configuration,
+    Console,
+}
+
+/// <summary>
+/// ADMIN-AUTOIMPORT-01: one change of a console billing setting, with its previous and new stored value (null means
+/// "follows the configuration"). Append-only, like <see cref="AuditEntry"/>, which also records the update.
+/// </summary>
+public class BillingSettingChange
+{
+    public const int ValueMaxLength = 16;
+
+    public long Id { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+    public Guid? ActorObjectId { get; set; }
+
+    /// <summary>Property of <see cref="BillingSettings"/> that changed.</summary>
+    public required string Setting { get; set; }
+
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public string? CorrelationId { get; set; }
+}

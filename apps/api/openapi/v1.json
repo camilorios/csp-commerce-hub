@@ -17,6 +17,59 @@
         }
       }
     },
+    "/api/v1/self-service-portals": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SelfServicePortalState"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfServicePortalOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{id}/subscriptions": {
       "get": {
         "tags": [
@@ -860,6 +913,13 @@
               "format": "int32",
               "default": 50
             }
+          },
+          {
+            "name": "portal",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SelfServicePortalState"
+            }
           }
         ],
         "responses": {
@@ -1057,6 +1117,122 @@
                   "items": {
                     "$ref": "#/components/schemas/MemberDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/portal/suspend": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendPortalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfServicePortalDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/portal/reactivate": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReactivatePortalRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfServicePortalDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/portal/relaunch": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelaunchPortalResult"
                 }
               }
             }
@@ -7003,6 +7179,16 @@
                 "$ref": "#/components/schemas/GdapStatusDto"
               }
             ]
+          },
+          "portal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfServicePortalState"
+              }
+            ]
           }
         }
       },
@@ -7118,6 +7304,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProductDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfSelfServicePortalDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelfServicePortalDto"
             }
           },
           "page": {
@@ -8206,6 +8421,18 @@
           "Lost"
         ]
       },
+      "ReactivatePortalRequest": {
+        "type": "object",
+        "properties": {
+          "concurrencyStamp": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "ReconciliationLineResultDto": {
         "required": [
           "id",
@@ -8492,6 +8719,108 @@
           }
         }
       },
+      "RelaunchPortalResult": {
+        "required": [
+          "organizationId",
+          "sync",
+          "statements"
+        ],
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sync": {
+            "$ref": "#/components/schemas/RelaunchSyncResult"
+          },
+          "statements": {
+            "$ref": "#/components/schemas/RelaunchStatementsResult"
+          }
+        }
+      },
+      "RelaunchStatementsResult": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/RelaunchStepStatus"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partnerInvoiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linesAssigned": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "rebuilt": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "skippedNotDraft": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "RelaunchStepStatus": {
+        "enum": [
+          "Done",
+          "AlreadyRunning",
+          "Skipped",
+          "NotAllowed"
+        ]
+      },
+      "RelaunchSyncResult": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/RelaunchStepStatus"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "syncRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "RenewalDto": {
         "required": [
           "subscriptionId",
@@ -8652,6 +8981,134 @@
             "default": false
           }
         }
+      },
+      "SelfServicePortalDto": {
+        "required": [
+          "organizationId",
+          "name",
+          "countryCode",
+          "partnerCenterTenantId",
+          "status",
+          "state",
+          "activeMembers",
+          "totalMembers",
+          "lastAccessAt",
+          "suspendedAt",
+          "suspendedBy",
+          "suspensionReason",
+          "concurrencyStamp"
+        ],
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "partnerCenterTenantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrganizationStatus"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SelfServicePortalState"
+          },
+          "activeMembers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalMembers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastAccessAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "suspendedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "suspendedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "suspensionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "concurrencyStamp": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SelfServicePortalOverviewDto": {
+        "required": [
+          "total",
+          "active",
+          "unused",
+          "suspended",
+          "lastAccessAt",
+          "customers"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "active": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unused": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suspended": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastAccessAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "customers": {
+            "$ref": "#/components/schemas/PagedResultOfSelfServicePortalDto"
+          }
+        }
+      },
+      "SelfServicePortalState": {
+        "enum": [
+          "Active",
+          "Unused",
+          "Suspended"
+        ]
       },
       "SendSupportMessageRequest": {
         "required": [
@@ -10230,6 +10687,27 @@
           "Critical"
         ]
       },
+      "SuspendPortalRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "concurrencyStamp": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "SyncKind": {
         "enum": [
           "Customers",
@@ -11151,6 +11629,9 @@
       "name": "CspCommerce.Api"
     },
     {
+      "name": "Organizations"
+    },
+    {
       "name": "Subscriptions"
     },
     {
@@ -11170,9 +11651,6 @@
     },
     {
       "name": "Gdap"
-    },
-    {
-      "name": "Organizations"
     },
     {
       "name": "Support"

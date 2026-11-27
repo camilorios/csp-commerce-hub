@@ -372,8 +372,11 @@ public sealed class BillingService(
     /// <summary>
     /// Builds (or rebuilds) draft statements for every organization on the invoice. Approved or issued statements are
     /// never touched. Lines of customers not synced to an organization are reported, not billed.
+    /// PORTAL-SS-ADMIN-01: with <paramref name="organizationId"/>, only that customer's draft is built or rebuilt (same rules,
+    /// the other customers' statements are left as they are).
     /// </summary>
-    public async Task<StatementGenerationResult> GenerateDraftStatementsAsync(AppDbContext db, Guid partnerInvoiceId, CancellationToken ct)
+    public async Task<StatementGenerationResult> GenerateDraftStatementsAsync(AppDbContext db, Guid partnerInvoiceId, CancellationToken ct,
+        Guid? organizationId = null)
     {
         var invoice = await db.PartnerInvoices.SingleAsync(i => i.Id == partnerInvoiceId, ct);
         if (invoice.IngestStatus != InvoiceIngestStatus.Ingested)
@@ -386,7 +389,8 @@ public sealed class BillingService(
         var items = await db.CatalogItems.AsNoTracking().Where(i => i.PartnerCenterProductId != null).ToListAsync(ct);
         var itemsBySku = items.GroupBy(i => (i.PartnerCenterProductId!, i.PartnerCenterSkuId ?? ""))
             .ToDictionary(g => g.Key, g => (IReadOnlyList<CatalogItem>)g.ToList());
-        var existing = await db.CustomerStatements.Include(s => s.Lines).Where(s => s.PartnerInvoiceId == invoice.Id).ToListAsync(ct);
+        var existing = await db.CustomerStatements.Include(s => s.Lines)
+            .Where(s => s.PartnerInvoiceId == invoice.Id && (organizationId == null || s.OrganizationId == organizationId)).ToListAsync(ct);
         var fallback = options.Value.FallbackMarginPercent;
         int created = 0, rebuilt = 0, skipped = 0;
         var generated = new HashSet<Guid>();
@@ -395,7 +399,8 @@ public sealed class BillingService(
             ? ids.Select(Guid.Parse).ToHashSet()
             : null;
         foreach (var group in lines
-                     .Where(l => l.OrganizationId is not null && (allowedTenants is null || allowedTenants.Contains(l.CustomerTenantId)))
+                     .Where(l => l.OrganizationId is not null && (organizationId is null || l.OrganizationId == organizationId)
+                                 && (allowedTenants is null || allowedTenants.Contains(l.CustomerTenantId)))
                      .GroupBy(l => l.OrganizationId!.Value))
         {
             var statement = existing.FirstOrDefault(s => s.OrganizationId == group.Key);

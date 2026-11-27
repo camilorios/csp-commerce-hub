@@ -192,6 +192,10 @@ public class IgnoreQueryFiltersArchitectureTests
         ["CustomerAccessService.SyncMembershipAsync"] = "membresía automática propia, incluida la retirada",
         // ACCESS-AUTO-01: the partner's read-only member list also shows the members the rule removed (partner staff only).
         ["OrganizationEndpoints.ListMembersAsync"] = "miembros retirados por la regla automática (consola del partner)",
+        // PORTAL-SS-ADMIN-01: accesses ever registered per organization (removed memberships count), and the memberships a
+        // suspension removed that its reactivation gives back. Partner staff only (PartnerStaff / PlatformAdmin policies).
+        ["SelfServicePortalEndpoints.LoadStatsAsync"] = "accesos registrados por cliente (consola del partner)",
+        ["SelfServicePortalEndpoints.ReactivateAsync"] = "membresías retiradas por la suspensión (consola del partner)",
         // Seeds the default use cases only into a table that never had any (deleted ones count): partner-wide content.
         ["UseCaseSeed.SeedIfEmptyAsync"] = "siembra inicial de casos de uso",
         // SUPPORT-02: the caller's own conversations in one organization (explicit OrganizationId and UserObjectId, RLS still

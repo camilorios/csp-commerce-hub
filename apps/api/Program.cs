@@ -136,6 +136,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapOrganizationEndpoints();
+app.MapSelfServicePortalEndpoints();
 app.MapPartnerCenterEndpoints();
 app.MapSubscriptionRenewalEndpoints();
 app.MapOnlineSyncEndpoints();

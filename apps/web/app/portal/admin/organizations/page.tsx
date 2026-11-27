@@ -6,26 +6,37 @@ import { useState } from "react";
 import { ManagedPlansPanel } from "../../../../components/managed/ManagedPlansPanel";
 import { PlanTagTasksPanel } from "../../../../components/managed/PlanTagTasksPanel";
 import { GdapConsoleSummary, GdapStateBadge, GDAP_STATES } from "../../../../components/gdap/GdapConsole";
+import { PORTAL_STATES, SelfServicePortalsPanel } from "../../../../components/portals/SelfServicePortalsPanel";
+import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { useFormat, useLabels } from "../../../../lib/i18n";
-import { isPartnerManager } from "../../../../lib/permissions";
+import { isPartnerManager, isPlatformAdmin } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
-import type { GdapState, Member, OrganizationSummary } from "../../../../lib/types";
+import type { GdapState, Member, OrganizationSummary, SelfServicePortalState } from "../../../../lib/types";
 import { useLoader } from "../../../../lib/useLoader";
+
+type Tab = "customers" | "portals";
+type SelectedOrganization = Pick<OrganizationSummary, "id" | "name">;
 
 export default function OrganizationsAdminPage() {
   const { api, me } = useSession();
   // CSPHUB-UI-05: the console's header search opens this page with ?q=<name>.
-  const initial = useSearchParams()?.get("q") ?? "";
+  const params = useSearchParams();
+  const initial = params?.get("q") ?? "";
+  // PORTAL-SS-ADMIN-01: ?tab=portals opens "Portales de autoservicio".
+  const [tab, setTab] = useState<Tab>(params?.get("tab") === "portals" ? "portals" : "customers");
   const [search, setSearch] = useState(initial);
   const [query, setQuery] = useState(initial);
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<OrganizationSummary | null>(null);
+  const [selected, setSelected] = useState<SelectedOrganization | null>(null);
   const [gdap, setGdap] = useState<GdapState | "">("");
+  const [portal, setPortal] = useState<SelfServicePortalState | "">("");
   const manager = isPartnerManager(me);
   const t = useTranslations("organizations");
   const common = useTranslations("common");
+  const pt = useTranslations("selfServicePortals");
 
-  const orgs = useLoader(manager ? () => api.organizations(query, page, gdap || undefined) : null, [api, query, page, gdap]);
+  const orgs = useLoader(manager && tab === "customers" ? () => api.organizations(query, page, gdap || undefined, portal || undefined) : null,
+    [api, query, page, gdap, portal, tab]);
   // GDAP-01: column, filter and summary only while the partner has the GDAP read on.
   const gdapSummary = useLoader(manager ? () => api.gdapSummary() : null, [api]);
   const gdapOn = gdapSummary.data?.enabled === true;
@@ -39,57 +50,91 @@ export default function OrganizationsAdminPage() {
     <>
       <h1>{t("title")}</h1>
       <p className="muted">{t("lead")}</p>
-      <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); setSelected(null); }}>
-        <label>
-          {t("searchLabel")}
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-80" />
-        </label>
-        {gdapOn && (
-          <label>
-            {gt("filterLabel")}
-            <select value={gdap} onChange={(e) => { setPage(1); setGdap(e.target.value as GdapState | ""); setSelected(null); }}>
-              <option value="">{gt("filterAll")}</option>
-              {GDAP_STATES.map((s) => <option key={s} value={s}>{gt(`consoleState.${s}`)}</option>)}
-            </select>
-          </label>
-        )}
-        <button type="submit">{t("search")}</button>
-      </form>
-      {gdapOn && gdapSummary.data && <GdapConsoleSummary summary={gdapSummary.data} onPick={(s) => { setPage(1); setGdap(s); setSelected(null); }} />}
-      {orgs.error && <p className="alert" role="alert">{orgs.error}</p>}
-      {orgs.loading && <p className="muted" role="status">{common("loading")}</p>}
-      {orgs.data && (
-        <>
-          <div className="table-wrap">
-            <table>
-              <caption className="muted cell-button">{t("count", { n: orgs.data.totalCount })}</caption>
-              <thead>
-                <tr><th scope="col">{t("colName")}</th><th scope="col">{t("colCountry")}</th><th scope="col">{t("colTenant")}</th>{gdapOn && <th scope="col">{gt("colGdap")}</th>}<th scope="col"><span className="sr-only">{t("colAction")}</span></th></tr>
-              </thead>
-              <tbody>
-                {orgs.data.items.map((o) => (
-                  <tr key={o.id} aria-selected={selected?.id === o.id}>
-                    <td><strong>{o.name}</strong></td>
-                    <td>{o.countryCode}</td>
-                    <td><code>{o.partnerCenterTenantId ?? "—"}</code></td>
-                    {gdapOn && <td>{o.gdap ? <GdapStateBadge status={o.gdap} /> : "—"}</td>}
-                    <td><button onClick={() => setSelected(o)} aria-label={`${t("members")}: ${o.name}`}>{t("members")}</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="actions mt-3">
-            <button disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("previous")}</button>
-            <span className="muted">{t("page", { page, total: totalPages })}</span>
-            <button disabled={page >= totalPages} onClick={() => setPage(page + 1)}>{t("next")}</button>
-          </div>
-        </>
+      <div role="tablist" aria-label={t("tabsLabel")} className="actions mb-4">
+        {(["customers", "portals"] as const).map((k) => (
+          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-controls={tab === k ? `panel-${k}` : undefined} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
+            className={tab === k ? "primary" : undefined}
+            onClick={() => { setTab(k); setSelected(null); }}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+              const next = k === "customers" ? "portals" : "customers";
+              setTab(next);
+              setSelected(null);
+              document.getElementById(`tab-${next}`)?.focus();
+            }}>
+            {k === "customers" ? t("tabCustomers") : t("tabPortals")}
+          </button>
+        ))}
+      </div>
+      {tab === "customers" && (
+        <div role="tabpanel" id="panel-customers" aria-labelledby="tab-customers">
+          <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); setSelected(null); }}>
+            <label>
+              {t("searchLabel")}
+              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-80" />
+            </label>
+            {gdapOn && (
+              <label>
+                {gt("filterLabel")}
+                <select value={gdap} onChange={(e) => { setPage(1); setGdap(e.target.value as GdapState | ""); setSelected(null); }}>
+                  <option value="">{gt("filterAll")}</option>
+                  {GDAP_STATES.map((s) => <option key={s} value={s}>{gt(`consoleState.${s}`)}</option>)}
+                </select>
+              </label>
+            )}
+            <label>
+              {t("portalFilterLabel")}
+              <select value={portal} onChange={(e) => { setPage(1); setPortal(e.target.value as SelfServicePortalState | ""); setSelected(null); }}>
+                <option value="">{t("portalFilterAll")}</option>
+                {PORTAL_STATES.map((s) => <option key={s} value={s}>{pt(`kpi${s}` as "kpiActive")}</option>)}
+              </select>
+            </label>
+            <button type="submit">{t("search")}</button>
+          </form>
+          {gdapOn && gdapSummary.data && <GdapConsoleSummary summary={gdapSummary.data} onPick={(s) => { setPage(1); setGdap(s); setSelected(null); }} />}
+          {orgs.error && <p className="alert" role="alert">{orgs.error}</p>}
+          {orgs.loading && <p className="muted" role="status">{common("loading")}</p>}
+          {orgs.data && (
+            <>
+              <div className="table-wrap">
+                <table>
+                  <caption className="muted cell-button">{t("count", { n: orgs.data.totalCount })}</caption>
+                  <thead>
+                    <tr><th scope="col">{t("colName")}</th><th scope="col">{t("colCountry")}</th><th scope="col">{t("colTenant")}</th><th scope="col">{t("colPortal")}</th>{gdapOn && <th scope="col">{gt("colGdap")}</th>}<th scope="col"><span className="sr-only">{t("colAction")}</span></th></tr>
+                  </thead>
+                  <tbody>
+                    {orgs.data.items.map((o) => (
+                      <tr key={o.id} aria-selected={selected?.id === o.id}>
+                        <td><strong>{o.name}</strong></td>
+                        <td>{o.countryCode}</td>
+                        <td><code>{o.partnerCenterTenantId ?? "—"}</code></td>
+                        <td>{o.portal ? <StatusBadge kind="portal" status={o.portal} /> : "—"}</td>
+                        {gdapOn && <td>{o.gdap ? <GdapStateBadge status={o.gdap} /> : "—"}</td>}
+                        <td><button onClick={() => setSelected(o)} aria-label={`${t("members")}: ${o.name}`}>{t("members")}</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="actions mt-3">
+                <button disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("previous")}</button>
+                <span className="muted">{t("page", { page, total: totalPages })}</span>
+                <button disabled={page >= totalPages} onClick={() => setPage(page + 1)}>{t("next")}</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {tab === "portals" && (
+        <div role="tabpanel" id="panel-portals" aria-labelledby="tab-portals">
+          <SelfServicePortalsPanel api={api} canSuspend={isPlatformAdmin(me)}
+            onManageAccess={(p) => setSelected({ id: p.organizationId, name: p.name })} />
+        </div>
       )}
       {selected && (
         <MembersPanel key={selected.id} organization={selected} myObjectId={me.objectId} />
       )}
-      {selected && <ManagedPlansPanel key={`plans-${selected.id}`} api={api} organizationId={selected.id} organizationName={selected.name} />}
+      {selected && tab === "customers" && <ManagedPlansPanel key={`plans-${selected.id}`} api={api} organizationId={selected.id} organizationName={selected.name} />}
       <PlanTagTasksPanel api={api} />
     </>
   );
@@ -100,7 +145,7 @@ export default function OrganizationsAdminPage() {
  * so the console only shows who got in, their last session, whether they still were Global Administrator, and why the
  * rule removed someone.
  */
-function MembersPanel({ organization, myObjectId }: { organization: OrganizationSummary; myObjectId: string | null }) {
+function MembersPanel({ organization, myObjectId }: { organization: SelectedOrganization; myObjectId: string | null }) {
   const { api } = useSession();
   const members = useLoader(() => api.members(organization.id), [api, organization.id]);
   const t = useTranslations("organizations");

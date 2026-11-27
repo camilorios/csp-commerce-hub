@@ -1,10 +1,11 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../../../test/intl";
 import { operator } from "../../../../test/fixtures";
+import { expectNoAxeViolations } from "../../../../test/axe";
 import type { Member } from "../../../../lib/types";
 
-const ORG = { id: "org-1", name: "Contoso", countryCode: "GT", partnerCenterTenantId: "c0ffee00-0000-4000-8000-00000000c001", status: "Active", concurrencyStamp: "s", createdAt: "2026-11-01T00:00:00Z", gdap: null };
+const ORG = { id: "org-1", name: "Contoso", countryCode: "GT", partnerCenterTenantId: "c0ffee00-0000-4000-8000-00000000c001", status: "Active", concurrencyStamp: "s", createdAt: "2026-11-01T00:00:00Z", gdap: null, portal: "Active" as const };
 const members: Member[] = [
   { id: "m1", userObjectId: "u1", role: "CustomerAdmin", email: "ana@contoso.test", origin: "AutoGlobalAdmin", lastSignInAt: "2026-11-19T14:00:00Z", isGlobalAdmin: true, active: true, revokedReason: null, revokedAt: null },
   { id: "m2", userObjectId: "u2", role: "CustomerUser", email: "bruno@contoso.test", origin: "Manual", lastSignInAt: "2026-11-19T15:00:00Z", isGlobalAdmin: false, active: false, revokedReason: "NotGlobalAdmin", revokedAt: "2026-11-19T15:00:00Z" },
@@ -13,6 +14,10 @@ const api = {
   organizations: vi.fn(async () => ({ items: [ORG], page: 1, pageSize: 25, totalCount: 1 })),
   gdapSummary: vi.fn(async () => ({ enabled: false })),
   members: vi.fn(async () => members),
+  selfServicePortals: vi.fn(async () => ({
+    total: 1, active: 1, unused: 0, suspended: 0, lastAccessAt: null,
+    customers: { items: [{ organizationId: "org-1", name: "Contoso", countryCode: "GT", partnerCenterTenantId: null, status: "Active", state: "Active", activeMembers: 1, totalMembers: 1, lastAccessAt: null, suspendedAt: null, suspendedBy: null, suspensionReason: null, concurrencyStamp: "s" }], page: 1, pageSize: 25, totalCount: 1 },
+  })),
 };
 
 vi.mock("../../../../lib/session", () => ({ useSession: () => ({ api, me: operator }) }));
@@ -40,5 +45,27 @@ describe("customers and access (ACCESS-AUTO-01)", () => {
     expect(screen.queryByRole("button", { name: "Añadir" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Object ID/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Solicitudes de acceso/)).not.toBeInTheDocument();
+  });
+
+  it("PORTAL-SS-ADMIN-01: shows the self-service portal column, filters by it and opens the portals tab", async () => {
+    const { container } = render(<OrganizationsAdminPage />);
+
+    const table = await screen.findByRole("table", { name: /1 organización/ });
+    await expectNoAxeViolations(container);
+    expect(within(table).getByRole("columnheader", { name: "Portal de autoservicio" })).toBeInTheDocument();
+    expect(within(table).getByText("Activo")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Portal de autoservicio"), { target: { value: "Unused" } });
+    expect(api.organizations).toHaveBeenLastCalledWith("", 1, undefined, "Unused");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Portales de autoservicio" }));
+
+    expect(screen.getByRole("tab", { name: "Portales de autoservicio" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Portales de autoservicio" })).toBeInTheDocument();
+    // An operator (not platform admin) relaunches and manages access but cannot suspend.
+    expect(await screen.findByRole("button", { name: "Relanzar: Contoso" })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    expect(screen.queryByRole("button", { name: "Suspender: Contoso" })).not.toBeInTheDocument();
+    (screen.getByRole("button", { name: "Gestionar accesos: Contoso" })).click();
+    expect(await screen.findByRole("table", { name: "Miembros de Contoso" })).toBeInTheDocument();
   });
 });

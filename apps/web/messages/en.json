@@ -1486,7 +1486,13 @@
       "GdapInactive": "no active GDAP",
       "TenantNotCustomer": "not a customer tenant"
     },
-    "never": "—"
+    "never": "—",
+    "tabsLabel": "Customers and access sections",
+    "tabCustomers": "Customers",
+    "tabPortals": "Self-service portals",
+    "colPortal": "Self-service portal",
+    "portalFilterLabel": "Self-service portal",
+    "portalFilterAll": "All"
   },
   "billing": {
     "financeOnly": "This section is for Finance only.",
@@ -1690,7 +1696,7 @@
       "NotGlobalAdmin": "Only Global Administrators of your organization can enter. If you use PIM, activate the role before signing in.",
       "WidsMissing": "We could not check your Microsoft Entra roles: your session does not include directory roles. Let your provider know.",
       "TenantNotCustomer": "Your Microsoft organization is not a customer of this portal, or it is not synced from Partner Center yet.",
-      "OrganizationSuspended": "Your organization's access to this portal is suspended. Contact your provider.",
+      "OrganizationSuspended": "Your organization's access to this portal is suspended. Contact your partner.",
       "GdapInactive": "Your organization has no active delegated administration (GDAP) relationship with your provider. Contact them to renew it.",
       "Granted": "Your account is not linked to any organization in this portal.",
       "none": "Your account is not linked to any organization in this portal.",
@@ -2365,6 +2371,11 @@
         "noSubscription": "No subscription in portal",
         "noPrice": "No price",
         "adjustment": "Adjustment"
+      },
+      "portal": {
+        "Active": "Active",
+        "Unused": "Unused",
+        "Suspended": "Suspended"
       }
     },
     "table": {
@@ -2645,5 +2656,69 @@
     "resultCount": "{count, plural, one {# result} other {# results}}",
     "closeKey": "(Esc)",
     "keysHint": "↑ ↓ to move · Enter to open · Esc to close"
+  },
+  "selfServicePortals": {
+    "title": "Self-service portals",
+    "lead": "State of each customer's self-service portal. Suspending blocks its users' access without deleting data; the partner keeps seeing the customer.",
+    "kpisLabel": "Self-service portal indicators",
+    "kpiTotal": "Customers",
+    "kpiActive": "Active",
+    "kpiUnused": "Unused",
+    "kpiSuspended": "Suspended",
+    "kpiLastAccess": "Last access",
+    "kpiActiveDefinition": "Active customers with at least one access registered in the portal.",
+    "kpiUnusedDefinition": "Active customers where nobody has signed in to the portal yet.",
+    "kpiSuspendedDefinition": "Customers whose portal is suspended: their users have no access.",
+    "kpiLastAccessDefinition": "Latest session of any customer user in the portal.",
+    "searchLabel": "Search by name or tenant ID",
+    "search": "Search",
+    "stateLabel": "State",
+    "stateAll": "All",
+    "count": "{n, plural, one {# customer} other {# customers}}",
+    "colCustomer": "Customer",
+    "colState": "Portal",
+    "colAccesses": "Accesses",
+    "colLastAccess": "Last access",
+    "colActions": "Actions",
+    "accesses": "{active} with access of {total}",
+    "never": "Never",
+    "suspendedSince": "Suspended on {date}",
+    "suspend": "Suspend",
+    "reactivate": "Reactivate",
+    "relaunch": "Relaunch",
+    "manageAccess": "Manage access",
+    "suspendTitle": "Suspend {name}'s portal",
+    "suspendText": "Its users lose access to the self-service portal on their next request and see \"access suspended, contact your partner\". No data is deleted: subscriptions, orders and statements are kept and you keep seeing the customer. You can reactivate it at any time.",
+    "suspendReason": "Reason (required, kept in the audit log)",
+    "suspendConfirm": "Suspend portal",
+    "suspended": "{name}'s portal suspended.",
+    "reactivateTitle": "Reactivate {name}'s portal",
+    "reactivateText": "Its Global Administrators get in automatically again; those who had access when it was suspended get it back if they still meet the rule.",
+    "reactivateConfirm": "Reactivate portal",
+    "reactivated": "{name}'s portal reactivated.",
+    "relaunchTitle": "Relaunch {name}'s portal",
+    "relaunchText": "Reads its subscriptions from Partner Center again and rebuilds its draft statements from the latest ingested Microsoft invoice, so they reconcile. It does not approve or issue statements and sends no email.",
+    "relaunchConfirm": "Relaunch",
+    "relaunched": "Relaunched {name}:",
+    "relaunchSync": {
+      "Done": "subscription sync queued",
+      "AlreadyRunning": "a sync was already running",
+      "Skipped": "sync not available",
+      "NotAllowed": "your role cannot sync"
+    },
+    "relaunchStatements": {
+      "Done": "draft statements rebuilt from invoice {invoice} ({created} new, {rebuilt} updated, {skipped} already approved left unchanged)",
+      "AlreadyRunning": "statements in progress",
+      "Skipped": "statements not rebuilt",
+      "NotAllowed": "your role cannot rebuild statements"
+    },
+    "relaunchCode": {
+      "PartnerCenterDisabled": "Partner Center is not enabled",
+      "NotLinked": "the customer has no Partner Center tenant",
+      "TenantNotAllowed": "the tenant is not in the sync allow-list",
+      "NoIngestedInvoice": "no Microsoft invoice has been ingested"
+    },
+    "linesAssigned": "{n, plural, one {# line assigned to the customer} other {# lines assigned to the customer}}",
+    "none": "No customer matches the filter."
   }
 }

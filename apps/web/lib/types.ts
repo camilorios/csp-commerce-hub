@@ -91,6 +91,13 @@ export type ChangeActorRole = S["ChangeActorRole"];
 
 export type OrganizationSummary = S["OrganizationDto"];
 
+/** PORTAL-SS-ADMIN-01: customers' self-service portals as the partner's console manages them. */
+export type SelfServicePortalState = S["SelfServicePortalState"];
+export type SelfServicePortal = S["SelfServicePortalDto"];
+export type SelfServicePortalOverview = S["SelfServicePortalOverviewDto"];
+export type RelaunchPortalResult = S["RelaunchPortalResult"];
+export type RelaunchStepStatus = S["RelaunchStepStatus"];
+
 /** LEARN-01: Microsoft Learn catalog cached by the API. */
 export type LearnCatalogPage = S["LearnCatalogPageDto"];
 export type LearnItem = S["LearnItemDto"];

@@ -88,7 +88,8 @@ export function SelfServicePortalsPanel({ api, canSuspend, onManageAccess }: {
           <KpiCard label={t("kpiActive")} value={data.active} tone="ok" definition={t("kpiActiveDefinition")} />
           <KpiCard label={t("kpiUnused")} value={data.unused} definition={t("kpiUnusedDefinition")} />
           <KpiCard label={t("kpiSuspended")} value={data.suspended} tone={data.suspended > 0 ? "err" : "default"} definition={t("kpiSuspendedDefinition")} />
-          <KpiCard label={t("kpiLastAccess")} value={data.lastAccessAt ? format.dateTime(data.lastAccessAt) : t("never")} definition={t("kpiLastAccessDefinition")} />
+          <KpiCard label={t("kpiLastAccess")} value={data.lastAccessAt ? format.date(data.lastAccessAt) : t("never")}
+            footnote={data.lastAccessAt ? format.dateTime(data.lastAccessAt) : undefined} definition={t("kpiLastAccessDefinition")} />
         </KpiGrid>
       )}
       <form className="toolbar mt-3" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); }}>

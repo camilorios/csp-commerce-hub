@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { useLabels } from "../../lib/i18n";
-import type { OrderStatus, ProvisioningStatus } from "../../lib/types";
+import type { OrderStatus, ProvisioningStatus, SelfServicePortalState } from "../../lib/types";
 import styles from "./StatusBadge.module.css";
 
 /** The five tones every status maps to (CSPHUB-UI-02). Each one has a dot shape too, so a status never relies on color. */
@@ -27,6 +27,10 @@ export const statusTones = {
   reconciliation: {
     match: "ok", quantityDiff: "warn", noSubscription: "err", noPrice: "err", adjustment: "info",
   } satisfies Record<ReconciliationState, Tone>,
+  // PORTAL-SS-ADMIN-01: the customer's self-service portal (partner console).
+  portal: {
+    Active: "ok", Unused: "neutral", Suspended: "err",
+  } satisfies Record<SelfServicePortalState, Tone>,
 } as const;
 
 /** A tone with its text: a dot (shape per tone) plus the label. */
@@ -43,7 +47,8 @@ type Props =
   | { status: OrderStatus; kind?: "order" }
   | { status: SubscriptionState; kind: "subscription" }
   | { status: ProvisioningStatus; kind: "provisioning" }
-  | { status: ReconciliationState; kind: "reconciliation" };
+  | { status: ReconciliationState; kind: "reconciliation" }
+  | { status: SelfServicePortalState; kind: "portal" };
 
 /**
  * Status badge for every domain object. `<StatusBadge status={order.status} />` keeps the API of the former
@@ -59,6 +64,7 @@ export function StatusBadge(props: Props) {
     case "subscription": label = t(`subscription.${props.status}`); break;
     case "provisioning": label = t(`provisioning.${props.status}`); break;
     case "reconciliation": label = t(`reconciliation.${props.status}`); break;
+    case "portal": label = t(`portal.${props.status}`); break;
     default: label = labels.orderStatus(props.status);
   }
   return <Badge tone={tone}>{label}</Badge>;

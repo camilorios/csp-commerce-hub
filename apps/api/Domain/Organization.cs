@@ -21,6 +21,20 @@ public class Organization : Entity
 
     public OrganizationStatus Status { get; set; } = OrganizationStatus.Active;
 
+    public const int SuspensionReasonMaxLength = 500;
+
+    /// <summary>
+    /// PORTAL-SS-ADMIN-01: when the partner suspended the customer's self-service portal ("Suspender" in the console). Set
+    /// together with <see cref="Status"/> = Suspended and cleared on reactivation; the audit log keeps the history.
+    /// </summary>
+    public DateTimeOffset? SuspendedAt { get; set; }
+
+    /// <summary>PORTAL-SS-ADMIN-01: Entra object ID of the partner user who suspended the portal.</summary>
+    public Guid? SuspendedBy { get; set; }
+
+    /// <summary>PORTAL-SS-ADMIN-01: why the partner suspended the portal (free text, partner only; never shown to the customer).</summary>
+    public string? SuspensionReason { get; set; }
+
     /// <summary>
     /// PLAN-TAGS-01: the customer's tags in Partner Center as the last customer sync read them, one per line; null when the
     /// sync could not read them (then nothing is reconciled). Partner data: never shown to the customer.

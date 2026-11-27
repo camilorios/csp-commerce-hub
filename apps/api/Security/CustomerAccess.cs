@@ -103,7 +103,7 @@ public static class CustomerAccessRule
         CustomerAccessReason.WidsMissing =>
             "No pudimos comprobar tus roles de Microsoft Entra: tu sesión no incluye los roles de directorio. Avisa a tu proveedor.",
         CustomerAccessReason.TenantNotCustomer => "Tu organización de Microsoft no es cliente de este portal.",
-        CustomerAccessReason.OrganizationSuspended => "El acceso de tu organización a este portal está suspendido. Contacta a tu proveedor.",
+        CustomerAccessReason.OrganizationSuspended => "El acceso de tu organización a este portal está suspendido. Contacta a tu partner.",
         CustomerAccessReason.GdapInactive =>
             "Tu organización no tiene una relación de administración delegada (GDAP) activa con tu proveedor. Contáctalo para renovarla.",
         _ => "No tienes acceso a este portal.",
@@ -132,6 +132,17 @@ public sealed class CustomerAccessService(
     public const string AuditGranted = "AccessGranted";
     public const string AuditRevoked = "AccessRevoked";
 
+    // PORTAL-SS-ADMIN-01: part of every cached decision's key; bumping it makes every user be evaluated again at once.
+    private long _generation;
+
+    /// <summary>
+    /// PORTAL-SS-ADMIN-01: forgets this instance's cached decisions, e.g. right after the partner suspends or reactivates a
+    /// portal, so the change applies on the very next request instead of after <see cref="CustomerAccessOptions.DecisionCacheSeconds"/>.
+    /// Other replicas keep theirs for at most that long, but the suspension also revokes the memberships, so their data is
+    /// already out of reach through the tenant filters and Row-Level Security.
+    /// </summary>
+    public void InvalidateDecisions() => Interlocked.Increment(ref _generation);
+
     /// <summary>RequireActiveGdap only counts while the GDAP read is on (documented; warned at startup otherwise).</summary>
     public bool GdapRequired => options.Value.RequireActiveGdap && gdapOptions.Value.Enabled;
 
@@ -149,7 +160,7 @@ public sealed class CustomerAccessService(
         }
         var hasWids = CustomerAccessRule.HasWids(principal);
         var isGlobalAdmin = CustomerAccessRule.IsGlobalAdmin(principal);
-        var key = $"customer-access:{oid}:{tid}:{hasWids}:{isGlobalAdmin}";
+        var key = $"customer-access:{Interlocked.Read(ref _generation)}:{oid}:{tid}:{hasWids}:{isGlobalAdmin}";
         if (cache.TryGetValue(key, out CustomerAccessReason cached))
         {
             return Dto(cached);

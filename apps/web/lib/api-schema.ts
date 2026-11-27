@@ -37,6 +37,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/self-service-portals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    search?: string;
+                    state?: components["schemas"]["SelfServicePortalState"];
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SelfServicePortalOverviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{id}/subscriptions": {
         parameters: {
             query?: never;
@@ -878,6 +918,7 @@ export interface paths {
                     gdap?: components["schemas"]["GdapState"];
                     page?: number;
                     pageSize?: number;
+                    portal?: components["schemas"]["SelfServicePortalState"];
                 };
                 header?: never;
                 path?: never;
@@ -1039,6 +1080,125 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["MemberDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/portal/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SuspendPortalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SelfServicePortalDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/portal/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["ReactivatePortalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SelfServicePortalDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/portal/relaunch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelaunchPortalResult"];
                     };
                 };
             };
@@ -4895,6 +5055,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             gdap?: null | components["schemas"]["GdapStatusDto"];
+            portal?: null | components["schemas"]["SelfServicePortalState"];
         };
         /** @enum {unknown} */
         OrganizationRole: "CustomerUser" | "CustomerAdmin";
@@ -4929,6 +5090,15 @@ export interface components {
         };
         PagedResultOfProductDto: {
             items: components["schemas"]["ProductDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+        };
+        PagedResultOfSelfServicePortalDto: {
+            items: components["schemas"]["SelfServicePortalDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -5208,6 +5378,10 @@ export interface components {
         };
         /** @enum {unknown} */
         QuoteStatus: "New" | "InProgress" | "Won" | "Lost";
+        ReactivatePortalRequest: {
+            /** Format: uuid */
+            concurrencyStamp?: null | string;
+        };
         ReconciliationLineResultDto: {
             /** Format: int64 */
             id: number;
@@ -5294,6 +5468,47 @@ export interface components {
         RegisterInvoiceRequest: {
             invoiceNumber: null | string;
         };
+        RelaunchPortalResult: {
+            /** Format: uuid */
+            organizationId: string;
+            sync: components["schemas"]["RelaunchSyncResult"];
+            statements: components["schemas"]["RelaunchStatementsResult"];
+        };
+        RelaunchStatementsResult: {
+            status: components["schemas"]["RelaunchStepStatus"];
+            code?: null | string;
+            /** Format: uuid */
+            partnerInvoiceId?: null | string;
+            invoiceNumber?: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            linesAssigned: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            created: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            rebuilt: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            skippedNotDraft: number;
+        };
+        /** @enum {unknown} */
+        RelaunchStepStatus: "Done" | "AlreadyRunning" | "Skipped" | "NotAllowed";
+        RelaunchSyncResult: {
+            status: components["schemas"]["RelaunchStepStatus"];
+            code?: null | string;
+            /** Format: uuid */
+            syncRunId?: null | string;
+        };
         RenewalDto: {
             /** Format: uuid */
             subscriptionId: string;
@@ -5336,6 +5551,44 @@ export interface components {
             /** @default false */
             internal: boolean;
         };
+        SelfServicePortalDto: {
+            /** Format: uuid */
+            organizationId: string;
+            name: string;
+            countryCode: string;
+            /** Format: uuid */
+            partnerCenterTenantId: null | string;
+            status: components["schemas"]["OrganizationStatus"];
+            state: components["schemas"]["SelfServicePortalState"];
+            /** Format: int32 */
+            activeMembers: number;
+            /** Format: int32 */
+            totalMembers: number;
+            /** Format: date-time */
+            lastAccessAt: null | string;
+            /** Format: date-time */
+            suspendedAt: null | string;
+            /** Format: uuid */
+            suspendedBy: null | string;
+            suspensionReason: null | string;
+            /** Format: uuid */
+            concurrencyStamp: string;
+        };
+        SelfServicePortalOverviewDto: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            active: number;
+            /** Format: int32 */
+            unused: number;
+            /** Format: int32 */
+            suspended: number;
+            /** Format: date-time */
+            lastAccessAt: null | string;
+            customers: components["schemas"]["PagedResultOfSelfServicePortalDto"];
+        };
+        /** @enum {unknown} */
+        SelfServicePortalState: "Active" | "Unused" | "Suspended";
         SendSupportMessageRequest: {
             text: null | string;
             technology?: null | components["schemas"]["ManagedServiceLine"];
@@ -5739,6 +5992,11 @@ export interface components {
         };
         /** @enum {unknown} */
         SupportSeverity: "Low" | "Medium" | "High" | "Critical";
+        SuspendPortalRequest: {
+            reason: null | string;
+            /** Format: uuid */
+            concurrencyStamp?: null | string;
+        };
         /** @enum {unknown} */
         SyncKind: "Customers" | "Subscriptions" | "Products" | "Catalog";
         SyncRunDto: {

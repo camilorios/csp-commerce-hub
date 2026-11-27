@@ -79,6 +79,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(o => o.Status).HasConversion<string>().HasMaxLength(32);
             b.Property(o => o.ConcurrencyStamp).IsConcurrencyToken();
             b.Property(o => o.PartnerCenterTags).HasMaxLength(8000);
+            b.Property(o => o.SuspensionReason).HasMaxLength(Organization.SuspensionReasonMaxLength);
             b.HasIndex(o => o.PartnerCenterTenantId).IsUnique();
             b.HasIndex(o => o.Name);
             // Tenant isolation: customers only see organizations they belong to.

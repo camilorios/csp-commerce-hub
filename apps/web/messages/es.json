@@ -1486,7 +1486,13 @@
       "GdapInactive": "sin GDAP activo",
       "TenantNotCustomer": "tenant no cliente"
     },
-    "never": "—"
+    "never": "—",
+    "tabsLabel": "Secciones de clientes y acceso",
+    "tabCustomers": "Clientes",
+    "tabPortals": "Portales de autoservicio",
+    "colPortal": "Portal de autoservicio",
+    "portalFilterLabel": "Portal de autoservicio",
+    "portalFilterAll": "Todos"
   },
   "billing": {
     "financeOnly": "Esta sección es solo para Finanzas.",
@@ -1690,7 +1696,7 @@
       "NotGlobalAdmin": "Solo los Administradores globales de tu organización pueden entrar. Si usas PIM, activa el rol antes de iniciar sesión.",
       "WidsMissing": "No pudimos comprobar tus roles de Microsoft Entra: tu sesión no incluye los roles de directorio. Avisa a tu proveedor.",
       "TenantNotCustomer": "Tu organización de Microsoft no es cliente de este portal, o aún no está sincronizada desde Partner Center.",
-      "OrganizationSuspended": "El acceso de tu organización a este portal está suspendido. Contacta a tu proveedor.",
+      "OrganizationSuspended": "El acceso de tu organización a este portal está suspendido. Contacta a tu partner.",
       "GdapInactive": "Tu organización no tiene una relación de administración delegada (GDAP) activa con tu proveedor. Contáctalo para renovarla.",
       "Granted": "Tu cuenta no está asociada a ninguna organización de este portal.",
       "none": "Tu cuenta no está asociada a ninguna organización de este portal.",
@@ -2365,6 +2371,11 @@
         "noSubscription": "Sin suscripción en portal",
         "noPrice": "Sin precio",
         "adjustment": "Ajuste"
+      },
+      "portal": {
+        "Active": "Activo",
+        "Unused": "Sin uso",
+        "Suspended": "Suspendido"
       }
     },
     "table": {
@@ -2645,5 +2656,69 @@
     "resultCount": "{count, plural, one {# resultado} other {# resultados}}",
     "closeKey": "(Esc)",
     "keysHint": "↑ ↓ para moverte · Enter para abrir · Esc para cerrar"
+  },
+  "selfServicePortals": {
+    "title": "Portales de autoservicio",
+    "lead": "Estado del portal de autoservicio de cada cliente. Suspender bloquea el acceso de sus usuarios sin borrar datos; el partner sigue viendo al cliente.",
+    "kpisLabel": "Indicadores de portales de autoservicio",
+    "kpiTotal": "Clientes",
+    "kpiActive": "Activos",
+    "kpiUnused": "Sin uso",
+    "kpiSuspended": "Suspendidos",
+    "kpiLastAccess": "Último acceso",
+    "kpiActiveDefinition": "Clientes activos con al menos un acceso registrado al portal.",
+    "kpiUnusedDefinition": "Clientes activos en los que nadie ha entrado todavía al portal.",
+    "kpiSuspendedDefinition": "Clientes cuyo portal está suspendido: sus usuarios no tienen acceso.",
+    "kpiLastAccessDefinition": "Última sesión de cualquier usuario cliente en el portal.",
+    "searchLabel": "Buscar por nombre o tenant ID",
+    "search": "Buscar",
+    "stateLabel": "Estado",
+    "stateAll": "Todos",
+    "count": "{n, plural, one {# cliente} other {# clientes}}",
+    "colCustomer": "Cliente",
+    "colState": "Portal",
+    "colAccesses": "Accesos",
+    "colLastAccess": "Último acceso",
+    "colActions": "Acciones",
+    "accesses": "{active} con acceso de {total}",
+    "never": "Nunca",
+    "suspendedSince": "Suspendido el {date}",
+    "suspend": "Suspender",
+    "reactivate": "Reactivar",
+    "relaunch": "Relanzar",
+    "manageAccess": "Gestionar accesos",
+    "suspendTitle": "Suspender el portal de {name}",
+    "suspendText": "Sus usuarios dejarán de tener acceso al portal de autoservicio en su próxima petición y verán «El acceso de tu organización a este portal está suspendido. Contacta a tu partner.». No se borra ningún dato: suscripciones, pedidos y estados de cuenta se conservan y tú sigues viendo al cliente. Puedes reactivarlo cuando quieras.",
+    "suspendReason": "Motivo (obligatorio, queda en la auditoría)",
+    "suspendConfirm": "Suspender portal",
+    "suspended": "Portal de {name} suspendido.",
+    "reactivateTitle": "Reactivar el portal de {name}",
+    "reactivateText": "Sus Administradores globales vuelven a entrar automáticamente; quienes tenían acceso al suspender lo recuperan si siguen cumpliendo la regla.",
+    "reactivateConfirm": "Reactivar portal",
+    "reactivated": "Portal de {name} reactivado.",
+    "relaunchTitle": "Relanzar el portal de {name}",
+    "relaunchText": "Vuelve a leer sus suscripciones desde Partner Center y regenera sus estados de cuenta en borrador con la última factura de Microsoft ingerida, para que concilien. No aprueba ni emite estados de cuenta y no envía correos.",
+    "relaunchConfirm": "Relanzar",
+    "relaunched": "Relanzado {name}:",
+    "relaunchSync": {
+      "Done": "sincronización de suscripciones en cola",
+      "AlreadyRunning": "ya había una sincronización en curso",
+      "Skipped": "sincronización no disponible",
+      "NotAllowed": "tu rol no permite sincronizar"
+    },
+    "relaunchStatements": {
+      "Done": "estados de cuenta en borrador regenerados con la factura {invoice} ({created} nuevos, {rebuilt} actualizados, {skipped} ya aprobados sin cambios)",
+      "AlreadyRunning": "estados de cuenta en curso",
+      "Skipped": "estados de cuenta sin regenerar",
+      "NotAllowed": "tu rol no permite regenerar estados de cuenta"
+    },
+    "relaunchCode": {
+      "PartnerCenterDisabled": "Partner Center no está habilitado",
+      "NotLinked": "el cliente no tiene tenant de Partner Center",
+      "TenantNotAllowed": "el tenant no está en la lista permitida de sincronización",
+      "NoIngestedInvoice": "no hay ninguna factura de Microsoft ingerida"
+    },
+    "linesAssigned": "{n, plural, one {# línea asignada al cliente} other {# líneas asignadas al cliente}}",
+    "none": "Ningún cliente coincide con el filtro."
   }
 }

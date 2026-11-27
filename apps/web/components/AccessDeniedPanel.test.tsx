@@ -42,7 +42,7 @@ describe("AccessDeniedPanel (ACCESS-AUTO-01/02)", () => {
 
   it.each([
     ["TenantNotCustomer", "Tu organización de Microsoft no es cliente de este portal, o aún no está sincronizada desde Partner Center."],
-    ["OrganizationSuspended", "El acceso de tu organización a este portal está suspendido. Contacta a tu proveedor."],
+    ["OrganizationSuspended", "El acceso de tu organización a este portal está suspendido. Contacta a tu partner."],
     ["WidsMissing", "No pudimos comprobar tus roles de Microsoft Entra: tu sesión no incluye los roles de directorio. Avisa a tu proveedor."],
     ["GdapInactive", "Tu organización no tiene una relación de administración delegada (GDAP) activa con tu proveedor. Contáctalo para renovarla."],
   ] as const)("explains %s without the PIM steps", (reason, text) => {

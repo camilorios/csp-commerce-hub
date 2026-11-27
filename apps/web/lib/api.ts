@@ -1,5 +1,5 @@
 import type {
-  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, UpdateBillingImportSchedule, ProfitabilityRow, ReconciliationSummary, OpenDifferences, PartnerCenterWriteMode, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, Renewals, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult,
+  ApplyCostsResult, CustomerHome, CustomerPlan, CustomerSupportCase, CustomerSupportCaseDetail, PlanActivities, SupportChat, SupportCase, SupportCaseDetail, SupportCaseStatus, SupportLevel, SupportSettings, BelowCostPrice, CatalogSyncStatus, Refundable, QuoteRequest, QuoteStatus, PriceListOffer, PriceListSummary, CatalogItem, CatalogItemAdmin, Category, CategoryGroup, CustomerPriceRow, PriceQuote, GenerationResult, Me, PartnerInvoice, BillingAutoImportStatus, BillingImportRun, UpdateBillingImportSchedule, ProfitabilityRow, ReconciliationSummary, OpenDifferences, PartnerCenterWriteMode, Statement, LearnCatalogPage, GdapOverview, GdapState, GdapStatus, Member, ManagedPlanEnrollment, ManagedPlanEnrollmentList, PlanTagTask, PlanTagTaskList, OrganizationSummary, SupportDashboard, PartnerCenterProduct, ProductOffer, UpsertCatalogItem, Order, OrderStatus, PagedResult, ProblemDetails, ProvisioningOperation, ProvisioningReadiness, ProvisioningStarted, Subscription, Renewals, SyncKind, SyncRun, SyncSchedule, SubscriptionSyncStatus, SubscriptionChange, CustomerSubscriptionChange, UpsertUseCase, UseCase, UseCaseAdmin, UseCaseLinkResult, SelfServicePortal, SelfServicePortalOverview, SelfServicePortalState, RelaunchPortalResult,
 } from "./types";
 import type { ServiceLine } from "./managedServices";
 
@@ -200,8 +200,18 @@ export function createApi(baseUrl: string, getToken: TokenProvider, fetchImpl: F
     /** RENEWALS-30D-01: subscriptions of every customer renewing (or ending) in the next `days` days, soonest first. */
     renewals: (days = 30, organizationId?: string) =>
       request<Renewals>("GET", `/api/v1/subscriptions/renewals?${new URLSearchParams({ days: String(days), ...(organizationId ? { organizationId } : {}) })}`),
-    organizations: (search: string, page = 1, gdap?: GdapState) =>
-      request<PagedResult<OrganizationSummary>>("GET", `/api/v1/organizations?${new URLSearchParams({ search, page: String(page), pageSize: "25", ...(gdap ? { gdap } : {}) })}`),
+    organizations: (search: string, page = 1, gdap?: GdapState, portal?: SelfServicePortalState) =>
+      request<PagedResult<OrganizationSummary>>("GET", `/api/v1/organizations?${new URLSearchParams({ search, page: String(page), pageSize: "25", ...(gdap ? { gdap } : {}), ...(portal ? { portal } : {}) })}`),
+    /** PORTAL-SS-ADMIN-01: indicators and customers' self-service portals (partner console). */
+    selfServicePortals: (search: string, state?: SelfServicePortalState, page = 1) =>
+      request<SelfServicePortalOverview>("GET", `/api/v1/self-service-portals?${new URLSearchParams({ search, page: String(page), pageSize: "25", ...(state ? { state } : {}) })}`),
+    /** PORTAL-SS-ADMIN-01: suspends the customer's portal (PlatformAdmin); no data is deleted. */
+    suspendPortal: (p: Pick<SelfServicePortal, "organizationId" | "concurrencyStamp">, reason: string) =>
+      request<SelfServicePortal>("POST", `${org(p.organizationId)}/portal/suspend`, { reason, concurrencyStamp: p.concurrencyStamp }),
+    reactivatePortal: (p: Pick<SelfServicePortal, "organizationId" | "concurrencyStamp">) =>
+      request<SelfServicePortal>("POST", `${org(p.organizationId)}/portal/reactivate`, { concurrencyStamp: p.concurrencyStamp }),
+    /** PORTAL-SS-ADMIN-01: re-syncs the customer's subscriptions and rebuilds its draft statements from the latest invoice. */
+    relaunchPortal: (organizationId: string) => request<RelaunchPortalResult>("POST", `${org(organizationId)}/portal/relaunch`),
     /** GDAP-01: the organization's GDAP state (members only; `enabled=false` while the read is off). */
     gdapStatus: (organizationId: string) => request<GdapStatus>("GET", `${org(organizationId)}/gdap`),
     /** GDAP-01: partner overview of the GDAP reads and customers per state. */

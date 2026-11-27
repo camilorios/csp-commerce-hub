@@ -14,7 +14,9 @@ public sealed record OrganizationDto(
     Guid ConcurrencyStamp,
     DateTimeOffset CreatedAt,
     // GDAP-01: only for partner staff and while Gdap:Enabled is on; null otherwise.
-    CspCommerce.Api.Gdap.GdapStatusDto? Gdap = null);
+    CspCommerce.Api.Gdap.GdapStatusDto? Gdap = null,
+    // PORTAL-SS-ADMIN-01: state of the customer's self-service portal; only for partner staff, null otherwise.
+    SelfServicePortalState? Portal = null);
 
 public sealed record CreateOrganizationRequest(string? Name, string? CountryCode, Guid? PartnerCenterTenantId);
 
@@ -60,7 +62,7 @@ public static class OrganizationEndpoints
 
     private static async Task<IResult> ListAsync(
         AppDbContext db, ICurrentUser user, CspCommerce.Api.Gdap.GdapStatusReader gdapReader, string? search = null, GdapState? gdap = null,
-        int page = 1, int pageSize = 50, CancellationToken ct = default)
+        int page = 1, int pageSize = 50, SelfServicePortalState? portal = null, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
@@ -82,13 +84,28 @@ public static class OrganizationEndpoints
             var ids = candidates.Where(o => snapshot.For(o.PartnerCenterTenantId).State == state).Select(o => o.Id).ToList();
             query = query.Where(o => ids.Contains(o.Id));
         }
+        // PORTAL-SS-ADMIN-01: partner staff can filter by the self-service portal's state (memberships ever registered).
+        if (user.IsPartnerStaff && portal is { } wanted)
+        {
+            var candidates = await query.Select(o => new { o.Id, o.Status }).ToListAsync(ct);
+            var stats = await SelfServicePortalEndpoints.LoadStatsAsync(db, null, ct);
+            var ids = candidates
+                .Where(o => SelfServicePortalEndpoints.StateOf(o.Status, stats.GetValueOrDefault(o.Id)?.Total ?? 0) == wanted)
+                .Select(o => o.Id).ToList();
+            query = query.Where(o => ids.Contains(o.Id));
+        }
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderBy(o => o.Name).ThenBy(o => o.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(ct);
 
-        var dtos = items.Select(o => snapshot is null ? ToDto(o) : ToDto(o) with { Gdap = CspCommerce.Api.Gdap.GdapEndpoints.ToDto(snapshot, o.PartnerCenterTenantId) }).ToList();
+        var pageStats = user.IsPartnerStaff ? await SelfServicePortalEndpoints.LoadStatsAsync(db, items.Select(o => o.Id).ToList(), ct) : null;
+        var dtos = items.Select(o =>
+        {
+            var dto = snapshot is null ? ToDto(o) : ToDto(o) with { Gdap = CspCommerce.Api.Gdap.GdapEndpoints.ToDto(snapshot, o.PartnerCenterTenantId) };
+            return pageStats is null ? dto : dto with { Portal = SelfServicePortalEndpoints.StateOf(o.Status, pageStats.GetValueOrDefault(o.Id)?.Total ?? 0) };
+        }).ToList();
         return Results.Ok(new PagedResult<OrganizationDto>(dtos, page, pageSize, total));
     }
 

@@ -19,6 +19,9 @@ public static class Policies
     public const string PlatformAdmin = nameof(PlatformAdmin);
     public const string ManageCatalog = nameof(ManageCatalog);
     public const string ManageFinance = nameof(ManageFinance);
+
+    /// <summary>LICENSE-INSIGHT-01 (phase 2): Global Administrator of a customer tenant (claim <c>wids</c>), never partner staff.</summary>
+    public const string CustomerGlobalAdmin = nameof(CustomerGlobalAdmin);
 }
 
 public interface ICurrentUser

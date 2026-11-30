@@ -21,6 +21,8 @@ const customerPages = [
   "/portal/cart",
   "/portal/orders",
   "/portal/statements",
+  // LICENSE-INSIGHT-01 (phase 2): the E2E API runs with LicenseInsight:Enabled (no scheduled reads).
+  "/portal/license-usage",
 ];
 
 test("páginas del cliente", async ({ page }) => {
@@ -54,6 +56,7 @@ const partnerPages = [
   "/portal/admin/catalog",
   "/portal/admin/sync",
   "/portal/admin/billing",
+  "/portal/admin/license-insight",
 ];
 
 test("consola del partner", async ({ page }) => {

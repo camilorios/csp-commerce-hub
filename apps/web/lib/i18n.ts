@@ -23,6 +23,9 @@ export function useFormat() {
       number: (value: number, options?: NumberFormatOptions) => format.number(value, options),
       percent: (fraction: number) => format.number(fraction, { style: "percent", maximumFractionDigits: 1 }),
       date: (iso: string | Date | null | undefined) => (iso ? format.dateTime(new Date(iso), { dateStyle: "medium" }) : "—"),
+      /** A calendar day without time ("2026-11-28", e.g. a report's cut-off date), never shifted by the time zone. */
+      day: (isoDate: string | null | undefined) =>
+        (isoDate ? format.dateTime(new Date(`${isoDate.slice(0, 10)}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" }) : "—"),
       dateTime: (iso: string | Date | null | undefined) =>
         iso ? format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }) : "—",
       /** "Septiembre 2026" / "September 2026" for a billing period (UTC, the period's own calendar month). */

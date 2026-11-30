@@ -1,6 +1,7 @@
 import type { Messages } from "../i18n/messages";
 import type { Me } from "./types";
 import { isFinance, isPartnerManager } from "./permissions";
+import { canSeeLicenseInsightConsole, canSeeLicenseUsage, LICENSE_INSIGHT_CONSOLE_PATH, LICENSE_USAGE_PATH } from "./licenseInsight";
 
 /** Destinations; `label` and `description` are message keys in the `nav` namespace (Diagnóstico UX-12). */
 export interface NavItem {
@@ -29,7 +30,7 @@ export const PLAN_PATH = "/portal/plan";
 /** Customer self-service portal: what a customer's users see for their own organization. */
 export function customerNavigation(me: Me): NavItem[] {
   if (me.organizations.length === 0) return [];
-  return [
+  const items: NavItem[] = [
     { href: "/portal", label: "home", group: "home" },
     { href: MARKETPLACE_PATH, label: "marketplace", group: "buy" },
     { href: "/portal/solutions", label: "solutions", group: "buy" },
@@ -42,6 +43,9 @@ export function customerNavigation(me: Me): NavItem[] {
     // SUPPORT-04: the customer follows their support cases (read only; they write in the chat).
     { href: MY_CASES_PATH, label: "myCases", group: "help" },
   ];
+  // LICENSE-INSIGHT-01 (phase 2): «Uso de licencias», only for the customer's Global Administrator and with the feature on.
+  if (canSeeLicenseUsage(me)) items.push({ href: LICENSE_USAGE_PATH, label: "licenseUsage", group: "subscriptions" });
+  return items;
 }
 
 /** Partner console: operations for the CSP partner's own staff. */
@@ -67,6 +71,10 @@ export function partnerNavigation(me: Me): NavItem[] {
       { href: "/portal/admin/changes", label: "changes", description: "changesDescription", group: "operation" },
     );
   }
+  // LICENSE-INSIGHT-01 (phase 2): every partner role reads it; only ManageOrganizations relaunches (on the page).
+  if (canSeeLicenseInsightConsole(me)) {
+    items.push({ href: LICENSE_INSIGHT_CONSOLE_PATH, label: "licenseInsight", description: "licenseInsightDescription", group: "operation" });
+  }
   if (isFinance(me)) {
     items.push({ href: "/portal/admin/billing", label: "billing", description: "billingDescription", group: "finance" });
   }
@@ -82,7 +90,7 @@ export function groupNavigation<G extends NavGroup>(items: NavItem[], groups: re
 
 /** Order of the console items inside their groups (CSPHUB-UI-05). */
 export const partnerOrder = [
-  "/portal/admin", "/portal/admin/organizations", "/portal/admin/approvals", "/portal/admin/renewals", "/portal/admin/changes",
+  "/portal/admin", "/portal/admin/organizations", "/portal/admin/license-insight", "/portal/admin/approvals", "/portal/admin/renewals", "/portal/admin/changes",
   "/portal/admin/new-sale", "/portal/admin/catalog", "/portal/admin/use-cases", "/portal/admin/quotes",
   "/portal/admin/billing",
   "/portal/admin/sync", "/portal/admin/support", "/portal/admin/support/dashboard",

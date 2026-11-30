@@ -4385,6 +4385,204 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{id}/license-insight/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle por usuario de la última lectura correcta, paginado, con filtros por segmento, licencia y búsqueda (solo partner). */
+        get: {
+            parameters: {
+                query?: {
+                    segment?: components["schemas"]["LicenseInsightSegment"];
+                    sku?: string;
+                    search?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LicenseInsightUserPageDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/license-insight/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Informe de la última lectura correcta en Excel (.xlsx): Resumen, Por usuario y Por licencia (solo partner). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/license-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Uso de licencias de la organización del cliente: última lectura y sus resúmenes (Administrador global del cliente). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LicenseInsightOverviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/license-usage/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle por usuario de la última lectura correcta, paginado y con filtros (Administrador global del cliente). */
+        get: {
+            parameters: {
+                query?: {
+                    segment?: components["schemas"]["LicenseInsightSegment"];
+                    sku?: string;
+                    search?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LicenseInsightUserPageDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/license-usage/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Informe de uso de licencias en Excel (.xlsx) (Administrador global del cliente). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5046,6 +5244,75 @@ export interface components {
         };
         /** @enum {unknown} */
         LicenseInsightTrigger: "Scheduled" | "Manual";
+        LicenseInsightUserDto: {
+            userPrincipalName: string;
+            displayName: null | string;
+            department: string;
+            jobTitle: null | string;
+            city: null | string;
+            country: null | string;
+            companyName: null | string;
+            accountEnabled: boolean;
+            licenses: components["schemas"]["LicenseInsightUserLicenseDto"][];
+            includedTools: string[];
+            unusedTools: string[];
+            includedWithoutUsageData: string[];
+            /** Format: int32 */
+            measurableTools: number;
+            /** Format: int32 */
+            toolsUsed: number;
+            /** Format: double */
+            adoptionPercent: number;
+            segment: components["schemas"]["LicenseInsightSegment"];
+            word: boolean;
+            excel: boolean;
+            powerPoint: boolean;
+            outlook: boolean;
+            oneNote: boolean;
+            email: boolean;
+            teams: boolean;
+            oneDrive: boolean;
+            sharePoint: boolean;
+            copilot: boolean;
+            usesWindows: boolean;
+            usesMac: boolean;
+            usesWeb: boolean;
+            usesMobile: boolean;
+            /** Format: int32 */
+            emailsSent: number;
+            /** Format: int32 */
+            emailsReceived: number;
+            /** Format: int32 */
+            emailsRead: number;
+            /** Format: int32 */
+            teamChatMessages: number;
+            /** Format: int32 */
+            privateChatMessages: number;
+            /** Format: int32 */
+            teamsCalls: number;
+            /** Format: int32 */
+            teamsMeetings: number;
+            /** Format: date */
+            lastActivityDate: null | string;
+        };
+        LicenseInsightUserLicenseDto: {
+            skuPartNumber: string;
+            displayName: string;
+        };
+        LicenseInsightUserPageDto: {
+            items: components["schemas"]["LicenseInsightUserDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: uuid */
+            runId: null | string;
+            /** Format: date */
+            reportRefreshDate: null | string;
+            namesConcealed: boolean;
+        };
         /** @enum {unknown} */
         ManagedLegacyPurchases: "PendingConfirmation" | "ChargeFrozenPercent";
         /** @enum {unknown} */
@@ -5116,6 +5383,10 @@ export interface components {
             partnerRoles: string[];
             organizations: components["schemas"]["MyOrganizationDto"][];
             access: null | components["schemas"]["CustomerAccessDto"];
+            features?: null | components["schemas"]["MeFeaturesDto"];
+        };
+        MeFeaturesDto: {
+            licenseInsight: boolean;
         };
         MemberDto: {
             /** Format: uuid */

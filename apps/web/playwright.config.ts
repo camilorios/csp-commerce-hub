@@ -50,6 +50,9 @@ export default defineConfig({
         Cors__AllowedOrigins__0: webUrl,
         PartnerCenter__Enabled: "false",
         RateLimiting__PermitPerMinute: "10000",
+        // LICENSE-INSIGHT-01 (phase 2): the sections are on; the weekly job is off, so Microsoft Graph is never called.
+        LicenseInsight__Enabled: "true",
+        LicenseInsight__Schedule__Enabled: "false",
       },
     },
     {

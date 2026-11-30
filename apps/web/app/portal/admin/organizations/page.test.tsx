@@ -80,7 +80,7 @@ describe("customers and access (ACCESS-AUTO-01)", () => {
     const table = await screen.findByRole("table", { name: /1 organización/ });
     expect(within(table).getByText("Requiere autorización")).toBeInTheDocument();
     expect(within(table).getByText(/· corte /)).toBeInTheDocument();
-    expect(within(table).getByRole("link", { name: "Ver insight de licencias: Contoso" })).toHaveAttribute("href", "/portal/admin/license-insight?org=org-1");
+    expect(within(table).getByRole("link", { name: "Ver insight: Contoso" })).toHaveAttribute("href", "/portal/admin/license-insight?org=org-1");
     await expectNoAxeViolations(container);
   });
 

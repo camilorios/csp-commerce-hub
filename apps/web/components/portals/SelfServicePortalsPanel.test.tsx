@@ -141,7 +141,7 @@ describe("license insight in self-service portals (LICENSE-INSIGHT-01, phase 3)"
     const rows = within(table).getAllByRole("row");
     expect(within(rows[1]).getByText("Lectura correcta")).toBeInTheDocument();
     expect(within(rows[1]).getByText(/^Última lectura correcta: .+ · corte .*21/)).toBeInTheDocument();
-    expect(within(rows[1]).getByRole("link", { name: "Ver insight de licencias: Alfa" })).toHaveAttribute("href", "/portal/admin/license-insight?org=o1");
+    expect(within(rows[1]).getByRole("link", { name: "Ver insight: Alfa" })).toHaveAttribute("href", "/portal/admin/license-insight?org=o1");
     expect(within(rows[2]).getByText("Sin lecturas")).toBeInTheDocument();
     expect(within(rows[2]).queryByText(/Última lectura correcta/)).not.toBeInTheDocument();
     expect(within(rows[3]).getByText("Fallida")).toBeInTheDocument();

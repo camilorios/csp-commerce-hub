@@ -37,7 +37,7 @@ export function LicenseInsightStatus({ status, organizationId, name, compact = f
       <Badge tone={insightTones[status.state]}>{t(`state.${status.state}`)}</Badge>
       {lastOk && <div className="muted small">{lastOk}</div>}
       <div className="small">
-        <Link href={insightConsoleHref(organizationId)} aria-label={t("viewLabel", { name })}>{t("view")}</Link>
+        <Link href={insightConsoleHref(organizationId)} aria-label={`${t("view")}: ${name}`}>{t("view")}</Link>
       </div>
     </div>
   );

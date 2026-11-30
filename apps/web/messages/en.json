@@ -2869,8 +2869,7 @@
       "lastOk": "Latest successful read: {date} · cut-off {cutoff}",
       "lastOkShort": "{date} · cut-off {cutoff}",
       "cutoffUnknown": "no date",
-      "view": "View insight",
-      "viewLabel": "View license insight: {name}"
+      "view": "View insight"
     }
   }
 }

@@ -7,6 +7,9 @@
 Administrador global del cliente, solo lectura) y vista por cliente en la consola del partner. Ver
 [Fase 2](#fase-2-portal-consola-detalle-y-excel).
 
+**Fase 3**: estado del insight de cada cliente en «Portales de autoservicio» (consola) con «Relanzar insight». Ver
+[Fase 3](#fase-3-estado-en-portales-de-autoservicio).
+
 Todo viene **apagado** (`LicenseInsight:Enabled=false`): sin la bandera no se llama a Microsoft Graph, el job no hace nada y los
 endpoints responden **404**.
 
@@ -231,8 +234,38 @@ con exportación. **«Relanzar»** solo para `ManageOrganizations` (PlatformAdmi
 pero no relanza. Con `ConsentRequired` muestra el enlace de autorización del tenant del cliente con un botón para copiarlo y
 el detalle técnico del error (solo al partner).
 
-## Pendiente para la fase 3
+## Fase 3: estado en «Portales de autoservicio»
 
-- Columna de estado del insight (última lectura, `ConsentRequired`, fallida) en «Portales de autoservicio» de la consola.
+En la consola del partner (*Clientes y acceso*), con `LicenseInsight:Enabled=true` y `MeDto.features.licenseInsight`:
+
+- **Pestaña «Portales de autoservicio»**: columna **«Insight de licencias»** por cliente con el estado de su última corrida
+  (*Lectura correcta*, *En curso*, *Requiere autorización* = `ConsentRequired`, *Fallida* o *Sin lecturas*), la **última
+  lectura correcta** (fecha y fecha de corte de los datos), aunque la última corrida haya fallado, y el enlace **«Ver
+  insight»** a `/portal/admin/license-insight?org=<id>`. **«Relanzar insight»** (con confirmación) usa el
+  `POST …/license-insight/runs` existente y solo aparece con `ManageOrganizations` (PlatformAdmin y PartnerOperator); no se
+  ofrece a clientes suspendidos o sin tenant (la API respondería 409) y se deshabilita mientras hay una lectura en curso.
+- **Columna «Portal de autoservicio» de la lista de clientes**: el mismo estado y enlace, en versión compacta, sin acciones.
+- Con la bandera apagada no se muestra nada del insight.
+
+### API
+
+Sin rutas ni políticas nuevas: un campo opcional `licenseInsight` (`LicenseInsightStatusDto`) en `SelfServicePortalDto`
+(`GET /api/v1/self-service-portals`, `PartnerStaff`) y en `OrganizationDto` (`GET /api/v1/organizations`, solo para el
+personal del partner). Es `null` con la bandera apagada y para los usuarios de clientes.
+
+| Campo | Significado |
+|---|---|
+| `state` | `Succeeded`, `InProgress` (`Pending` o `Running`), `ConsentRequired`, `Failed` o `NoRuns`, de la última corrida. |
+| `latestRunId`, `latestRequestedAt`, `latestCompletedAt` | La última corrida (cualquier estado). |
+| `lastSucceededAt`, `lastSucceededReportRefreshDate` | Fin de la última corrida correcta y su fecha de corte (`Report Refresh Date`). |
+
+`LicenseInsightStatusReader` resuelve **una página en una sola consulta**: en PostgreSQL, dos `ROW_NUMBER() OVER (PARTITION BY
+"OrganizationId" ORDER BY …)` sobre `license_insight_runs` (la última corrida por `CreatedAt` y la última correcta por
+`CompletedAt`, el mismo orden que `GET …/license-insight`), apoyadas en el índice `(OrganizationId, CreatedAt)`. SQLite (pruebas
+locales) no ordena por `DateTimeOffset`: lee las corridas de esas organizaciones (pocas columnas) en la misma consulta y elige
+en memoria.
+
+## Pendiente
+
 - Retención del detalle por usuario (hoy se guardan todas las corridas).
 - Nombres comerciales oficiales de las licencias (el script descarga el CSV de Microsoft; el Hub usa la lista básica).

@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/intl";
 import { expectNoAxeViolations } from "../../test/axe";
-import type { SelfServicePortal, SelfServicePortalOverview } from "../../lib/types";
+import type { LicenseInsightStatus, SelfServicePortal, SelfServicePortalOverview } from "../../lib/types";
 import { SelfServicePortalsPanel } from "./SelfServicePortalsPanel";
 
 const base = { countryCode: "GT", status: "Active", suspendedAt: null, suspendedBy: null, suspensionReason: null, concurrencyStamp: "s" } as const;
@@ -30,6 +30,7 @@ function makeApi() {
       sync: { status: "Done" as const, code: null, syncRunId: "r1" },
       statements: { status: "Done" as const, code: null, partnerInvoiceId: "i1", invoiceNumber: "G000000002", linesAssigned: 1, created: 1, rebuilt: 0, skippedNotDraft: 0 },
     })),
+    relaunchLicenseInsight: vi.fn(async () => ({}) as Awaited<ReturnType<Parameters<typeof SelfServicePortalsPanel>[0]["api"]["relaunchLicenseInsight"]>>),
   };
 }
 
@@ -100,5 +101,84 @@ describe("self-service portals (PORTAL-SS-ADMIN-01)", () => {
     expect(screen.queryByRole("button", { name: /^Suspender/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Reactivar/ })).not.toBeInTheDocument();
     expect(onManageAccess).toHaveBeenCalledWith(UNUSED);
+  });
+});
+
+describe("license insight in self-service portals (LICENSE-INSIGHT-01, phase 3)", () => {
+  const insight = (state: LicenseInsightStatus["state"], extra: Partial<LicenseInsightStatus> = {}): LicenseInsightStatus => ({
+    state, latestRunId: state === "NoRuns" ? null : "r", latestRequestedAt: null, latestCompletedAt: null,
+    lastSucceededAt: null, lastSucceededReportRefreshDate: null, ...extra,
+  });
+  const CONSENT: SelfServicePortal = { ...ACTIVE, organizationId: "o4", name: "Delta", licenseInsight: insight("ConsentRequired") };
+  const RUNNING: SelfServicePortal = {
+    ...ACTIVE, organizationId: "o5", name: "Épsilon",
+    licenseInsight: insight("InProgress", { lastSucceededAt: "2026-11-16T11:05:00Z", lastSucceededReportRefreshDate: "2026-11-14" }),
+  };
+  const withInsight: SelfServicePortalOverview = {
+    ...overview,
+    customers: {
+      ...overview.customers,
+      items: [
+        { ...ACTIVE, licenseInsight: insight("Succeeded", { lastSucceededAt: "2026-11-23T11:01:00Z", lastSucceededReportRefreshDate: "2026-11-21" }) },
+        { ...UNUSED, licenseInsight: insight("NoRuns") },
+        { ...SUSPENDED, licenseInsight: insight("Failed", { lastSucceededAt: "2026-11-16T11:05:00Z", lastSucceededReportRefreshDate: "2026-11-14" }) },
+        CONSENT, RUNNING,
+      ],
+      totalCount: 5,
+    },
+  };
+  let api: ReturnType<typeof makeApi>;
+  beforeEach(() => {
+    api = makeApi();
+    api.selfServicePortals.mockResolvedValue(withInsight);
+  });
+
+  it("shows each customer's insight state, its last successful read with the cut-off date and a link to its view", async () => {
+    const { container } = render(<SelfServicePortalsPanel api={api} canSuspend onManageAccess={() => {}} insightOn canRelaunchInsight />);
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("columnheader", { name: "Insight de licencias" })).toBeInTheDocument();
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[1]).getByText("Lectura correcta")).toBeInTheDocument();
+    expect(within(rows[1]).getByText(/^Última lectura correcta: .+ · corte .*21/)).toBeInTheDocument();
+    expect(within(rows[1]).getByRole("link", { name: "Ver insight de licencias: Alfa" })).toHaveAttribute("href", "/portal/admin/license-insight?org=o1");
+    expect(within(rows[2]).getByText("Sin lecturas")).toBeInTheDocument();
+    expect(within(rows[2]).queryByText(/Última lectura correcta/)).not.toBeInTheDocument();
+    expect(within(rows[3]).getByText("Fallida")).toBeInTheDocument();
+    expect(within(rows[3]).getByText(/^Última lectura correcta: .+ · corte .*14/)).toBeInTheDocument();
+    expect(within(rows[4]).getByText("Requiere autorización")).toBeInTheDocument();
+    expect(within(rows[5]).getByText("En curso")).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("relaunches the insight with the existing endpoint after confirming; never for suspended customers or while a read runs", async () => {
+    render(<SelfServicePortalsPanel api={api} canSuspend={false} onManageAccess={() => {}} insightOn canRelaunchInsight />);
+
+    expect(await screen.findByRole("button", { name: "Relanzar insight: Épsilon" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Relanzar insight: Gamma" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Relanzar insight: Alfa" }));
+    expect(await screen.findByText(/No cambia nada en el tenant ni envía correos/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Relanzar insight" }));
+
+    expect(await screen.findByText(/Lectura del insight de licencias de Alfa en cola/)).toBeInTheDocument();
+    expect(api.relaunchLicenseInsight).toHaveBeenCalledWith("o1");
+    expect(api.relaunchPortal).not.toHaveBeenCalled();
+  });
+
+  it("without ManageOrganizations shows the state but not «Relanzar insight»", async () => {
+    render(<SelfServicePortalsPanel api={api} canSuspend={false} onManageAccess={() => {}} insightOn canRelaunchInsight={false} />);
+
+    expect(await screen.findByText("Requiere autorización")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Relanzar insight/ })).not.toBeInTheDocument();
+  });
+
+  it("with the feature off shows nothing of the insight", async () => {
+    render(<SelfServicePortalsPanel api={api} canSuspend onManageAccess={() => {}} canRelaunchInsight />);
+
+    await screen.findByRole("table");
+    expect(screen.queryByRole("columnheader", { name: "Insight de licencias" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Lectura correcta")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Ver insight/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Relanzar insight/ })).not.toBeInTheDocument();
   });
 });

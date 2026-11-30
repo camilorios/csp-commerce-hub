@@ -31,7 +31,9 @@ public enum SelfServicePortalState
 public sealed record SelfServicePortalDto(
     Guid OrganizationId, string Name, string CountryCode, Guid? PartnerCenterTenantId, OrganizationStatus Status, SelfServicePortalState State,
     int ActiveMembers, int TotalMembers, DateTimeOffset? LastAccessAt, DateTimeOffset? SuspendedAt, Guid? SuspendedBy, string? SuspensionReason,
-    Guid ConcurrencyStamp);
+    Guid ConcurrencyStamp,
+    // LICENSE-INSIGHT-01 (phase 3): the customer's license insight; only in the list and while LicenseInsight:Enabled is on.
+    CspCommerce.Api.LicenseInsight.LicenseInsightStatusDto? LicenseInsight = null);
 
 /// <summary>PORTAL-SS-ADMIN-01: indicators over every customer plus one page of customers (filtered by search and state).</summary>
 public sealed record SelfServicePortalOverviewDto(
@@ -125,7 +127,7 @@ public static class SelfServicePortalEndpoints
             stats?.Total ?? 0, stats?.LastAccessAt, o.SuspendedAt, o.SuspendedBy, o.SuspensionReason, o.ConcurrencyStamp);
 
     private static async Task<IResult> ListAsync(
-        AppDbContext db, string? search = null, SelfServicePortalState? state = null, int page = 1, int pageSize = 25, CancellationToken ct = default)
+        AppDbContext db, CspCommerce.Api.LicenseInsight.LicenseInsightStatusReader insight, string? search = null, SelfServicePortalState? state = null, int page = 1, int pageSize = 25, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, OrganizationEndpoints.MaxPageSize);
@@ -151,6 +153,12 @@ public static class SelfServicePortalEndpoints
         }
         var filtered = rows.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.OrganizationId).ToList();
         var items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        // LICENSE-INSIGHT-01 (phase 3): one aggregated query for the page's customers, nothing while the flag is off.
+        if (insight.Enabled)
+        {
+            var states = await insight.LoadAsync(db, items.Select(r => r.OrganizationId).ToList(), ct);
+            items = items.Select(r => r with { LicenseInsight = states.GetValueOrDefault(r.OrganizationId) }).ToList();
+        }
 
         return Results.Ok(new SelfServicePortalOverviewDto(
             all.Count,

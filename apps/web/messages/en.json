@@ -2722,7 +2722,13 @@
       "NoIngestedInvoice": "no Microsoft invoice has been ingested"
     },
     "linesAssigned": "{n, plural, one {# line assigned to the customer} other {# lines assigned to the customer}}",
-    "none": "No customer matches the filter."
+    "none": "No customer matches the filter.",
+    "colLicenseInsight": "License insight",
+    "insightRelaunch": "Relaunch insight",
+    "insightTitle": "Relaunch the license insight of {name}",
+    "insightText": "Reads the Microsoft 365 licenses and usage of the customer's tenant again (read only). Meanwhile the latest successful read is still shown. Nothing changes in the tenant and no email is sent.",
+    "insightConfirm": "Relaunch insight",
+    "insightRelaunched": "License insight read of {name} queued. It can take a few minutes; press «Search» to see the result."
   },
   "licenseInsight": {
     "customerTitle": "License usage",
@@ -2851,6 +2857,20 @@
     "never": "No activity",
     "previous": "Previous",
     "next": "Next",
-    "page": "Page {page} of {total}"
+    "page": "Page {page} of {total}",
+    "status": {
+      "state": {
+        "Succeeded": "Successful read",
+        "InProgress": "In progress",
+        "ConsentRequired": "Consent required",
+        "Failed": "Failed",
+        "NoRuns": "No reads"
+      },
+      "lastOk": "Latest successful read: {date} · cut-off {cutoff}",
+      "lastOkShort": "{date} · cut-off {cutoff}",
+      "cutoffUnknown": "no date",
+      "view": "View insight",
+      "viewLabel": "View license insight: {name}"
+    }
   }
 }

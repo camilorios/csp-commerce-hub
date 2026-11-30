@@ -16,7 +16,9 @@ public sealed record OrganizationDto(
     // GDAP-01: only for partner staff and while Gdap:Enabled is on; null otherwise.
     CspCommerce.Api.Gdap.GdapStatusDto? Gdap = null,
     // PORTAL-SS-ADMIN-01: state of the customer's self-service portal; only for partner staff, null otherwise.
-    SelfServicePortalState? Portal = null);
+    SelfServicePortalState? Portal = null,
+    // LICENSE-INSIGHT-01 (phase 3): the customer's license insight; only for partner staff while LicenseInsight:Enabled is on.
+    CspCommerce.Api.LicenseInsight.LicenseInsightStatusDto? LicenseInsight = null);
 
 public sealed record CreateOrganizationRequest(string? Name, string? CountryCode, Guid? PartnerCenterTenantId);
 
@@ -61,7 +63,8 @@ public static class OrganizationEndpoints
         new(o.Id, o.Name, o.CountryCode, o.PartnerCenterTenantId, o.Status, o.ConcurrencyStamp, o.CreatedAt);
 
     private static async Task<IResult> ListAsync(
-        AppDbContext db, ICurrentUser user, CspCommerce.Api.Gdap.GdapStatusReader gdapReader, string? search = null, GdapState? gdap = null,
+        AppDbContext db, ICurrentUser user, CspCommerce.Api.Gdap.GdapStatusReader gdapReader,
+        CspCommerce.Api.LicenseInsight.LicenseInsightStatusReader insight, string? search = null, GdapState? gdap = null,
         int page = 1, int pageSize = 50, SelfServicePortalState? portal = null, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
@@ -101,10 +104,12 @@ public static class OrganizationEndpoints
             .ToListAsync(ct);
 
         var pageStats = user.IsPartnerStaff ? await SelfServicePortalEndpoints.LoadStatsAsync(db, items.Select(o => o.Id).ToList(), ct) : null;
+        var insightStates = user.IsPartnerStaff && insight.Enabled ? await insight.LoadAsync(db, items.Select(o => o.Id).ToList(), ct) : null;
         var dtos = items.Select(o =>
         {
             var dto = snapshot is null ? ToDto(o) : ToDto(o) with { Gdap = CspCommerce.Api.Gdap.GdapEndpoints.ToDto(snapshot, o.PartnerCenterTenantId) };
-            return pageStats is null ? dto : dto with { Portal = SelfServicePortalEndpoints.StateOf(o.Status, pageStats.GetValueOrDefault(o.Id)?.Total ?? 0) };
+            dto = pageStats is null ? dto : dto with { Portal = SelfServicePortalEndpoints.StateOf(o.Status, pageStats.GetValueOrDefault(o.Id)?.Total ?? 0) };
+            return insightStates is null ? dto : dto with { LicenseInsight = insightStates.GetValueOrDefault(o.Id) };
         }).ToList();
         return Results.Ok(new PagedResult<OrganizationDto>(dtos, page, pageSize, total));
     }

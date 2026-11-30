@@ -7068,6 +7068,61 @@
           }
         }
       },
+      "LicenseInsightState": {
+        "enum": [
+          "NoRuns",
+          "InProgress",
+          "Succeeded",
+          "ConsentRequired",
+          "Failed"
+        ]
+      },
+      "LicenseInsightStatusDto": {
+        "required": [
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/LicenseInsightState"
+          },
+          "latestRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "latestRequestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latestCompletedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSucceededAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSucceededReportRefreshDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "LicenseInsightToolSummary": {
         "required": [
           "key",
@@ -8206,6 +8261,16 @@
               },
               {
                 "$ref": "#/components/schemas/SelfServicePortalState"
+              }
+            ]
+          },
+          "licenseInsight": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LicenseInsightStatusDto"
               }
             ]
           }
@@ -10080,6 +10145,16 @@
           "concurrencyStamp": {
             "type": "string",
             "format": "uuid"
+          },
+          "licenseInsight": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LicenseInsightStatusDto"
+              }
+            ]
           }
         }
       },

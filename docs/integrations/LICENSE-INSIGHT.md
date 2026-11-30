@@ -1,7 +1,11 @@
 # Insight de licencias y uso de Microsoft 365 (LICENSE-INSIGHT-01)
 
-**Fase 1** (aprobada por Alber el 30/11/2026): API y job, **sin interfaz**. El partner puede relanzar la lectura de un cliente y
-consultar la última corrida y sus resúmenes por la API. El portal del cliente queda para la fase 2.
+**Fase 1** (aprobada por Alber el 30/11/2026): API y job. El partner puede relanzar la lectura de un cliente y consultar la
+última corrida y sus resúmenes por la API.
+
+**Fase 2**: detalle por usuario paginado, exportación a Excel, sección «Uso de licencias» del portal de autoservicio (solo el
+Administrador global del cliente, solo lectura) y vista por cliente en la consola del partner. Ver
+[Fase 2](#fase-2-portal-consola-detalle-y-excel).
 
 Todo viene **apagado** (`LicenseInsight:Enabled=false`): sin la bandera no se llama a Microsoft Graph, el job no hace nada y los
 endpoints responden **404**.
@@ -59,7 +63,7 @@ Configuración → Configuración de la organización → Servicios → Informes
 | `ConsentRequired` | Graph o Entra respondió **401/403**, o un código AADSTS de falta de consentimiento (p. ej. AADSTS700016, AADSTS65001, AADSTS7000229): el cliente no ha autorizado los permisos nuevos. Hay que enviarle de nuevo el enlace de consentimiento. |
 | `Failed` | Otro error (Graph no disponible o limitado, credencial mal configurada, red). El mensaje guardado solo lleva el estado HTTP y el código de error de Graph, nunca cuerpos ni tokens. Una corrida «Running» de una réplica que se detuvo se cierra como fallida tras `StaleRunAfter` (2 h). |
 
-## Endpoints (solo partner en la fase 1)
+## Endpoints de la fase 1 (partner)
 
 | Método y ruta | Política | Respuesta |
 |---|---|---|
@@ -149,9 +153,86 @@ pública se sube a la app del portal (*Certificados y secretos*). Nunca hay secr
 El job corre dentro de la API (como la importación automática de facturación): necesita `apiMinReplicas >= 1`. Una corrida
 programada por cliente y semana ISO (clave única entre réplicas), una a la vez por réplica.
 
-## Pendiente para la fase 2
+## Fase 2: portal, consola, detalle y Excel
 
-- Vista del cliente en el portal de autoservicio (sus licencias, uso y licencias sin uso) y vista en la consola del partner.
-- Endpoint del detalle por usuario (paginado) y exportación.
+### Endpoints nuevos
+
+Todos leen la **última corrida correcta** (`Succeeded`) de la organización. Con `LicenseInsight:Enabled=false` responden **404**.
+
+| Método y ruta | Política | Respuesta |
+|---|---|---|
+| `GET /api/v1/organizations/{id}/license-insight/users` | `PartnerStaff` (PlatformAdmin, PartnerOperator, FinanceAnalyst) | `LicenseInsightUserPageDto`: página del detalle por usuario. |
+| `GET /api/v1/organizations/{id}/license-insight/export` | `PartnerStaff` | `.xlsx` (`uso-de-licencias-<fecha de corte>.xlsx`); **409** `license-insight-no-report` si no hay lectura correcta. |
+| `GET /api/v1/organizations/{id}/license-usage` | `CustomerGlobalAdmin` | `LicenseInsightOverviewDto` del cliente, **sin** `requestedBy` ni `error` (texto técnico del partner). |
+| `GET /api/v1/organizations/{id}/license-usage/users` | `CustomerGlobalAdmin` | Igual que el del partner. |
+| `GET /api/v1/organizations/{id}/license-usage/export` | `CustomerGlobalAdmin` | Igual que el del partner. |
+
+Parámetros de `/users`: `segment` (`Inactive`, `Low`, `Medium`, `High`, `NoMeasurableTools`), `sku` (part number exacto, sin
+distinguir mayúsculas: `SPB` no coincide con `SPB_EDU`), `search` (UPN, nombre, departamento o cargo; máx. 100 caracteres),
+`page` (desde 1) y `pageSize` (25 por defecto, máx. 100). Orden: menor adopción primero, luego UPN. Con nombres ocultos la
+página viene vacía y `namesConcealed=true`. Las respuestas llevan `Cache-Control: no-store`.
+
+El cliente **solo ve y exporta**: no hay ruta para relanzar en `/license-usage`, y `POST …/license-insight/runs` sigue en
+`ManageOrganizations` (el cliente recibe 403).
+
+### Cómo se identifica al Administrador global
+
+El portal ya tenía el mecanismo (ACCESS-AUTO-01): un usuario de un tenant de cliente solo entra si su token trae en la claim
+**`wids`** el rol *Administrador global* (`62e90394-69f5-4237-9190-012177145e10`; con PIM debe estar activado) y su tenant
+(`tid`) es una organización Active; entonces queda como miembro `CustomerAdmin`. La fase 2 agrega la política
+**`CustomerGlobalAdmin`** (`Security/CustomerGlobalAdminPolicy.cs`), que en cada petición vuelve a exigir:
+
+1. usuario autenticado de un tenant **distinto** al del partner (el personal del partner usa los endpoints de la consola y
+   recibe 403 en `/license-usage`);
+2. el rol Administrador global en `wids` (`CustomerAccessRule.IsGlobalAdmin`, el mismo método de ACCESS-AUTO-01);
+
+y el endpoint, que el usuario sea `CustomerAdmin` de la organización de la ruta (los filtros globales ya exigen que sea
+miembro y que su `tid` sea el tenant de esa organización). Cualquier otra organización → **404**. En PostgreSQL, **RLS** aísla
+además las tres tablas aunque se ignoraran los filtros de EF (prueba `Customer_NeverReadsAnotherOrganization_…` en
+`api-postgres`).
+
+En la UI, `MeDto.features.licenseInsight` dice si la función está encendida; la sección del cliente aparece cuando el usuario
+es de un tenant de cliente, con acceso concedido y rol `CustomerAdmin` (que por ACCESS-AUTO-01 equivale a Administrador global).
+
+### Excel
+
+Sin dependencias nuevas: `LicenseInsight/XlsxWriter.cs` escribe un Office Open XML mínimo con `System.IO.Compression` (no hay
+librería de Excel en el repo y así se evita una revisión de licencias y de vulnerabilidades como la de PDFsharp). Escribe
+cadenas en línea (`inlineStr`), por lo que un valor que empieza por `=`, `+`, `-` o `@` es texto y nunca una fórmula, y quita
+los caracteres que XML 1.0 no admite. Hojas, como las del script:
+
+- **Resumen**: cliente, organización de Entra, periodo, fecha de corte, fechas de lectura y generación, usuarios analizados y
+  licenciados, Copilot disponible, nombres ocultos; adopción por herramienta (Copilot «Sin datos de uso» si no hay reporte),
+  plataformas, segmentos y departamentos.
+- **Por usuario**: las columnas de «Detalle usuarios» (UPN, nombre, departamento, cargo, licencias, uso por herramienta,
+  incluidas, no utiliza, adopción, segmento, plataformas, correos, Teams, última actividad), con encabezado fijo y autofiltro.
+  Con nombres ocultos, una explicación de cómo desactivarlo.
+- **Por licencia**: las de «Licencias» (compradas o «Ilimitada», asignadas, disponibles, en advertencia, suspendidas,
+  asignadas a deshabilitadas, usuarios analizados, activos, sin actividad, % activos, adopción promedio, herramientas).
+
+### Portal del cliente: «Uso de licencias»
+
+`/portal/license-usage` (grupo «Suscripciones» del menú), solo para el Administrador global y con la bandera encendida:
+tarjetas (licencias asignadas de las compradas, usuarios activos y sin actividad, adopción promedio, licencias sin uso =
+compradas sin asignar + en usuarios sin actividad + en cuentas deshabilitadas, solo de pago), adopción por herramienta,
+segmentos, inventario por licencia, tabla paginada por usuario con filtros y «Exportar a Excel». Siempre muestra la **fecha de
+corte** del reporte y que Microsoft publica los datos con ≈ 48 h de retraso.
+
+- **Nombres ocultos**: solo agregados y los pasos para desactivarlo (*Centro de administración de Microsoft 365 →
+  Configuración → Configuración de la organización → Servicios → Informes*). El Hub nunca hace `PATCH` a `reportSettings`.
+- **`ConsentRequired`**: aviso «Autorizar el insight de licencias» con el enlace adminconsent existente del portal
+  (`adminConsentUrl`, tenant del cliente y regreso al portal).
+- **Sin reporte de Copilot**: la fila de Copilot dice «Sin datos de uso».
+
+### Consola del partner
+
+`/portal/admin/license-insight` (grupo «Operación»), para todos los roles del partner: buscador de cliente y la misma vista
+con exportación. **«Relanzar»** solo para `ManageOrganizations` (PlatformAdmin y PartnerOperator); FinanceAnalyst ve y exporta,
+pero no relanza. Con `ConsentRequired` muestra el enlace de autorización del tenant del cliente con un botón para copiarlo y
+el detalle técnico del error (solo al partner).
+
+## Pendiente para la fase 3
+
+- Columna de estado del insight (última lectura, `ConsentRequired`, fallida) en «Portales de autoservicio» de la consola.
 - Retención del detalle por usuario (hoy se guardan todas las corridas).
 - Nombres comerciales oficiales de las licencias (el script descarga el CSV de Microsoft; el Hub usa la lista básica).

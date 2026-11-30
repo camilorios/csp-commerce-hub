@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BookOpen, Boxes, CalendarClock, CreditCard, FileText, History, Home, LayoutDashboard, LifeBuoy, Lightbulb, MessagesSquare,
+  BadgeCheck, BarChart3, BookOpen, Boxes, CalendarClock, CreditCard, FileText, History, Home, LayoutDashboard, LifeBuoy, Lightbulb, MessagesSquare,
   Package, Receipt, ShoppingCart, RefreshCw, ShoppingBag, Store, Users, type LucideIcon,
 } from "lucide-react";
 import type { NavKey } from "../../lib/navigation";
@@ -28,4 +28,6 @@ export const navIcons: Partial<Record<NavKey, LucideIcon>> = {
   learning: BookOpen,
   orders: ShoppingBag,
   plan: FileText,
+  licenseUsage: BarChart3,
+  licenseInsight: BarChart3,
 };

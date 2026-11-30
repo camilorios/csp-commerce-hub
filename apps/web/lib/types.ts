@@ -95,6 +95,17 @@ export type OrganizationSummary = S["OrganizationDto"];
 export type SelfServicePortalState = S["SelfServicePortalState"];
 export type SelfServicePortal = S["SelfServicePortalDto"];
 export type SelfServicePortalOverview = S["SelfServicePortalOverviewDto"];
+
+/** LICENSE-INSIGHT-01 (phase 2): license and Microsoft 365 usage insight of a customer. */
+export type LicenseInsightOverview = S["LicenseInsightOverviewDto"];
+export type LicenseInsightReport = S["LicenseInsightReportDto"];
+export type LicenseInsightRun = S["LicenseInsightRunDto"];
+export type LicenseInsightRunStatus = S["LicenseInsightRunStatus"];
+export type LicenseInsightLicense = S["LicenseInsightLicenseDto"];
+export type LicenseInsightSegment = S["LicenseInsightSegment"];
+export type LicenseInsightUser = S["LicenseInsightUserDto"];
+export type LicenseInsightUserPage = S["LicenseInsightUserPageDto"];
+export type LicenseInsightTool = S["LicenseInsightToolSummary"];
 export type RelaunchPortalResult = S["RelaunchPortalResult"];
 export type RelaunchStepStatus = S["RelaunchStepStatus"];
 

@@ -6,13 +6,17 @@ namespace CspCommerce.Api.Security;
 
 public sealed record MyOrganizationDto(Guid Id, string Name, OrganizationRole Role);
 
+/// <summary>Optional features that are on, so the UI only shows their sections when the API serves them.</summary>
+/// <param name="LicenseInsight">LICENSE-INSIGHT-01: <c>LicenseInsight:Enabled</c> (the endpoints answer 404 without it).</param>
+public sealed record MeFeaturesDto(bool LicenseInsight);
+
 /// <summary>
 /// The caller's identity. <c>Access</c> (ACCESS-AUTO-01) says, for users of customer tenants, whether the automatic rule
 /// let them in and why not; null for the partner's own tenant.
 /// </summary>
 public sealed record MeDto(
     Guid? ObjectId, string? Name, Guid? TenantId, bool IsHomeTenant, bool IsPartnerStaff, IReadOnlyList<string> PartnerRoles,
-    IReadOnlyList<MyOrganizationDto> Organizations, CustomerAccessDto? Access);
+    IReadOnlyList<MyOrganizationDto> Organizations, CustomerAccessDto? Access, MeFeaturesDto? Features = null);
 
 public static class MeEndpoints
 {
@@ -25,7 +29,8 @@ public static class MeEndpoints
         return app;
     }
 
-    private static async Task<IResult> MeAsync(HttpContext http, ICurrentUser user, AppDbContext db, CustomerAccessService access, CancellationToken ct)
+    private static async Task<IResult> MeAsync(HttpContext http, ICurrentUser user, AppDbContext db, CustomerAccessService access,
+        Microsoft.Extensions.Options.IOptions<LicenseInsight.LicenseInsightOptions> licenseInsight, CancellationToken ct)
     {
         // ACCESS-AUTO-01: the middleware already applied the rule for this request; evaluate here only if it did not run.
         var decision = http.Items.TryGetValue(CustomerAccessMiddleware.ItemKey, out var item)
@@ -43,7 +48,8 @@ public static class MeEndpoints
         }
 
         return Results.Ok(new MeDto(user.ObjectId, http.User.Identity?.Name, user.TenantId, user.IsHomeTenant, user.IsPartnerStaff, roles,
-            decision is { Granted: false } ? [] : orgs.Select(o => new MyOrganizationDto(o.Id, o.Name, o.Role)).ToList(), decision));
+            decision is { Granted: false } ? [] : orgs.Select(o => new MyOrganizationDto(o.Id, o.Name, o.Role)).ToList(), decision,
+            new MeFeaturesDto(licenseInsight.Value.Enabled)));
     }
 
     /// <summary>

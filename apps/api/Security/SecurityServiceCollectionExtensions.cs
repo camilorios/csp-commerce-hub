@@ -110,7 +110,9 @@ public static class SecurityServiceCollectionExtensions
             .AddPolicy(Policies.ManageOrganizations, p => p.RequireRole(PartnerRoles.PlatformAdmin, PartnerRoles.PartnerOperator))
             .AddPolicy(Policies.PlatformAdmin, p => p.RequireRole(PartnerRoles.PlatformAdmin))
             .AddPolicy(Policies.ManageCatalog, p => p.RequireRole(PartnerRoles.PlatformAdmin, PartnerRoles.PartnerOperator))
-            .AddPolicy(Policies.ManageFinance, p => p.RequireRole(PartnerRoles.PlatformAdmin, PartnerRoles.FinanceAnalyst));
+            .AddPolicy(Policies.ManageFinance, p => p.RequireRole(PartnerRoles.PlatformAdmin, PartnerRoles.FinanceAnalyst))
+            .AddPolicy(Policies.CustomerGlobalAdmin, p => p.RequireAuthenticatedUser().AddRequirements(new CustomerGlobalAdminRequirement()));
+        services.AddSingleton<IAuthorizationHandler, CustomerGlobalAdminHandler>();
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();

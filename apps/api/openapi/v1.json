@@ -4371,6 +4371,225 @@
           }
         }
       }
+    },
+    "/api/v1/organizations/{id}/license-insight/users": {
+      "get": {
+        "tags": [
+          "LicenseInsight"
+        ],
+        "summary": "Detalle por usuario de la última lectura correcta, paginado, con filtros por segmento, licencia y búsqueda (solo partner).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LicenseInsightSegment"
+            }
+          },
+          {
+            "name": "sku",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseInsightUserPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/license-insight/export": {
+      "get": {
+        "tags": [
+          "LicenseInsight"
+        ],
+        "summary": "Informe de la última lectura correcta en Excel (.xlsx): Resumen, Por usuario y Por licencia (solo partner).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/license-usage": {
+      "get": {
+        "tags": [
+          "LicenseInsight"
+        ],
+        "summary": "Uso de licencias de la organización del cliente: última lectura y sus resúmenes (Administrador global del cliente).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseInsightOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/license-usage/users": {
+      "get": {
+        "tags": [
+          "LicenseInsight"
+        ],
+        "summary": "Detalle por usuario de la última lectura correcta, paginado y con filtros (Administrador global del cliente).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LicenseInsightSegment"
+            }
+          },
+          {
+            "name": "sku",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseInsightUserPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/license-usage/export": {
+      "get": {
+        "tags": [
+          "LicenseInsight"
+        ],
+        "summary": "Informe de uso de licencias en Excel (.xlsx) (Administrador global del cliente).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6899,6 +7118,270 @@
           "Manual"
         ]
       },
+      "LicenseInsightUserDto": {
+        "required": [
+          "userPrincipalName",
+          "displayName",
+          "department",
+          "jobTitle",
+          "city",
+          "country",
+          "companyName",
+          "accountEnabled",
+          "licenses",
+          "includedTools",
+          "unusedTools",
+          "includedWithoutUsageData",
+          "measurableTools",
+          "toolsUsed",
+          "adoptionPercent",
+          "segment",
+          "word",
+          "excel",
+          "powerPoint",
+          "outlook",
+          "oneNote",
+          "email",
+          "teams",
+          "oneDrive",
+          "sharePoint",
+          "copilot",
+          "usesWindows",
+          "usesMac",
+          "usesWeb",
+          "usesMobile",
+          "emailsSent",
+          "emailsReceived",
+          "emailsRead",
+          "teamChatMessages",
+          "privateChatMessages",
+          "teamsCalls",
+          "teamsMeetings",
+          "lastActivityDate"
+        ],
+        "type": "object",
+        "properties": {
+          "userPrincipalName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "department": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "country": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "companyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountEnabled": {
+            "type": "boolean"
+          },
+          "licenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseInsightUserLicenseDto"
+            }
+          },
+          "includedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unusedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includedWithoutUsageData": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "measurableTools": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toolsUsed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adoptionPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "segment": {
+            "$ref": "#/components/schemas/LicenseInsightSegment"
+          },
+          "word": {
+            "type": "boolean"
+          },
+          "excel": {
+            "type": "boolean"
+          },
+          "powerPoint": {
+            "type": "boolean"
+          },
+          "outlook": {
+            "type": "boolean"
+          },
+          "oneNote": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "teams": {
+            "type": "boolean"
+          },
+          "oneDrive": {
+            "type": "boolean"
+          },
+          "sharePoint": {
+            "type": "boolean"
+          },
+          "copilot": {
+            "type": "boolean"
+          },
+          "usesWindows": {
+            "type": "boolean"
+          },
+          "usesMac": {
+            "type": "boolean"
+          },
+          "usesWeb": {
+            "type": "boolean"
+          },
+          "usesMobile": {
+            "type": "boolean"
+          },
+          "emailsSent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emailsReceived": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emailsRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamChatMessages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "privateChatMessages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamsCalls": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamsMeetings": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastActivityDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "LicenseInsightUserLicenseDto": {
+        "required": [
+          "skuPartNumber",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "skuPartNumber": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "LicenseInsightUserPageDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount",
+          "runId",
+          "reportRefreshDate",
+          "namesConcealed"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseInsightUserDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reportRefreshDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "namesConcealed": {
+            "type": "boolean"
+          }
+        }
+      },
       "ManagedLegacyPurchases": {
         "enum": [
           "PendingConfirmation",
@@ -7169,6 +7652,27 @@
                 "$ref": "#/components/schemas/CustomerAccessDto"
               }
             ]
+          },
+          "features": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MeFeaturesDto"
+              }
+            ]
+          }
+        }
+      },
+      "MeFeaturesDto": {
+        "required": [
+          "licenseInsight"
+        ],
+        "type": "object",
+        "properties": {
+          "licenseInsight": {
+            "type": "boolean"
           }
         }
       },

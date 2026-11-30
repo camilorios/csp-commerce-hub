@@ -8,6 +8,7 @@
 #  4. Makes its access tokens carry wids (groupMembershipClaims = DirectoryRole, ACCESS-AUTO-01).
 #  5. Defines the partner roles on it, copied from the old API app when it exists (API_APP_ID; COPY_ROLE_ASSIGNMENTS=1
 #     also copies who has each role).
+#     LICENSE_INSIGHT_PERMISSIONS=1 also lists the Graph application permissions of LICENSE-INSIGHT-01 (off by default).
 #  6. Stores the SPA client ID as the GitHub environment variable ENTRA_PORTAL_CLIENT_ID (when gh is available).
 # Multi-tenant sign-in for customers: scripts/enable-customer-self-service.sh.
 set -euo pipefail
@@ -24,6 +25,8 @@ REPO="${REPO:-personal-org-all/csp-commerce-hub}"
 GH_ENV="${GH_ENV:-dev}"
 SCOPE_ID="${SCOPE_ID:-}"
 COPY_ROLE_ASSIGNMENTS="${COPY_ROLE_ASSIGNMENTS:-0}"
+# LICENSE-INSIGHT-01: 1 also requests the Graph application permissions of the license insight (off by default).
+LICENSE_INSIGHT_PERMISSIONS="${LICENSE_INSIGHT_PERMISSIONS:-0}"
 
 command -v jq >/dev/null || { echo "ERROR: jq is required (Azure Cloud Shell has it)." >&2; exit 1; }
 
@@ -41,6 +44,9 @@ az rest --method PATCH --uri "https://graph.microsoft.com/v1.0/applications/$POR
 ensure_self_api_scope "$PORTAL_APP_ID" "$SCOPE_ID"
 # 3
 ensure_self_resource_access "$PORTAL_APP_ID" "$SELF_SCOPE_ID" "$API_APP_ID"
+if [[ "$LICENSE_INSIGHT_PERMISSIONS" != "0" ]]; then
+  ensure_license_insight_graph_roles "$PORTAL_APP_ID"
+fi
 az ad sp show --id "$PORTAL_APP_ID" -o none 2>/dev/null || az ad sp create --id "$PORTAL_APP_ID" -o none
 az ad app permission admin-consent --id "$PORTAL_APP_ID"
 # 4

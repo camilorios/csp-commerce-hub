@@ -1,0 +1,149 @@
+{
+ "value": [
+  {
+   "id": "00000000-0000-4000-8000-153798760251",
+   "userPrincipalName": "ana@contoso.com",
+   "displayName": "Pérez, Ana",
+   "department": "Ventas",
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": true,
+   "userType": "Member",
+   "assignedLicenses": [
+    {
+     "skuId": "cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46",
+     "disabledPlans": []
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-231305617349",
+   "userPrincipalName": "Beto@contoso.com",
+   "displayName": "Beto",
+   "department": "ventas",
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": true,
+   "userType": "Member",
+   "assignedLicenses": [
+    {
+     "skuId": "cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46",
+     "disabledPlans": [
+      "57ff2da0-773e-42df-b2af-ffb7a2317929"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-088624392348",
+   "userPrincipalName": "carla@contoso.com",
+   "displayName": "Carla",
+   "department": null,
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": true,
+   "userType": "Member",
+   "assignedLicenses": [
+    {
+     "skuId": "3b555118-da6a-4418-894f-7df1e2096870",
+     "disabledPlans": []
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-606537472195",
+   "userPrincipalName": "dario@contoso.com",
+   "displayName": "Darío",
+   "department": "IT",
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": true,
+   "userType": "Member",
+   "assignedLicenses": [
+    {
+     "skuId": "cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46",
+     "disabledPlans": []
+    },
+    {
+     "skuId": "f30db892-07e9-47e9-837c-80727f46fd3d",
+     "disabledPlans": []
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-150163741932",
+   "userPrincipalName": "eva@contoso.com",
+   "displayName": "Eva",
+   "department": "IT",
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": false,
+   "userType": "Member",
+   "assignedLicenses": [
+    {
+     "skuId": "cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46",
+     "disabledPlans": []
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-121143612209",
+   "userPrincipalName": "invitado_fabrikam.com#EXT#@contoso.onmicrosoft.com",
+   "displayName": "Invitado",
+   "department": "",
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": true,
+   "userType": "Guest",
+   "assignedLicenses": [
+    {
+     "skuId": "3b555118-da6a-4418-894f-7df1e2096870",
+     "disabledPlans": []
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-840649900329",
+   "userPrincipalName": "fito@contoso.com",
+   "displayName": "Fito",
+   "department": "IT",
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": true,
+   "userType": "Member",
+   "assignedLicenses": [
+    {
+     "skuId": "f30db892-07e9-47e9-837c-80727f46fd3d",
+     "disabledPlans": []
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-500992150946",
+   "userPrincipalName": "gil@contoso.com",
+   "displayName": "Gil",
+   "department": "",
+   "jobTitle": "Analista",
+   "city": "Guatemala",
+   "country": "GT",
+   "companyName": "Contoso",
+   "accountEnabled": true,
+   "userType": "Member",
+   "assignedLicenses": []
+  }
+ ]
+}

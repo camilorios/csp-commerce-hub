@@ -20,6 +20,11 @@
 #   too, by value: the "roles" claim now comes from the portal app.
 # copy_role_assignments <from-app-id> <to-app-id>
 #   Who has each role on the old API's enterprise app gets the same role on the portal's enterprise app (partner tenant).
+# ensure_license_insight_graph_roles <app-id>
+#   LICENSE-INSIGHT-01 (off unless the caller asks, LICENSE_INSIGHT_PERMISSIONS=1): requiredResourceAccess of Microsoft
+#   Graph also lists the APPLICATION permissions Reports.Read.All, User.Read.All and Organization.Read.All (type Role), so
+#   the existing adminconsent link of each customer grants them. Other Graph permissions are kept. Customers that already
+#   consented must consent again (docs/integrations/LICENSE-INSIGHT.md).
 # verify_single_app <app-id>
 #   Fails unless the app is multi-tenant, emits v2 tokens and wids, and exposes access_as_user at api://<app-id>.
 
@@ -73,6 +78,31 @@ ensure_self_resource_access() {
   az rest --method PATCH --uri "$GRAPH/applications/$obj" --headers Content-Type=application/json \
     --body "$(jq -nc --argjson rra "$rra" '{ requiredResourceAccess: $rra }')"
   echo "requiredResourceAccess of $app_id: its own access_as_user${legacy_api:+, without the legacy API $legacy_api}."
+}
+
+GRAPH_APP_ID="00000003-0000-0000-c000-000000000000"
+# Application permission (app role) IDs of Microsoft Graph, from https://learn.microsoft.com/graph/permissions-reference.
+LICENSE_INSIGHT_GRAPH_ROLES=(
+  "230c1aed-a721-4c5d-9cb4-a90514e508ef" # Reports.Read.All
+  "df021288-bdef-4463-88db-98f22de89214" # User.Read.All
+  "498476ce-e0fe-48b0-b801-37ba7e2685c6" # Organization.Read.All
+)
+
+ensure_license_insight_graph_roles() {
+  local app_id="$1" obj current roles rra
+  obj="$(_app_object_id "$app_id")"
+  current="$(az rest --method GET --uri "$GRAPH/applications/$obj?\$select=requiredResourceAccess")"
+  roles="$(printf '%s\n' "${LICENSE_INSIGHT_GRAPH_ROLES[@]}" | jq -R . | jq -sc 'map({ id: ., type: "Role" })')"
+  rra="$(jq -c --arg graph "$GRAPH_APP_ID" --argjson roles "$roles" '
+    (.requiredResourceAccess // []) as $rra
+    | if any($rra[]; .resourceAppId == $graph) then
+        [$rra[] | if .resourceAppId == $graph
+                  then .resourceAccess = ((.resourceAccess // []) + [$roles[] as $r | select(([.resourceAccess[]? | select(.id == $r.id and .type == "Role")] | length) == 0) | $r])
+                  else . end]
+      else $rra + [{ resourceAppId: $graph, resourceAccess: $roles }] end' <<<"$current")"
+  az rest --method PATCH --uri "$GRAPH/applications/$obj" --headers Content-Type=application/json \
+    --body "$(jq -nc --argjson rra "$rra" '{ requiredResourceAccess: $rra }')"
+  echo "requiredResourceAccess of $app_id: Graph application permissions Reports.Read.All, User.Read.All and Organization.Read.All (LICENSE-INSIGHT-01)."
 }
 
 copy_app_roles() {

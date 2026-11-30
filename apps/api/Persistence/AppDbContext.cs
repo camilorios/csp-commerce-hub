@@ -55,6 +55,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<CspCommerce.Api.Notifications.OutboxMessage> OutboxMessages => Set<CspCommerce.Api.Notifications.OutboxMessage>();
     public DbSet<GdapRelationship> GdapRelationships => Set<GdapRelationship>();
     public DbSet<GdapRead> GdapReads => Set<GdapRead>();
+    public DbSet<LicenseInsightRun> LicenseInsightRuns => Set<LicenseInsightRun>();
+    public DbSet<LicenseInsightUser> LicenseInsightUsers => Set<LicenseInsightUser>();
+    public DbSet<LicenseInsightLicense> LicenseInsightLicenses => Set<LicenseInsightLicense>();
 
     /// <summary>The caller this context acts for; also stamped on PostgreSQL connections for Row-Level Security.</summary>
     internal ICurrentUser Caller => currentUser;
@@ -735,6 +738,77 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasQueryFilter(x => !x.IsDeleted);
         });
 
+        // LICENSE-INSIGHT-01: license and usage insight per customer tenant (Microsoft Graph app-only). Organization-owned:
+        // same isolation rule as subscriptions in the query filters, and Row-Level Security in PostgreSQL.
+        modelBuilder.Entity<LicenseInsightRun>(b =>
+        {
+            b.ToTable("license_insight_runs");
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.Trigger).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Period).HasMaxLength(LicenseInsightRun.PeriodMaxLength);
+            b.Property(x => x.ScheduleKey).HasMaxLength(64);
+            b.Property(x => x.TenantDisplayName).HasMaxLength(LicenseInsightRun.DisplayNameMaxLength);
+            b.Property(x => x.Error).HasMaxLength(LicenseInsightRun.ErrorMaxLength);
+            JsonList(b.Property(x => x.ToolSummary));
+            JsonList(b.Property(x => x.PlatformSummary));
+            JsonList(b.Property(x => x.SegmentSummary));
+            JsonList(b.Property(x => x.DepartmentSummary));
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+            b.HasIndex(x => x.ScheduleKey).IsUnique();
+            // One active run per organization, whoever starts it (console or scheduler) and on whichever replica.
+            b.HasIndex(x => x.OrganizationId, "IX_license_insight_runs_one_active_per_org").IsUnique()
+                .HasFilter(CspCommerce.Api.LicenseInsight.LicenseInsightEndpoints.ActiveRunFilter);
+            b.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
+            b.HasIndex(x => x.Status);
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x => !x.IsDeleted &&
+                (CurrentUserIsPartnerStaff ||
+                 OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                     (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId))));
+        });
+
+        modelBuilder.Entity<LicenseInsightUser>(b =>
+        {
+            b.ToTable("license_insight_users");
+            foreach (var text in new[] { nameof(LicenseInsightUser.UserPrincipalName), nameof(LicenseInsightUser.DisplayName),
+                         nameof(LicenseInsightUser.Department), nameof(LicenseInsightUser.JobTitle), nameof(LicenseInsightUser.City),
+                         nameof(LicenseInsightUser.Country), nameof(LicenseInsightUser.CompanyName) })
+            {
+                b.Property(text).HasMaxLength(LicenseInsightUser.TextMaxLength);
+            }
+            foreach (var list in new[] { nameof(LicenseInsightUser.Licenses), nameof(LicenseInsightUser.IncludedTools),
+                         nameof(LicenseInsightUser.UnusedTools), nameof(LicenseInsightUser.IncludedWithoutUsageData) })
+            {
+                b.Property(list).HasMaxLength(LicenseInsightUser.ListMaxLength);
+            }
+            b.Property(x => x.Segment).HasConversion<string>().HasMaxLength(32);
+            b.HasIndex(x => x.RunId);
+            b.HasIndex(x => new { x.OrganizationId, x.RunId });
+            b.HasOne<LicenseInsightRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x =>
+                CurrentUserIsPartnerStaff ||
+                OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                    (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId)));
+        });
+
+        modelBuilder.Entity<LicenseInsightLicense>(b =>
+        {
+            b.ToTable("license_insight_licenses");
+            b.Property(x => x.SkuPartNumber).HasMaxLength(LicenseInsightLicense.TextMaxLength);
+            b.Property(x => x.DisplayName).HasMaxLength(LicenseInsightLicense.TextMaxLength);
+            b.Property(x => x.CapabilityStatus).HasMaxLength(32);
+            b.Property(x => x.IncludedTools).HasMaxLength(LicenseInsightUser.ListMaxLength);
+            b.HasIndex(x => new { x.RunId, x.SkuId }).IsUnique();
+            b.HasIndex(x => x.OrganizationId);
+            b.HasOne<LicenseInsightRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x =>
+                CurrentUserIsPartnerStaff ||
+                OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                    (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId)));
+        });
+
         modelBuilder.Entity<AuditEntry>(b =>
         {
             b.ToTable("audit_entries");
@@ -747,6 +821,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.HasIndex(a => a.OccurredAt);
         });
     }
+
+    /// <summary>LICENSE-INSIGHT-01: summaries stored as JSON text (enums as strings), compared by their JSON.</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions SummaryJson = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    private static void JsonList<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<List<T>> property) =>
+        property.HasConversion(
+            v => System.Text.Json.JsonSerializer.Serialize(v, SummaryJson),
+            v => System.Text.Json.JsonSerializer.Deserialize<List<T>>(v, SummaryJson) ?? new List<T>(),
+            new ValueComparer<List<T>>(
+                (a, b) => System.Text.Json.JsonSerializer.Serialize(a, SummaryJson) == System.Text.Json.JsonSerializer.Serialize(b, SummaryJson),
+                v => System.Text.Json.JsonSerializer.Serialize(v, SummaryJson).GetHashCode(),
+                v => System.Text.Json.JsonSerializer.Deserialize<List<T>>(System.Text.Json.JsonSerializer.Serialize(v, SummaryJson), SummaryJson)!));
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {

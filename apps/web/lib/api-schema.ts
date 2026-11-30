@@ -4309,6 +4309,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{id}/license-insight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Última lectura de licencias y uso de Microsoft 365 del cliente y sus resúmenes (solo partner). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LicenseInsightOverviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/license-insight/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Relanza la lectura de licencias y uso del cliente desde la consola del partner. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LicenseInsightRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4846,6 +4922,130 @@ export interface components {
             /** Format: date-time */
             lastModified: null | string;
         };
+        LicenseInsightDepartmentSummary: {
+            department: string;
+            /** Format: int32 */
+            users: number;
+            /** Format: double */
+            averageAdoption: number;
+            toolPercent: {
+                [key: string]: null | number;
+            };
+            /** Format: double */
+            inactivePercent: number;
+            /** Format: double */
+            averageEmailsSent: number;
+            /** Format: double */
+            averageTeamsMessages: number;
+            /** Format: double */
+            averageTeamsMeetings: number;
+        };
+        LicenseInsightLicenseDto: {
+            /** Format: uuid */
+            skuId: string;
+            skuPartNumber: string;
+            displayName: string;
+            capabilityStatus: null | string;
+            /** Format: int32 */
+            purchased: null | number;
+            unlimited: boolean;
+            /** Format: int32 */
+            assigned: number;
+            /** Format: int32 */
+            available: null | number;
+            /** Format: int32 */
+            warning: number;
+            /** Format: int32 */
+            suspended: number;
+            /** Format: int32 */
+            assignedToDisabled: number;
+            /** Format: int32 */
+            usersAnalyzed: number;
+            /** Format: int32 */
+            activeUsers: null | number;
+            /** Format: int32 */
+            inactiveUsers: null | number;
+            /** Format: double */
+            activePercent: null | number;
+            /** Format: double */
+            averageAdoption: null | number;
+            includedTools: string;
+        };
+        LicenseInsightOverviewDto: {
+            /** Format: uuid */
+            organizationId: string;
+            latestRun: null | components["schemas"]["LicenseInsightRunDto"];
+            report: null | components["schemas"]["LicenseInsightReportDto"];
+        };
+        LicenseInsightPlatformSummary: {
+            platform: string;
+            /** Format: int32 */
+            users: number;
+            /** Format: double */
+            percent: number;
+        };
+        LicenseInsightReportDto: {
+            run: components["schemas"]["LicenseInsightRunDto"];
+            tools: components["schemas"]["LicenseInsightToolSummary"][];
+            platforms: components["schemas"]["LicenseInsightPlatformSummary"][];
+            segments: components["schemas"]["LicenseInsightSegmentSummary"][];
+            departments: components["schemas"]["LicenseInsightDepartmentSummary"][];
+            licenses: components["schemas"]["LicenseInsightLicenseDto"][];
+        };
+        LicenseInsightRunDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            status: components["schemas"]["LicenseInsightRunStatus"];
+            trigger: components["schemas"]["LicenseInsightTrigger"];
+            period: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: uuid */
+            requestedBy: null | string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: date */
+            reportRefreshDate: null | string;
+            tenantDisplayName: null | string;
+            namesConcealed: boolean;
+            copilotAvailable: boolean;
+            /** Format: int32 */
+            usersAnalyzed: number;
+            /** Format: int32 */
+            usersLicensed: number;
+            /** Format: int32 */
+            licensedWithoutMeasurableTools: number;
+            error: null | string;
+        };
+        /** @enum {unknown} */
+        LicenseInsightRunStatus: "Pending" | "Running" | "Succeeded" | "ConsentRequired" | "Failed";
+        /** @enum {unknown} */
+        LicenseInsightSegment: "NoMeasurableTools" | "Inactive" | "Low" | "Medium" | "High";
+        LicenseInsightSegmentSummary: {
+            segment: components["schemas"]["LicenseInsightSegment"];
+            /** Format: int32 */
+            users: number;
+            /** Format: double */
+            percent: number;
+        };
+        LicenseInsightToolSummary: {
+            key: string;
+            label: string;
+            /** Format: int32 */
+            licensedUsers: number;
+            /** Format: int32 */
+            usersUsing: null | number;
+            /** Format: int32 */
+            usersNotUsing: null | number;
+            /** Format: double */
+            adoptionPercent: null | number;
+        };
+        /** @enum {unknown} */
+        LicenseInsightTrigger: "Scheduled" | "Manual";
         /** @enum {unknown} */
         ManagedLegacyPurchases: "PendingConfirmation" | "ChargeFrozenPercent";
         /** @enum {unknown} */

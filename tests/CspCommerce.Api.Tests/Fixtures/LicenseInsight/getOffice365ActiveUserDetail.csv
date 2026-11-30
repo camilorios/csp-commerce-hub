@@ -1,0 +1,4 @@
+﻿Report Refresh Date,User Principal Name,Display Name,Is Deleted,Deleted Date,Has Exchange License,Has OneDrive License,Has SharePoint License,Has Teams License,Exchange Last Activity Date,OneDrive Last Activity Date,SharePoint Last Activity Date,Teams Last Activity Date,Assigned Products
+2026-11-28,ana@contoso.com,"Pérez, Ana",False,,True,True,True,True,2026-11-27,2026-11-20,2026-11-01,2026-11-27,MICROSOFT 365 BUSINESS PREMIUM
+2026-11-28,carla@contoso.com,Carla,False,,True,True,True,True,2026-11-20,2026-10-01,,2026-11-02,MICROSOFT 365 BUSINESS BASIC
+2026-11-28,dario@contoso.com,Darío,False,,True,True,True,True,,,,,MICROSOFT 365 BUSINESS PREMIUM+POWER AUTOMATE FREE

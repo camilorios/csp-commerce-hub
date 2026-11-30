@@ -9,6 +9,7 @@
 #   1. Portal app: signInAudience = AzureADMultipleOrgs.
 #   2. Portal app: exposes api://<portal>/access_as_user, requestedAccessTokenVersion = 2.
 #   3. Portal app: its required permissions list its own scope and no longer the old API app.
+#      LICENSE_INSIGHT_PERMISSIONS=1 also lists Reports.Read.All, User.Read.All and Organization.Read.All (application, off by default).
 #   4. Portal app: groupMembershipClaims = DirectoryRole, so its tokens carry wids (Global Administrator, ACCESS-AUTO-01).
 #   5. Portal app: the partner roles (PlatformAdmin, PartnerOperator, FinanceAnalyst) and their assignments, copied from
 #      the old API app (the "roles" claim now comes from the portal app).
@@ -31,6 +32,8 @@ PORTAL_APP_ID="${PORTAL_APP_ID:-ed6c0188-0a1a-4053-b307-788e5452229c}"
 REPO="${REPO:-personal-org-all/csp-commerce-hub}"
 GH_ENV="${GH_ENV:-dev}"
 COPY_ROLE_ASSIGNMENTS="${COPY_ROLE_ASSIGNMENTS:-1}"
+# LICENSE-INSIGHT-01: 1 also requests the Graph application permissions of the license insight (off by default).
+LICENSE_INSIGHT_PERMISSIONS="${LICENSE_INSIGHT_PERMISSIONS:-0}"
 
 command -v jq >/dev/null || { echo "ERROR: jq is required (Azure Cloud Shell has it)." >&2; exit 1; }
 
@@ -40,6 +43,9 @@ az ad app update --id "$PORTAL_APP_ID" --sign-in-audience AzureADMultipleOrgs
 ensure_self_api_scope "$PORTAL_APP_ID"
 # 3
 ensure_self_resource_access "$PORTAL_APP_ID" "$SELF_SCOPE_ID" "$API_APP_ID"
+if [[ "$LICENSE_INSIGHT_PERMISSIONS" != "0" ]]; then
+  ensure_license_insight_graph_roles "$PORTAL_APP_ID"
+fi
 # 4
 ensure_wids_claim "$PORTAL_APP_ID"
 # 5

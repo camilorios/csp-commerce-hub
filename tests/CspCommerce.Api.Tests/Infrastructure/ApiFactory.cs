@@ -48,6 +48,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>GDAP-01: simulated Microsoft Graph delegatedAdminRelationships.</summary>
     public FakeGdapGraph GdapGraph { get; } = new();
 
+    /// <summary>LICENSE-INSIGHT-01: simulated Microsoft Graph of the customer tenants (reports, users, licenses).</summary>
+    public FakeLicenseGraph LicenseGraph { get; } = new();
+
+    public FakeLicenseInsightTokenProvider LicenseTokens { get; } = new();
+
     /// <summary>Optional Marketplace:LocalCurrency; default is USD only (Guatemala).</summary>
     public string? LocalCurrency { get; init; }
 
@@ -98,6 +103,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         // LEARN-01: no background read of Microsoft Learn; the tests that cover it refresh explicitly.
         builder.UseSetting("Learning:Enabled", "false");
         builder.UseSetting("Gdap:GraphBaseUrl", "https://graph.test/v1.0/");
+        builder.UseSetting("LicenseInsight:GraphBaseUrl", "https://graph.test/v1.0/");
+        builder.UseSetting("LicenseInsight:GraphBetaBaseUrl", "https://graph.test/beta/");
         // Tests drive the notification outbox explicitly (NotificationDispatcher.ProcessDueAsync).
         builder.UseSetting("Notifications:Worker:Enabled", "false");
         // SYNC-ONLINE-01: the periodic sync and the pending reconciler are driven explicitly by the tests that cover them.
@@ -142,6 +149,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddHttpClient(CspCommerce.Api.Billing.GraphBillingClient.BlobClient).ConfigurePrimaryHttpMessageHandler(() => PartnerCenter);
             services.AddHttpClient(CspCommerce.Api.Learning.LearnCatalogReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => LearnCatalog);
             services.AddHttpClient(CspCommerce.Api.Gdap.GdapGraphClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => GdapGraph);
+            services.AddSingleton<CspCommerce.Api.LicenseInsight.ILicenseInsightTokenProvider>(LicenseTokens);
+            services.AddHttpClient(CspCommerce.Api.LicenseInsight.LicenseUsageClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => LicenseGraph);
+            services.AddHttpClient(CspCommerce.Api.LicenseInsight.LicenseUsageClient.BetaHttpClientName).ConfigurePrimaryHttpMessageHandler(() => LicenseGraph);
 
             foreach (var descriptor in services.Where(d =>
                          d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||

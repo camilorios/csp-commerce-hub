@@ -956,6 +956,370 @@ namespace CspCommerce.Api.Persistence.Migrations
                     b.ToTable("gdap_relationships", (string)null);
                 });
 
+            modelBuilder.Entity("CspCommerce.Api.Domain.LicenseInsightLicense", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<double?>("ActivePercent")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("ActiveUsers")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Assigned")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AssignedToDisabled")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Available")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("AverageAdoption")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("CapabilityStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int?>("InactiveUsers")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("IncludedTools")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Purchased")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SkuId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SkuPartNumber")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int>("Suspended")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Unlimited")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("UsersAnalyzed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Warning")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("RunId", "SkuId")
+                        .IsUnique();
+
+                    b.ToTable("license_insight_licenses", (string)null);
+                });
+
+            modelBuilder.Entity("CspCommerce.Api.Domain.LicenseInsightRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("CopilotAvailable")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DepartmentSummary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("LicensedWithoutMeasurableTools")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("NamesConcealed")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OwnerInstanceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("PlatformSummary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("ReportRefreshDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("RequestedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ScheduleKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SegmentSummary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("TenantDisplayName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("ToolSummary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("UsersAnalyzed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UsersLicensed")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ScheduleKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("OrganizationId", "CreatedAt");
+
+                    b.HasIndex(new[] { "OrganizationId" }, "IX_license_insight_runs_one_active_per_org")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('Pending', 'Running') AND NOT \"IsDeleted\"");
+
+                    b.ToTable("license_insight_runs", (string)null);
+                });
+
+            modelBuilder.Entity("CspCommerce.Api.Domain.LicenseInsightUser", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("AccountEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("AdoptionPercent")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("CompanyName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("Copilot")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Department")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("Email")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("EmailsRead")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EmailsReceived")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EmailsSent")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Excel")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("IncludedTools")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("IncludedWithoutUsageData")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("JobTitle")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateOnly?>("LastActivityDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("Licensed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Licenses")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("MeasurableTools")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("OneDrive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("OneNote")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Outlook")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("PowerPoint")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("PrivateChatMessages")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Segment")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("SharePoint")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("TeamChatMessages")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Teams")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("TeamsCalls")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TeamsMeetings")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ToolsUsed")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UnusedTools")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("UserPrincipalName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("UsesMac")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("UsesMobile")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("UsesWeb")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("UsesWindows")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Word")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId");
+
+                    b.HasIndex("OrganizationId", "RunId");
+
+                    b.ToTable("license_insight_users", (string)null);
+                });
+
             modelBuilder.Entity("CspCommerce.Api.Domain.ManagedPlanEnrollment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3092,6 +3456,45 @@ namespace CspCommerce.Api.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("CspCommerce.Api.Domain.LicenseInsightLicense", b =>
+                {
+                    b.HasOne("CspCommerce.Api.Domain.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CspCommerce.Api.Domain.LicenseInsightRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CspCommerce.Api.Domain.LicenseInsightRun", b =>
+                {
+                    b.HasOne("CspCommerce.Api.Domain.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CspCommerce.Api.Domain.LicenseInsightUser", b =>
+                {
+                    b.HasOne("CspCommerce.Api.Domain.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CspCommerce.Api.Domain.LicenseInsightRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CspCommerce.Api.Domain.ManagedPlanEnrollment", b =>

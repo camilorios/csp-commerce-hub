@@ -72,6 +72,12 @@ param billingEnabled bool = false
 @description('GDAP-01: read the customers\' GDAP relationships from Microsoft Graph with the daily customer sync (requires the DelegatedAdminRelationship.Read.All application permission with admin consent)')
 param gdapEnabled bool = false
 
+@description('LICENSE-INSIGHT-01: weekly license and usage insight of each customer tenant (Microsoft Graph app-only with the portal app). Needs the application permissions Reports.Read.All, User.Read.All and Organization.Read.All consented by each customer and a federated credential of the portal app trusting the API identity (docs/integrations/LICENSE-INSIGHT.md). Default false: nothing calls Graph and the endpoints answer 404')
+param licenseInsightEnabled bool = false
+
+@description('LICENSE-INSIGHT-01: also read the Microsoft 365 Copilot usage report (Graph beta). On by default; when the beta endpoint fails, Copilot is marked as not measurable and the run goes on')
+param licenseInsightIncludeCopilot bool = true
+
 @description('Schedule the monthly import of the Microsoft invoice (needs billingEnabled; runs in the API, which needs apiMinReplicas >= 1)')
 param billingAutoImportEnabled bool = false
 
@@ -528,6 +534,12 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'Marketplace__LocalCurrency', value: localCurrency }
             { name: 'Billing__Enabled', value: string(billingEnabled) }
             { name: 'Gdap__Enabled', value: string(gdapEnabled) }
+            { name: 'LicenseInsight__Enabled', value: string(licenseInsightEnabled) }
+            { name: 'LicenseInsight__IncludeCopilot', value: string(licenseInsightIncludeCopilot) }
+            // The portal app (one multi-tenant app) asks app-only tokens in each customer tenant with a federated credential
+            // that trusts the API's managed identity: no secret.
+            { name: 'LicenseInsight__Credential__ClientId', value: portalClientId }
+            { name: 'LicenseInsight__Credential__ManagedIdentityClientId', value: apiIdentity.properties.clientId }
             { name: 'CustomerAccess__RequireActiveGdap', value: string(customerAccessRequireActiveGdap) }
             { name: 'Billing__AutoImport__Enabled', value: string(billingAutoImportEnabled) }
             { name: 'Billing__AutoImport__DayOfMonth', value: string(billingAutoImportDayOfMonth) }

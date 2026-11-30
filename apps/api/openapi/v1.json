@@ -4309,6 +4309,68 @@
           }
         }
       }
+    },
+    "/api/v1/organizations/{id}/license-insight": {
+      "get": {
+        "tags": [
+          "LicenseInsight"
+        ],
+        "summary": "Última lectura de licencias y uso de Microsoft 365 del cliente y sus resúmenes (solo partner).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseInsightOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{id}/license-insight/runs": {
+      "post": {
+        "tags": [
+          "LicenseInsight"
+        ],
+        "summary": "Relanza la lectura de licencias y uso del cliente desde la consola del partner.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseInsightRunDto"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6383,6 +6445,459 @@
             "format": "date-time"
           }
         }
+      },
+      "LicenseInsightDepartmentSummary": {
+        "required": [
+          "department",
+          "users",
+          "averageAdoption",
+          "toolPercent",
+          "inactivePercent",
+          "averageEmailsSent",
+          "averageTeamsMessages",
+          "averageTeamsMeetings"
+        ],
+        "type": "object",
+        "properties": {
+          "department": {
+            "type": "string"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageAdoption": {
+            "type": "number",
+            "format": "double"
+          },
+          "toolPercent": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "null",
+                "number"
+              ],
+              "format": "double"
+            }
+          },
+          "inactivePercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "averageEmailsSent": {
+            "type": "number",
+            "format": "double"
+          },
+          "averageTeamsMessages": {
+            "type": "number",
+            "format": "double"
+          },
+          "averageTeamsMeetings": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "LicenseInsightLicenseDto": {
+        "required": [
+          "skuId",
+          "skuPartNumber",
+          "displayName",
+          "capabilityStatus",
+          "purchased",
+          "unlimited",
+          "assigned",
+          "available",
+          "warning",
+          "suspended",
+          "assignedToDisabled",
+          "usersAnalyzed",
+          "activeUsers",
+          "inactiveUsers",
+          "activePercent",
+          "averageAdoption",
+          "includedTools"
+        ],
+        "type": "object",
+        "properties": {
+          "skuId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "skuPartNumber": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "capabilityStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purchased": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unlimited": {
+            "type": "boolean"
+          },
+          "assigned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "available": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "warning": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suspended": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assignedToDisabled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usersAnalyzed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeUsers": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "inactiveUsers": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "activePercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "averageAdoption": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "includedTools": {
+            "type": "string"
+          }
+        }
+      },
+      "LicenseInsightOverviewDto": {
+        "required": [
+          "organizationId",
+          "latestRun",
+          "report"
+        ],
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LicenseInsightRunDto"
+              }
+            ]
+          },
+          "report": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LicenseInsightReportDto"
+              }
+            ]
+          }
+        }
+      },
+      "LicenseInsightPlatformSummary": {
+        "required": [
+          "platform",
+          "users",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "percent": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "LicenseInsightReportDto": {
+        "required": [
+          "run",
+          "tools",
+          "platforms",
+          "segments",
+          "departments",
+          "licenses"
+        ],
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/LicenseInsightRunDto"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseInsightToolSummary"
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseInsightPlatformSummary"
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseInsightSegmentSummary"
+            }
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseInsightDepartmentSummary"
+            }
+          },
+          "licenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseInsightLicenseDto"
+            }
+          }
+        }
+      },
+      "LicenseInsightRunDto": {
+        "required": [
+          "id",
+          "organizationId",
+          "status",
+          "trigger",
+          "period",
+          "requestedAt",
+          "requestedBy",
+          "startedAt",
+          "completedAt",
+          "reportRefreshDate",
+          "tenantDisplayName",
+          "namesConcealed",
+          "copilotAvailable",
+          "usersAnalyzed",
+          "usersLicensed",
+          "licensedWithoutMeasurableTools",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LicenseInsightRunStatus"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/LicenseInsightTrigger"
+          },
+          "period": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reportRefreshDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "tenantDisplayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "namesConcealed": {
+            "type": "boolean"
+          },
+          "copilotAvailable": {
+            "type": "boolean"
+          },
+          "usersAnalyzed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usersLicensed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "licensedWithoutMeasurableTools": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "LicenseInsightRunStatus": {
+        "enum": [
+          "Pending",
+          "Running",
+          "Succeeded",
+          "ConsentRequired",
+          "Failed"
+        ]
+      },
+      "LicenseInsightSegment": {
+        "enum": [
+          "NoMeasurableTools",
+          "Inactive",
+          "Low",
+          "Medium",
+          "High"
+        ]
+      },
+      "LicenseInsightSegmentSummary": {
+        "required": [
+          "segment",
+          "users",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "segment": {
+            "$ref": "#/components/schemas/LicenseInsightSegment"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "percent": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "LicenseInsightToolSummary": {
+        "required": [
+          "key",
+          "label",
+          "licensedUsers",
+          "usersUsing",
+          "usersNotUsing",
+          "adoptionPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "licensedUsers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usersUsing": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "usersNotUsing": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "adoptionPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "LicenseInsightTrigger": {
+        "enum": [
+          "Scheduled",
+          "Manual"
+        ]
       },
       "ManagedLegacyPurchases": {
         "enum": [
@@ -11669,6 +12184,9 @@
     },
     {
       "name": "Provisioning"
+    },
+    {
+      "name": "LicenseInsight"
     }
   ]
 }

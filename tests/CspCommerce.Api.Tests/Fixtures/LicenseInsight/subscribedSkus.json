@@ -1,0 +1,136 @@
+{
+ "value": [
+  {
+   "skuId": "cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46",
+   "skuPartNumber": "SPB",
+   "appliesTo": "User",
+   "capabilityStatus": "Enabled",
+   "consumedUnits": 4,
+   "prepaidUnits": {
+    "enabled": 10,
+    "suspended": 0,
+    "warning": 0,
+    "lockedOut": 0
+   },
+   "servicePlans": [
+    {
+     "servicePlanId": "43de0ff5-c92c-492b-9116-175376d08c38",
+     "servicePlanName": "OFFICESUBSCRIPTION",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "9aaf7827-d63c-4b61-89c3-182f06f82e5c",
+     "servicePlanName": "EXCHANGE_S_STANDARD",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "57ff2da0-773e-42df-b2af-ffb7a2317929",
+     "servicePlanName": "TEAMS1",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "c7699d2e-19aa-44de-8edf-1736da088ca1",
+     "servicePlanName": "SHAREPOINTSTANDARD",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "159f4cd6-e380-449f-a816-af1a9ef76344",
+     "servicePlanName": "FORMS_PLAN_E1",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "c1ec4a95-1f05-45b3-a911-aa3fa01094f5",
+     "servicePlanName": "INTUNE_A",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "b737dad2-2f6c-4c65-90e3-ca563267e8b9",
+     "servicePlanName": "PROJECTWORKMANAGEMENT",
+     "provisioningStatus": "Success",
+     "appliesTo": "Company"
+    }
+   ]
+  },
+  {
+   "skuId": "f30db892-07e9-47e9-837c-80727f46fd3d",
+   "skuPartNumber": "FLOW_FREE",
+   "appliesTo": "User",
+   "capabilityStatus": "Enabled",
+   "consumedUnits": 3,
+   "prepaidUnits": {
+    "enabled": 10000,
+    "suspended": 0,
+    "warning": 0,
+    "lockedOut": 0
+   },
+   "servicePlans": [
+    {
+     "servicePlanId": "50e68c76-46c6-4674-81f9-75456511b170",
+     "servicePlanName": "FLOW_P2_VIRAL",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    }
+   ]
+  },
+  {
+   "skuId": "3b555118-da6a-4418-894f-7df1e2096870",
+   "skuPartNumber": "O365_BUSINESS_ESSENTIALS",
+   "appliesTo": "User",
+   "capabilityStatus": "Enabled",
+   "consumedUnits": 2,
+   "prepaidUnits": {
+    "enabled": 5,
+    "suspended": 1,
+    "warning": 0,
+    "lockedOut": 0
+   },
+   "servicePlans": [
+    {
+     "servicePlanId": "9aaf7827-d63c-4b61-89c3-182f06f82e5c",
+     "servicePlanName": "EXCHANGE_S_STANDARD",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "57ff2da0-773e-42df-b2af-ffb7a2317929",
+     "servicePlanName": "TEAMS1",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    },
+    {
+     "servicePlanId": "c7699d2e-19aa-44de-8edf-1736da088ca1",
+     "servicePlanName": "SHAREPOINTSTANDARD",
+     "provisioningStatus": "Success",
+     "appliesTo": "User"
+    }
+   ]
+  },
+  {
+   "skuId": "11111111-2222-4333-8444-555555555555",
+   "skuPartNumber": "EXTRA_STORAGE",
+   "appliesTo": "Company",
+   "capabilityStatus": "Enabled",
+   "consumedUnits": 0,
+   "prepaidUnits": {
+    "enabled": 1,
+    "suspended": 0,
+    "warning": 0,
+    "lockedOut": 0
+   },
+   "servicePlans": [
+    {
+     "servicePlanId": "aaaaaaaa-0000-4000-8000-000000000001",
+     "servicePlanName": "SHAREPOINTSTORAGE",
+     "provisioningStatus": "Success",
+     "appliesTo": "Company"
+    }
+   ]
+  }
+ ]
+}

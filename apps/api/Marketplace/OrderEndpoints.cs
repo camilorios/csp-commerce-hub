@@ -298,7 +298,7 @@ public static class OrderEndpoints
     private static async Task<IResult> SubmitAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, PricingService pricing,
         TimeProvider clock, IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http,
-        ProvisioningQueue queue, Operations.AppInstance instance, CancellationToken ct)
+        ProvisioningQueue queue, Operations.AppInstance instance, IPartnerCenterWriteAllowlist allowlist, CancellationToken ct)
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
@@ -396,7 +396,7 @@ public static class OrderEndpoints
         // directly when self-service direct execution is on and every safeguard allows it.
         await ChangeLog.AddRequestedAsync(db, ChangeLogActor.FromHttp(http, user, ChangeSource.SelfServicePortal), order, now, ct);
         var decision = role == OrganizationRole.CustomerAdmin
-            ? await SelfServiceExecution.DecideAsync(db, pcOptions.Value, order, now, ct)
+            ? await SelfServiceExecution.DecideAsync(db, pcOptions.Value, allowlist, order, now, ct)
             : SelfServiceDecision.NotApplicable;
         return await SubmitAndMaybeExecuteAsync(db, order, request.ConcurrencyStamp, decision, user, queue, instance, now,
             () => order.Submit(user.ObjectId!.Value, role == OrganizationRole.CustomerAdmin, now), ct);
@@ -429,7 +429,7 @@ public static class OrderEndpoints
     private static async Task<IResult> CustomerApproveAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
         IPartnerCenterClient partnerCenter, IOptions<PartnerCenterOptions> pcOptions, HttpContext http,
-        ProvisioningQueue queue, Operations.AppInstance instance, CancellationToken ct)
+        ProvisioningQueue queue, Operations.AppInstance instance, IPartnerCenterWriteAllowlist allowlist, CancellationToken ct)
     {
         var role = await MemberRoleAsync(db, organizationId, user, ct);
         var order = role is null ? null : await LoadAsync(db, organizationId, orderId, ct);
@@ -448,7 +448,7 @@ public static class OrderEndpoints
         }
         var now = clock.GetUtcNow();
         var decision = order.Status == OrderStatus.PendingCustomerApproval
-            ? await SelfServiceExecution.DecideAsync(db, pcOptions.Value, order, now, ct)
+            ? await SelfServiceExecution.DecideAsync(db, pcOptions.Value, allowlist, order, now, ct)
             : SelfServiceDecision.NotApplicable;
         return await SubmitAndMaybeExecuteAsync(db, order, request.ConcurrencyStamp, decision, user, queue, instance, now,
             () => order.ApproveAsCustomer(user.ObjectId!.Value, now), ct);
@@ -464,7 +464,7 @@ public static class OrderEndpoints
     private static async Task<IResult> PartnerApproveAsync(
         Guid organizationId, Guid orderId, OrderActionRequest request, AppDbContext db, ICurrentUser user, TimeProvider clock,
         IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, Operations.AppInstance instance, ILoggerFactory loggers,
-        IPartnerCenterClient partnerCenter, HttpContext http, CancellationToken ct)
+        IPartnerCenterClient partnerCenter, IPartnerCenterWriteAllowlist allowlist, HttpContext http, CancellationToken ct)
     {
         var order = await LoadAsync(db, organizationId, orderId, ct);
         if (order is null)
@@ -481,7 +481,9 @@ public static class OrderEndpoints
         var options = pcOptions.Value;
         var now = clock.GetUtcNow();
         var tenantId = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.PartnerCenterTenantId).FirstOrDefaultAsync(ct);
-        var auto = options.Writes.AutoProvision && order.Status == OrderStatus.PendingPartnerReview && ProvisioningGate.CheckLive(options, tenantId) is null;
+        // PROV-AUTO-03: the effective allowlist (the variable, plus customers with an active self-service portal when enabled).
+        var auto = options.Writes.AutoProvision && order.Status == OrderStatus.PendingPartnerReview &&
+                   await ProvisioningGate.CheckLiveAsync(options, tenantId, allowlist, ct) is null;
         if (auto)
         {
             var activatedAt = await AutoProvisionActivation.CutoffAsync(db, options.Writes, now, ct);

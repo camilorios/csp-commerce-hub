@@ -22,7 +22,10 @@ public static class ProvisioningErrorCodes
     /// <summary>The customer organization has no Partner Center tenant.</summary>
     public const string TenantNotLinked = "provisioning-tenant-not-linked";
 
-    /// <summary>The customer tenant is not in PartnerCenter:Writes:TenantAllowlist.</summary>
+    /// <summary>
+    /// The customer tenant is not on the effective write allowlist: not in PartnerCenter:Writes:TenantAllowlist and (with
+    /// PartnerCenter:Writes:AllowActiveSelfServicePortals) without an active self-service portal (PROV-AUTO-03).
+    /// </summary>
     public const string TenantNotAllowed = "provisioning-tenant-not-allowed";
 
     /// <summary>PartnerCenter:Writes:PartnerOnRecordAttestationAccepted is false.</summary>
@@ -62,12 +65,19 @@ public sealed record ProvisioningReadinessDto(
 
 /// <summary>
 /// The safeguards every live write goes through, shared by manual provisioning and automatic provisioning on partner
-/// approval: write mode Live, Partner Center enabled, customer tenant linked and allowlisted, partner attestation.
+/// approval: write mode Live, Partner Center enabled, customer tenant linked and on the effective allowlist (PROV-AUTO-03),
+/// partner attestation.
 /// </summary>
 public static class ProvisioningGate
 {
-    /// <summary>Null when a live write to <paramref name="tenantId"/> is allowed; otherwise the blocking code.</summary>
-    public static string? CheckLive(PartnerCenterOptions options, Guid? tenantId)
+    /// <summary>
+    /// Null when a live write to <paramref name="tenantId"/> is allowed; otherwise the blocking code. The tenant must be on
+    /// the effective allowlist (PROV-AUTO-03: PartnerCenter:Writes:TenantAllowlist, plus customers with an active
+    /// self-service portal when PartnerCenter:Writes:AllowActiveSelfServicePortals is on), asked only once the cheaper
+    /// configuration checks passed.
+    /// </summary>
+    public static async Task<string?> CheckLiveAsync(
+        PartnerCenterOptions options, Guid? tenantId, IPartnerCenterWriteAllowlist allowlist, CancellationToken ct)
     {
         var writes = options.Writes;
         if (writes.Mode == PartnerCenterWriteMode.Disabled)
@@ -86,7 +96,7 @@ public static class ProvisioningGate
         {
             return ProvisioningErrorCodes.TenantNotLinked;
         }
-        if (!writes.IsTenantAllowed(tenant))
+        if (!await allowlist.IsAllowedAsync(tenant, ct))
         {
             return ProvisioningErrorCodes.TenantNotAllowed;
         }
@@ -97,13 +107,13 @@ public static class ProvisioningGate
         return null;
     }
 
+    /// <param name="liveBlocked">What <see cref="CheckLiveAsync"/> answered for the order's customer.</param>
     /// <param name="autoBlocked">Why this particular order is not automatic even with the flag on (PROV-AUTO-02), if so.</param>
-    public static ProvisioningReadinessDto Readiness(PartnerCenterOptions options, Guid? tenantId, string? autoBlocked = null)
+    public static ProvisioningReadinessDto Readiness(PartnerCenterOptions options, string? liveBlocked, string? autoBlocked = null)
     {
-        var blocked = CheckLive(options, tenantId);
-        var automatic = blocked is null && options.Writes.AutoProvision && autoBlocked is null;
-        return new ProvisioningReadinessDto(options.Writes.Mode, options.Writes.AutoProvision, blocked is null, automatic,
-            blocked ?? (automatic ? null : options.Writes.AutoProvision ? autoBlocked : ProvisioningErrorCodes.AutoProvisionOff));
+        var automatic = liveBlocked is null && options.Writes.AutoProvision && autoBlocked is null;
+        return new ProvisioningReadinessDto(options.Writes.Mode, options.Writes.AutoProvision, liveBlocked is null, automatic,
+            liveBlocked ?? (automatic ? null : options.Writes.AutoProvision ? autoBlocked : ProvisioningErrorCodes.AutoProvisionOff));
     }
 
     /// <summary>When an order counts as placed for the automatic-provisioning window: its submission (or creation).</summary>

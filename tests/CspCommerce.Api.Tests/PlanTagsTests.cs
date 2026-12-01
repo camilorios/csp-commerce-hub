@@ -91,18 +91,18 @@ public sealed class PlanTagsTests : IDisposable
         string[] current = ["Cliente Oro", "M365 = Business"];
         string[] desired = ["Cliente Oro", "M365 = Enterprise"];
 
-        Assert.Null(ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, current, desired, ManagedServiceLine.Microsoft365));
+        Assert.Null(ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, true, current, desired, ManagedServiceLine.Microsoft365));
         Assert.Contains("CustomerTags is off",
             ProvisioningWriteGuard.CheckCustomerTags(new PartnerCenterWriteOptions { Mode = PartnerCenterWriteMode.Live, TenantAllowlist = [_tenant.ToString()] },
-                _tenant, current, desired, ManagedServiceLine.Microsoft365));
+                _tenant, true, current, desired, ManagedServiceLine.Microsoft365));
         Assert.Contains("not Live",
             ProvisioningWriteGuard.CheckCustomerTags(new PartnerCenterWriteOptions { CustomerTags = true, Mode = PartnerCenterWriteMode.DryRun, TenantAllowlist = [_tenant.ToString()] },
-                _tenant, current, desired, ManagedServiceLine.Microsoft365));
-        Assert.Contains("allowlist", ProvisioningWriteGuard.CheckCustomerTags(writes, Guid.NewGuid(), current, desired, ManagedServiceLine.Microsoft365));
-        Assert.Contains("never read", ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, null, desired, ManagedServiceLine.Microsoft365));
+                _tenant, true, current, desired, ManagedServiceLine.Microsoft365));
+        Assert.Contains("allowlist", ProvisioningWriteGuard.CheckCustomerTags(writes, Guid.NewGuid(), false, current, desired, ManagedServiceLine.Microsoft365));
+        Assert.Contains("never read", ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, true, null, desired, ManagedServiceLine.Microsoft365));
         // Removing a tag that is not a plan tag of this technology is refused.
-        Assert.Contains("only the plan tags", ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, current, ["M365 = Enterprise"], ManagedServiceLine.Microsoft365));
-        Assert.Contains("only the plan tags", ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, current, ["Cliente Oro", "M365 = Business", "Azure = VIP"], ManagedServiceLine.Microsoft365));
+        Assert.Contains("only the plan tags", ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, true, current, ["M365 = Enterprise"], ManagedServiceLine.Microsoft365));
+        Assert.Contains("only the plan tags", ProvisioningWriteGuard.CheckCustomerTags(writes, _tenant, true, current, ["Cliente Oro", "M365 = Business", "Azure = VIP"], ManagedServiceLine.Microsoft365));
     }
 
     // ---------- reconciliation ----------
@@ -120,7 +120,8 @@ public sealed class PlanTagsTests : IDisposable
 
     private PlanTagService Service(ICustomerTagWriter? writer = null, PartnerCenterWriteOptions? writes = null) => new(
         writer ?? new UndocumentedCustomerTagWriter(), Options.Create(new PartnerCenterOptions { Writes = writes ?? new PartnerCenterWriteOptions() }),
-        Options.Create(new ManagedServicesOptions()), _clock, NullLogger<PlanTagService>.Instance);
+        Options.Create(new ManagedServicesOptions()), _clock, NullLogger<PlanTagService>.Instance,
+        new FakeWriteAllowlist(writes ?? new PartnerCenterWriteOptions()));
 
     private Task SeedCatalogAsync() => _factory.WithDbAsync(async db =>
     {

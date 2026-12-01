@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
     syncRuns: async () => [{ id: "r1", kind: "Subscriptions", status: "Succeeded", createdAt: "2026-11-23T10:00:00Z", completedAt: "2026-11-23T10:05:00Z" }],
     organizations: async () => ({ items: [], page: 1, pageSize: 25, totalCount: 0 }),
     openDifferences: vi.fn(async () => ({ invoiceId: "i1", invoiceNumber: "G016907411", unresolvedLines: 7, unresolvedDifferenceUsd: 312 })),
-    partnerCenterWriteMode: vi.fn(async () => ({ mode: "Live", integrationEnabled: true, allowlistedTenants: 2, attestationAccepted: true, autoProvision: false, selfServiceDirectExecution: false })),
+    partnerCenterWriteMode: vi.fn(async () => ({ mode: "Live", integrationEnabled: true, allowlistedTenants: 2, attestationAccepted: true, autoProvision: false, selfServiceDirectExecution: false, allowActiveSelfServicePortals: false, configuredTenants: 2, activePortalTenants: 0 })),
   },
 }));
 vi.mock("../lib/queries", () => ({ useCartCount: () => 0 }));
@@ -204,14 +204,29 @@ describe("ConsoleShell (PORTAL_UI_SHELL=v2)", () => {
     expect(within(screen.getByRole("navigation", { name: "Consola del partner" })).getByTestId("pc-write-mode-menu")).toHaveTextContent("Live· 2 clientes");
   });
 
+  // PROV-AUTO-03
+  it("counts the customers an active self-service portal authorizes, without their IDs", async () => {
+    state.api.partnerCenterWriteMode.mockResolvedValueOnce({ mode: "Live", integrationEnabled: true, allowlistedTenants: 3, attestationAccepted: true, autoProvision: true, selfServiceDirectExecution: true, allowActiveSelfServicePortals: true, configuredTenants: 1, activePortalTenants: 2 } as never);
+    renderConsole(operator);
+    const badge = await within(screen.getByRole("banner")).findByTestId("pc-write-mode");
+    expect(badge).toHaveTextContent("Live· 3 clientes");
+    expect(badge.getAttribute("title")).toContain("Incluye 2 clientes autorizados por tener el portal de autoservicio activo.");
+  });
+
+  it("does not mention portals when the flag is off", async () => {
+    renderConsole(operator);
+    const badge = await within(screen.getByRole("banner")).findByTestId("pc-write-mode");
+    expect(badge.getAttribute("title")).not.toContain("portal de autoservicio");
+  });
+
   it("labels simulated and disabled writes in text, not only by color", async () => {
-    state.api.partnerCenterWriteMode.mockResolvedValueOnce({ mode: "DryRun", integrationEnabled: true, allowlistedTenants: 0, attestationAccepted: false, autoProvision: false, selfServiceDirectExecution: false } as never);
+    state.api.partnerCenterWriteMode.mockResolvedValueOnce({ mode: "DryRun", integrationEnabled: true, allowlistedTenants: 0, attestationAccepted: false, autoProvision: false, selfServiceDirectExecution: false, allowActiveSelfServicePortals: false, configuredTenants: 0, activePortalTenants: 0 } as never);
     const { unmount } = renderConsole(finance);
     const dry = await within(screen.getByRole("banner")).findByTestId("pc-write-mode");
     expect(dry).toHaveTextContent("Simulado");
     expect(dry.getAttribute("title")).toMatch(/no se envían a Partner Center/);
     unmount();
-    state.api.partnerCenterWriteMode.mockResolvedValueOnce({ mode: "Disabled", integrationEnabled: false, allowlistedTenants: 0, attestationAccepted: false, autoProvision: false, selfServiceDirectExecution: false } as never);
+    state.api.partnerCenterWriteMode.mockResolvedValueOnce({ mode: "Disabled", integrationEnabled: false, allowlistedTenants: 0, attestationAccepted: false, autoProvision: false, selfServiceDirectExecution: false, allowActiveSelfServicePortals: false, configuredTenants: 0, activePortalTenants: 0 } as never);
     renderConsole(finance);
     const off = await within(screen.getByRole("banner")).findByTestId("pc-write-mode");
     expect(off).toHaveTextContent("Sin escrituras");

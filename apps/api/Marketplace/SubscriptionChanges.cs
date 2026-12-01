@@ -248,7 +248,8 @@ public static class SubscriptionChangeRules
 /// </summary>
 public sealed class SubscriptionQuantityChangeHandler(
     AppDbContext db, ICurrentUser user, PricingService pricing, TimeProvider clock, AddOrderLineHandler lines,
-    IOptions<PartnerCenterOptions> pcOptions, Provisioning.ProvisioningQueue queue, Operations.AppInstance instance, IHttpContextAccessor http)
+    IOptions<PartnerCenterOptions> pcOptions, Provisioning.ProvisioningQueue queue, Operations.AppInstance instance, IHttpContextAccessor http,
+    Provisioning.IPartnerCenterWriteAllowlist allowlist)
 {
     public Task<OrderUseCaseResult> HandleAsync(Guid organizationId, Guid subscriptionId, SubscriptionQuantityChangeRequest request, string traceId, CancellationToken ct) =>
         HandleAsync(organizationId, subscriptionId, request, cancel: false, traceId, ct);
@@ -308,7 +309,7 @@ public sealed class SubscriptionQuantityChangeHandler(
         }
         // SYNC-ONLINE-01: a customer admin's confirmation executes it directly when self-service direct execution is on.
         var decision = role == OrganizationRole.CustomerAdmin
-            ? await Provisioning.SelfServiceExecution.DecideAsync(db, pcOptions.Value, order, now, ct)
+            ? await Provisioning.SelfServiceExecution.DecideAsync(db, pcOptions.Value, allowlist, order, now, ct)
             : Provisioning.SelfServiceDecision.NotApplicable;
         var staged = Provisioning.SelfServiceExecution.Apply(db, order, decision, [], user.ObjectId!.Value, instance.Id, now);
         await db.SaveChangesAsync(ct);

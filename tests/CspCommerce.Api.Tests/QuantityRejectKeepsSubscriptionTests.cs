@@ -32,6 +32,10 @@ public sealed class QuantityRejectKeepsSubscriptionTests : IDisposable
 
     public void Dispose() => _factory?.Dispose();
 
+    private const string CancelThresholdKey = "PartnerCenter:Writes:SelfServiceDirectCancellationMaxQuantity";
+
+    private static readonly Dictionary<string, string> NoDirectCancellations = new() { [CancelThresholdKey] = "0" };
+
     private void Create(bool direct, string mode = "Live", Dictionary<string, string>? extra = null)
     {
         var settings = new Dictionary<string, string>
@@ -558,10 +562,11 @@ public sealed class QuantityRejectKeepsSubscriptionTests : IDisposable
     [InlineData(true)]
     public async Task Cancellation_Approved_IsTheOnlyWayToDelete(bool direct)
     {
-        Create(direct);
+        // PROV-AUTO-03: threshold 0 turns direct cancellations off (QTY-REJECT-01's behaviour).
+        Create(direct, extra: NoDirectCancellations);
         var seed = await SeedAsync(1);
         var order = await RequestCancellationAsync(seed);
-        // Even with direct execution, the customer's own confirmation never cancels: it waits for the partner.
+        // With direct cancellations off, the customer's own confirmation never cancels: it waits for the partner.
         Assert.Equal(OrderStatus.PendingPartnerReview, order.Status);
         Assert.False(order.SelfServiceApproved);
         Assert.Equal(direct ? ProvisioningErrorCodes.CancellationNeedsPartnerApproval : null, order.SelfServiceHoldCode);
@@ -905,7 +910,7 @@ public sealed class QuantityRejectKeepsSubscriptionTests : IDisposable
     [Fact]
     public async Task CartSubmission_WithACancellationLine_UnderDirectExecution_WaitsForThePartner()
     {
-        Create(direct: true);
+        Create(direct: true, extra: NoDirectCancellations);
         var seed = await SeedAsync(1);
         // A cancellation left in the cart (7dc91dc's "Agregar cancelación al carrito") submitted later by the customer admin.
         var draft = await As(_customerAdmin).PostAsJsonAsync($"/api/v1/organizations/{seed.OrgId}/orders", new { }, Json);
@@ -923,11 +928,13 @@ public sealed class QuantityRejectKeepsSubscriptionTests : IDisposable
         await AssertUntouchedAsync(seed, 1);
     }
 
-    [Fact]
-    public async Task SelfServiceApprovedCancellation_WithoutThePartner_IsRefusedByTheWriteGuard()
+    [Theory]
+    [InlineData(1, "0")] // direct cancellations off
+    [InlineData(101, "100")] // PROV-AUTO-03: above the threshold
+    public async Task SelfServiceApprovedCancellation_WithoutThePartner_IsRefusedByTheWriteGuard(int quantity, string threshold)
     {
-        Create(direct: true);
-        var seed = await SeedAsync(1);
+        Create(direct: true, extra: new() { [CancelThresholdKey] = threshold });
+        var seed = await SeedAsync(quantity);
         var order = await SeedPreMigrationOrderAsync(seed, 0, OrderLineKind.Cancellation);
         await _factory.WithDbAsync(async db =>
         {
@@ -955,6 +962,68 @@ public sealed class QuantityRejectKeepsSubscriptionTests : IDisposable
         var op = await _factory.WithDbAsync(db => db.ProvisioningOperations.AsNoTracking().SingleAsync(p => p.OrderId == order.Id));
         Assert.Equal(ProvisioningStatus.Failed, op.Status);
         Assert.StartsWith(ProvisioningWriteGuard.Code, op.Error);
-        await AssertUntouchedAsync(seed, 1);
+        await AssertUntouchedAsync(seed, quantity);
+    }
+
+    // ---------------------------------------------------------------- PROV-AUTO-03: direct cancellation up to a threshold
+
+    [Fact]
+    public async Task DirectCancellation_At100Licenses_IsAppliedAtOnce()
+    {
+        Create(direct: true); // default threshold: 100
+        var seed = await SeedAsync(100);
+        var order = await RequestCancellationAsync(seed);
+
+        Assert.True(order.SelfServiceApproved);
+        Assert.Equal(OrderStatus.Provisioning, order.Status);
+        Assert.Null(order.SelfServiceHoldCode);
+        Assert.Null(order.PartnerReviewedBy);
+        var op = await WaitForOperationAsync(order.Id);
+        Assert.Equal((ProvisioningStatus.Succeeded, ProvisioningTrigger.SelfService), (op.Status, op.Trigger));
+        Assert.Equal("deleted", (await SubscriptionAsync(seed.SubscriptionId)).Status);
+        var body = JsonNode.Parse(Assert.Single(_factory.PartnerCenter.Writes).Body!)!;
+        Assert.Equal(("deleted", 100), (body["status"]!.GetValue<string>(), body["quantity"]!.GetValue<int>()));
+        // The customer's status endpoint tells the portal the threshold, so it can say what will happen before confirming.
+        var status = (await As(_customerAdmin).GetFromJsonAsync<SubscriptionSyncStatusDto>($"/api/v1/organizations/{seed.OrgId}/subscriptions/sync-status", Json))!;
+        Assert.Equal((true, 100), (status.SelfServiceDirect, status.SelfServiceCancelMaxQuantity));
+    }
+
+    [Fact]
+    public async Task DirectCancellation_At101Licenses_NeedsThePartnersApproval()
+    {
+        Create(direct: true);
+        var seed = await SeedAsync(101);
+        var order = await RequestCancellationAsync(seed);
+
+        Assert.False(order.SelfServiceApproved);
+        Assert.Equal((OrderStatus.PendingPartnerReview, ProvisioningErrorCodes.CancellationNeedsPartnerApproval), (order.Status, order.SelfServiceHoldCode));
+        Assert.Empty(_factory.PartnerCenter.Writes);
+        await AssertUntouchedAsync(seed, 101);
+        // The partner's approval then applies it (automatic provisioning on approval).
+        await ActAsync(_operator, (await As(_operator).GetFromJsonAsync<OrderDto>($"/api/v1/organizations/{seed.OrgId}/orders/{order.Id}", Json))!,
+            "partner-approval");
+        Assert.Equal(ProvisioningStatus.Succeeded, (await WaitForOperationAsync(order.Id)).Status);
+        Assert.Equal("deleted", (await SubscriptionAsync(seed.SubscriptionId)).Status);
+    }
+
+    [Fact]
+    public async Task DirectCancellation_Threshold_IsConfigurable_AndACustomerUserStillNeedsTheirAdmin()
+    {
+        Create(direct: true, extra: new() { [CancelThresholdKey] = "5" });
+        var held = await SeedAsync(6);
+        var heldOrder = await RequestCancellationAsync(held);
+        Assert.Equal((OrderStatus.PendingPartnerReview, ProvisioningErrorCodes.CancellationNeedsPartnerApproval), (heldOrder.Status, heldOrder.SelfServiceHoldCode));
+
+        _factory.Dispose();
+
+        Create(direct: true, extra: new() { [CancelThresholdKey] = "5" });
+        var seed = await SeedAsync(5);
+        var order = await RequestCancellationAsync(seed, _customerUser);
+        Assert.Equal(OrderStatus.PendingCustomerApproval, order.Status);
+        Assert.Empty(_factory.PartnerCenter.Writes);
+        var approved = await ActAsync(_customerAdmin, order, "customer-approval");
+        Assert.True(approved.SelfServiceApproved);
+        Assert.Equal(ProvisioningStatus.Succeeded, (await WaitForOperationAsync(order.Id)).Status);
+        Assert.Equal("deleted", (await SubscriptionAsync(seed.SubscriptionId)).Status);
     }
 }

@@ -29,7 +29,7 @@ sola ejecución por franja. Las ejecuciones huérfanas las cierra `StartupRecove
   - Otro error → no se cambia nada; la siguiente ejecución lo intenta de nuevo.
 - Una sincronización por cliente («Actualizar», reconciliador) solo considera las suscripciones de ese cliente.
 - Rechazar o retirar una solicitud nunca toca la suscripción ni envía nada a Partner Center; el registro lo anota como «Rechazado — sin cambios en la suscripción» o «Retirado — sin cambios en la suscripción».
-- Guardas de escritura (`ProvisioningWriteGuard`): solo pedidos aprobados explícitamente; la operación coincide con su línea; el destino es la suscripción de la línea, de la misma organización, y Partner Center la devuelve con el mismo ID y producto; un cambio de cantidad solo envía `quantity >= 1` y nunca un `status`; solo una línea de cancelación aprobada **por el partner** envía `status = deleted` (`PartnerCenter:Writes:SelfServiceDirectCancellation`, `false` por defecto: la ejecución directa nunca cancela).
+- Guardas de escritura (`ProvisioningWriteGuard`): solo pedidos aprobados explícitamente; la operación coincide con su línea; el destino es la suscripción de la línea, de la misma organización, y Partner Center la devuelve con el mismo ID y producto; un cambio de cantidad solo envía `quantity >= 1` y nunca un `status`; solo una línea de cancelación aprobada **por el partner**, o por la confirmación del cliente dentro del umbral (`PartnerCenter:Writes:SelfServiceDirectCancellationMaxQuantity`, 100 licencias por suscripción; 0 = la ejecución directa nunca cancela, PROV-AUTO-03), envía `status = deleted`.
 
 ## Ejecución directa del autoservicio
 
@@ -41,7 +41,8 @@ cancelación desde «Mis suscripciones») se aprueba con esa confirmación (`ord
 `PartnerReviewedBy`) y se encola para Partner Center. La solicitud de un usuario del cliente sigue esperando a su
 administrador y se ejecuta cuando este la aprueba. Se mantienen todas las guardas:
 
-- escritura `Live`, Partner Center habilitado, tenant vinculado y en `TenantAllowlist`, atestación (`ProvisioningGate.CheckLive`);
+- escritura `Live`, Partner Center habilitado, tenant vinculado y en la allowlist efectiva (`TenantAllowlist`, o portal de
+  autoservicio activo con `AllowActiveSelfServicePortals`, PROV-AUTO-03), atestación (`ProvisioningGate.CheckLiveAsync`);
 - plazo de 6 días (`CancellationWindowHours`) para cancelar o reducir, mínimo 1 licencia, un cambio pendiente bloquea otro,
   aceptación de condiciones (validadas al construir y enviar el pedido, y de nuevo sobre el recurso vivo al aprovisionar);
 - PROV-AUTO-02: clave de idempotencia por línea, una operación activa por línea, carrito reutilizado, antigüedad del pedido

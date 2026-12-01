@@ -63,7 +63,7 @@ Por eso **quedó la tarea manual**: el escritor por defecto (`UndocumentedCustom
 muestra «Asignar etiqueta X en Partner Center». La escritura queda preparada detrás de:
 
 - `PartnerCenter:Writes:CustomerTags` (**apagado** por defecto), y además
-- `ProvisioningWriteGuard.CheckCustomerTags`: modo `Live`, tenant en `PartnerCenter:Writes:TenantAllowlist`, etiquetas
+- `ProvisioningWriteGuard.CheckCustomerTags`: modo `Live`, tenant en la allowlist efectiva (`PartnerCenter:Writes:TenantAllowlist` o portal activo con `AllowActiveSelfServicePortals`, PROV-AUTO-03), etiquetas
   actuales leídas, límites de Partner Center, y solo cambian etiquetas de plan de esa tecnología (todas las demás se
   conservan exactas).
 

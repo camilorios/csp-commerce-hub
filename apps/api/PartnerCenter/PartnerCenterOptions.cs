@@ -192,8 +192,23 @@ public sealed class PartnerCenterWriteOptions
 {
     public PartnerCenterWriteMode Mode { get; set; } = PartnerCenterWriteMode.Disabled;
 
-    /// <summary>Customer tenant IDs that may receive live writes. Required (non-empty) in Live mode.</summary>
+    /// <summary>
+    /// Customer tenant IDs that may receive live writes. Required (non-empty) in Live mode. With
+    /// <see cref="AllowActiveSelfServicePortals"/> the effective allowlist also takes the customers with an active
+    /// self-service portal (<see cref="Provisioning.IPartnerCenterWriteAllowlist"/>).
+    /// </summary>
     public string[]? TenantAllowlist { get; set; }
+
+    /// <summary>
+    /// PROV-AUTO-03: when true, activating a customer's self-service portal authorizes that customer: the effective write
+    /// allowlist is <see cref="TenantAllowlist"/> plus the tenants of Active organizations whose portal is Active (the
+    /// «Portales de autoservicio» state). Suspending the portal removes the authorization unless the tenant is in
+    /// <see cref="TenantAllowlist"/>. Every other safeguard still applies (Live mode, Partner Center enabled, linked tenant,
+    /// attestation, window, PROV-AUTO-02 age and cutoff, idempotency; cancellations follow
+    /// <see cref="SelfServiceDirectCancellationMaxQuantity"/>). Off by
+    /// default (env PartnerCenter__Writes__AllowActiveSelfServicePortals).
+    /// </summary>
+    public bool AllowActiveSelfServicePortals { get; set; }
 
     /// <summary>
     /// The partner's attestation required by the cart API (PartnerOnRecordAttestationAccepted). Must be set
@@ -238,11 +253,16 @@ public sealed class PartnerCenterWriteOptions
     public bool SelfServiceDirectExecution { get; set; }
 
     /// <summary>
-    /// QTY-REJECT-01: whether self-service direct execution may also cancel a subscription. Off by default: a cancellation
-    /// (status "deleted" in Partner Center, irreversible) always waits for the partner's explicit approval, even when
-    /// <see cref="SelfServiceDirectExecution"/> is on.
+    /// PROV-AUTO-03 (replaces QTY-REJECT-01's boolean SelfServiceDirectCancellation): with
+    /// <see cref="SelfServiceDirectExecution"/>, a customer admin's cancellation of a subscription with at most this many
+    /// licenses is executed right away by their confirmation; a subscription with more (quantity &gt; this value) waits for the
+    /// partner's explicit approval (code <c>provisioning-cancellation-needs-partner-approval</c>). Counted per subscription,
+    /// never added up across an order. 0 turns direct cancellations off (every cancellation waits for the partner, the old
+    /// default). Every other safeguard still applies (Live, authorized tenant, 6-day window, idempotency, a customer user's
+    /// request needs their admin). Env PartnerCenter__Writes__SelfServiceDirectCancellationMaxQuantity.
     /// </summary>
-    public bool SelfServiceDirectCancellation { get; set; }
+    [Range(0, 100_000)]
+    public int SelfServiceDirectCancellationMaxQuantity { get; set; } = 100;
 
     [Range(1, Domain.CancellationWindow.MicrosoftHours)]
     public int CancellationWindowHours { get; set; } = Domain.CancellationWindow.DefaultPortalHours;

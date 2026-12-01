@@ -5620,6 +5620,11 @@ export interface components {
             attestationAccepted: boolean;
             autoProvision: boolean;
             selfServiceDirectExecution: boolean;
+            allowActiveSelfServicePortals: boolean;
+            /** Format: int32 */
+            configuredTenants: number;
+            /** Format: int32 */
+            activePortalTenants: number;
         };
         PartnerInvoiceDto: {
             /** Format: uuid */
@@ -6333,6 +6338,8 @@ export interface components {
             /** Format: int32 */
             pollMaxMinutes: number;
             selfServiceDirect: boolean;
+            /** Format: int32 */
+            selfServiceCancelMaxQuantity: number;
         };
         SupportAssistantUsageDto: {
             technology: null | components["schemas"]["ManagedServiceLine"];

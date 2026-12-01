@@ -89,6 +89,8 @@ export function PartnerCenterModeBadge({ className, inMenu = false }: { classNam
   const yes = (v: boolean) => (v ? "yes" : "no");
   const title = [
     t(`description.${m.mode}`, { count: m.allowlistedTenants }),
+    // PROV-AUTO-03: how many of them an active self-service portal authorizes (never their IDs).
+    m.mode === "Live" && m.allowActiveSelfServicePortals ? t("portals", { count: m.activePortalTenants }) : null,
     m.mode === "Live" ? t("attestation", { accepted: yes(m.attestationAccepted) }) : null,
     m.mode === "Live" ? t("autoProvision", { on: yes(m.autoProvision) }) : null,
     m.integrationEnabled ? null : t("integrationOff"),

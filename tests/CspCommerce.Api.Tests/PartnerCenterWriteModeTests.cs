@@ -18,7 +18,7 @@ public sealed class PartnerCenterWriteModeTests
         foreach (var user in new[] { TestUser.Admin(), TestUser.Operator(), TestUser.Finance() })
         {
             var mode = await factory.CreateClientAs(user).GetFromJsonAsync<PartnerCenterWriteModeDto>(Path, Json);
-            Assert.Equal(new PartnerCenterWriteModeDto(PartnerCenterWriteMode.Disabled, true, 0, false, false, false), mode);
+            Assert.Equal(new PartnerCenterWriteModeDto(PartnerCenterWriteMode.Disabled, true, 0, false, false, false, false, 0, 0), mode);
         }
     }
 
@@ -52,7 +52,7 @@ public sealed class PartnerCenterWriteModeTests
         var body = await response.Content.ReadAsStringAsync();
         var mode = System.Text.Json.JsonSerializer.Deserialize<PartnerCenterWriteModeDto>(body, Json)!;
 
-        Assert.Equal(new PartnerCenterWriteModeDto(PartnerCenterWriteMode.Live, true, 2, true, true, false), mode);
+        Assert.Equal(new PartnerCenterWriteModeDto(PartnerCenterWriteMode.Live, true, 2, true, true, false, false, 2, 0), mode);
         Assert.DoesNotContain(tenants[0].ToString(), body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(tenants[1].ToString(), body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("do-not-leak", body, StringComparison.Ordinal);

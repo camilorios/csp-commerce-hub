@@ -3,6 +3,7 @@ using CspCommerce.Api.PartnerCenter;
 using CspCommerce.Api.Persistence;
 using CspCommerce.Api.Provisioning;
 using CspCommerce.Api.Security;
+using CspCommerce.Api.Tests.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,30 +27,125 @@ public sealed class ProvisioningGateTests
             },
         };
 
+    private static Task<string?> CheckAsync(PartnerCenterOptions options, Guid? tenant, params Guid[] portals) =>
+        ProvisioningGate.CheckLiveAsync(options, tenant, new FakeWriteAllowlist(options.Writes, portals), CancellationToken.None);
+
+    private static async Task<ProvisioningReadinessDto> ReadinessAsync(PartnerCenterOptions options, Guid? tenant, string? autoBlocked = null) =>
+        ProvisioningGate.Readiness(options, await CheckAsync(options, tenant), autoBlocked);
+
     [Fact]
-    public void Live_AllowlistedAttested_IsAllowed_AndAutomatic()
+    public async Task Live_AllowlistedAttested_IsAllowed_AndAutomatic()
     {
-        Assert.Null(ProvisioningGate.CheckLive(Options(), Tenant));
-        var readiness = ProvisioningGate.Readiness(Options(), Tenant);
+        Assert.Null(await CheckAsync(Options(), Tenant));
+        var readiness = await ReadinessAsync(Options(), Tenant);
         Assert.True(readiness.Automatic);
         Assert.Null(readiness.BlockedCode);
     }
 
     [Fact]
-    public void EachMissingSafeguard_HasItsOwnCode()
+    public async Task EachMissingSafeguard_HasItsOwnCode()
     {
-        Assert.Equal(ProvisioningErrorCodes.WriteDisabled, ProvisioningGate.CheckLive(Options(PartnerCenterWriteMode.Disabled), Tenant));
-        Assert.Equal(ProvisioningErrorCodes.WriteDryRun, ProvisioningGate.CheckLive(Options(PartnerCenterWriteMode.DryRun), Tenant));
-        Assert.Equal(ProvisioningErrorCodes.PartnerCenterDisabled, ProvisioningGate.CheckLive(Options(enabled: false), Tenant));
-        Assert.Equal(ProvisioningErrorCodes.TenantNotLinked, ProvisioningGate.CheckLive(Options(), null));
-        Assert.Equal(ProvisioningErrorCodes.TenantNotAllowed, ProvisioningGate.CheckLive(Options(allowed: Guid.NewGuid()), Tenant));
-        Assert.Equal(ProvisioningErrorCodes.AttestationMissing, ProvisioningGate.CheckLive(Options(attested: false), Tenant));
+        Assert.Equal(ProvisioningErrorCodes.WriteDisabled, await CheckAsync(Options(PartnerCenterWriteMode.Disabled), Tenant));
+        Assert.Equal(ProvisioningErrorCodes.WriteDryRun, await CheckAsync(Options(PartnerCenterWriteMode.DryRun), Tenant));
+        Assert.Equal(ProvisioningErrorCodes.PartnerCenterDisabled, await CheckAsync(Options(enabled: false), Tenant));
+        Assert.Equal(ProvisioningErrorCodes.TenantNotLinked, await CheckAsync(Options(), null));
+        Assert.Equal(ProvisioningErrorCodes.TenantNotAllowed, await CheckAsync(Options(allowed: Guid.NewGuid()), Tenant));
+        Assert.Equal(ProvisioningErrorCodes.AttestationMissing, await CheckAsync(Options(attested: false), Tenant));
+    }
+
+    // ---- PROV-AUTO-03: an active self-service portal authorizes its customer ----
+
+    [Fact]
+    public async Task ActivePortal_AuthorizesTheCustomer_OnlyWithTheFlag()
+    {
+        var options = Options(allowed: Guid.NewGuid());
+        Assert.Equal(ProvisioningErrorCodes.TenantNotAllowed, await CheckAsync(options, Tenant, Tenant));
+        options.Writes.AllowActiveSelfServicePortals = true;
+        Assert.Null(await CheckAsync(options, Tenant, Tenant));
+        // No active portal: still not allowed.
+        Assert.Equal(ProvisioningErrorCodes.TenantNotAllowed, await CheckAsync(options, Tenant));
     }
 
     [Fact]
-    public void AutoProvisionOff_IsManualEvenWhenLiveIsAllowed()
+    public async Task ActivePortal_KeepsEveryOtherSafeguard()
     {
-        var readiness = ProvisioningGate.Readiness(Options(auto: false), Tenant);
+        PartnerCenterOptions Portal(PartnerCenterOptions o)
+        {
+            o.Writes.TenantAllowlist = [Guid.NewGuid().ToString()];
+            o.Writes.AllowActiveSelfServicePortals = true;
+            return o;
+        }
+        Assert.Equal(ProvisioningErrorCodes.WriteDisabled, await CheckAsync(Portal(Options(PartnerCenterWriteMode.Disabled)), Tenant, Tenant));
+        Assert.Equal(ProvisioningErrorCodes.WriteDryRun, await CheckAsync(Portal(Options(PartnerCenterWriteMode.DryRun)), Tenant, Tenant));
+        Assert.Equal(ProvisioningErrorCodes.PartnerCenterDisabled, await CheckAsync(Portal(Options(enabled: false)), Tenant, Tenant));
+        Assert.Equal(ProvisioningErrorCodes.TenantNotLinked, await CheckAsync(Portal(Options()), null, Tenant));
+        Assert.Equal(ProvisioningErrorCodes.AttestationMissing, await CheckAsync(Portal(Options(attested: false)), Tenant, Tenant));
+    }
+
+    [Fact]
+    public async Task Allowlist_IsNotAsked_WhenTheConfigurationAlreadyBlocks()
+    {
+        var options = Options(PartnerCenterWriteMode.DryRun);
+        var allowlist = new FakeWriteAllowlist(options.Writes);
+        Assert.Equal(ProvisioningErrorCodes.WriteDryRun, await ProvisioningGate.CheckLiveAsync(options, Tenant, allowlist, CancellationToken.None));
+        Assert.Equal(0, allowlist.Calls);
+    }
+
+    // ---- PROV-AUTO-03: direct cancellations up to a threshold, counted per subscription ----
+
+    [Fact]
+    public async Task CancellationThreshold_CountsEachSubscription_NeverTheSum_AndFailsClosed()
+    {
+        var (connection, db) = InMemoryDb();
+        using (connection)
+        await using (db)
+        {
+            var org = new Organization { Name = "Umbral", CountryCode = "CO" };
+            db.Organizations.Add(org);
+            CustomerSubscription Sub(int quantity) => new()
+            {
+                OrganizationId = org.Id,
+                PartnerCenterSubscriptionId = Guid.NewGuid().ToString(),
+                OfferId = "X:0001:Y",
+                OfferName = "M365",
+                Quantity = quantity,
+                Status = "active",
+            };
+            var s60 = Sub(60);
+            var s60b = Sub(60);
+            var s100 = Sub(100);
+            var s101 = Sub(101);
+            db.CustomerSubscriptions.AddRange(s60, s60b, s100, s101);
+            await db.SaveChangesAsync();
+
+            OrderLine Cancel(CustomerSubscription? s, int? previous = null) =>
+                new() { Kind = OrderLineKind.Cancellation, CatalogItemId = Guid.NewGuid(), TargetSubscriptionId = s?.Id ?? Guid.NewGuid(), PreviousQuantity = previous ?? s?.Quantity };
+            Order With(params OrderLine[] lines) => new() { Number = "ORD-TEST", OrganizationId = org.Id, Lines = [.. lines] };
+            var writes = new PartnerCenterWriteOptions();
+            Assert.Equal(100, writes.SelfServiceDirectCancellationMaxQuantity);
+            Task<bool> Within(Order o, PartnerCenterWriteOptions? w = null) => SelfServiceExecution.CancellationsWithinThresholdAsync(db, w ?? writes, o, CancellationToken.None);
+
+            Assert.True(await Within(With(Cancel(s100))));
+            Assert.False(await Within(With(Cancel(s101))));
+            // 60 + 60 = 120 licenses, but each subscription has 60: allowed.
+            Assert.True(await Within(With(Cancel(s60), Cancel(s60b))));
+            Assert.False(await Within(With(Cancel(s60), Cancel(s101))));
+            // The larger of the line's recorded quantity and the current one counts.
+            Assert.False(await Within(With(Cancel(s60, previous: 150))));
+            // Unknown target, threshold 0: never direct. No cancellation: nothing to hold.
+            Assert.False(await Within(With(Cancel(null))));
+            Assert.False(await Within(With(Cancel(s60)), new PartnerCenterWriteOptions { SelfServiceDirectCancellationMaxQuantity = 0 }));
+            Assert.True(await Within(With(new OrderLine { Kind = OrderLineKind.QuantityChange, CatalogItemId = Guid.NewGuid(), TargetSubscriptionId = s101.Id, Quantity = 102 })));
+        }
+    }
+
+    [Fact]
+    public void AllowActiveSelfServicePortals_IsOffByDefault() => Assert.False(new PartnerCenterWriteOptions().AllowActiveSelfServicePortals);
+
+    [Fact]
+    public async Task AutoProvisionOff_IsManualEvenWhenLiveIsAllowed()
+    {
+        var readiness = await ReadinessAsync(Options(auto: false), Tenant);
         Assert.True(readiness.LiveAllowed);
         Assert.False(readiness.Automatic);
         Assert.Equal(ProvisioningErrorCodes.AutoProvisionOff, readiness.BlockedCode);
@@ -98,17 +194,17 @@ public sealed class ProvisioningGateTests
     }
 
     [Fact]
-    public void Readiness_ReportsTheAutoBlock_OnlyWhenTheFlagIsOn()
+    public async Task Readiness_ReportsTheAutoBlock_OnlyWhenTheFlagIsOn()
     {
-        var on = ProvisioningGate.Readiness(Options(), Tenant, ProvisioningErrorCodes.AutoOrderTooOld);
+        var on = await ReadinessAsync(Options(), Tenant, ProvisioningErrorCodes.AutoOrderTooOld);
         Assert.True(on.LiveAllowed);
         Assert.False(on.Automatic);
         Assert.Equal(ProvisioningErrorCodes.AutoOrderTooOld, on.BlockedCode);
         Assert.Equal(ProvisioningErrorCodes.AutoProvisionOff,
-            ProvisioningGate.Readiness(Options(auto: false), Tenant, ProvisioningErrorCodes.AutoOrderTooOld).BlockedCode);
+            (await ReadinessAsync(Options(auto: false), Tenant, ProvisioningErrorCodes.AutoOrderTooOld)).BlockedCode);
         // A missing safeguard wins over the order's own block.
         Assert.Equal(ProvisioningErrorCodes.TenantNotAllowed,
-            ProvisioningGate.Readiness(Options(allowed: Guid.NewGuid()), Tenant, ProvisioningErrorCodes.AutoOrderTooOld).BlockedCode);
+            (await ReadinessAsync(Options(allowed: Guid.NewGuid()), Tenant, ProvisioningErrorCodes.AutoOrderTooOld)).BlockedCode);
     }
 
     [Fact]

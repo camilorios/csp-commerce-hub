@@ -20,9 +20,13 @@ namespace CspCommerce.Api.PartnerCenter;
 /// <param name="RefreshAvailable">"Actualizar" can be used at all (Partner Center enabled and the customer linked).</param>
 /// <param name="RefreshAvailableAt">When "Actualizar" can be pressed again (null: now).</param>
 /// <param name="SelfServiceDirect">The customer admin's confirmation applies changes in Microsoft right away (self-service direct execution).</param>
+/// <param name="SelfServiceCancelMaxQuantity">
+/// PROV-AUTO-03: with <paramref name="SelfServiceDirect"/>, cancelling a subscription with at most this many licenses is
+/// applied at once; above it the partner approves. 0 when direct cancellations are not available.
+/// </param>
 public sealed record SubscriptionSyncStatusDto(
     DateTimeOffset? LastSyncedAt, bool Refreshing, bool HasPendingChanges, bool RefreshAvailable, DateTimeOffset? RefreshAvailableAt,
-    int ExpectedPropagationMinutes, int PollSeconds, int PollMaxMinutes, bool SelfServiceDirect);
+    int ExpectedPropagationMinutes, int PollSeconds, int PollMaxMinutes, bool SelfServiceDirect, int SelfServiceCancelMaxQuantity);
 
 /// <summary>One row of the subscription change log, as the partner's console shows it.</summary>
 public sealed record SubscriptionChangeLogDto(
@@ -131,7 +135,7 @@ public static class OnlineSyncEndpoints
     }
 
     private static async Task<IResult> StatusAsync(
-        Guid id, AppDbContext db, IOptions<PartnerCenterOptions> options, TimeProvider clock, CancellationToken ct)
+        Guid id, AppDbContext db, IOptions<PartnerCenterOptions> options, TimeProvider clock, IPartnerCenterWriteAllowlist allowlist, CancellationToken ct)
     {
         var org = await db.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
         if (org is null)
@@ -153,14 +157,15 @@ public static class OnlineSyncEndpoints
         var slot = SyncSchedule.Slot(now, cooldown);
         var usedThisWindow = await db.SyncRuns.AsNoTracking().AnyAsync(r => r.ScheduleKey == $"org:{id:N}@{slot}", ct);
         var available = o.Enabled && org.PartnerCenterTenantId is not null;
-        var direct = o.Writes.SelfServiceDirectExecution && ProvisioningGate.CheckLive(o, org.PartnerCenterTenantId) is null;
+        var direct = o.Writes.SelfServiceDirectExecution && await ProvisioningGate.CheckLiveAsync(o, org.PartnerCenterTenantId, allowlist, ct) is null;
         return Results.Ok(new SubscriptionSyncStatusDto(
             synced.Count == 0 ? null : synced.Max(s => s.LastSyncedAt),
             refreshing,
             pendingOps || provisioning || synced.Any(s => s.PendingSourceSince != null),
             available,
             usedThisWindow ? SyncSchedule.SlotStart(slot + 1, cooldown) : null,
-            o.OnlineSync.ExpectedPropagationMinutes, o.OnlineSync.PortalPollSeconds, o.OnlineSync.PortalPollMaxMinutes, direct));
+            o.OnlineSync.ExpectedPropagationMinutes, o.OnlineSync.PortalPollSeconds, o.OnlineSync.PortalPollMaxMinutes, direct,
+            direct ? o.Writes.SelfServiceDirectCancellationMaxQuantity : 0));
     }
 
     /// <summary>Next automatic run of each sync kind and the latest run of each, for the console.</summary>

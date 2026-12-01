@@ -418,7 +418,7 @@ describe("license changes from Mis suscripciones (SUBS-QTY-01)", () => {
 function status(overrides: Partial<SubscriptionSyncStatus> = {}): SubscriptionSyncStatus {
   return {
     lastSyncedAt: new Date(Date.now() - 3 * 60_000).toISOString(), refreshing: false, hasPendingChanges: false, refreshAvailable: true,
-    refreshAvailableAt: null, expectedPropagationMinutes: 5, pollSeconds: 10, pollMaxMinutes: 5, selfServiceDirect: false, ...overrides,
+    refreshAvailableAt: null, expectedPropagationMinutes: 5, pollSeconds: 10, pollMaxMinutes: 5, selfServiceDirect: false, selfServiceCancelMaxQuantity: 0, ...overrides,
   };
 }
 
@@ -526,8 +526,36 @@ describe("online sync of Mis suscripciones (SYNC-ONLINE-01)", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Sí, cancelar la suscripción" }));
       expect(api.cancelSubscription).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "e5");
       expect(api.requestCancellation).not.toHaveBeenCalled();
-      // QTY-REJECT-01: even with direct execution, a cancellation waits for the partner's explicit approval.
-      expect(await screen.findByText("Solicitud de cancelación ORD-20261110-DIRECT02 enviada. Se aplicará en Microsoft al aprobarse.")).toBeInTheDocument();
+      // Direct cancellations off (threshold 0): the cancellation waits for the partner's explicit approval, and the notice says so.
+      expect(await screen.findByText("Solicitud de cancelación ORD-20261110-DIRECT02 enviada. Requiere aprobación de tu proveedor: se aplicará en Microsoft cuando la apruebe.")).toBeInTheDocument();
+    });
+
+    // PROV-AUTO-03: direct cancellation up to the threshold of licenses, per subscription.
+    it("cancels at once a subscription within the threshold (10 ≤ 100)", async () => {
+      syncStatus = status({ selfServiceDirect: true, selfServiceCancelMaxQuantity: 100 });
+      api.cancelSubscription.mockResolvedValueOnce(order({ number: "ORD-20261110-DIRECT03", status: "Provisioning", selfServiceApproved: true }));
+      render(<SubscriptionsPage />);
+      fireEvent.click(within(card("Microsoft 365 E5")).getByRole("button", { name: "Cancelar suscripción" }));
+      const dialog = screen.getByRole("dialog", { name: /Cancelar Microsoft 365 E5|¿Cancelar/ });
+      expect(dialog).toHaveTextContent("Se aplica en Microsoft de inmediato al confirmar (suscripciones de hasta 100 licencias)");
+      expect(dialog).not.toHaveTextContent("Requiere aprobación de tu proveedor");
+      fireEvent.click(within(dialog).getByRole("checkbox"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Sí, cancelar la suscripción" }));
+      expect(await screen.findByText("Tu cambio fue enviado a Microsoft. Puede tardar hasta 5 minutos en verse reflejado en tus suscripciones.")).toBeInTheDocument();
+    });
+
+    it("says «Requiere aprobación de tu proveedor» before cancelling a subscription above the threshold (101 > 100)", async () => {
+      subs = [subscription({ id: "e5", offerName: "Microsoft 365 E5", quantity: 101, unitPriceUsd: 57,
+        cancelAllowedUntil: new Date(Date.now() + 3 * 86_400_000).toISOString() })];
+      syncStatus = status({ selfServiceDirect: true, selfServiceCancelMaxQuantity: 100 });
+      render(<SubscriptionsPage />);
+      fireEvent.click(within(card("Microsoft 365 E5")).getByRole("button", { name: "Cancelar suscripción" }));
+      const dialog = screen.getByRole("dialog", { name: /Cancelar Microsoft 365 E5|¿Cancelar/ });
+      expect(dialog).toHaveTextContent("Requiere aprobación de tu proveedor: con más de 100 licencias, la solicitud va a tu proveedor y solo se aplica en Microsoft cuando él la aprueba.");
+      expect(dialog).not.toHaveTextContent("Se aplica en Microsoft de inmediato al confirmar");
+      fireEvent.click(within(dialog).getByRole("checkbox"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Sí, cancelar la suscripción" }));
+      expect(await screen.findByText(/ORD-20261110-DIRECT02 enviada. Requiere aprobación de tu proveedor/)).toBeInTheDocument();
     });
 
     it("shows on the card that a change sent to Microsoft can take a few minutes", () => {

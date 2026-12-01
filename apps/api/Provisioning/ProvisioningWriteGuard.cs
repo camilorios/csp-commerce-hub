@@ -125,12 +125,14 @@ public static class ProvisioningWriteGuard
 
     /// <summary>
     /// PLAN-TAGS-01: whether the Hub may write a customer's tags in Partner Center: the flag
-    /// <c>PartnerCenter:Writes:CustomerTags</c> is on, writes are Live, the tenant is allowlisted, the current tags were read,
+    /// <c>PartnerCenter:Writes:CustomerTags</c> is on, writes are Live, the tenant is on the effective allowlist
+    /// (<paramref name="tenantAllowed"/>, from <see cref="IPartnerCenterWriteAllowlist"/>, PROV-AUTO-03), the current tags were read,
     /// the result respects Partner Center's limits, and the only tags that change are plan tags («M365 = …»/«Azure = …») of
     /// <paramref name="line"/>: every other tag of the customer is kept exactly.
     /// </summary>
     public static string? CheckCustomerTags(
-        PartnerCenter.PartnerCenterWriteOptions writes, Guid? tenantId, IReadOnlyList<string>? current, IReadOnlyList<string> desired, ManagedServiceLine line)
+        PartnerCenter.PartnerCenterWriteOptions writes, Guid? tenantId, bool tenantAllowed, IReadOnlyList<string>? current, IReadOnlyList<string> desired,
+        ManagedServiceLine line)
     {
         if (!writes.CustomerTags)
         {
@@ -140,7 +142,7 @@ public static class ProvisioningWriteGuard
         {
             return $"{Code}: Partner Center writes are {writes.Mode}, not Live. Nothing was sent.";
         }
-        if (tenantId is not { } tenant || !writes.IsTenantAllowed(tenant))
+        if (tenantId is null || !tenantAllowed)
         {
             return $"{Code}: the customer tenant is not in the write allowlist. Nothing was sent.";
         }

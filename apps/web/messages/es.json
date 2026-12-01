@@ -502,12 +502,14 @@
     "directSent": "Tu cambio fue enviado a Microsoft. Puede tardar hasta {minutes, plural, one {# minuto} other {# minutos}} en verse reflejado en tus suscripciones.",
     "directHeld": "Solicitud {number} enviada a tu proveedor para revisión ({from} → {to} licencias): por ahora no se puede aplicar automáticamente en Microsoft para tu organización.",
     "cancelSent": "Solicitud de cancelación {number} enviada. Se aplicará en Microsoft al aprobarse.",
+    "cancelSentNeedsApproval": "Solicitud de cancelación {number} enviada. Requiere aprobación de tu proveedor: se aplicará en Microsoft cuando la apruebe.",
     "directTitle": "¿Aplicar este cambio en Microsoft?",
     "directConfirm": "Sí, aplicar cambio",
     "directCancel": "Cancelar",
     "directNoticeTitle": "Se aplica en Microsoft de inmediato",
     "directNoticeText": "Al confirmar, el cambio se envía a Microsoft en este momento y puede no ser reversible. Reducir licencias o cancelar solo es posible dentro del plazo de 6 días.",
-    "consequenceApplyDirect": "La solicitud de cancelación va a tu proveedor y solo se aplica en Microsoft cuando él la aprueba.",
+    "consequenceApplyDirect": "Requiere aprobación de tu proveedor: {max, plural, =0 {la solicitud de cancelación va a tu proveedor} one {con más de # licencia, la solicitud va a tu proveedor} other {con más de # licencias, la solicitud va a tu proveedor}} y solo se aplica en Microsoft cuando él la aprueba.",
+    "consequenceApplyNow": "Se aplica en Microsoft de inmediato al confirmar (suscripciones de hasta {max, plural, one {# licencia} other {# licencias}}) y no se puede deshacer.",
     "historyTitle": "Historial de cambios",
     "historyEmpty": "Aún no hay cambios registrados.",
     "historyWhen": "Fecha",
@@ -2457,6 +2459,7 @@
         "Disabled": "El aprovisionamiento en Partner Center está desactivado: no se envía ni se simula nada."
       },
       "attestation": "Atestación de partner de registro: {accepted, select, yes {aceptada} other {pendiente (las compras reales se rechazan)}}.",
+      "portals": "Incluye {count, plural, one {# cliente autorizado} other {# clientes autorizados}} por tener el portal de autoservicio activo.",
       "autoProvision": "Aprovisionamiento automático al aprobar: {on, select, yes {activado} other {desactivado}}.",
       "integrationOff": "La integración con Partner Center está desactivada."
     }

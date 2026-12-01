@@ -360,6 +360,9 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
   const changeCode = change?.code ? orderErrorKey(change.code) : null;
   // SYNC-ONLINE-01: the customer admin's confirmation applies it in Microsoft right away (self-service direct execution).
   const direct = sync?.selfServiceDirect === true;
+  // PROV-AUTO-03: a direct cancellation is applied at once only up to the threshold of licenses (per subscription).
+  const cancelMax = sync?.selfServiceCancelMaxQuantity ?? 0;
+  const cancelDirect = direct && cancelMax > 0 && sub.quantity <= cancelMax;
   const minutes = sync?.expectedPropagationMinutes ?? 5;
 
   /** The notice after a change or cancellation was requested, by what the API did with it. */
@@ -414,7 +417,9 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
     setBusy(true);
     try {
       const order = await api.cancelSubscription(organizationId!, sub.id);
-      onResult(true, order.selfServiceApproved ? t("directSent", { minutes }) : t("cancelSent", { number: order.number }), false);
+      onResult(true, order.selfServiceApproved ? t("directSent", { minutes })
+        : order.selfServiceHoldCode === "provisioning-cancellation-needs-partner-approval" ? t("cancelSentNeedsApproval", { number: order.number })
+        : t("cancelSent", { number: order.number }), false);
     } catch (e) {
       onResult(false, errorMessage(e), false);
     } finally {
@@ -553,9 +558,9 @@ function SubscriptionCard({ sub, sync, onResult }: { sub: Subscription; sync: Su
           <li>{t("consequenceData")}</li>
           <li>{t("consequenceRefund", { date: until ?? "" })}</li>
           <li><strong>{t("consequenceDeadline", { date: until ?? "", remaining: remaining ?? "" })}</strong></li>
-          <li>{direct ? t("consequenceApplyDirect") : t("consequenceApply")}</li>
+          <li>{cancelDirect ? t("consequenceApplyNow", { max: cancelMax }) : direct ? t("consequenceApplyDirect", { max: cancelMax }) : t("consequenceApply")}</li>
         </ul>
-        {/* QTY-REJECT-01: a cancellation is never applied by the customer's own confirmation: the partner approves it. */}
+        {/* PROV-AUTO-03: up to the threshold the customer admin's confirmation applies it; above it the partner approves it. */}
       </ConfirmDialog>
     </article>
   );

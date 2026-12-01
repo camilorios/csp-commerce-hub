@@ -112,7 +112,7 @@ public static class ProvisioningEndpoints
         ProvisioningErrorCodes.WriteDryRun => $"Live provisioning is not enabled (writes are {mode}).",
         ProvisioningErrorCodes.PartnerCenterDisabled => "Partner Center is not enabled (PartnerCenter:Enabled is false).",
         ProvisioningErrorCodes.TenantNotLinked => "The organization is not linked to a Partner Center customer.",
-        ProvisioningErrorCodes.TenantNotAllowed => "This customer is not on the Partner Center write allowlist.",
+        ProvisioningErrorCodes.TenantNotAllowed => "This customer is not on the Partner Center write allowlist (nor authorized by an active self-service portal).",
         ProvisioningErrorCodes.AttestationMissing => "Partner-on-record attestation has not been accepted in configuration.",
         _ => code,
     };
@@ -125,7 +125,7 @@ public static class ProvisioningEndpoints
     private static async Task<IResult> ProvisionAsync(
         Guid organizationId, Guid orderId, ProvisionRequest request, AppDbContext db, ICurrentUser user,
         IOptions<PartnerCenterOptions> pcOptions, ProvisioningQueue queue, TimeProvider clock, Operations.AppInstance instance,
-        IPartnerCenterClient partnerCenter, HttpContext http, CancellationToken ct)
+        IPartnerCenterClient partnerCenter, IPartnerCenterWriteAllowlist allowlist, HttpContext http, CancellationToken ct)
     {
         // PROV-RETRY-01: platform admins may do everything below. Anyone else must be the customer admin of this very
         // organization (a membership row, so another organization's admin gets 403 like a non-admin), and may only retry a
@@ -175,7 +175,7 @@ public static class ProvisioningEndpoints
         var mode = request.DryRun ? ProvisioningMode.DryRun : ProvisioningMode.Live;
         if (mode == ProvisioningMode.Live)
         {
-            if (ProvisioningGate.CheckLive(options, org.PartnerCenterTenantId) is { } blocked)
+            if (await ProvisioningGate.CheckLiveAsync(options, org.PartnerCenterTenantId, allowlist, ct) is { } blocked)
             {
                 return Conflict(Describe(blocked, writes.Mode), blocked);
             }
@@ -235,7 +235,8 @@ public static class ProvisioningEndpoints
 
     /// <summary>Whether this order's provisioning is automatic and, if not, which safeguard holds it (PROV-AUTO-01).</summary>
     private static async Task<IResult> ReadinessAsync(
-        Guid organizationId, Guid orderId, AppDbContext db, IOptions<PartnerCenterOptions> pcOptions, TimeProvider clock, CancellationToken ct)
+        Guid organizationId, Guid orderId, AppDbContext db, IOptions<PartnerCenterOptions> pcOptions, TimeProvider clock,
+        IPartnerCenterWriteAllowlist allowlist, CancellationToken ct)
     {
         var order = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId && o.OrganizationId == organizationId, ct);
         if (order is null)
@@ -254,7 +255,7 @@ public static class ProvisioningEndpoints
                 ? ProvisioningGate.CheckAutoEligibility(order, options.Writes, at, order.PartnerReviewedAt ?? clock.GetUtcNow())
                 : ProvisioningErrorCodes.AutoOrderPredatesActivation;
         }
-        return Results.Ok(ProvisioningGate.Readiness(options, tenantId, autoBlocked));
+        return Results.Ok(ProvisioningGate.Readiness(options, await ProvisioningGate.CheckLiveAsync(options, tenantId, allowlist, ct), autoBlocked));
     }
 
     private static async Task<IResult> ListAsync(Guid organizationId, Guid orderId, AppDbContext db, CancellationToken ct)

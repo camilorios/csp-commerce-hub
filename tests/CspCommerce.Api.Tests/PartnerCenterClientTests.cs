@@ -18,7 +18,7 @@ public class PartnerCenterClientTests
         var options = Options.Create(_options);
         var auth = new PartnerCenterAuthHandler(new FakeTokenProvider()) { InnerHandler = _fake };
         var retry = new RetryHandler(options, NullLogger<RetryHandler>.Instance, _delay) { InnerHandler = auth };
-        var guard = new WriteGuardHandler(options) { InnerHandler = retry };
+        var guard = new WriteGuardHandler(options, new FakeWriteAllowlist(options)) { InnerHandler = retry };
         var http = new HttpClient(guard) { BaseAddress = new Uri(_options.BaseUrl) };
         return new PartnerCenterClient(http, options);
     }
@@ -132,7 +132,7 @@ public class PartnerCenterClientTests
     {
         var tenant = Guid.NewGuid();
         _options.Writes = new PartnerCenterWriteOptions { Mode = mode, TenantAllowlist = [tenant.ToString()] };
-        using var http = new HttpClient(new WriteGuardHandler(Options.Create(_options)) { InnerHandler = _fake }) { BaseAddress = new Uri(_options.BaseUrl) };
+        using var http = new HttpClient(new WriteGuardHandler(Options.Create(_options), new FakeWriteAllowlist(Options.Create(_options))) { InnerHandler = _fake }) { BaseAddress = new Uri(_options.BaseUrl) };
 
         await Assert.ThrowsAsync<PartnerCenterWriteBlockedException>(() => http.PostAsync($"customers/{tenant}/carts", new StringContent("{}")));
         await Assert.ThrowsAsync<PartnerCenterWriteBlockedException>(() => http.PatchAsync($"customers/{tenant}/subscriptions/y", new StringContent("{}")));
@@ -145,7 +145,7 @@ public class PartnerCenterClientTests
         var allowed = Guid.NewGuid();
         var other = Guid.NewGuid();
         _options.Writes = new PartnerCenterWriteOptions { Mode = PartnerCenterWriteMode.Live, TenantAllowlist = [allowed.ToString()] };
-        using var http = new HttpClient(new WriteGuardHandler(Options.Create(_options)) { InnerHandler = _fake }) { BaseAddress = new Uri(_options.BaseUrl) };
+        using var http = new HttpClient(new WriteGuardHandler(Options.Create(_options), new FakeWriteAllowlist(Options.Create(_options))) { InnerHandler = _fake }) { BaseAddress = new Uri(_options.BaseUrl) };
 
         await Assert.ThrowsAsync<PartnerCenterWriteBlockedException>(() => http.PostAsync($"customers/{other}/carts", new StringContent("{}")));
         var ok = await http.PostAsync($"customers/{allowed}/carts", new StringContent("{}"));

@@ -538,7 +538,8 @@ public sealed class SyncOnlineTests : IDisposable
     [Fact]
     public async Task DirectExecution_AppliesTheCustomerAdminsChange_WithoutThePartner()
     {
-        Create(direct: true);
+        // PROV-AUTO-03: threshold 10, so cancelling the 12 licenses below still needs the partner.
+        Create(direct: true, extra: new() { ["PartnerCenter:Writes:SelfServiceDirectCancellationMaxQuantity"] = "10" });
         var seed = await SeedAsync(10);
         var order = await RequestChangeAsync(seed, 12);
 
@@ -558,7 +559,7 @@ public sealed class SyncOnlineTests : IDisposable
         // A second change while nothing is pending, then a reduction: the same guards (one at a time, the window) still hold.
         var cancel = await As(_customerAdmin).PostAsync($"/api/v1/organizations/{seed.OrgId}/subscriptions/{seed.SubscriptionId}/cancellation", null);
         var cancelled = (await cancel.Content.ReadFromJsonAsync<OrderDto>(Json))!;
-        // QTY-REJECT-01: a cancellation is never executed by the customer's own confirmation; the partner approves it.
+        // Above the threshold (PROV-AUTO-03) a cancellation is not executed by the customer's own confirmation; the partner approves it.
         Assert.False(cancelled.SelfServiceApproved);
         Assert.Equal((OrderStatus.PendingPartnerReview, ProvisioningErrorCodes.CancellationNeedsPartnerApproval), (cancelled.Status, cancelled.SelfServiceHoldCode));
         Assert.Equal("active", (await SubscriptionAsync(seed.SubscriptionId)).Status);
@@ -624,6 +625,107 @@ public sealed class SyncOnlineTests : IDisposable
         Assert.Equal(OrderStatus.PendingPartnerReview, order.Status);
         Assert.Equal(ProvisioningErrorCodes.WriteDryRun, order.SelfServiceHoldCode);
         Assert.Empty(_factory.PartnerCenter.Writes);
+    }
+
+    // ---------------------------------------------------------------- PROV-AUTO-03: an active self-service portal authorizes its customer
+
+    private static readonly Dictionary<string, string> PortalsAllowed = new() { ["PartnerCenter:Writes:AllowActiveSelfServicePortals"] = "true" };
+
+    private Task<bool> EffectiveAllowlistAsync(Guid tenant) =>
+        _factory.Services.GetRequiredService<IPartnerCenterWriteAllowlist>().IsAllowedAsync(tenant, CancellationToken.None);
+
+    private Task SetOrganizationStatusAsync(Guid orgId, OrganizationStatus status) => _factory.WithDbAsync(async db =>
+    {
+        (await db.Organizations.SingleAsync(o => o.Id == orgId)).Status = status;
+        return await db.SaveChangesAsync();
+    });
+
+    [Fact]
+    public async Task PortalAllowlist_ActivePortal_ExecutesDirectly_AndCancellationsStillWaitForThePartner()
+    {
+        // The tenant is NOT in PartnerCenter:Writes:TenantAllowlist: only its active self-service portal authorizes it.
+        Create(direct: true, allowlisted: false, extra: new(PortalsAllowed) { ["PartnerCenter:Writes:SelfServiceDirectCancellationMaxQuantity"] = "10" });
+        var seed = await SeedAsync(10);
+        Assert.True(await EffectiveAllowlistAsync(_tenant));
+
+        var status = (await As(_customerAdmin).GetFromJsonAsync<SubscriptionSyncStatusDto>($"/api/v1/organizations/{seed.OrgId}/subscriptions/sync-status", Json))!;
+        Assert.True(status.SelfServiceDirect);
+
+        var order = await RequestChangeAsync(seed, 12);
+        Assert.True(order.SelfServiceApproved);
+        Assert.Equal(OrderStatus.Provisioning, order.Status);
+        var op = await WaitForOperationAsync(order.Id);
+        // The last line of defence (WriteGuardHandler) let the PATCH through for this customer as well.
+        Assert.Equal((ProvisioningStatus.Succeeded, ProvisioningTrigger.SelfService), (op.Status, op.Trigger));
+        Assert.Contains(_factory.PartnerCenter.Writes, w => w.PathAndQuery.Contains(_tenant.ToString(), StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(12, (await SubscriptionAsync(seed.SubscriptionId)).Quantity);
+        await WaitForOrderSettledAsync(order.Id);
+
+        // Above the direct-cancellation threshold (12 > 10) the cancellation waits for the partner, whose approval provisions it.
+        var cancel = await As(_customerAdmin).PostAsync($"/api/v1/organizations/{seed.OrgId}/subscriptions/{seed.SubscriptionId}/cancellation", null);
+        var cancelled = (await cancel.Content.ReadFromJsonAsync<OrderDto>(Json))!;
+        Assert.False(cancelled.SelfServiceApproved);
+        Assert.Equal((OrderStatus.PendingPartnerReview, ProvisioningErrorCodes.CancellationNeedsPartnerApproval), (cancelled.Status, cancelled.SelfServiceHoldCode));
+        Assert.DoesNotContain(_factory.PartnerCenter.Writes, w => w.Body?.Contains("\"deleted\"", StringComparison.Ordinal) == true);
+        await ApproveAsync(cancelled);
+        Assert.Equal(ProvisioningTrigger.AutoOnApproval, (await WaitForOperationAsync(cancelled.Id)).Trigger);
+        Assert.Equal("deleted", (await SubscriptionAsync(seed.SubscriptionId)).Status);
+    }
+
+    [Fact]
+    public async Task PortalAllowlist_SuspendedPortal_IsNotAllowed_UnlessTheVariableHasIt()
+    {
+        Create(direct: true, allowlisted: false, extra: PortalsAllowed);
+        var seed = await SeedAsync(10);
+        var order = await RequestChangeAsync(seed, 12, _customerUser); // waits for the customer admin: nothing sent yet
+        Assert.Empty(_factory.PartnerCenter.Writes);
+
+        await SetOrganizationStatusAsync(seed.OrgId, OrganizationStatus.Suspended);
+        Assert.False(await EffectiveAllowlistAsync(_tenant));
+        var readiness = (await As(_platformAdmin).GetFromJsonAsync<ProvisioningReadinessDto>(
+            $"/api/v1/organizations/{seed.OrgId}/orders/{order.Id}/provisioning/readiness", Json))!;
+        Assert.Equal((false, ProvisioningErrorCodes.TenantNotAllowed), (readiness.LiveAllowed, readiness.BlockedCode));
+        var mode = (await As(_operator).GetFromJsonAsync<PartnerCenterWriteModeDto>("/api/v1/partner-center/write-mode", Json))!;
+        Assert.Equal((true, 1, 0, 1), (mode.AllowActiveSelfServicePortals, mode.ConfiguredTenants, mode.ActivePortalTenants, mode.AllowlistedTenants));
+
+        // Reactivated: authorized again at once (nothing is cached).
+        await SetOrganizationStatusAsync(seed.OrgId, OrganizationStatus.Active);
+        Assert.True(await EffectiveAllowlistAsync(_tenant));
+        mode = (await As(_operator).GetFromJsonAsync<PartnerCenterWriteModeDto>("/api/v1/partner-center/write-mode", Json))!;
+        Assert.Equal((1, 1, 2), (mode.ConfiguredTenants, mode.ActivePortalTenants, mode.AllowlistedTenants));
+        _factory.Dispose();
+
+        // A tenant in the variable stays allowed even with its portal suspended.
+        Create(direct: true, allowlisted: true, extra: PortalsAllowed);
+        seed = await SeedAsync(10);
+        await SetOrganizationStatusAsync(seed.OrgId, OrganizationStatus.Suspended);
+        Assert.True(await EffectiveAllowlistAsync(_tenant));
+    }
+
+    [Fact]
+    public async Task PortalAllowlist_FlagOff_OnlyTheVariable_AndAnUnusedPortalNeverAuthorizes()
+    {
+        Create(direct: true, allowlisted: false);
+        var seed = await SeedAsync(10);
+        Assert.False(await EffectiveAllowlistAsync(_tenant));
+        var held = await RequestChangeAsync(seed, 12);
+        Assert.Equal((OrderStatus.PendingPartnerReview, ProvisioningErrorCodes.TenantNotAllowed), (held.Status, held.SelfServiceHoldCode));
+        await ApproveAsync(held);
+        Assert.Equal(OrderStatus.Approved, (await _factory.WithDbAsync(db => db.Orders.AsNoTracking().SingleAsync(o => o.Id == held.Id))).Status);
+        Assert.Empty(_factory.PartnerCenter.Writes);
+        var mode = (await As(_operator).GetFromJsonAsync<PartnerCenterWriteModeDto>("/api/v1/partner-center/write-mode", Json))!;
+        Assert.Equal((false, 1, 0, 1), (mode.AllowActiveSelfServicePortals, mode.ConfiguredTenants, mode.ActivePortalTenants, mode.AllowlistedTenants));
+        _factory.Dispose();
+
+        // With the flag on, an Active organization whose portal was never used (no access registered) is not authorized.
+        Create(direct: true, allowlisted: false, extra: PortalsAllowed);
+        var unused = Guid.NewGuid();
+        await _factory.WithDbAsync(async db =>
+        {
+            db.Organizations.Add(new Organization { Name = "Sin portal " + Guid.NewGuid(), CountryCode = "CO", PartnerCenterTenantId = unused });
+            return await db.SaveChangesAsync();
+        });
+        Assert.False(await EffectiveAllowlistAsync(unused));
     }
 
     // ---------------------------------------------------------------- CHANGELOG-APPLIED-01: "Aplicado" once Microsoft shows it

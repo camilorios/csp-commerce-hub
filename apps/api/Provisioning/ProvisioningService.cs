@@ -53,7 +53,9 @@ public sealed class ProvisioningService(
             .ToListAsync(ct);
 
         // QTY-REJECT-01: a rejected, withdrawn or never approved order sends nothing, whatever operations it may have.
-        if (ProvisioningWriteGuard.CheckOrder(order, options.Value.Writes.SelfServiceDirectCancellation) is { } refused)
+        // PROV-AUTO-03: a cancellation approved only by the customer's confirmation must still be within the threshold now.
+        var selfServiceMayCancel = await SelfServiceExecution.CancellationsWithinThresholdAsync(db, options.Value.Writes, order, ct);
+        if (ProvisioningWriteGuard.CheckOrder(order, selfServiceMayCancel) is { } refused)
         {
             foreach (var op in operations)
             {

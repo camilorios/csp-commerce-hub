@@ -166,7 +166,8 @@ public sealed class PlanTagService(
     IOptions<PartnerCenterOptions> partnerCenter,
     IOptions<ManagedServicesOptions> managedServices,
     TimeProvider clock,
-    ILogger<PlanTagService> logger)
+    ILogger<PlanTagService> logger,
+    IPartnerCenterWriteAllowlist allowlist)
 {
     public const string ManualTaskCode = "customer-tag-manual-task";
     public const string WrittenCode = "customer-tag-written";
@@ -403,7 +404,11 @@ public sealed class PlanTagService(
         var now = clock.GetUtcNow();
         var source = kind == PlanTagKindForWrite.Assign ? ChangeSource.AutoProvisioning : ChangeSource.AdminConsole;
         var action = kind == PlanTagKindForWrite.Assign ? ChangeAction.PlanTagAdded : ChangeAction.PlanTagRemoved;
-        var refused = ProvisioningWriteGuard.CheckCustomerTags(partnerCenter.Value.Writes, org.PartnerCenterTenantId, current, desired, tag.Line);
+        // PROV-AUTO-03: the same effective allowlist as every other live write (asked only when tags may be written at all).
+        var writes = partnerCenter.Value.Writes;
+        var tenantAllowed = writes.CustomerTags && writes.Mode == PartnerCenterWriteMode.Live && org.PartnerCenterTenantId is { } tagTenant &&
+                            await allowlist.IsAllowedAsync(tagTenant, ct);
+        var refused = ProvisioningWriteGuard.CheckCustomerTags(writes, org.PartnerCenterTenantId, tenantAllowed, current, desired, tag.Line);
         if (refused is null)
         {
             var result = await writer.ReplaceTagsAsync(org.PartnerCenterTenantId!.Value, desired, correlationId, ct);

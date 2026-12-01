@@ -8519,7 +8519,10 @@
           "allowlistedTenants",
           "attestationAccepted",
           "autoProvision",
-          "selfServiceDirectExecution"
+          "selfServiceDirectExecution",
+          "allowActiveSelfServicePortals",
+          "configuredTenants",
+          "activePortalTenants"
         ],
         "type": "object",
         "properties": {
@@ -8541,6 +8544,17 @@
           },
           "selfServiceDirectExecution": {
             "type": "boolean"
+          },
+          "allowActiveSelfServicePortals": {
+            "type": "boolean"
+          },
+          "configuredTenants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activePortalTenants": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -11125,7 +11139,8 @@
           "expectedPropagationMinutes",
           "pollSeconds",
           "pollMaxMinutes",
-          "selfServiceDirect"
+          "selfServiceDirect",
+          "selfServiceCancelMaxQuantity"
         ],
         "type": "object",
         "properties": {
@@ -11166,6 +11181,10 @@
           },
           "selfServiceDirect": {
             "type": "boolean"
+          },
+          "selfServiceCancelMaxQuantity": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

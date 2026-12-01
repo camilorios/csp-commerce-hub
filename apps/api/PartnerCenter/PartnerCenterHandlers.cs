@@ -46,11 +46,12 @@ public sealed class AzureIdentityTokenProvider(IOptions<PartnerCenterOptions> op
 /// <summary>
 /// Last line of defence for Partner Center mutations, enforced on every outgoing request:
 /// anything other than GET is blocked unless writes are in <see cref="PartnerCenterWriteMode.Live"/> mode
-/// and the target customer is on the write allowlist.
+/// and the target customer is on the effective write allowlist (PROV-AUTO-03: PartnerCenter:Writes:TenantAllowlist, plus
+/// customers with an active self-service portal when PartnerCenter:Writes:AllowActiveSelfServicePortals is on).
 /// </summary>
-public sealed class WriteGuardHandler(IOptions<PartnerCenterOptions> options) : DelegatingHandler
+public sealed class WriteGuardHandler(IOptions<PartnerCenterOptions> options, Provisioning.IPartnerCenterWriteAllowlist allowlist) : DelegatingHandler
 {
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         if (request.Method != HttpMethod.Get)
         {
@@ -60,12 +61,12 @@ public sealed class WriteGuardHandler(IOptions<PartnerCenterOptions> options) : 
                 throw new PartnerCenterWriteBlockedException($"Partner Center writes are {writes.Mode}; {request.Method} was blocked.");
             }
             var customer = CustomerIdFromPath(request.RequestUri);
-            if (customer is null || !writes.IsTenantAllowed(customer.Value))
+            if (customer is null || !await allowlist.IsAllowedAsync(customer.Value, ct))
             {
                 throw new PartnerCenterWriteBlockedException("Target customer is not on the Partner Center write allowlist.");
             }
         }
-        return base.SendAsync(request, ct);
+        return await base.SendAsync(request, ct);
     }
 
     /// <summary>Extracts {customer-id} from ".../customers/{customer-id}/...".</summary>

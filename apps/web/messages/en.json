@@ -502,12 +502,14 @@
     "directSent": "Your change was sent to Microsoft. It can take up to {minutes, plural, one {# minute} other {# minutes}} to show in your subscriptions.",
     "directHeld": "Request {number} sent to your provider for review ({from} → {to} licenses): it cannot be applied automatically in Microsoft for your organization right now.",
     "cancelSent": "Cancellation request {number} sent. It will be applied in Microsoft once approved.",
+    "cancelSentNeedsApproval": "Cancellation request {number} sent. It needs your provider's approval: it will be applied in Microsoft once they approve it.",
     "directTitle": "Apply this change in Microsoft?",
     "directConfirm": "Yes, apply change",
     "directCancel": "Cancel",
     "directNoticeTitle": "Applied in Microsoft right away",
     "directNoticeText": "When you confirm, the change is sent to Microsoft immediately and may not be reversible. Removing licenses or cancelling is only possible within the 6-day window.",
-    "consequenceApplyDirect": "The cancellation request goes to your provider and is only applied in Microsoft once they approve it.",
+    "consequenceApplyDirect": "Needs your provider's approval: {max, plural, =0 {the cancellation request goes to your provider} one {with more than # license, the request goes to your provider} other {with more than # licenses, the request goes to your provider}} and is only applied in Microsoft once they approve it.",
+    "consequenceApplyNow": "It is applied in Microsoft right away when you confirm (subscriptions of up to {max, plural, one {# license} other {# licenses}}) and cannot be undone.",
     "historyTitle": "Change history",
     "historyEmpty": "No changes recorded yet.",
     "historyWhen": "Date",
@@ -2457,6 +2459,7 @@
         "Disabled": "Partner Center provisioning is off: nothing is sent or simulated."
       },
       "attestation": "Partner of record attestation: {accepted, select, yes {accepted} other {pending (real purchases are refused)}}.",
+      "portals": "Includes {count, plural, one {# customer} other {# customers}} authorized by an active self-service portal.",
       "autoProvision": "Automatic provisioning on approval: {on, select, yes {on} other {off}}.",
       "integrationOff": "The Partner Center integration is off."
     }

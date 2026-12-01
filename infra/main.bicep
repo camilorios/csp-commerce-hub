@@ -61,6 +61,14 @@ param partnerCenterAutoProvisionMaxOrderAgeHours int = 24
 @description('SYNC-ONLINE-01: what a customer admin confirms in the self-service portal (buy, add or remove licenses, cancel) is approved by that confirmation and sent to Partner Center right away, with every other safeguard (Live mode, allowlist, attestation, 6-day window). Default false: the partner reviews every order')
 param partnerCenterSelfServiceDirect bool = false
 
+@description('PROV-AUTO-03: activating a customer self-service portal authorizes that customer for live writes: the effective allowlist is partnerCenterWriteTenantIds plus the tenants of Active organizations whose portal is Active; suspending the portal removes it (unless the tenant is in partnerCenterWriteTenantIds). Every other safeguard still applies (Live mode, attestation, window, order age, idempotency). Default false: only partnerCenterWriteTenantIds')
+param partnerCenterAllowActivePortals bool = false
+
+@description('PROV-AUTO-03: with partnerCenterSelfServiceDirect, a customer admin cancelling a subscription with at most this many licenses is applied right away; more licenses (counted per subscription) wait for the partner approval. 0 = every cancellation waits for the partner')
+@minValue(0)
+@maxValue(100000)
+param partnerCenterSelfServiceCancelMaxQuantity int = 100
+
 @description('SYNC-ONLINE-01: minutes between automatic subscription syncs of the customers that use the portal (read-only); 0 turns it off. Runs in the API, so it needs apiMinReplicas >= 1 to run while idle')
 @minValue(0)
 @maxValue(1440)
@@ -227,6 +235,8 @@ var pcWriteEnv = concat([
   { name: 'PartnerCenter__Writes__AutoProvision', value: string(partnerCenterAutoProvision) }
   { name: 'PartnerCenter__Writes__AutoProvisionMaxOrderAgeHours', value: string(partnerCenterAutoProvisionMaxOrderAgeHours) }
   { name: 'PartnerCenter__Writes__SelfServiceDirectExecution', value: string(partnerCenterSelfServiceDirect) }
+  { name: 'PartnerCenter__Writes__AllowActiveSelfServicePortals', value: string(partnerCenterAllowActivePortals) }
+  { name: 'PartnerCenter__Writes__SelfServiceDirectCancellationMaxQuantity', value: string(partnerCenterSelfServiceCancelMaxQuantity) }
   { name: 'PartnerCenter__OnlineSync__SubscriptionIntervalMinutes', value: string(partnerCenterSubscriptionSyncMinutes) }
 ], pcWriteAllowlistEnv)
 var billingStatementAllowlist = empty(billingStatementTenantIds) ? [] : split(billingStatementTenantIds, ',')

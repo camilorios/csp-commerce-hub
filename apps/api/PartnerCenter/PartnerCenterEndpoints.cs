@@ -41,9 +41,13 @@ public sealed record ProductOfferDto(
 /// PC-MODE-BADGE-01: how the Hub writes to Partner Center, for the console's top bar. Read-only and partner roles only;
 /// it carries how many customer tenants are allowlisted, never their IDs, and no secret or app registration value.
 /// </summary>
+/// <param name="AllowlistedTenants">Tenants on the effective allowlist (PROV-AUTO-03: the variable plus active portals, without repeats).</param>
+/// <param name="AllowActiveSelfServicePortals">PROV-AUTO-03: whether an active self-service portal authorizes its customer.</param>
+/// <param name="ConfiguredTenants">Tenants of PartnerCenter:Writes:TenantAllowlist.</param>
+/// <param name="ActivePortalTenants">Tenants authorized by an active self-service portal (0 with the flag off), some may also be configured.</param>
 public sealed record PartnerCenterWriteModeDto(
     PartnerCenterWriteMode Mode, bool IntegrationEnabled, int AllowlistedTenants, bool AttestationAccepted, bool AutoProvision,
-    bool SelfServiceDirectExecution);
+    bool SelfServiceDirectExecution, bool AllowActiveSelfServicePortals, int ConfiguredTenants, int ActivePortalTenants);
 
 public sealed record ProductDto(string ProductId, string Country, string TargetView, string? Title, string? ProductType, string? PublisherName);
 
@@ -56,6 +60,8 @@ public static class PartnerCenterEndpoints
             .ValidateDataAnnotations()
             .Validate(o => !o.Enabled || (!string.IsNullOrEmpty(o.TenantId) && !string.IsNullOrEmpty(o.ClientId)),
                 "PartnerCenter:TenantId and PartnerCenter:ClientId are required when PartnerCenter:Enabled is true.")
+            // PROV-AUTO-03 keeps this: the variable stays the partner's explicit, deliberate list for Live, even when active
+            // self-service portals also authorize their customers (AllowActiveSelfServicePortals only widens it).
             .Validate(o => o.Writes.Mode != PartnerCenterWriteMode.Live || o.Writes.TenantAllowlist is { Length: > 0 },
                 "PartnerCenter:Writes:TenantAllowlist is required when writes are Live.")
             .Validate(o => o.Writes.TenantAllowlist is null || o.Writes.TenantAllowlist.All(id => Guid.TryParse(id, out _)),
@@ -76,6 +82,8 @@ public static class PartnerCenterEndpoints
 
         services.AddSingleton<IPartnerCenterTokenProvider, AzureIdentityTokenProvider>();
         services.AddSingleton<IRetryDelay, TaskRetryDelay>();
+        // PROV-AUTO-03: the effective write allowlist (variable + active self-service portals), read fresh on every check.
+        services.AddSingleton<Provisioning.IPartnerCenterWriteAllowlist, Provisioning.PartnerCenterWriteAllowlist>();
         services.AddTransient<WriteGuardHandler>();
         services.AddTransient<RetryHandler>();
         services.AddTransient<PartnerCenterAuthHandler>();
@@ -122,16 +130,21 @@ public static class PartnerCenterEndpoints
         return app;
     }
 
-    /// <summary>PC-MODE-BADGE-01: the configured write mode; Live always comes with a non-empty allowlist (validated at startup).</summary>
-    internal static PartnerCenterWriteModeDto WriteModeOf(PartnerCenterOptions options)
+    /// <summary>
+    /// PC-MODE-BADGE-01: the configured write mode; Live always comes with a non-empty TenantAllowlist (validated at
+    /// startup). PROV-AUTO-03: <paramref name="counts"/> adds the customers an active self-service portal authorizes.
+    /// </summary>
+    internal static PartnerCenterWriteModeDto WriteModeOf(PartnerCenterOptions options, Provisioning.WriteAllowlistCounts? counts = null)
     {
         var writes = options.Writes;
-        var allowlisted = writes.TenantAllowlist?.Where(t => Guid.TryParse(t, out _)).Distinct(StringComparer.OrdinalIgnoreCase).Count() ?? 0;
-        return new PartnerCenterWriteModeDto(writes.Mode, options.Enabled, allowlisted, writes.PartnerOnRecordAttestationAccepted,
-            writes.AutoProvision, writes.SelfServiceDirectExecution);
+        var configured = Provisioning.PartnerCenterWriteAllowlist.ConfiguredTenants(writes).Count;
+        counts ??= new Provisioning.WriteAllowlistCounts(configured, 0, configured);
+        return new PartnerCenterWriteModeDto(writes.Mode, options.Enabled, counts.Effective, writes.PartnerOnRecordAttestationAccepted,
+            writes.AutoProvision, writes.SelfServiceDirectExecution, writes.AllowActiveSelfServicePortals, counts.Configured, counts.ActivePortals);
     }
 
-    private static IResult WriteMode(IOptions<PartnerCenterOptions> options) => Results.Ok(WriteModeOf(options.Value));
+    private static async Task<IResult> WriteMode(IOptions<PartnerCenterOptions> options, Provisioning.IPartnerCenterWriteAllowlist allowlist, CancellationToken ct) =>
+        Results.Ok(WriteModeOf(options.Value, await allowlist.CountAsync(ct)));
 
     internal static SyncRunDto ToDto(SyncRun r) =>
         new(r.Id, r.Kind, r.Status, r.CreatedAt, r.StartedAt, r.CompletedAt, r.ItemsRead, r.ItemsCreated, r.ItemsUpdated, r.ItemsFailed, r.Error,

@@ -18,27 +18,28 @@ public sealed record SelfServiceDecision(bool Execute, string? HoldCode)
 /// portal (a customer admin's submission, or a customer admin's approval of a user's request) is approved by that
 /// confirmation and queued for Partner Center at once, instead of waiting for the partner's review. Nothing else is
 /// relaxed: the window, minimum, pending-change and purchase-terms rules ran when the order was built and submitted;
-/// here the live-write safeguards (<see cref="ProvisioningGate.CheckLive"/>: Live mode, Partner Center enabled, linked
-/// and allowlisted tenant, attestation) and PROV-AUTO-02's order age apply, and provisioning itself keeps idempotency
+/// here the live-write safeguards (<see cref="ProvisioningGate.CheckLiveAsync"/>: Live mode, Partner Center enabled, linked
+/// tenant on the effective allowlist, which PROV-AUTO-03 extends to customers with an active self-service portal, attestation) and PROV-AUTO-02's order age apply, and provisioning itself keeps idempotency
 /// keys, the per-line unique active operation, the live re-validation of the subscription and NeedsReconciliation.
 /// When a safeguard blocks, the order stays pending the partner's review with the safeguard's code.
 /// </summary>
 public static class SelfServiceExecution
 {
-    public static async Task<SelfServiceDecision> DecideAsync(AppDbContext db, PartnerCenterOptions options, Order order, DateTimeOffset now, CancellationToken ct)
+    public static async Task<SelfServiceDecision> DecideAsync(
+        AppDbContext db, PartnerCenterOptions options, IPartnerCenterWriteAllowlist allowlist, Order order, DateTimeOffset now, CancellationToken ct)
     {
         if (!options.Writes.SelfServiceDirectExecution)
         {
             return SelfServiceDecision.NotApplicable;
         }
         var tenantId = await db.Organizations.Where(o => o.Id == order.OrganizationId).Select(o => o.PartnerCenterTenantId).FirstOrDefaultAsync(ct);
-        if (ProvisioningGate.CheckLive(options, tenantId) is { } blocked)
+        if (await ProvisioningGate.CheckLiveAsync(options, tenantId, allowlist, ct) is { } blocked)
         {
             return new SelfServiceDecision(false, blocked);
         }
-        if (!options.Writes.SelfServiceDirectCancellation && order.Lines.Any(l => !l.IsDeleted && l.Kind == OrderLineKind.Cancellation))
+        if (!await CancellationsWithinThresholdAsync(db, options.Writes, order, ct))
         {
-            // QTY-REJECT-01: cancelling deletes the subscription in Microsoft; it always waits for the partner's explicit approval.
+            // PROV-AUTO-03: cancelling deletes the subscription in Microsoft; above the threshold it waits for the partner's approval.
             return new SelfServiceDecision(false, ProvisioningErrorCodes.CancellationNeedsPartnerApproval);
         }
         if (order.SubmittedAt is { } placed && now - placed > TimeSpan.FromHours(options.Writes.AutoProvisionMaxOrderAgeHours))
@@ -47,6 +48,32 @@ public static class SelfServiceExecution
             return new SelfServiceDecision(false, ProvisioningErrorCodes.AutoOrderTooOld);
         }
         return new SelfServiceDecision(true, null);
+    }
+
+    /// <summary>
+    /// PROV-AUTO-03: whether every cancellation line of <paramref name="order"/> may be executed by the customer's own
+    /// confirmation: each target subscription (counted on its own, never summed) has at most
+    /// <see cref="PartnerCenterWriteOptions.SelfServiceDirectCancellationMaxQuantity"/> licenses, taking the larger of the
+    /// quantity recorded on the line and the subscription's current one. True when the order cancels nothing; false when the
+    /// threshold is 0 or a target cannot be found (fail closed).
+    /// </summary>
+    public static async Task<bool> CancellationsWithinThresholdAsync(AppDbContext db, PartnerCenterWriteOptions writes, Order order, CancellationToken ct)
+    {
+        var cancellations = order.Lines.Where(l => !l.IsDeleted && l.Kind == OrderLineKind.Cancellation).ToList();
+        if (cancellations.Count == 0)
+        {
+            return true;
+        }
+        var max = writes.SelfServiceDirectCancellationMaxQuantity;
+        if (max <= 0 || cancellations.Any(l => l.TargetSubscriptionId is null))
+        {
+            return false;
+        }
+        var ids = cancellations.Select(l => l.TargetSubscriptionId!.Value).Distinct().ToList();
+        var quantities = await db.CustomerSubscriptions.AsNoTracking().Where(s => ids.Contains(s.Id))
+            .Select(s => new { s.Id, s.Quantity }).ToDictionaryAsync(s => s.Id, s => s.Quantity, ct);
+        return cancellations.All(l => quantities.TryGetValue(l.TargetSubscriptionId!.Value, out var current) &&
+                                      Math.Max(current, l.PreviousQuantity ?? 0) <= max);
     }
 
     /// <summary>

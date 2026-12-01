@@ -5230,6 +5230,21 @@ export interface components {
             /** Format: double */
             percent: number;
         };
+        /** @enum {unknown} */
+        LicenseInsightState: "NoRuns" | "InProgress" | "Succeeded" | "ConsentRequired" | "Failed";
+        LicenseInsightStatusDto: {
+            state: components["schemas"]["LicenseInsightState"];
+            /** Format: uuid */
+            latestRunId?: null | string;
+            /** Format: date-time */
+            latestRequestedAt?: null | string;
+            /** Format: date-time */
+            latestCompletedAt?: null | string;
+            /** Format: date-time */
+            lastSucceededAt?: null | string;
+            /** Format: date */
+            lastSucceededReportRefreshDate?: null | string;
+        };
         LicenseInsightToolSummary: {
             key: string;
             label: string;
@@ -5527,6 +5542,7 @@ export interface components {
             createdAt: string;
             gdap?: null | components["schemas"]["GdapStatusDto"];
             portal?: null | components["schemas"]["SelfServicePortalState"];
+            licenseInsight?: null | components["schemas"]["LicenseInsightStatusDto"];
         };
         /** @enum {unknown} */
         OrganizationRole: "CustomerUser" | "CustomerAdmin";
@@ -6044,6 +6060,7 @@ export interface components {
             suspensionReason: null | string;
             /** Format: uuid */
             concurrencyStamp: string;
+            licenseInsight?: null | components["schemas"]["LicenseInsightStatusDto"];
         };
         SelfServicePortalOverviewDto: {
             /** Format: int32 */

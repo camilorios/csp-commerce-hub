@@ -7,22 +7,27 @@ import { useErrorMessage, useFormat } from "../../lib/i18n";
 import type { RelaunchPortalResult, SelfServicePortal, SelfServicePortalState } from "../../lib/types";
 import { useLoader } from "../../lib/useLoader";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { LicenseInsightStatus } from "../license-insight/LicenseInsightStatus";
 import { KpiCard, KpiGrid } from "../ui/KpiCard";
 import { StatusBadge } from "../ui/StatusBadge";
 
-type Api = Pick<ReturnType<typeof createApi>, "selfServicePortals" | "suspendPortal" | "reactivatePortal" | "relaunchPortal">;
+type Api = Pick<ReturnType<typeof createApi>, "selfServicePortals" | "suspendPortal" | "reactivatePortal" | "relaunchPortal" | "relaunchLicenseInsight">;
 
 export const PORTAL_STATES: readonly SelfServicePortalState[] = ["Active", "Unused", "Suspended"];
 
-type Action = { kind: "suspend" | "reactivate" | "relaunch"; portal: SelfServicePortal };
+type Action = { kind: "suspend" | "reactivate" | "relaunch" | "insight"; portal: SelfServicePortal };
 
 /**
  * PORTAL-SS-ADMIN-01: "Portales de autoservicio" in the partner's "Clientes y acceso". Indicators, then each customer with
  * "Suspender" / "Reactivar" (platform admins), "Relanzar" (sync + draft statements, each step under its own policy) and
  * "Gestionar accesos" (the existing read-only members panel). Every action asks for confirmation first.
+ *
+ * LICENSE-INSIGHT-01 (phase 3): with `insightOn` (MeDto.features.licenseInsight) each customer also shows its license
+ * insight (latest read, cut-off date, link to its console view) and, with `canRelaunchInsight` (ManageOrganizations),
+ * «Relanzar insight», the existing POST …/license-insight/runs. With the feature off nothing of it is shown.
  */
-export function SelfServicePortalsPanel({ api, canSuspend, onManageAccess }: {
-  api: Api; canSuspend: boolean; onManageAccess: (portal: SelfServicePortal) => void;
+export function SelfServicePortalsPanel({ api, canSuspend, onManageAccess, insightOn = false, canRelaunchInsight = false }: {
+  api: Api; canSuspend: boolean; onManageAccess: (portal: SelfServicePortal) => void; insightOn?: boolean; canRelaunchInsight?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -64,6 +69,9 @@ export function SelfServicePortalsPanel({ api, canSuspend, onManageAccess }: {
       } else if (kind === "reactivate") {
         await api.reactivatePortal(portal);
         setMessage({ ok: true, text: t("reactivated", { name: portal.name }) });
+      } else if (kind === "insight") {
+        await api.relaunchLicenseInsight(portal.organizationId);
+        setMessage({ ok: true, text: t("insightRelaunched", { name: portal.name }) });
       } else {
         const result = await api.relaunchPortal(portal.organizationId);
         setMessage({ ok: true, text: relaunchText(result, portal.name) });
@@ -121,6 +129,7 @@ export function SelfServicePortalsPanel({ api, canSuspend, onManageAccess }: {
                   <th scope="col">{t("colState")}</th>
                   <th scope="col">{t("colAccesses")}</th>
                   <th scope="col">{t("colLastAccess")}</th>
+                  {insightOn && <th scope="col">{t("colLicenseInsight")}</th>}
                   <th scope="col"><span className="sr-only">{t("colActions")}</span></th>
                 </tr>
               </thead>
@@ -139,6 +148,9 @@ export function SelfServicePortalsPanel({ api, canSuspend, onManageAccess }: {
                     </td>
                     <td>{t("accesses", { active: p.activeMembers, total: p.totalMembers })}</td>
                     <td>{p.lastAccessAt ? format.dateTime(p.lastAccessAt) : t("never")}</td>
+                    {insightOn && (
+                      <td>{p.licenseInsight ? <LicenseInsightStatus status={p.licenseInsight} organizationId={p.organizationId} name={p.name} /> : "—"}</td>
+                    )}
                     <td>
                       <div className="actions">
                         {canSuspend && p.state !== "Suspended" && (
@@ -151,6 +163,10 @@ export function SelfServicePortalsPanel({ api, canSuspend, onManageAccess }: {
                         )}
                         <button disabled={busy} onClick={() => setAction({ kind: "relaunch", portal: p })}
                           aria-label={`${t("relaunch")}: ${p.name}`}>{t("relaunch")}</button>
+                        {insightOn && canRelaunchInsight && p.status === "Active" && p.partnerCenterTenantId && (
+                          <button disabled={busy || p.licenseInsight?.state === "InProgress"} onClick={() => setAction({ kind: "insight", portal: p })}
+                            aria-label={`${t("insightRelaunch")}: ${p.name}`}>{t("insightRelaunch")}</button>
+                        )}
                         <button disabled={busy} onClick={() => onManageAccess(p)}
                           aria-label={`${t("manageAccess")}: ${p.name}`}>{t("manageAccess")}</button>
                       </div>

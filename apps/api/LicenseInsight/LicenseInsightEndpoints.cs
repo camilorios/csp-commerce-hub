@@ -70,6 +70,7 @@ public static class LicenseInsightEndpoints
         services.AddSingleton<ILicenseUsageClient, LicenseUsageClient>();
         services.AddSingleton<LicenseInsightQueue>();
         services.AddScoped<LicenseInsightService>();
+        services.AddSingleton<LicenseInsightStatusReader>();
         services.AddHostedService<LicenseInsightWorker>();
         return services;
     }

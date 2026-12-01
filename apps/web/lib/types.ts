@@ -106,6 +106,8 @@ export type LicenseInsightSegment = S["LicenseInsightSegment"];
 export type LicenseInsightUser = S["LicenseInsightUserDto"];
 export type LicenseInsightUserPage = S["LicenseInsightUserPageDto"];
 export type LicenseInsightTool = S["LicenseInsightToolSummary"];
+export type LicenseInsightState = S["LicenseInsightState"];
+export type LicenseInsightStatus = S["LicenseInsightStatusDto"];
 export type RelaunchPortalResult = S["RelaunchPortalResult"];
 export type RelaunchStepStatus = S["RelaunchStepStatus"];
 

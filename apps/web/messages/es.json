@@ -2722,7 +2722,13 @@
       "NoIngestedInvoice": "no hay ninguna factura de Microsoft ingerida"
     },
     "linesAssigned": "{n, plural, one {# línea asignada al cliente} other {# líneas asignadas al cliente}}",
-    "none": "Ningún cliente coincide con el filtro."
+    "none": "Ningún cliente coincide con el filtro.",
+    "colLicenseInsight": "Insight de licencias",
+    "insightRelaunch": "Relanzar insight",
+    "insightTitle": "Relanzar el insight de licencias de {name}",
+    "insightText": "Vuelve a leer las licencias y el uso de Microsoft 365 del tenant del cliente (solo lectura). Mientras tanto se sigue mostrando la última lectura correcta. No cambia nada en el tenant ni envía correos.",
+    "insightConfirm": "Relanzar insight",
+    "insightRelaunched": "Lectura del insight de licencias de {name} en cola. Puede tardar unos minutos; pulsa «Buscar» para ver el resultado."
   },
   "licenseInsight": {
     "customerTitle": "Uso de licencias",
@@ -2851,6 +2857,19 @@
     "never": "Sin actividad",
     "previous": "Anterior",
     "next": "Siguiente",
-    "page": "Página {page} de {total}"
+    "page": "Página {page} de {total}",
+    "status": {
+      "state": {
+        "Succeeded": "Lectura correcta",
+        "InProgress": "En curso",
+        "ConsentRequired": "Requiere autorización",
+        "Failed": "Fallida",
+        "NoRuns": "Sin lecturas"
+      },
+      "lastOk": "Última lectura correcta: {date} · corte {cutoff}",
+      "lastOkShort": "{date} · corte {cutoff}",
+      "cutoffUnknown": "sin fecha",
+      "view": "Ver insight"
+    }
   }
 }

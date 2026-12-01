@@ -7,8 +7,10 @@ import { ManagedPlansPanel } from "../../../../components/managed/ManagedPlansPa
 import { PlanTagTasksPanel } from "../../../../components/managed/PlanTagTasksPanel";
 import { GdapConsoleSummary, GdapStateBadge, GDAP_STATES } from "../../../../components/gdap/GdapConsole";
 import { PORTAL_STATES, SelfServicePortalsPanel } from "../../../../components/portals/SelfServicePortalsPanel";
+import { LicenseInsightStatus } from "../../../../components/license-insight/LicenseInsightStatus";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { useFormat, useLabels } from "../../../../lib/i18n";
+import { canRelaunchLicenseInsight, licenseInsightEnabled } from "../../../../lib/licenseInsight";
 import { isPartnerManager, isPlatformAdmin } from "../../../../lib/permissions";
 import { useSession } from "../../../../lib/session";
 import type { GdapState, Member, OrganizationSummary, SelfServicePortalState } from "../../../../lib/types";
@@ -31,6 +33,8 @@ export default function OrganizationsAdminPage() {
   const [gdap, setGdap] = useState<GdapState | "">("");
   const [portal, setPortal] = useState<SelfServicePortalState | "">("");
   const manager = isPartnerManager(me);
+  // LICENSE-INSIGHT-01 (phase 3): the insight state in «Portales de autoservicio», only with the feature on.
+  const insightOn = licenseInsightEnabled(me);
   const t = useTranslations("organizations");
   const common = useTranslations("common");
   const pt = useTranslations("selfServicePortals");
@@ -108,7 +112,10 @@ export default function OrganizationsAdminPage() {
                         <td><strong>{o.name}</strong></td>
                         <td>{o.countryCode}</td>
                         <td><code>{o.partnerCenterTenantId ?? "—"}</code></td>
-                        <td>{o.portal ? <StatusBadge kind="portal" status={o.portal} /> : "—"}</td>
+                        <td>
+                          {o.portal ? <StatusBadge kind="portal" status={o.portal} /> : "—"}
+                          {insightOn && <LicenseInsightStatus status={o.licenseInsight} organizationId={o.id} name={o.name} compact />}
+                        </td>
                         {gdapOn && <td>{o.gdap ? <GdapStateBadge status={o.gdap} /> : "—"}</td>}
                         <td><button onClick={() => setSelected(o)} aria-label={`${t("members")}: ${o.name}`}>{t("members")}</button></td>
                       </tr>
@@ -128,6 +135,7 @@ export default function OrganizationsAdminPage() {
       {tab === "portals" && (
         <div role="tabpanel" id="panel-portals" aria-labelledby="tab-portals">
           <SelfServicePortalsPanel api={api} canSuspend={isPlatformAdmin(me)}
+            insightOn={insightOn} canRelaunchInsight={canRelaunchLicenseInsight(me)}
             onManageAccess={(p) => setSelected({ id: p.organizationId, name: p.name })} />
         </div>
       )}

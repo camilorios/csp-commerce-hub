@@ -20,14 +20,15 @@ const api = {
   })),
 };
 
-vi.mock("../../../../lib/session", () => ({ useSession: () => ({ api, me: operator }) }));
+const session = { me: operator };
+vi.mock("../../../../lib/session", () => ({ useSession: () => ({ api, me: session.me }) }));
 vi.mock("../../../../components/managed/ManagedPlansPanel", () => ({ ManagedPlansPanel: () => null }));
 vi.mock("../../../../components/managed/PlanTagTasksPanel", () => ({ PlanTagTasksPanel: () => null }));
 
 const { default: OrganizationsAdminPage } = await import("./page");
 
 describe("customers and access (ACCESS-AUTO-01)", () => {
-  beforeEach(() => api.members.mockClear());
+  beforeEach(() => { api.members.mockClear(); session.me = operator; });
 
   it("shows members read only, with origin, Global Administrator and why the rule removed someone", async () => {
     render(<OrganizationsAdminPage />);
@@ -67,5 +68,28 @@ describe("customers and access (ACCESS-AUTO-01)", () => {
     expect(screen.queryByRole("button", { name: "Suspender: Contoso" })).not.toBeInTheDocument();
     (screen.getByRole("button", { name: "Gestionar accesos: Contoso" })).click();
     expect(await screen.findByRole("table", { name: "Miembros de Contoso" })).toBeInTheDocument();
+  });
+
+  it("LICENSE-INSIGHT-01 (phase 3): the portal column shows the insight state and links to the customer's view, only with the feature on", async () => {
+    const insight = { state: "ConsentRequired" as const, latestRunId: "r1", latestRequestedAt: null, latestCompletedAt: null,
+      lastSucceededAt: "2026-11-23T11:01:00Z", lastSucceededReportRefreshDate: "2026-11-21" };
+    api.organizations.mockResolvedValueOnce({ items: [{ ...ORG, licenseInsight: insight }], page: 1, pageSize: 25, totalCount: 1 } as never);
+    session.me = { ...operator, features: { licenseInsight: true } };
+    const { container } = render(<OrganizationsAdminPage />);
+
+    const table = await screen.findByRole("table", { name: /1 organización/ });
+    expect(within(table).getByText("Requiere autorización")).toBeInTheDocument();
+    expect(within(table).getByText(/· corte /)).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "Ver insight: Contoso" })).toHaveAttribute("href", "/portal/admin/license-insight?org=org-1");
+    await expectNoAxeViolations(container);
+  });
+
+  it("LICENSE-INSIGHT-01 (phase 3): with the feature off the portal column shows nothing of the insight", async () => {
+    api.organizations.mockResolvedValueOnce({ items: [{ ...ORG, licenseInsight: { state: "Failed" as const } }], page: 1, pageSize: 25, totalCount: 1 } as never);
+    render(<OrganizationsAdminPage />);
+
+    const table = await screen.findByRole("table", { name: /1 organización/ });
+    expect(within(table).queryByText("Fallida")).not.toBeInTheDocument();
+    expect(within(table).queryByRole("link", { name: /Ver insight/ })).not.toBeInTheDocument();
   });
 });

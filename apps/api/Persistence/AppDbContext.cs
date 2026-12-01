@@ -53,6 +53,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
     public DbSet<SupportCase> SupportCases => Set<SupportCase>();
     public DbSet<CspCommerce.Api.Notifications.OutboxMessage> OutboxMessages => Set<CspCommerce.Api.Notifications.OutboxMessage>();
+    public DbSet<CspCommerce.Api.Notifications.LicenseActionNotification> LicenseActionNotifications => Set<CspCommerce.Api.Notifications.LicenseActionNotification>();
     public DbSet<GdapRelationship> GdapRelationships => Set<GdapRelationship>();
     public DbSet<GdapRead> GdapReads => Set<GdapRead>();
     public DbSet<LicenseInsightRun> LicenseInsightRuns => Set<LicenseInsightRun>();
@@ -708,6 +709,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             b.Property(x => x.LastError).HasMaxLength(CspCommerce.Api.Notifications.OutboxMessage.MaxErrorLength);
             b.Property(x => x.CompletedChannels).HasMaxLength(200);
             b.HasIndex(x => new { x.Status, x.NextAttemptAtMs });
+        });
+
+        // NOTIFY-EMAIL-01: one email per license action applied in Partner Center, for the customer's Global Administrators.
+        // Organization-owned (query filter and Row-Level Security); unique per provisioning operation, so it is sent once.
+        modelBuilder.Entity<CspCommerce.Api.Notifications.LicenseActionNotification>(b =>
+        {
+            b.ToTable("license_action_notifications");
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.OrderNumber).HasMaxLength(32);
+            b.Property(x => x.Action).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Trigger).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ProductName).HasMaxLength(CspCommerce.Api.Notifications.LicenseActionNotification.TextMaxLength);
+            b.Property(x => x.ActorName).HasMaxLength(200);
+            b.Property(x => x.ActorUpn).HasMaxLength(CspCommerce.Api.Notifications.LicenseActionNotification.TextMaxLength);
+            b.Property(x => x.ActorRole).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.ReasonCode).HasMaxLength(64);
+            b.Property(x => x.LastError).HasMaxLength(CspCommerce.Api.Notifications.LicenseActionNotification.ErrorMaxLength);
+            b.HasIndex(x => x.ProvisioningOperationId).IsUnique();
+            b.HasIndex(x => new { x.Status, x.NextAttemptAtMs });
+            b.HasIndex(x => new { x.OrganizationId, x.OrderId });
+            b.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            b.HasQueryFilter(x =>
+                CurrentUserIsPartnerStaff ||
+                OrganizationMemberships.Any(m => m.OrganizationId == x.OrganizationId && m.UserObjectId == CurrentUserId &&
+                    (CurrentUserIsHomeTenant || m.Organization!.PartnerCenterTenantId == CurrentUserTenantId)));
         });
 
         // GDAP-01: mirror of the partner's GDAP relationships (Microsoft Graph), refreshed by the daily customer sync.

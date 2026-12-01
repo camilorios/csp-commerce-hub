@@ -31,13 +31,17 @@ Sin avisos, el flujo de aprobación se queda parado: nadie sabe que hay un pedid
 | Canal | Configuración | Por defecto |
 |---|---|---|
 | Log (`LogNotificationSender`) | `Notifications:Log:Enabled` | activado; registra el asunto y el número de destinatarios, sin direcciones |
-| Correo (`GraphMailSender`) | `Notifications:Email:Enabled`, `SenderUserId` (Bicep: `notificationsEmailEnabled`, `notificationsEmailSender`) | **desactivado** |
+| Correo (`GraphMailSender`) | `Notifications:Email:Enabled` con `Notifications:Email:Provider=Graph`, `SenderUserId` (Bicep: `notificationsEmailEnabled`, `notificationsEmailProvider=Graph`, `notificationsEmailSender`) | **desactivado** |
+| Correo de acciones de licencias (NOTIFY-EMAIL-01) | `Notifications:Email:Enabled` con `Provider=Acs` (por defecto): Azure Communication Services, a los administradores globales del cliente. Ver [NOTIFY-EMAIL.md](NOTIFY-EMAIL.md) | **desactivado** |
 | Teams (`TeamsWebhookSender`) | `Notifications:Teams:Enabled`, `WebhookUrl` (Bicep: `notificationsTeamsWebhookUrl`, `@secure`, como secreto de la Container App) | **desactivado**; solo eventos del partner |
 
 ### Activar el correo
 1. Conceder a la app de la API el permiso de aplicación **Mail.Send** de Microsoft Graph (consentimiento de administrador).
 2. Limitarlo al buzón remitente con una *application access policy* de Exchange Online (`New-ApplicationAccessPolicy -AccessRight RestrictAccess -AppId <app> -PolicyScopeGroupId <grupo-con-el-buzón>`), para que la app no pueda enviar como cualquier usuario.
-3. Desplegar con `notificationsEmailEnabled=true` y `notificationsEmailSender=notificaciones@<dominio>`.
+3. Desplegar con `notificationsEmailEnabled=true`, `notificationsEmailProvider=Graph` y `notificationsEmailSender=notificaciones@<dominio>`.
+
+Desde NOTIFY-EMAIL-01 el proveedor por defecto es `Acs`: con él estos eventos siguen solo en log y Teams, y el correo lleva los
+avisos de acciones de licencias ([NOTIFY-EMAIL.md](NOTIFY-EMAIL.md)).
 
 ### Activar Teams
 Crear en el canal un flujo de Workflows «Publicar en un canal cuando se reciba una solicitud de webhook» y pasar la URL como `notificationsTeamsWebhookUrl`. La URL es una credencial: no se registra en logs ni aparece en los errores.

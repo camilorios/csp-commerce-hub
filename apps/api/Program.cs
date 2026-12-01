@@ -151,6 +151,7 @@ app.MapManagedPlanEnrollmentEndpoints();
 app.MapPlanTagEndpoints();
 app.MapSubscriptionChangeEndpoints();
 app.MapProvisioningEndpoints();
+app.MapLicenseActionNotificationEndpoints();
 app.MapBillingEndpoints();
 app.MapSupportEndpoints();
 app.MapLearningEndpoints();

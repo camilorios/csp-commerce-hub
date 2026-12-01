@@ -53,6 +53,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public FakeLicenseInsightTokenProvider LicenseTokens { get; } = new();
 
+    /// <summary>NOTIFY-EMAIL-01: the email service (ACS) is always simulated: it records what would be sent.</summary>
+    public FakeEmailTransport Email { get; } = new();
+
     /// <summary>Optional Marketplace:LocalCurrency; default is USD only (Guatemala).</summary>
     public string? LocalCurrency { get; init; }
 
@@ -152,6 +155,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<CspCommerce.Api.LicenseInsight.ILicenseInsightTokenProvider>(LicenseTokens);
             services.AddHttpClient(CspCommerce.Api.LicenseInsight.LicenseUsageClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => LicenseGraph);
             services.AddHttpClient(CspCommerce.Api.LicenseInsight.LicenseUsageClient.BetaHttpClientName).ConfigurePrimaryHttpMessageHandler(() => LicenseGraph);
+            services.AddSingleton<CspCommerce.Api.Notifications.IEmailTransport>(Email);
 
             foreach (var descriptor in services.Where(d =>
                          d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||

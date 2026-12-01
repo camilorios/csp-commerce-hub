@@ -212,8 +212,12 @@ public static class NotificationServiceCollectionExtensions
     public static IServiceCollection AddNotifications(this IServiceCollection services)
     {
         services.AddOptions<NotificationOptions>().BindConfiguration(NotificationOptions.Section)
-            .Validate(o => !o.Email.Enabled || !string.IsNullOrWhiteSpace(o.Email.SenderUserId),
-                "Notifications:Email:SenderUserId is required when email notifications are enabled.")
+            .Validate(o => !o.Email.Enabled || o.Email.Provider != EmailProvider.Graph || !string.IsNullOrWhiteSpace(o.Email.SenderUserId),
+                "Notifications:Email:SenderUserId is required when email notifications are enabled with the Graph provider.")
+            // NOTIFY-EMAIL-01: ACS needs the sender of its linked domain and the resource endpoint (no key: managed identity).
+            .Validate(o => !o.Email.Enabled || o.Email.Provider != EmailProvider.Acs || (!string.IsNullOrWhiteSpace(o.Email.Sender) && o.Email.Sender.Contains('@')
+                    && Uri.TryCreate(o.Email.AcsEndpoint, UriKind.Absolute, out var acs) && acs.Scheme == Uri.UriSchemeHttps),
+                "Notifications:Email:Sender and an https Notifications:Email:AcsEndpoint are required when email notifications are enabled with the Acs provider.")
             .Validate(o => !o.Teams.Enabled || Uri.TryCreate(o.Teams.WebhookUrl, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps,
                 "Notifications:Teams:WebhookUrl must be an https URL when Teams notifications are enabled.")
             .Validate(o => o.Worker.MaxAttempts >= 1 && o.Worker.BatchSize >= 1, "Notifications:Worker needs MaxAttempts and BatchSize of at least 1.")
@@ -239,7 +243,8 @@ public static class NotificationServiceCollectionExtensions
             {
                 list.Add(ActivatorUtilities.CreateInstance<LogNotificationSender>(sp));
             }
-            if (o.Email.Enabled)
+            // BE-10 events are mailed through Graph only; with ACS (NOTIFY-EMAIL-01) email carries the license action notices.
+            if (o.Email.Enabled && o.Email.Provider == EmailProvider.Graph)
             {
                 list.Add(ActivatorUtilities.CreateInstance<GraphMailSender>(sp));
             }
@@ -251,6 +256,19 @@ public static class NotificationServiceCollectionExtensions
         });
         services.AddSingleton<NotificationDispatcher>();
         services.AddHostedService<NotificationOutboxWorker>();
+
+        // NOTIFY-EMAIL-01: license action emails to the customer's Global Administrators. The transport creates its client
+        // lazily and the dispatcher only calls it while email is on: with the switch off nothing reaches ACS or Graph (the
+        // rows are settled as skipped). Tests replace it with a fake.
+        services.TryAddSingleton<IEmailTransport>(sp =>
+        {
+            var email = sp.GetRequiredService<IOptions<NotificationOptions>>().Value.Email;
+            return email.Provider == EmailProvider.Graph
+                ? ActivatorUtilities.CreateInstance<GraphEmailTransport>(sp)
+                : new AcsEmailTransport(sp.GetRequiredService<IOptions<NotificationOptions>>());
+        });
+        services.AddSingleton<LicenseActionNotificationDispatcher>();
+        services.AddHostedService<LicenseActionNotificationWorker>();
         return services;
     }
 }

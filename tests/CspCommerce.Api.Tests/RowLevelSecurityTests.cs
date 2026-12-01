@@ -212,6 +212,10 @@ public class IgnoreQueryFiltersArchitectureTests
         // draft it removed itself (soft-deleted) when its term and billing cycle are allowed again.
         ["CatalogSyncService.RemoveDisallowedDraftsAsync"] = "referencias a un borrador de la sync, incluidas las borradas",
         ["CatalogSyncService.RestoreAsync"] = "restaurar un borrador que la propia sync eliminó",
+        // NOTIFY-EMAIL-01: when an "Aplicado" row is written, the partner's own services (nothing sent to Microsoft) get no
+        // email; the kind is read from the line's catalog item even if the partner deleted it since (partner-wide catalog,
+        // no customer data; only CatalogItems, never a tenant-scoped table).
+        ["LicenseActionNotification.AddForAppliedAsync"] = "tipo del ítem de catálogo de la línea, incluido el borrado",
         // Development-only demo seed (SystemActor): idempotency check that also sees a soft-deleted demo organization.
         ["DevDataSeeder.SeedAsync"] = "semilla de desarrollo idempotente",
     };

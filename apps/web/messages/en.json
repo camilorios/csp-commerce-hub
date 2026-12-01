@@ -671,6 +671,33 @@
       "autoOrderPredatesActivation": "the order was placed before automatic provisioning was turned on. An administrator can provision it by hand."
     }
   },
+  "licenseNotifications": {
+    "title": "Email notices to the Global Administrators",
+    "hint": "Each license action applied in Microsoft is notified once to the customer's Global Administrators. An email failure never affects provisioning.",
+    "action": {
+      "Purchase": "New purchase",
+      "Increase": "License increase",
+      "Decrease": "License decrease",
+      "Cancellation": "Cancellation"
+    },
+    "status": {
+      "Pending": "Pending",
+      "Sent": "Sent",
+      "Failed": "Failed",
+      "Skipped": "Skipped"
+    },
+    "sentTo": "Sent to {count, plural, one {# Global Administrator} other {# Global Administrators}}.",
+    "pending": "Queued to be sent.",
+    "retrying": "Retrying (attempt {attempts}): {error}",
+    "failed": "Could not be sent after {attempts} attempts: {error}",
+    "skipped": "Not sent.",
+    "reason": {
+      "email-disabled": "Skipped: email sending is turned off (NOTIFY_EMAIL_ENABLED).",
+      "no-global-admins": "Skipped: the customer has no Global Administrator with a known email (none has signed in to the portal).",
+      "recipients-not-allowlisted": "Skipped: the recipient allowlist (testing) leaves out every Global Administrator.",
+      "send-failed": "Sending failed after every retry."
+    }
+  },
   "provisioning": {
     "reconciledApplied": "Reconciled: the change was applied in Microsoft.",
     "reconciledNotApplied": "Reconciled: the change wasn't applied. You can provision again.",

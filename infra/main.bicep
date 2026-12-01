@@ -130,11 +130,24 @@ param budgetStartDate string = utcNow('yyyy-MM-01')
 @description('Least-privilege database access (Codex review H11): a dedicated identity is the PostgreSQL Entra admin and runs migrations from a job; the API only gets DML. On by default everywhere: the API only migrates on startup in local Development (Diagnóstico BE-07).')
 param databaseLeastPrivilege bool = true
 
-@description('Notifications (Diagnóstico BE-10): send email through Microsoft Graph sendMail. Requires the Mail.Send application permission, limited to the sender mailbox with an Exchange application access policy.')
+@description('Notifications (BE-10, NOTIFY-EMAIL-01): send email. With notificationsEmailProvider=Acs (default) every license action applied in Partner Center (purchase, increase, decrease, cancellation) is mailed to the customer\'s Global Administrators through Azure Communication Services with the API managed identity; it only turns on when deployCommunicationServices is true. Default false (NOTIFY_EMAIL_ENABLED in the deploy workflows)')
 param notificationsEmailEnabled bool = false
 
-@description('Mailbox (UPN or object ID) that sends notification email, e.g. notificaciones@partner.com')
+@description('NOTIFY-EMAIL-01: Acs = Azure Communication Services Email (managed identity, no key); Graph = Microsoft Graph sendMail with the Mail.Send application permission limited to the sender mailbox (BE-10)')
+@allowed(['Acs', 'Graph'])
+param notificationsEmailProvider string = 'Acs'
+
+@description('Graph provider only: mailbox (UPN or object ID) that sends notification email, e.g. notificaciones@partner.com')
 param notificationsEmailSender string = ''
+
+@description('NOTIFY-EMAIL-01: optional comma-separated allowlist for tests; only these addresses (or @domain entries) get email. Empty = every Global Administrator')
+param notificationsEmailRecipientAllowlist string = ''
+
+@description('NOTIFY-EMAIL-01: deploy Azure Communication Services (Communication Service, Email Communication Service, Azure managed domain and the DoNotReply sender) and give the API identity the role to send. On by default in dev only')
+param deployCommunicationServices bool = environment == 'dev'
+
+@description('NOTIFY-EMAIL-01: data location of the Communication Services resources (fixed after creation)')
+param communicationServicesDataLocation string = 'United States'
 
 @description('Comma-separated partner mailboxes for partner-side notifications (new orders to review, access requests)')
 param notificationsPartnerRecipients string = ''
@@ -234,13 +247,23 @@ var billingStatementEnv = [for (tenantId, i) in billingStatementAllowlist: { nam
 var notificationRecipients = empty(notificationsPartnerRecipients) ? [] : split(notificationsPartnerRecipients, ',')
 var notificationRecipientsEnv = [for (address, i) in notificationRecipients: { name: 'Notifications__PartnerRecipients__${i}', value: trim(address) }]
 var notificationsTeamsEnabled = !empty(notificationsTeamsWebhookUrl)
+// NOTIFY-EMAIL-01: ACS email only turns on when its resources are deployed here (otherwise the API would refuse to start
+// without a sender and endpoint); the sender is the Azure managed domain's DoNotReply.
+var notificationsEmailOn = notificationsEmailEnabled && (notificationsEmailProvider == 'Graph' || deployCommunicationServices)
+var emailAllowlist = empty(notificationsEmailRecipientAllowlist) ? [] : split(notificationsEmailRecipientAllowlist, ',')
+var emailAllowlistEnv = [for (address, i) in emailAllowlist: { name: 'Notifications__Email__RecipientAllowlist__${i}', value: trim(address) }]
+var acsEmailEnv = deployCommunicationServices ? [
+  { name: 'Notifications__Email__Sender', value: 'DoNotReply@${acsEmailDomain!.properties.mailFromSenderDomain}' }
+  { name: 'Notifications__Email__AcsEndpoint', value: 'https://${acs!.properties.hostName}' }
+] : []
 var notificationsEnv = concat([
   { name: 'Notifications__BrandName', value: portalBrandName }
   { name: 'Branding__Name', value: portalBrandName }
-  { name: 'Notifications__Email__Enabled', value: string(notificationsEmailEnabled) }
+  { name: 'Notifications__Email__Enabled', value: string(notificationsEmailOn) }
+  { name: 'Notifications__Email__Provider', value: notificationsEmailProvider }
   { name: 'Notifications__Email__SenderUserId', value: notificationsEmailSender }
   { name: 'Notifications__Teams__Enabled', value: string(notificationsTeamsEnabled) }
-], notificationsTeamsEnabled ? [{ name: 'Notifications__Teams__WebhookUrl', secretRef: 'teams-webhook-url' }] : [], notificationRecipientsEnv)
+], notificationsTeamsEnabled ? [{ name: 'Notifications__Teams__WebhookUrl', secretRef: 'teams-webhook-url' }] : [], notificationRecipientsEnv, acsEmailEnv, emailAllowlistEnv)
 // ACCESS-AUTO-03: which app the access token is for (the portal itself with singleAppAuth) and the transitional audience.
 var tokenAudience = singleAppAuth ? portalClientId : apiAudience
 var portalApiScope = 'api://${tokenAudience}/access_as_user'
@@ -259,6 +282,10 @@ var acrPullRoleId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 // Foundry User, formerly Azure AI User: data access to the Foundry resource (Claude inference with Entra ID).
 var foundryUserRoleId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+
+// NOTIFY-EMAIL-01: Communication and Email Service Owner, the built-in role Microsoft documents for sending email through
+// Azure Communication Services with Microsoft Entra ID (assigned on the Communication Service resource only).
+var communicationEmailOwnerRoleId = '09976791-48a7-449e-bb21-39d1a415f350'
 
 // SUPPORT-02: the role on the Foundry resource is only assigned from here when the resource is in this resource group,
 // where this deployment already assigns roles; elsewhere it is a documented manual step. The ID is padded so an empty or
@@ -382,6 +409,58 @@ resource apiFoundryUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = i
   scope: supportFoundry
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', foundryUserRoleId)
+    principalId: apiIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// NOTIFY-EMAIL-01: Azure Communication Services Email for the license action notices. Everything behind
+// deployCommunicationServices, so what-if shows it as one block. Azure managed domain (<guid>.azurecomm.net, no DNS to
+// manage) with the DoNotReply sender; the API sends with its managed identity (no connection string, no access key).
+resource acsEmail 'Microsoft.Communication/emailServices@2023-04-01' = if (deployCommunicationServices) {
+  name: 'ecs-${prefix}'
+  location: 'global'
+  tags: tags
+  properties: {
+    dataLocation: communicationServicesDataLocation
+  }
+}
+
+resource acsEmailDomain 'Microsoft.Communication/emailServices/domains@2023-04-01' = if (deployCommunicationServices) {
+  parent: acsEmail
+  name: 'AzureManagedDomain'
+  location: 'global'
+  tags: tags
+  properties: {
+    domainManagement: 'AzureManaged'
+    userEngagementTracking: 'Disabled'
+  }
+}
+
+resource acsEmailSender 'Microsoft.Communication/emailServices/domains/senderUsernames@2023-04-01' = if (deployCommunicationServices) {
+  parent: acsEmailDomain
+  name: 'donotreply'
+  properties: {
+    username: 'DoNotReply'
+    displayName: portalBrandName
+  }
+}
+
+resource acs 'Microsoft.Communication/communicationServices@2023-04-01' = if (deployCommunicationServices) {
+  name: 'acs-${prefix}-${uniqueSuffix}'
+  location: 'global'
+  tags: tags
+  properties: {
+    dataLocation: communicationServicesDataLocation
+    linkedDomains: [acsEmailDomain.id]
+  }
+}
+
+resource apiAcsEmailSender 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deployCommunicationServices) {
+  name: guid(acs.id, apiIdentity.id, communicationEmailOwnerRoleId)
+  scope: acs
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', communicationEmailOwnerRoleId)
     principalId: apiIdentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
@@ -831,6 +910,10 @@ output postgresServer string = postgres.properties.fullyQualifiedDomainName
 output apiUrl string = deployApps ? 'https://${api!.properties.configuration.ingress.fqdn}' : ''
 @description('True when this deployment assigned the Foundry User role on the support assistant\'s Foundry resource; false means it is a manual step (or not needed).')
 output supportAssistantFoundryRoleAssigned bool = supportFoundryInThisGroup
+@description('NOTIFY-EMAIL-01: endpoint of the Communication Services resource (empty when it is not deployed).')
+output communicationServicesEndpoint string = deployCommunicationServices ? 'https://${acs!.properties.hostName}' : ''
+@description('NOTIFY-EMAIL-01: sender of the license action notices (DoNotReply of the Azure managed domain).')
+output notificationsEmailSender string = deployCommunicationServices ? 'DoNotReply@${acsEmailDomain!.properties.mailFromSenderDomain}' : ''
 @description('Principal ID of the API identity, for the manual role assignment on a Foundry resource in another resource group.')
 output apiPrincipalId string = apiIdentity.properties.principalId
 output webUrl string = deployApps ? 'https://${web!.properties.configuration.ingress.fqdn}' : ''

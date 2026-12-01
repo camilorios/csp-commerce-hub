@@ -523,6 +523,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/orders/{orderId}/license-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    organizationId: string;
+                    orderId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LicenseActionNotificationDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/statements": {
         parameters: {
             query?: never;
@@ -5120,6 +5158,27 @@ export interface components {
             /** Format: date-time */
             lastModified: null | string;
         };
+        LicenseActionNotificationDto: {
+            /** Format: uuid */
+            id: string;
+            action: components["schemas"]["ChangeAction"];
+            productName: null | string;
+            /** Format: int32 */
+            quantityBefore: null | number;
+            /** Format: int32 */
+            quantityAfter: null | number;
+            status: components["schemas"]["LicenseNotificationStatus"];
+            reasonCode: null | string;
+            lastError: null | string;
+            /** Format: int32 */
+            recipientCount: number;
+            /** Format: int32 */
+            attempts: number;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: date-time */
+            processedAt: null | string;
+        };
         LicenseInsightDepartmentSummary: {
             department: string;
             /** Format: int32 */
@@ -5328,6 +5387,8 @@ export interface components {
             reportRefreshDate: null | string;
             namesConcealed: boolean;
         };
+        /** @enum {unknown} */
+        LicenseNotificationStatus: "Pending" | "Sent" | "Failed" | "Skipped";
         /** @enum {unknown} */
         ManagedLegacyPurchases: "PendingConfirmation" | "ChargeFrozenPercent";
         /** @enum {unknown} */

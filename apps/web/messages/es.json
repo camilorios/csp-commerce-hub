@@ -671,6 +671,33 @@
       "autoOrderPredatesActivation": "el pedido se hizo antes de activar el aprovisionamiento automático. Un administrador puede aprovisionarlo a mano."
     }
   },
+  "licenseNotifications": {
+    "title": "Avisos por correo a los administradores globales",
+    "hint": "Cada acción de licencias aplicada en Microsoft se notifica una sola vez a los administradores globales del cliente. Un fallo del correo nunca afecta el aprovisionamiento.",
+    "action": {
+      "Purchase": "Compra nueva",
+      "Increase": "Aumento de licencias",
+      "Decrease": "Reducción de licencias",
+      "Cancellation": "Cancelación"
+    },
+    "status": {
+      "Pending": "Pendiente",
+      "Sent": "Enviada",
+      "Failed": "Falló",
+      "Skipped": "Omitida"
+    },
+    "sentTo": "Enviada a {count, plural, one {# administrador global} other {# administradores globales}}.",
+    "pending": "En cola para enviarse.",
+    "retrying": "Reintentando (intento {attempts}): {error}",
+    "failed": "No se pudo enviar tras {attempts} intentos: {error}",
+    "skipped": "No se envió.",
+    "reason": {
+      "email-disabled": "Omitida: el envío de correo está desactivado (NOTIFY_EMAIL_ENABLED).",
+      "no-global-admins": "Omitida: el cliente no tiene administradores globales con correo conocido (ninguno ha iniciado sesión en el portal).",
+      "recipients-not-allowlisted": "Omitida: la lista de destinatarios permitidos (pruebas) excluye a todos los administradores globales.",
+      "send-failed": "Falló el envío tras todos los reintentos."
+    }
+  },
   "provisioning": {
     "reconciledApplied": "Conciliado: el cambio sí se aplicó en Microsoft.",
     "reconciledNotApplied": "Conciliado: el cambio no se aplicó. Puedes aprovisionar de nuevo.",

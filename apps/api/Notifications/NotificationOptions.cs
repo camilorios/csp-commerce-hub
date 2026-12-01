@@ -40,16 +40,58 @@ public sealed class OutboxWorkerOptions
     public TimeSpan LockDuration { get; set; } = TimeSpan.FromMinutes(5);
 }
 
-/// <summary>Email through Microsoft Graph <c>sendMail</c> (application permission Mail.Send, scoped to the sender mailbox).</summary>
+/// <summary>How email leaves the API (NOTIFY-EMAIL-01).</summary>
+public enum EmailProvider
+{
+    /// <summary>Azure Communication Services Email with the API's managed identity (no connection string or key).</summary>
+    Acs,
+
+    /// <summary>Microsoft Graph <c>sendMail</c> (application permission Mail.Send, scoped to the sender mailbox; BE-10).</summary>
+    Graph,
+}
+
+/// <summary>
+/// Email notifications. Off by default (<c>Notifications:Email:Enabled</c>). NOTIFY-EMAIL-01: with <see cref="EmailProvider.Acs"/>
+/// (the default) every license action applied in Partner Center is mailed to the customer's Global Administrators; with
+/// <see cref="EmailProvider.Graph"/> the BE-10 events are mailed too, as before.
+/// </summary>
 public sealed class EmailChannelOptions
 {
     public bool Enabled { get; set; }
 
-    /// <summary>Object ID or UPN of the mailbox that sends (e.g. notificaciones@partner.com).</summary>
+    public EmailProvider Provider { get; set; } = EmailProvider.Acs;
+
+    /// <summary>ACS: sender address of the linked domain, e.g. DoNotReply@&lt;guid&gt;.azurecomm.net (Azure managed domain).</summary>
+    public string Sender { get; set; } = "";
+
+    /// <summary>ACS: endpoint of the Communication Services resource, e.g. https://acs-cspch-dev.unitedstates.communication.azure.com.</summary>
+    public string AcsEndpoint { get; set; } = "";
+
+    /// <summary>
+    /// Optional, for tests in dev: when not empty, only these recipients get email; an entry starting with <c>@</c> allows a
+    /// whole domain (e.g. <c>@contoso.com</c>). Everyone else is left out and, if nobody is left, the notification is skipped.
+    /// </summary>
+    public string[] RecipientAllowlist { get; set; } = [];
+
+    /// <summary>Graph: object ID or UPN of the mailbox that sends (e.g. notificaciones@partner.com).</summary>
     public string SenderUserId { get; set; } = "";
 
     public string GraphBaseUrl { get; set; } = "https://graph.microsoft.com/v1.0/";
     public bool SaveToSentItems { get; set; }
+
+    /// <summary>Whether <paramref name="address"/> may receive email under <see cref="RecipientAllowlist"/> (always, when it is empty).</summary>
+    public bool Allows(string address)
+    {
+        var list = RecipientAllowlist.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).ToList();
+        if (list.Count == 0)
+        {
+            return true;
+        }
+        var value = address.Trim();
+        return list.Any(a => a.StartsWith('@')
+            ? value.EndsWith(a, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(a, value, StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 /// <summary>Partner-side events posted to a Teams channel through an incoming webhook (Workflows) as an Adaptive Card.</summary>

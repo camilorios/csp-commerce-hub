@@ -382,6 +382,16 @@ public static class ChangeLog
         entry.Detail = ChangeLogActor.Clip(detail ?? AppliedDetail(line, before, sub), 500);
         entry.IdempotencyKey = key;
         db.SubscriptionChangeLog.Add(entry);
+        // NOTIFY-EMAIL-01: the action is now applied in Microsoft: its email to the customer's Global Administrators is
+        // queued in the same save, once per operation. A notification problem never changes the outcome of the write.
+        try
+        {
+            await Notifications.LicenseActionNotification.AddForAppliedAsync(db, op, line, entry, sent, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Could not queue the license action notification of operation {op.Id}: {ex.GetType().Name}");
+        }
         return entry;
     }
 

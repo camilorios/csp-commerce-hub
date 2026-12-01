@@ -59,6 +59,8 @@ export type ProvisioningOperation = S["ProvisioningOperationDto"];
 export type CatalogSyncStatus = S["CatalogSyncStatusDto"];
 export type ProvisioningReadiness = S["ProvisioningReadinessDto"];
 export type ProvisioningStarted = S["ProvisioningStartedDto"];
+/** NOTIFY-EMAIL-01: the email of one license action to the customer's Global Administrators (partner console). */
+export type LicenseActionNotification = S["LicenseActionNotificationDto"];
 
 export type OrderLine = S["OrderLineDto"];
 

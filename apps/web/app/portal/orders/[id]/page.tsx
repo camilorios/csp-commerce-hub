@@ -6,6 +6,7 @@ import { OrderTimeline } from "../../../../components/OrderTimeline";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { OrderActions } from "../../../../components/OrderActions";
+import { LicenseNotifications } from "../../../../components/LicenseNotifications";
 import { ProvisioningPanel } from "../../../../components/ProvisioningPanel";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { PageHeader } from "../../../../components/ui/PageHeader";
@@ -30,6 +31,11 @@ export default function OrderDetailPage() {
     [api, order?.id, status],
   );
   const partner = (me?.partnerRoles.length ?? 0) > 0;
+  // NOTIFY-EMAIL-01: partner staff see, under the timeline, whether each license action was emailed to the Global Administrators.
+  const notifications = useLoader(
+    partner && order && (status === "Provisioning" || status === "Provisioned" || status === "ProvisioningFailed") ? () => api.licenseNotifications(order) : null,
+    [api, order?.id, status, partner],
+  );
   const t = useTranslations("orders");
   const lineNames = useTranslations("managed.line");
   const format = useFormat();
@@ -55,6 +61,7 @@ export default function OrderDetailPage() {
       <PageHeader crumbs={[{ label: t("title"), href: "/portal/orders" }, { label: order.number }]} title={t("orderNumber", { number: order.number })}
         context={<p><StatusBadge status={order.status} /> · {t("lines")}: {order.lines.length} · {format.usd(order.totalUsd)}</p>} />
       <OrderTimeline order={order} readiness={readiness.data} partner={partner} canRetry={canRetryProvisioning(order, me)} />
+      {partner && <LicenseNotifications items={notifications.data} />}
       <dl className="grid">
         <div className="card"><dt className="muted">{t("created")}</dt><dd>{format.date(order.createdAt)}</dd></div>
         <div className="card"><dt className="muted">{t("submitted")}</dt><dd>{format.date(order.submittedAt)}</dd></div>
